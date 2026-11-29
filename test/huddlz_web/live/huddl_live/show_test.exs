@@ -679,10 +679,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
           )
         )
 
-      # RSVP to the past huddl (directly in database since it's past)
-      past_huddl
-      |> Ash.Changeset.for_update(:rsvp, %{}, actor: member)
-      |> Ash.update!()
+      attended!(past_huddl, member)
 
       conn
       |> login(member)

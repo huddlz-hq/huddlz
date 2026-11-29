@@ -79,8 +79,8 @@ Feature: Join a huddl waitlist through the API
       | GraphQL  | missing huddl   |
       | JSON:API | draft huddl     |
       | GraphQL  | draft huddl     |
-      | JSON:API | completed huddl |
-      | GraphQL  | completed huddl |
+      | JSON:API | ended huddl     |
+      | GraphQL  | ended huddl     |
 
   Scenario Outline: Attendance state belongs to the current caller
     Given a full public huddl and an authenticated API caller
@@ -102,6 +102,32 @@ Feature: Join a huddl waitlist through the API
     And I am the confirmed attendee
     When I join the huddl waitlist through "<api>"
     Then the API reports my attendance as "confirmed"
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |
+
+  Scenario Outline: RSVPs close when a huddl ends
+    Given a full public huddl and an authenticated API caller
+    And the last confirmed attendee cancels
+    But the huddl has ended
+    When I RSVP to the huddl through "<api>"
+    Then the API rejects the attendance request
+    And my API attendance history is empty
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |
+
+  Scenario Outline: An RSVP cannot be withdrawn after a huddl ends
+    Given a full public huddl and an authenticated API caller
+    And I am the confirmed attendee
+    But the huddl has ended
+    When I cancel my attendance through "<api>"
+    Then the API rejects the attendance request
+    And the confirmed attendee still holds their RSVP
 
     Examples:
       | api      |

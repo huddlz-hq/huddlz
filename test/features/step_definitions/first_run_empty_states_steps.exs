@@ -10,9 +10,7 @@ defmodule FirstRunEmptyStatesSteps do
     group = generate(group(owner_id: host.id, actor: host))
     huddl = generate(past_huddl(group_id: group.id, creator_id: host.id))
 
-    huddl
-    |> Ash.Changeset.for_update(:rsvp, %{}, actor: context.current_user)
-    |> Ash.update!(authorize?: false)
+    attended!(huddl, context.current_user)
 
     context
   end

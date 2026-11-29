@@ -47,7 +47,25 @@ defmodule ApiWaitlistSteps do
   end
 
   step "the API rejects the waitlist request", context do
-    assert_rejected(context.waitlist_response, context.waitlist_api)
+    assert_rejected(context.waitlist_response, context.waitlist_api, "join_waitlist")
+    context
+  end
+
+  step "the API rejects the attendance request", context do
+    assert_rejected(context.waitlist_response, context.waitlist_api, context.attendance_action)
+    context
+  end
+
+  step "the huddl has ended", context do
+    unavailable_request(context, "ended huddl")
+  end
+
+  step "the confirmed attendee still holds their RSVP", context do
+    assert [%{waitlisted_at: nil}] =
+             Huddlz.Communities.check_user_rsvp!(context.waitlist_huddl.id,
+               actor: context.waitlist_owner
+             )
+
     context
   end
 
@@ -204,15 +222,14 @@ defmodule ApiWaitlistSteps do
     Map.put(context, :waitlist_huddl, huddl)
   end
 
-  defp unavailable_request(context, "completed huddl") do
+  defp unavailable_request(context, "ended huddl") do
     ended =
       Ash.Seed.update!(context.waitlist_huddl, %{
         starts_at: DateTime.add(DateTime.utc_now(), -2, :hour),
         ends_at: DateTime.add(DateTime.utc_now(), -1, :hour)
       })
 
-    completed = Huddlz.Communities.complete_huddl!(ended, authorize?: false)
-    Map.put(context, :waitlist_huddl, completed)
+    Map.put(context, :waitlist_huddl, ended)
   end
 
   defp unavailable_request(context, reason) do
@@ -230,15 +247,15 @@ defmodule ApiWaitlistSteps do
     context
   end
 
-  defp assert_rejected(conn, "JSON:API") do
+  defp assert_rejected(conn, "JSON:API", _action) do
     assert conn.status in [400, 401, 403, 404, 422]
     assert [_ | _] = json_response(conn, conn.status)["errors"]
   end
 
-  defp assert_rejected(conn, "GraphQL") do
+  defp assert_rejected(conn, "GraphQL", action) do
     response = json_response(conn, 200)
-    assert response["data"]["joinHuddlWaitlist"]["result"] == nil
-    assert [_ | _] = response["data"]["joinHuddlWaitlist"]["errors"]
+    assert response["data"][mutation_name(action)]["result"] == nil
+    assert [_ | _] = response["data"][mutation_name(action)]["errors"]
   end
 
   defp mutation_name("join_waitlist"), do: "joinHuddlWaitlist"

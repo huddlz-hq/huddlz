@@ -23,9 +23,7 @@ defmodule CalendarAccessibilitySteps do
         )
       )
 
-    huddl
-    |> Ash.Changeset.for_update(:rsvp, %{}, actor: attendee)
-    |> Ash.update!()
+    hold_rsvp!(huddl, attendee)
 
     Map.put(context, :calendar_huddl, huddl)
   end

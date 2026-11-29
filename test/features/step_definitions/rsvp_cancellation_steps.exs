@@ -180,9 +180,7 @@ defmodule RsvpCancellationSteps do
       |> Ash.Query.filter(title == ^huddl_title)
       |> Ash.read_one!(actor: user)
 
-    huddl
-    |> Ash.Changeset.for_update(:rsvp, %{}, actor: user)
-    |> Ash.update!()
+    hold_rsvp!(huddl, user)
 
     context
   end
@@ -198,9 +196,7 @@ defmodule RsvpCancellationSteps do
       |> Ash.Query.filter(title == ^huddl_title)
       |> Ash.read_one!(actor: user)
 
-    huddl
-    |> Ash.Changeset.for_update(:rsvp, %{}, actor: user)
-    |> Ash.update!()
+    hold_rsvp!(huddl, user)
 
     context
   end

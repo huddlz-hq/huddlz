@@ -309,6 +309,47 @@ defmodule Huddlz.Generator do
   end
 
   @doc """
+  Record that a person held an RSVP for a huddl that has already ended.
+
+  Attendance closes when a huddl ends, so history is written as the stored
+  record rather than through the `:rsvp` action.
+  """
+  def attended!(huddl, user) do
+    Huddlz.Communities.HuddlAttendee
+    |> Ash.Changeset.for_create(:rsvp, %{huddl_id: huddl.id, user_id: user.id})
+    |> Ash.create!(authorize?: false)
+  end
+
+  @doc """
+  Give a person an RSVP: through the `:rsvp` action while the huddl is open,
+  as stored history (`attended!/2`) once it has ended.
+  """
+  def hold_rsvp!(huddl, user) do
+    if DateTime.after?(huddl.ends_at, DateTime.utc_now()) do
+      Huddlz.Communities.rsvp_huddl!(huddl, actor: user)
+    else
+      attended!(huddl, user)
+    end
+  end
+
+  @doc """
+  Withdraw a person's RSVP: through the `:cancel_rsvp` action while the huddl
+  is open, as stored history once it has ended (a cancellation that happened
+  before the end).
+  """
+  def withdraw_rsvp!(huddl, user) do
+    if DateTime.after?(huddl.ends_at, DateTime.utc_now()) do
+      Huddlz.Communities.cancel_rsvp_huddl!(huddl, actor: user)
+    else
+      huddl.id
+      |> Huddlz.Communities.check_user_rsvp!(actor: user)
+      |> List.first()
+      |> Ash.Changeset.for_destroy(:cancel_rsvp, %{}, actor: user)
+      |> Ash.destroy!(authorize?: false)
+    end
+  end
+
+  @doc """
   Create a huddl with random data.
   """
   def huddl(opts \\ []) do

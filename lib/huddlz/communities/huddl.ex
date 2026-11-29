@@ -900,8 +900,8 @@ defmodule Huddlz.Communities.Huddl do
 
     # RSVP, cancellation, and waitlist all share the same visibility rule
     policy action([:rsvp, :cancel_rsvp, :join_waitlist]) do
-      description "Users can manage their attendance on huddlz they have access to"
-      forbid_unless expr(lifecycle_state == :published)
+      description "Users can manage their attendance on huddlz they have access to, until the huddl ends"
+      forbid_unless expr(lifecycle_state == :published and ends_at > now())
       authorize_if expr(is_private == false and group.is_public == true)
       authorize_if expr(exists(group.members, id == ^actor(:id)))
     end
