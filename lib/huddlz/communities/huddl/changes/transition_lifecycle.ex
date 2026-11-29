@@ -30,12 +30,19 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
     apply_transition(changeset, current, target, actor_id)
   end
 
-  defp apply_transition(changeset, %{lifecycle_state: :draft}, :published, actor_id) do
-    changeset
-    |> Ash.Changeset.force_change_attribute(:lifecycle_state, :published)
-    |> Ash.Changeset.force_change_attribute(:published_at, DateTime.utc_now())
-    |> Ash.Changeset.force_change_attribute(:published_by_id, actor_id)
-    |> Ash.Changeset.put_context(:lifecycle_transition, :published)
+  defp apply_transition(changeset, %{lifecycle_state: :draft} = draft, :published, actor_id) do
+    if DateTime.after?(draft.ends_at, DateTime.utc_now()) do
+      changeset
+      |> Ash.Changeset.force_change_attribute(:lifecycle_state, :published)
+      |> Ash.Changeset.force_change_attribute(:published_at, DateTime.utc_now())
+      |> Ash.Changeset.force_change_attribute(:published_by_id, actor_id)
+      |> Ash.Changeset.put_context(:lifecycle_transition, :published)
+    else
+      Ash.Changeset.add_error(
+        changeset,
+        "This huddl has already ended. Move it to a future time before publishing."
+      )
+    end
   end
 
   defp apply_transition(

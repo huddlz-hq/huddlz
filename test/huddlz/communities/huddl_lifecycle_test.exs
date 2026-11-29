@@ -123,6 +123,22 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
   end
 
   @tag :huddl_lifecycle
+  test "a draft whose end time has passed cannot be published", context do
+    draft =
+      Ash.Seed.update!(create_draft(context), %{
+        starts_at: DateTime.add(DateTime.utc_now(), -2, :hour),
+        ends_at: DateTime.add(DateTime.utc_now(), -1, :hour)
+      })
+
+    assert {:error, %Ash.Error.Invalid{} = error} =
+             Communities.publish_huddl(draft, actor: context.owner)
+
+    assert Exception.message(error) =~ "already ended"
+    assert Communities.get_huddl!(draft.id, actor: context.owner).lifecycle_state == :draft
+    assert notification_count(context.member.id, :huddl_new) == 0
+  end
+
+  @tag :huddl_lifecycle
   test "invalid lifecycle transitions return handled errors", context do
     draft = create_draft(context)
 
