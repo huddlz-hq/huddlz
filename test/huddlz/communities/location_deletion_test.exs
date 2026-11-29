@@ -3,7 +3,7 @@ defmodule Huddlz.Communities.LocationDeletionTest do
 
   alias Huddlz.Communities
 
-  for {label, state, private?} <- [{"private huddl", :published, true}, {"draft", :draft, false}] do
+  for {label, draft?, private?} <- [{"private huddl", false, true}, {"draft", true, false}] do
     test "deletion preserves the location and its link to an upcoming #{label}" do
       owner = generate(user())
       group = generate(group(actor: owner))
@@ -15,7 +15,7 @@ defmodule Huddlz.Communities.LocationDeletionTest do
             group_id: group.id,
             creator_id: owner.id,
             group_location_id: location.id,
-            lifecycle_state: unquote(state),
+            draft: unquote(draft?),
             is_private: unquote(private?)
           )
         )

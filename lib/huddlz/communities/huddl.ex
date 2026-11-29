@@ -23,10 +23,19 @@ defmodule Huddlz.Communities.Huddl do
   end
 
   @doc "Whether cancellation would transition this huddl to cancelled."
-  def cancellable?(%{lifecycle_state: :published, ends_at: ends_at}),
+  def cancellable?(%{published_at: %DateTime{}, cancelled_at: nil, ends_at: ends_at}),
     do: DateTime.after?(ends_at, DateTime.utc_now())
 
   def cancellable?(_huddl), do: false
+
+  @doc "Whether the huddl was ever published. A cancelled huddl still was."
+  def published?(%{published_at: published_at}), do: not is_nil(published_at)
+
+  @doc "Whether the huddl was called off."
+  def cancelled?(%{cancelled_at: cancelled_at}), do: not is_nil(cancelled_at)
+
+  @doc "Whether the huddl is still a draft: saved, never published."
+  def draft?(huddl), do: not published?(huddl)
 
   graphql do
     type :huddl
@@ -74,7 +83,6 @@ defmodule Huddlz.Communities.Huddl do
       :max_attendees,
       :attendance_state,
       :organized_by_me,
-      :lifecycle_state,
       :published_at,
       :cancelled_at,
       :status,
@@ -163,20 +171,14 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     custom_indexes do
-      index [:lifecycle_state, :ends_at],
-        name: "huddlz_lifecycle_state_ends_at_index"
+      index [:ends_at],
+        name: "huddlz_held_ends_at_index",
+        where: "published_at IS NOT NULL AND cancelled_at IS NULL"
 
       index "ST_MakePoint(longitude, latitude)",
         name: "huddlz_location_gist_index",
         using: "GIST",
         where: "latitude IS NOT NULL AND longitude IS NOT NULL"
-    end
-
-    check_constraints do
-      check_constraint :lifecycle_state,
-                       "huddlz_valid_lifecycle_state",
-                       check: "lifecycle_state IN ('draft', 'published', 'cancelled')",
-                       message: "must be draft, published, or cancelled"
     end
   end
 
@@ -270,9 +272,13 @@ defmodule Huddlz.Communities.Huddl do
         :max_attendees,
         :group_id,
         :group_location_id,
-        :huddl_template_id,
-        :lifecycle_state
+        :huddl_template_id
       ]
+
+      argument :draft, :boolean do
+        default false
+        description "Save the huddl as a draft instead of publishing it."
+      end
 
       # Virtual arguments for form inputs
       argument :date, :date, allow_nil?: true
@@ -300,8 +306,6 @@ defmodule Huddlz.Communities.Huddl do
 
         description "When copying, whether the copy gets its own copy of the source's cover image."
       end
-
-      validate one_of(:lifecycle_state, [:draft, :published])
 
       validate present(:frequency) do
         where argument_equals(:is_recurring, true)
@@ -486,7 +490,7 @@ defmodule Huddlz.Communities.Huddl do
 
     read :archive_blockers do
       description "Internal lifecycle check for group archival."
-      filter expr(lifecycle_state == :published and ends_at > now())
+      filter expr(live)
     end
 
     read :location_deletion_blockers do
@@ -503,7 +507,7 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     read :upcoming do
-      filter expr(lifecycle_state == :published and ends_at > now())
+      filter expr(live)
       prepare Huddlz.Communities.Huddl.Preparations.FilterByVisibility
       prepare Huddlz.Communities.Huddl.Preparations.HideBlockedOrganizers
       prepare build(sort: [starts_at: :asc])
@@ -583,7 +587,7 @@ defmodule Huddlz.Communities.Huddl do
       end
 
       filter expr(
-               lifecycle_state == :published and group_id == ^arg(:group_id) and
+               published and not cancelled and group_id == ^arg(:group_id) and
                  starts_at > now()
              )
 
@@ -605,7 +609,7 @@ defmodule Huddlz.Communities.Huddl do
 
       filter expr(
                group_id == ^arg(:group_id) and
-                 ((lifecycle_state == :cancelled and not is_nil(group.archived_at)) or ended)
+                 ((cancelled and not is_nil(group.archived_at)) or ended)
              )
 
       pagination keyset?: true,
@@ -697,10 +701,9 @@ defmodule Huddlz.Communities.Huddl do
              )
 
       filter expr(
-               (^arg(:state) in [:live, :published] and lifecycle_state == :published and
-                  ends_at > now()) or
-                 (^arg(:state) == :draft and lifecycle_state == :draft) or
-                 (^arg(:state) == :cancelled and lifecycle_state == :cancelled) or
+               (^arg(:state) in [:live, :published] and live) or
+                 (^arg(:state) == :draft and not published) or
+                 (^arg(:state) == :cancelled and cancelled) or
                  (^arg(:state) == :past and ended)
              )
     end
@@ -780,7 +783,7 @@ defmodule Huddlz.Communities.Huddl do
       pagination keyset?: true, required?: false, default_limit: 100
 
       filter expr(
-               lifecycle_state == :published and starts_at > now() and
+               published and not cancelled and starts_at > now() and
                  starts_at < from_now(24, :hour) and
                  is_nil(reminder_24h_sent_at)
              )
@@ -792,7 +795,7 @@ defmodule Huddlz.Communities.Huddl do
       pagination keyset?: true, required?: false, default_limit: 100
 
       filter expr(
-               lifecycle_state == :published and starts_at > now() and
+               published and not cancelled and starts_at > now() and
                  starts_at < from_now(1, :hour) and
                  is_nil(reminder_1h_sent_at)
              )
@@ -890,7 +893,7 @@ defmodule Huddlz.Communities.Huddl do
     # RSVP, cancellation, and waitlist all share the same visibility rule
     policy action([:rsvp, :cancel_rsvp, :join_waitlist]) do
       description "Users can manage their attendance on huddlz they have access to, until the huddl ends"
-      forbid_unless expr(lifecycle_state == :published and ends_at > now())
+      forbid_unless expr(live)
       authorize_if expr(is_private == false and group.is_public == true)
       authorize_if expr(exists(group.members, id == ^actor(:id)))
     end
@@ -898,10 +901,7 @@ defmodule Huddlz.Communities.Huddl do
     policy action(:update) do
       description "Only group owners and organizers can update active huddlz"
 
-      forbid_unless expr(
-                      lifecycle_state == :draft or
-                        (lifecycle_state == :published and ends_at > now())
-                    )
+      forbid_unless expr(not published or live)
 
       authorize_if expr(group.owner_id == ^actor(:id))
 
@@ -937,7 +937,7 @@ defmodule Huddlz.Communities.Huddl do
 
     policy action(:destroy) do
       description "Only group owners and organizers can delete an unpublished draft"
-      forbid_unless expr(lifecycle_state == :draft)
+      forbid_unless expr(not published)
       authorize_if expr(group.owner_id == ^actor(:id))
 
       authorize_if expr(
@@ -1080,23 +1080,18 @@ defmodule Huddlz.Communities.Huddl do
       public? true
     end
 
-    attribute :lifecycle_state, :atom do
-      allow_nil? false
-      public? true
-      default :published
-      constraints one_of: [:draft, :published, :cancelled]
-
-      description "What an organizer did with the huddl. Whether it is over is a matter of the clock: see `status`."
-    end
-
     attribute :published_at, :utc_datetime_usec do
       allow_nil? true
       public? true
+
+      description "When an organizer published the huddl. A draft has none."
     end
 
     attribute :cancelled_at, :utc_datetime_usec do
       allow_nil? true
       public? true
+
+      description "When an organizer called the huddl off. Its publication stays on record."
     end
 
     attribute :cancellation_reason, :string do
@@ -1251,17 +1246,33 @@ defmodule Huddlz.Communities.Huddl do
       calculation expr(not is_nil(^actor(:id)) and creator_id == ^actor(:id))
     end
 
-    calculate :ended, :boolean do
-      description "A published huddl is over from the moment its end time passes. Nothing is stored when that happens."
+    calculate :published, :boolean do
+      description "The huddl was published at some point. A cancelled huddl still was; a draft never has been."
 
-      calculation expr(lifecycle_state == :published and ends_at <= now())
+      calculation expr(not is_nil(published_at))
+    end
+
+    calculate :cancelled, :boolean do
+      calculation expr(not is_nil(cancelled_at))
+    end
+
+    calculate :live, :boolean do
+      description "Published, not cancelled, and its end time has not passed."
+
+      calculation expr(published and not cancelled and ends_at > now())
+    end
+
+    calculate :ended, :boolean do
+      description "Published, not cancelled, and its end time has passed. Nothing is stored when that happens."
+
+      calculation expr(published and not cancelled and ends_at <= now())
     end
 
     calculate :join_suggestion_timely, :boolean do
       description "A join suggestion goes out a day after a huddl ends. Past a week it is stale: whatever held it up, nobody is told about a huddl that old."
 
       calculation expr(
-                    lifecycle_state == :published and ends_at <= ago(1, :day) and
+                    published and not cancelled and ends_at <= ago(1, :day) and
                       ends_at > ago(7, :day)
                   )
     end
@@ -1274,8 +1285,8 @@ defmodule Huddlz.Communities.Huddl do
 
       calculation expr(
                     cond do
-                      lifecycle_state == :draft -> :draft
-                      lifecycle_state == :cancelled -> :cancelled
+                      cancelled -> :cancelled
+                      not published -> :draft
                       ended -> :completed
                       starts_at > now() -> :upcoming
                       true -> :in_progress
@@ -1289,7 +1300,7 @@ defmodule Huddlz.Communities.Huddl do
       calculation expr(
                     group.owner_id == ^actor(:id) or
                       exists(group.group_members, user_id == ^actor(:id) and role == :organizer) or
-                      (lifecycle_state == :published and ends_at > now() and
+                      (live and
                          exists(attendees, user_id == ^actor(:id) and is_nil(waitlisted_at)))
                   )
     end
@@ -1304,7 +1315,7 @@ defmodule Huddlz.Communities.Huddl do
       public? true
 
       calculation expr(
-                    if lifecycle_state == :published and ends_at > now() and
+                    if live and
                          can_read_virtual_link do
                       virtual_link
                     else
@@ -1317,7 +1328,7 @@ defmodule Huddlz.Communities.Huddl do
       description "Whether anyone can open this huddl's detail page"
 
       calculation expr(
-                    lifecycle_state in [:published, :cancelled] and
+                    published and
                       is_private == false and group.is_public == true and
                       is_nil(group.archived_at)
                   )

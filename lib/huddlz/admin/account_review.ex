@@ -50,7 +50,7 @@ defmodule Huddlz.Admin.AccountReview do
     |> Ash.Query.for_read(:read, %{}, actor: actor)
     |> Ash.Query.filter(
       (creator_id == ^user_id or group.owner_id == ^user_id) and
-        lifecycle_state in [:draft, :published] and ends_at > now()
+        not cancelled and ends_at > now()
     )
     |> Ash.Query.sort(starts_at: :asc)
     |> Ash.read()

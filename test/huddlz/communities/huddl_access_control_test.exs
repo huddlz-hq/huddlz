@@ -462,7 +462,7 @@ defmodule Huddlz.Communities.HuddlAccessControlTest do
             group_id: group.id,
             creator_id: owner.id,
             actor: owner,
-            lifecycle_state: :draft,
+            draft: true,
             event_type: :virtual,
             virtual_link: "https://example.com/draft"
           )
@@ -609,7 +609,7 @@ defmodule Huddlz.Communities.HuddlAccessControlTest do
             group_id: group.id,
             creator_id: owner.id,
             actor: owner,
-            lifecycle_state: :draft
+            draft: true
           )
         )
 
@@ -627,7 +627,7 @@ defmodule Huddlz.Communities.HuddlAccessControlTest do
             group_id: group.id,
             creator_id: owner.id,
             actor: owner,
-            lifecycle_state: :draft
+            draft: true
           )
         )
 

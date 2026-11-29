@@ -17,10 +17,17 @@ defmodule Huddlz.Communities.Huddl.Changes.TrackScheduleHistory do
 
   defp track_current_start(cs) do
     case LockedHuddl.fetch(cs.data.id) do
-      {:ok, %{lifecycle_state: :published} = current} -> track_start(cs, current)
-      {:ok, %{lifecycle_state: :draft}} -> cs
-      {:ok, %{}} -> Ash.Changeset.add_error(cs, "This huddl can no longer be rescheduled.")
-      error -> LockedHuddl.add_read_error(cs, error)
+      {:ok, %{cancelled_at: %DateTime{}}} ->
+        Ash.Changeset.add_error(cs, "This huddl can no longer be rescheduled.")
+
+      {:ok, %{published_at: nil}} ->
+        cs
+
+      {:ok, %{} = current} ->
+        track_start(cs, current)
+
+      error ->
+        LockedHuddl.add_read_error(cs, error)
     end
   end
 

@@ -36,7 +36,7 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyNewInGroup do
     end
   end
 
-  defp notification_due?(%{action_type: :create}, %{lifecycle_state: :published}), do: true
+  defp notification_due?(%{action_type: :create}, %{published_at: %DateTime{}}), do: true
 
   defp notification_due?(cs, _huddl) do
     cs.context[:lifecycle_transition] == :published

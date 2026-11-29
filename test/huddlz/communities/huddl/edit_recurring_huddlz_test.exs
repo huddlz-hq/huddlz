@@ -351,8 +351,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
 
     shortened_source = edit_all(source, owner, Date.add(Huddlz.Generator.eastern_today(), 16))
 
-    assert %{lifecycle_state: :cancelled} =
-             Communities.get_huddl!(dropped.id, actor: owner)
+    assert %{cancelled_at: %DateTime{}} = Communities.get_huddl!(dropped.id, actor: owner)
 
     edit_all(shortened_source, owner, original_repeat_until)
 
@@ -363,7 +362,11 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
       |> future_instances(source.starts_at)
       |> Enum.filter(&(DateTime.to_date(&1.starts_at) == restored_date))
 
-    assert Enum.any?(restored, &(&1.id == dropped.id and &1.lifecycle_state == :cancelled))
-    assert Enum.any?(restored, &(&1.id != dropped.id and &1.lifecycle_state == :published))
+    assert Enum.any?(restored, &(&1.id == dropped.id and Huddl.cancelled?(&1)))
+
+    assert Enum.any?(
+             restored,
+             &(&1.id != dropped.id and not Huddl.cancelled?(&1))
+           )
   end
 end

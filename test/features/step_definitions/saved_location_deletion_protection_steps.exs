@@ -10,7 +10,7 @@ defmodule SavedLocationDeletionProtectionSteps do
 
   step "the saved location {string} is used by an upcoming draft",
        %{args: [location_name]} = context do
-    create_huddl(context, location_name, lifecycle_state: :draft)
+    create_huddl(context, location_name, draft: true)
   end
 
   defp create_huddl(context, location_name, opts) do

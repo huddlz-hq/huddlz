@@ -181,15 +181,12 @@ defmodule Huddlz.Admin.PlatformStats do
   # the period figures and the group ranking need.
   defp ended_huddlz(%{now: now, actor: actor, group_ids: group_ids}) do
     Huddl
-    |> Ash.Query.filter(
-      group_id in ^group_ids and ends_at < ^now and
-        lifecycle_state in [:published, :cancelled]
-    )
+    |> Ash.Query.filter(group_id in ^group_ids and ends_at < ^now and published)
     |> Ash.Query.select([
       :id,
       :group_id,
       :ends_at,
-      :lifecycle_state,
+      :cancelled_at,
       :turnout_in_room,
       :turnout_on_call,
       :turnout_recorded_at,
@@ -199,7 +196,7 @@ defmodule Huddlz.Admin.PlatformStats do
     |> Ash.read!(authorize?: false, actor: actor)
   end
 
-  defp held?(huddl), do: huddl.lifecycle_state != :cancelled
+  defp held?(huddl), do: not Huddl.cancelled?(huddl)
 
   defp held_in(ended, from, to),
     do: Enum.filter(ended, &(held?(&1) and Periods.within?(&1.ends_at, from, to)))
@@ -339,7 +336,7 @@ defmodule Huddlz.Admin.PlatformStats do
     upcoming =
       Huddl
       |> Ash.Query.filter(
-        group_id in ^group_ids and lifecycle_state == :published and
+        group_id in ^group_ids and published and not cancelled and
           starts_at >= ^now and starts_at < ^until
       )
       |> Ash.Query.sort(starts_at: :asc)

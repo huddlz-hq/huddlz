@@ -61,7 +61,6 @@ defmodule HuddlzWeb.SitemapControllerTest do
         past_huddl(
           group_id: group.id,
           creator_id: host.id,
-          lifecycle_state: :published,
           huddl_template_id: near.huddl_template_id
         )
       )
@@ -118,10 +117,10 @@ defmodule HuddlzWeb.SitemapControllerTest do
     group = generate(group(actor: host, is_public: true))
     public = generate(huddl(group_id: group.id, actor: host, is_private: false))
     private = generate(huddl(group_id: group.id, actor: host, is_private: true))
-    draft = generate(huddl(group_id: group.id, actor: host, lifecycle_state: :draft))
+    draft = generate(huddl(group_id: group.id, actor: host, draft: true))
 
     past =
-      generate(past_huddl(group_id: group.id, creator_id: host.id, lifecycle_state: :published))
+      generate(past_huddl(group_id: group.id, creator_id: host.id))
 
     assert {:ok, :ok} = Sitemaps.refresh()
     entries = sitemap_entries()
@@ -376,8 +375,7 @@ defmodule HuddlzWeb.SitemapControllerTest do
         past_huddl(
           group_id: group.id,
           creator_id: host.id,
-          group_location_id: location.id,
-          lifecycle_state: :published
+          group_location_id: location.id
         )
       )
 

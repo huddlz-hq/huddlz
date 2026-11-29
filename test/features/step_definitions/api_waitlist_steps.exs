@@ -256,7 +256,7 @@ defmodule ApiWaitlistSteps do
         huddl(
           group_id: context.waitlist_huddl.group_id,
           actor: context.waitlist_owner,
-          lifecycle_state: :draft,
+          draft: true,
           max_attendees: 1
         )
       )

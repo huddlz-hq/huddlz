@@ -24,6 +24,10 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
 
     result =
       case huddl do
+        # Cancelled before its series was generated: there is no series to start.
+        %Huddl{cancelled_at: %DateTime{}} ->
+          :ok
+
         %Huddl{huddl_template: %HuddlTemplate{} = template} ->
           RecurrenceHelper.regenerate_series(huddl, template)
 

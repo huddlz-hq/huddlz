@@ -260,7 +260,7 @@ defmodule StructuredDataSteps do
           huddl(
             actor: context.structured_owner,
             group_id: context.structured_group.id,
-            lifecycle_state: :draft
+            draft: true
           )
         )
 
@@ -313,7 +313,7 @@ defmodule StructuredDataSteps do
         past_huddl(
           group_id: context.structured_group.id,
           creator_id: context.structured_owner.id,
-          lifecycle_state: :cancelled,
+          cancelled: true,
           is_private: false
         )
       )

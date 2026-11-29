@@ -141,7 +141,7 @@ defmodule HuddlzWeb.Api.Json.HuddlTest do
             group_id: group.id,
             creator_id: owner.id,
             actor: owner,
-            lifecycle_state: :draft
+            draft: true
           )
         )
 
@@ -202,17 +202,17 @@ defmodule HuddlzWeb.Api.Json.HuddlTest do
             group_id: group.id,
             creator_id: owner.id,
             actor: owner,
-            lifecycle_state: :draft
+            draft: true
           )
         )
 
       conn = lifecycle_patch(conn, owner, draft, "publish", %{})
       assert %{"data" => data} = json_response(conn, 200)
-      assert data["attributes"]["lifecycle_state"] == "published"
+      assert data["attributes"]["status"] == "upcoming"
 
       conn = lifecycle_patch(build_conn(), owner, draft, "publish", %{})
       assert %{"data" => repeated} = json_response(conn, 200)
-      assert repeated["attributes"]["lifecycle_state"] == "published"
+      assert repeated["attributes"]["status"] == "upcoming"
     end
 
     test "regular user cannot publish a draft", %{conn: conn} do
@@ -226,7 +226,7 @@ defmodule HuddlzWeb.Api.Json.HuddlTest do
             group_id: group.id,
             creator_id: owner.id,
             actor: owner,
-            lifecycle_state: :draft
+            draft: true
           )
         )
 
@@ -247,12 +247,12 @@ defmodule HuddlzWeb.Api.Json.HuddlTest do
         })
 
       assert %{"data" => data} = json_response(conn, 200)
-      assert data["attributes"]["lifecycle_state"] == "cancelled"
+      assert data["attributes"]["status"] == "cancelled"
       assert data["attributes"]["cancellation_reason"] == "Venue unavailable"
 
       conn = lifecycle_patch(build_conn(), owner, published, "cancel", %{})
       assert %{"data" => repeated} = json_response(conn, 200)
-      assert repeated["attributes"]["lifecycle_state"] == "cancelled"
+      assert repeated["attributes"]["status"] == "cancelled"
       assert repeated["attributes"]["cancellation_reason"] == "Venue unavailable"
     end
 

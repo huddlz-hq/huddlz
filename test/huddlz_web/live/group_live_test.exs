@@ -244,7 +244,7 @@ defmodule HuddlzWeb.GroupLiveTest do
           title: "Private Draft",
           group_id: group.id,
           creator_id: owner.id,
-          lifecycle_state: :draft,
+          draft: true,
           actor: owner
         )
       )

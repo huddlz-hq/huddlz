@@ -68,7 +68,7 @@ defmodule SocialScheduleSteps do
 
   step "I have drafted {string} every Thursday at 6:00 PM for four weeks",
        %{args: [title]} = context do
-    publish_series(context, title, 4, lifecycle_state: :draft)
+    publish_series(context, title, 4, draft: true)
   end
 
   step "I have drafted {string} monthly on the 31st from January through March",
@@ -80,7 +80,7 @@ defmodule SocialScheduleSteps do
       is_recurring: true,
       frequency: "monthly",
       repeat_until: Date.new!(year, 3, 31),
-      lifecycle_state: :draft
+      draft: true
     )
 
     Oban.drain_queue(queue: :default)
@@ -446,8 +446,7 @@ defmodule SocialScheduleSteps do
           start_time: ~T[18:00:00],
           duration_minutes: 120,
           event_type: :virtual,
-          virtual_link: "https://meet.example.com/hack-night",
-          lifecycle_state: :published
+          virtual_link: "https://meet.example.com/hack-night"
         },
         Map.new(attrs)
       ),

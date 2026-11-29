@@ -33,10 +33,6 @@ defmodule Huddlz.Mcp.HuddlResult do
           description: "Your attendance: none, confirmed, or waitlisted."
         ],
         at_capacity: [type: :boolean, description: "Whether all confirmed places are taken."],
-        lifecycle_state: [
-          type: :string,
-          description: "What the organizer did: draft, published, or cancelled."
-        ],
         status: [
           type: :string,
           description:
@@ -61,7 +57,6 @@ defmodule Huddlz.Mcp.HuddlResult do
       :group_id,
       :attendance_state,
       :at_capacity,
-      :lifecycle_state,
       :status
     ])
     |> Map.merge(%{

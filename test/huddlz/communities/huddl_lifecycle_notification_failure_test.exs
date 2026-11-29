@@ -4,6 +4,7 @@ defmodule Huddlz.Communities.HuddlLifecycleNotificationFailureTest do
   import Huddlz.Generator
 
   alias Huddlz.Communities
+  alias Huddlz.Communities.Huddl
 
   defmodule FailingNotificationQueue do
     @behaviour Huddlz.Notifications.Queue
@@ -39,7 +40,7 @@ defmodule Huddlz.Communities.HuddlLifecycleNotificationFailureTest do
         huddl(
           group_id: context.group.id,
           creator_id: context.owner.id,
-          lifecycle_state: :draft
+          draft: true
         )
       )
 
@@ -48,7 +49,7 @@ defmodule Huddlz.Communities.HuddlLifecycleNotificationFailureTest do
     assert {:error, _error} = Communities.publish_huddl(draft, actor: context.owner)
 
     reloaded = Communities.get_huddl!(draft.id, actor: context.owner)
-    assert reloaded.lifecycle_state == :draft
+    assert Huddl.draft?(reloaded)
     assert reloaded.published_at == nil
   end
 
@@ -70,7 +71,7 @@ defmodule Huddlz.Communities.HuddlLifecycleNotificationFailureTest do
              Communities.cancel_huddl(published, "Queue is down", actor: context.owner)
 
     reloaded = Communities.get_huddl!(published.id, actor: context.owner)
-    assert reloaded.lifecycle_state == :published
+    assert Huddl.published?(reloaded)
     assert reloaded.cancelled_at == nil
     assert reloaded.cancellation_reason == nil
   end

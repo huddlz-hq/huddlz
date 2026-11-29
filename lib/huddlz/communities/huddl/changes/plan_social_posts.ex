@@ -14,6 +14,7 @@ defmodule Huddlz.Communities.Huddl.Changes.PlanSocialPosts do
 
   use Ash.Resource.Change
 
+  alias Huddlz.Communities.Huddl
   alias Huddlz.Social.Schedule
 
   @impl true
@@ -58,7 +59,7 @@ defmodule Huddlz.Communities.Huddl.Changes.PlanSocialPosts do
 
   defp series_published?(_changeset), do: true
 
-  defp published_now?(%{action_type: :create}, huddl), do: huddl.lifecycle_state == :published
+  defp published_now?(%{action_type: :create}, huddl), do: Huddl.published?(huddl)
 
   defp published_now?(changeset, _huddl),
     do: changeset.context[:lifecycle_transition] == :published

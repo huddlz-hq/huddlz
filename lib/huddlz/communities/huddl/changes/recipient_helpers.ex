@@ -65,7 +65,8 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
         |> Enum.filter(&is_nil(&1.waitlisted_at))
         |> Enum.map(&Map.fetch!(huddlz_by_id, &1.huddl_id))
         |> Enum.filter(
-          &(&1.lifecycle_state == :published and DateTime.compare(&1.starts_at, now) == :gt)
+          &(Huddl.published?(&1) and not Huddl.cancelled?(&1) and
+              DateTime.compare(&1.starts_at, now) == :gt)
         )
         |> Enum.sort_by(& &1.starts_at, DateTime)
 

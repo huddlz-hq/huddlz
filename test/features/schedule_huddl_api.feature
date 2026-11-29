@@ -19,6 +19,18 @@ Feature: Schedule a huddl through the API
     Given I organize a group as an API client
     When I schedule a virtual huddl through "<api>" starting an hour from now
     Then my group has that huddl
+    And that huddl is "upcoming"
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |
+
+  Scenario Outline: A huddl can be saved as a draft
+    Given I organize a group as an API client
+    When I save a draft virtual huddl through "<api>" starting an hour from now
+    Then my group has that huddl
+    And that huddl is "draft"
 
     Examples:
       | api      |

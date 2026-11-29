@@ -152,7 +152,7 @@ defmodule Huddlz.Communities.HuddlAttendee do
       filter expr(
                user_id == ^actor(:id) and huddl.group_id in ^arg(:group_ids) and
                  huddl.is_private == false and
-                 huddl.lifecycle_state == :published and
+                 huddl.published and not huddl.cancelled and
                  (is_nil(waitlisted_at) or huddl.ends_at > now())
              )
 

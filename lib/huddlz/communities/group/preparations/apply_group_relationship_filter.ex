@@ -89,7 +89,7 @@ defmodule Huddlz.Communities.Group.Preparations.ApplyGroupRelationshipFilter do
       exists(
         huddlz,
         is_private == false and
-          lifecycle_state == :published and
+          published and not cancelled and
           (exists(attendees, user_id == ^actor_id and is_nil(waitlisted_at)) or
              (ends_at > now() and exists(attendees, user_id == ^actor_id)))
       )

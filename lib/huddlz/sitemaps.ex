@@ -47,8 +47,8 @@ defmodule Huddlz.Sitemaps do
     FROM huddlz h JOIN groups g ON g.id = h.group_id
     WHERE g.is_public = true AND h.is_private = false
       AND (h.huddl_template_id IS NULL OR h.starts_at <= $1)
-      AND (h.lifecycle_state = 'published'
-        OR (h.lifecycle_state = 'cancelled' AND h.ends_at > CURRENT_TIMESTAMP))
+      AND h.published_at IS NOT NULL
+      AND (h.cancelled_at IS NULL OR h.ends_at > CURRENT_TIMESTAMP)
     ORDER BY kind, id
     """
 
