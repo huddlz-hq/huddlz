@@ -32,7 +32,7 @@ defmodule DropInEmailsSteps do
   end
 
   step "{string} completes", %{args: [title]} = context do
-    complete!(title)
+    end!(title)
     context
   end
 
@@ -70,7 +70,7 @@ defmodule DropInEmailsSteps do
   step "{string} was emailed the suggestion to join {string} after {string}",
        %{args: [email, group_name, title]} = context do
     Communities.rsvp_huddl!(find_huddl(title), actor: find_user(email))
-    complete!(title)
+    end!(title)
     a_day_passes()
     assert suggestion(emails_to(email), group_name)
     context
@@ -132,23 +132,24 @@ defmodule DropInEmailsSteps do
     Map.put(context, :session, session)
   end
 
-  # The scheduler's own path: end the huddl, then run the completion action.
-  defp complete!(title) do
+  defp end!(title) do
     ended_at = DateTime.add(DateTime.utc_now(), -60, :second)
 
     title
     |> find_huddl()
     |> Ash.Seed.update!(%{starts_at: DateTime.add(ended_at, -1, :hour), ends_at: ended_at})
-    |> Communities.complete_huddl!(authorize?: false)
   end
 
-  # Moves every completion back a day, then runs what the scheduler would.
+  # Moves every ended huddl back a day, then runs what the scheduler would.
   defp a_day_passes do
     Huddl
-    |> Ash.Query.filter(lifecycle_state == :completed)
+    |> Ash.Query.filter(lifecycle_state == :published and ends_at <= now())
     |> Ash.read!(authorize?: false)
     |> Enum.each(fn huddl ->
-      Ash.Seed.update!(huddl, %{completed_at: DateTime.add(huddl.completed_at, -25, :hour)})
+      Ash.Seed.update!(huddl, %{
+        starts_at: DateTime.add(huddl.starts_at, -25, :hour),
+        ends_at: DateTime.add(huddl.ends_at, -25, :hour)
+      })
     end)
 
     [authorize?: false]

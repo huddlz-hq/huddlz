@@ -60,6 +60,40 @@ defmodule ApiWaitlistSteps do
     unavailable_request(context, "ended huddl")
   end
 
+  step "the huddl started half an hour ago", context do
+    under_way =
+      Ash.Seed.update!(context.waitlist_huddl, %{
+        starts_at: DateTime.add(DateTime.utc_now(), -30, :minute),
+        ends_at: DateTime.add(DateTime.utc_now(), 30, :minute)
+      })
+
+    Map.put(context, :waitlist_huddl, under_way)
+  end
+
+  step "the organizer cancels the huddl", context do
+    unavailable_request(context, "cancelled huddl")
+  end
+
+  step "I read the huddl status through {string}", %{args: [api]} = context do
+    Map.merge(context, %{
+      waitlist_response: read_status(context.conn, context.waitlist_huddl.id, api),
+      waitlist_api: api
+    })
+  end
+
+  step "the API reports the huddl status as {string}", %{args: [status]} = context do
+    response = json_response(context.waitlist_response, 200)
+
+    reported =
+      case context.waitlist_api do
+        "JSON:API" -> response["data"]["attributes"]["status"]
+        "GraphQL" -> response["data"]["getHuddl"]["status"]
+      end
+
+    assert String.downcase(reported) == status
+    context
+  end
+
   step "the confirmed attendee still holds their RSVP", context do
     assert [%{waitlisted_at: nil}] =
              Huddlz.Communities.check_user_rsvp!(context.waitlist_huddl.id,
@@ -192,6 +226,14 @@ defmodule ApiWaitlistSteps do
 
   defp read_attendance(conn, id, "GraphQL") do
     gql_post(conn, ~s|{ getHuddl(id: "#{id}") { id attendanceState } }|)
+  end
+
+  defp read_status(conn, id, "JSON:API") do
+    Phoenix.ConnTest.dispatch(conn, HuddlzWeb.Endpoint, :get, "/api/json/huddlz/#{id}", %{})
+  end
+
+  defp read_status(conn, id, "GraphQL") do
+    gql_post(conn, ~s|{ getHuddl(id: "#{id}") { id status } }|)
   end
 
   defp unavailable_request(context, "anonymous"), do: Map.put(context, :conn, build_conn())

@@ -1,10 +1,10 @@
 defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
   @moduledoc """
   Stamps `join_suggestions_sent_at` and raises `:group_join_suggestion` for
-  each drop-in who held an RSVP when the huddl completed (ADR-0011).
+  each drop-in who held an RSVP when the huddl ended (ADR-0011).
 
   Invoked by the AshOban-scheduled `:suggest_joining` action about a day
-  after completion. Eligibility is checked before enqueueing and again by
+  after the huddl ends. Eligibility is checked before enqueueing and again by
   the notification orchestrator on delivery: the person must still be a
   drop-in at the group, which the `:dropped_in` relationship answers
   (public group, not joined, no

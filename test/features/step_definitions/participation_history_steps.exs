@@ -67,7 +67,7 @@ defmodule ParticipationHistorySteps do
       Ash.Seed.update!(huddl, %{
         starts_at: DateTime.add(ended_at, -1, :hour),
         ends_at: ended_at,
-        lifecycle_state: :completed
+        lifecycle_state: :published
       })
 
     Communities.record_turnout!(huddl, %{on_call: 3}, actor: owner)

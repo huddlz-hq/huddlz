@@ -118,5 +118,5 @@ stateDiagram-v2
 | Status | Condition |
 |--------|-----------|
 | `upcoming` | `starts_at > now()` |
-| `in_progress` | `starts_at <= now() <= ends_at` |
-| `completed` | `ends_at < now()` |
+| `in_progress` | `starts_at <= now() < ends_at` |
+| `completed` | `ends_at <= now()` |

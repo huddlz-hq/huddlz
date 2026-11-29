@@ -22,7 +22,7 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
     %{owner: owner, person: person, group: group}
   end
 
-  defp completed_with_rsvp(%{group: group, owner: owner, person: person}, attrs \\ []) do
+  defp ended_with_rsvp(%{group: group, owner: owner, person: person}, attrs \\ []) do
     huddl =
       generate(
         past_huddl(
@@ -30,7 +30,7 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
             group_id: group.id,
             creator_id: owner.id,
             is_private: false,
-            lifecycle_state: :completed
+            lifecycle_state: :published
           ] ++ attrs
         )
       )
@@ -39,7 +39,7 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
     |> Ash.Changeset.for_create(:rsvp, %{huddl_id: huddl.id, user_id: person.id})
     |> Ash.create!(authorize?: false)
 
-    Ash.Seed.update!(huddl, %{completed_at: DateTime.add(DateTime.utc_now(), -25, :hour)})
+    huddl
   end
 
   defp suggestions_for(person) do
@@ -50,10 +50,14 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
   end
 
   describe "due_for_join_suggestions" do
-    test "is a completed huddl a day on, once", context do
-      due = completed_with_rsvp(context)
-      fresh = completed_with_rsvp(context)
-      Ash.Seed.update!(fresh, %{completed_at: DateTime.utc_now()})
+    test "is a huddl that ended a day ago, once", context do
+      due = ended_with_rsvp(context)
+      fresh = ended_with_rsvp(context)
+
+      Ash.Seed.update!(fresh, %{
+        starts_at: DateTime.add(DateTime.utc_now(), -2, :hour),
+        ends_at: DateTime.add(DateTime.utc_now(), -1, :hour)
+      })
 
       assert [found] = Communities.huddlz_due_for_join_suggestions!(authorize?: false)
       assert found.id == due.id
@@ -66,8 +70,8 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
   describe "suggest_joining" do
     test "two huddlz of one group coming due together suggest once",
          %{person: person} = context do
-      first = completed_with_rsvp(context)
-      second = completed_with_rsvp(context)
+      first = ended_with_rsvp(context)
+      second = ended_with_rsvp(context)
 
       Communities.suggest_joining!(first, authorize?: false)
       Communities.suggest_joining!(second, authorize?: false)
@@ -78,7 +82,7 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
 
     test "records the suggestion on the person's reminder for the group",
          %{person: person, group: group} = context do
-      context |> completed_with_rsvp() |> Communities.suggest_joining!(authorize?: false)
+      context |> ended_with_rsvp() |> Communities.suggest_joining!(authorize?: false)
 
       assert {:ok, %{emailed_at: %DateTime{}, suppressed?: false}} =
                Communities.get_drop_in_reminder(group.id, actor: person)
@@ -86,7 +90,7 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
 
     test "a suspended person is passed over and keeps their one suggestion",
          %{person: person, group: group} = context do
-      huddl = completed_with_rsvp(context)
+      huddl = ended_with_rsvp(context)
       Ash.Seed.update!(person, %{suspended_at: DateTime.utc_now()})
 
       Communities.suggest_joining!(huddl, authorize?: false)
@@ -98,7 +102,7 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
     end
 
     test "a private group's drop-ins are not suggested to", %{person: person} = context do
-      huddl = completed_with_rsvp(context)
+      huddl = ended_with_rsvp(context)
       Ash.Seed.update!(context.group, %{is_public: false})
 
       Communities.suggest_joining!(huddl, authorize?: false)
@@ -108,7 +112,7 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
 
     test "an archived group's drop-ins are not suggested to",
          %{person: person, owner: owner} = context do
-      huddl = completed_with_rsvp(context)
+      huddl = ended_with_rsvp(context)
       Communities.archive_group!(context.group, actor: owner)
 
       Communities.suggest_joining!(huddl, authorize?: false)
@@ -140,7 +144,7 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
   describe "queued delivery" do
     for change <- [:dismissed, :joined, :left, :removed, :private, :archived] do
       test "does not send after #{change}", %{person: person} = context do
-        context |> completed_with_rsvp() |> Communities.suggest_joining!(authorize?: false)
+        context |> ended_with_rsvp() |> Communities.suggest_joining!(authorize?: false)
         [job] = suggestions_for(person)
 
         change_eligibility(unquote(change), context)

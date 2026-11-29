@@ -22,7 +22,7 @@ defmodule Huddlz.Communities.DropInGroupsTest do
     generate(huddl([group_id: group.id, creator_id: owner.id, is_private: false] ++ opts))
   end
 
-  defp finished(group, owner, state) do
+  defp finished(group, owner, state \\ :published) do
     generate(
       past_huddl(
         group_id: group.id,
@@ -62,18 +62,16 @@ defmodule Huddlz.Communities.DropInGroupsTest do
     assert dropped_in(ctx.person) == [ctx.group.id]
   end
 
-  test "an RSVP held when the huddl completed counts", ctx do
-    hold_rsvp(ctx.person, finished(ctx.group, ctx.owner, :completed))
+  test "an RSVP held when the huddl ended counts", ctx do
+    hold_rsvp(ctx.person, finished(ctx.group, ctx.owner))
     assert dropped_in(ctx.person) == [ctx.group.id]
   end
 
-  test "a waitlist spot at a completed huddl does not count", ctx do
-    hold_waitlist_spot(ctx.person, finished(ctx.group, ctx.owner, :completed))
+  test "a waitlist spot at an ended huddl does not count", ctx do
+    hold_waitlist_spot(ctx.person, finished(ctx.group, ctx.owner))
     assert dropped_in(ctx.person) == []
   end
 
-  # A huddl that is over stays published until the completion job records it,
-  # so the end time decides, not the lifecycle state.
   defp end_now(huddl) do
     ended_at = DateTime.add(DateTime.utc_now(), -60, :second)
 
@@ -83,7 +81,7 @@ defmodule Huddlz.Communities.DropInGroupsTest do
     })
   end
 
-  test "an RSVP still counts once the huddl has ended but is not yet completed", ctx do
+  test "an RSVP still counts the moment the huddl ends", ctx do
     huddl = upcoming(ctx.group, ctx.owner)
     Communities.rsvp_huddl!(huddl, actor: ctx.person)
     end_now(huddl)

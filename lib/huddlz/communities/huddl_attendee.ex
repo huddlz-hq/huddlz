@@ -139,7 +139,7 @@ defmodule Huddlz.Communities.HuddlAttendee do
     read :drop_in_spots do
       description """
       The actor's own spots that make them a drop-in at the given groups: an
-      RSVP on a published or completed huddl, or a waitlist spot on a huddl
+      RSVP on a published huddl, upcoming or over, or a waitlist spot on a huddl
       that has not ended yet. Which groups qualify is decided by Group's
       `:groups_for_actor` with `relationship: :dropped_in`, which states the
       same rule; this read only finds the huddlz to mention for them.
@@ -152,8 +152,8 @@ defmodule Huddlz.Communities.HuddlAttendee do
       filter expr(
                user_id == ^actor(:id) and huddl.group_id in ^arg(:group_ids) and
                  huddl.is_private == false and
-                 ((huddl.lifecycle_state in [:published, :completed] and is_nil(waitlisted_at)) or
-                    (huddl.lifecycle_state == :published and huddl.ends_at > now()))
+                 huddl.lifecycle_state == :published and
+                 (is_nil(waitlisted_at) or huddl.ends_at > now())
              )
 
       prepare build(load: [:huddl], sort: [rsvped_at: :desc])

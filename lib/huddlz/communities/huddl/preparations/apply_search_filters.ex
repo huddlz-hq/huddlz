@@ -23,10 +23,10 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
   defp apply_lifecycle_filter(query) do
     case Ash.Query.get_argument(query, :relationship) do
       relationship when relationship in [:hosting, :attending, :waitlisted] ->
-        Ash.Query.filter(query, lifecycle_state in [:published, :cancelled, :completed])
+        Ash.Query.filter(query, lifecycle_state in [:published, :cancelled])
 
       _ ->
-        Ash.Query.filter(query, lifecycle_state in [:published, :completed])
+        Ash.Query.filter(query, lifecycle_state == :published)
     end
   end
 

@@ -7,7 +7,7 @@ Issue #568 supplies change history for troubleshooting; #554 attaches browser im
 | Resources | Meaningful changes |
 | --- | --- |
 | Group | Creation, details, ownership, archival, restoration, deletion |
-| Huddl | Creation, editing, publication, cancellation, completion, turnout, deletion |
+| Huddl | Creation, editing, publication, cancellation, turnout, deletion |
 | HuddlTemplate, GroupLocation | Recurrence and address-book changes |
 | GroupMember | Joining, leaving, adding, removing, role changes |
 | GroupInvitation | Invitation, claiming, acceptance, decline, revocation, expiry |

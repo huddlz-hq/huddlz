@@ -98,10 +98,7 @@ defmodule Huddlz.Communities.HuddlPhoto do
     policy action_type([:create, :read]) do
       description "Only the huddl's creator or a confirmed attendee can share and view photos, after the huddl has ended"
 
-      forbid_unless expr(
-                      huddl.lifecycle_state == :completed or
-                        (huddl.lifecycle_state == :published and huddl.ends_at < now())
-                    )
+      forbid_unless expr(huddl.ended)
 
       authorize_if expr(huddl.creator_id == ^actor(:id))
 

@@ -30,7 +30,7 @@ defmodule Huddlz.Communities.JoinSuggestionFailureTest do
           group_id: group.id,
           creator_id: owner.id,
           is_private: false,
-          lifecycle_state: :completed
+          lifecycle_state: :published
         )
       )
 
@@ -38,7 +38,6 @@ defmodule Huddlz.Communities.JoinSuggestionFailureTest do
     |> Ash.Changeset.for_create(:rsvp, %{huddl_id: huddl.id, user_id: person.id})
     |> Ash.create!(authorize?: false)
 
-    huddl = Ash.Seed.update!(huddl, %{completed_at: DateTime.add(DateTime.utc_now(), -25, :hour)})
     Application.put_env(:huddlz, :notification_queue, FailingQueue)
 
     assert {:error, _reason} = Communities.suggest_joining(huddl, authorize?: false)

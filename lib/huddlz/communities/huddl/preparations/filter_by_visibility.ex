@@ -1,8 +1,8 @@
 defmodule Huddlz.Communities.Huddl.Preparations.FilterByVisibility do
   @moduledoc """
   Filters huddlz based on visibility and lifecycle rules:
-  - Published, completed, and cancelled public huddlz in public groups are visible to everyone
-  - Published and completed private huddlz are only visible to group members
+  - Published and cancelled public huddlz in public groups are visible to everyone, before and after they end
+  - Published private huddlz are only visible to group members
   - Drafts are visible only to their organizers
   - Private cancelled huddlz remain visible to organizers and people with RSVP history
 
@@ -30,7 +30,7 @@ defmodule Huddlz.Communities.Huddl.Preparations.FilterByVisibility do
          (is_publicly_visible == true or
             (is_private == false and group.is_public == true and
                not is_nil(group.archived_at) and exists(group.members, id == ^actor.id)))) or
-        (lifecycle_state in [:published, :completed] and
+        (lifecycle_state == :published and
            (is_publicly_visible == true or exists(group.members, id == ^actor.id))) or
         (lifecycle_state in [:draft, :cancelled] and
            (creator_id == ^actor.id or group.owner_id == ^actor.id or

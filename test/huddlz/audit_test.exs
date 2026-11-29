@@ -66,20 +66,6 @@ defmodule Huddlz.AuditTest do
     assert row.impersonator_id == admin.id
   end
 
-  test "completion is explicitly automatic", %{huddl: huddl} do
-    now = DateTime.utc_now()
-
-    Repo.update_all(from(h in Huddl, where: h.id == ^huddl.id),
-      set: [starts_at: DateTime.add(now, -7200), ends_at: DateTime.add(now, -3600)]
-    )
-
-    huddl = Ash.get!(Huddl, huddl.id, authorize?: false)
-    Communities.complete_huddl!(huddl, authorize?: false)
-    row = Enum.find(versions(huddl), &(&1.version_action_name == :complete))
-    assert row.automatic?
-    assert is_nil(row.actor_id)
-  end
-
   test "confirmed-recipient claims are automatic rather than actions by the recipient", %{
     owner: owner
   } do

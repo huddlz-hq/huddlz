@@ -61,7 +61,6 @@ defmodule CrawlableLinksSteps do
             group_id: group.id,
             creator_id: owner.id,
             title: "Public archive huddl #{day}",
-            lifecycle_state: if(day == 12, do: :completed, else: :published),
             starts_at: DateTime.add(DateTime.utc_now(), -day, :day),
             ends_at: DateTime.add(DateTime.utc_now(), -day, :day) |> DateTime.add(3600)
           )
