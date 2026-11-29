@@ -36,7 +36,7 @@ defmodule Huddlz.Communities.Huddl.Changes.LockedHuddl do
     end
   end
 
-  defp open?(%Huddl{lifecycle_state: :published, ends_at: ends_at}),
+  defp open?(%Huddl{published_at: %DateTime{}, cancelled_at: nil, ends_at: ends_at}),
     do: DateTime.after?(ends_at, DateTime.utc_now())
 
   defp open?(_huddl), do: false

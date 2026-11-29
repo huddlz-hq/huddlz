@@ -615,7 +615,7 @@ defmodule Huddlz.Notifications.HuddlLifecycleNotificationsTest do
       Oban.drain_queue(queue: :notifications)
 
       cancelled = Communities.get_huddl!(dropped.id, actor: attendee)
-      assert cancelled.lifecycle_state == :cancelled
+      assert Huddl.cancelled?(cancelled)
       assert rsvped?(dropped.id, attendee.id)
 
       assert_email_sent(fn email ->

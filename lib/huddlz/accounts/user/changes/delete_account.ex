@@ -151,7 +151,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   defp destroy_draft_huddlz(group, opts) do
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle, %{}, authorize?: false)
-    |> Ash.Query.filter(group_id == ^group.id and lifecycle_state == :draft)
+    |> Ash.Query.filter(group_id == ^group.id and not published)
     |> Ash.read!()
     |> Enum.each(fn huddl ->
       huddl

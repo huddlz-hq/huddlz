@@ -26,19 +26,19 @@ defmodule Huddlz.Communities.Huddl.Preparations.FilterByVisibility do
     |> Ash.Query.load([:group, :is_publicly_visible])
     |> Ash.Query.filter(is_nil(group.archived_at) or exists(group.members, id == ^actor.id))
     |> Ash.Query.filter(
-      (lifecycle_state == :cancelled and
+      (cancelled and
          (is_publicly_visible == true or
             (is_private == false and group.is_public == true and
                not is_nil(group.archived_at) and exists(group.members, id == ^actor.id)))) or
-        (lifecycle_state == :published and
+        (published and not cancelled and
            (is_publicly_visible == true or exists(group.members, id == ^actor.id))) or
-        (lifecycle_state in [:draft, :cancelled] and
+        ((cancelled or not published) and
            (creator_id == ^actor.id or group.owner_id == ^actor.id or
               exists(
                 group.group_members,
                 user_id == ^actor.id and role == :organizer
               ))) or
-        (lifecycle_state == :cancelled and exists(attendees, user_id == ^actor.id))
+        (cancelled and exists(attendees, user_id == ^actor.id))
     )
   end
 end

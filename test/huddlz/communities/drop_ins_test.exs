@@ -7,6 +7,7 @@ defmodule Huddlz.Communities.DropInsTest do
   use Huddlz.DataCase, async: true
 
   alias Huddlz.Communities
+  alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.HuddlAttendee
 
   setup do
@@ -25,7 +26,7 @@ defmodule Huddlz.Communities.DropInsTest do
   defp completed(group, owner, opts) do
     generate(
       past_huddl(
-        [group_id: group.id, creator_id: owner.id, is_private: false, lifecycle_state: :published] ++
+        [group_id: group.id, creator_id: owner.id, is_private: false] ++
           opts
       )
     )
@@ -62,8 +63,8 @@ defmodule Huddlz.Communities.DropInsTest do
   test "an ended published huddl does not outrank a future RSVP", %{person: person} do
     {group, owner} = public_group("Drop-ins Tuesday Runners")
 
-    ended = completed(group, owner, title: "Ended", lifecycle_state: :published)
-    assert ended.lifecycle_state == :published
+    ended = completed(group, owner, title: "Ended")
+    assert Huddl.published?(ended)
     hold_rsvp(person, ended)
     Communities.rsvp_huddl!(upcoming(group, owner, title: "Next Run"), actor: person)
 

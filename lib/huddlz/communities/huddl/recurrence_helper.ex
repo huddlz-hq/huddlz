@@ -75,7 +75,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     existing =
       source
       |> future_instances()
-      |> Enum.filter(&(&1.lifecycle_state in [:draft, :published]))
+      |> Enum.reject(&Huddl.cancelled?/1)
       |> Enum.sort_by(& &1.starts_at, DateTime)
 
     {retained, new_desired, obsolete_existing} = match_occurrences(existing, desired)
@@ -269,15 +269,15 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     |> Ash.destroy!(authorize?: false)
   end
 
-  defp remove_instance!(%{lifecycle_state: :draft} = instance, opts) do
-    destroy_instance!(instance, opts)
+  defp remove_instance!(%{cancelled_at: %DateTime{}}, _opts), do: :ok
+
+  defp remove_instance!(%{published_at: nil} = draft, opts) do
+    destroy_instance!(draft, opts)
   end
 
-  defp remove_instance!(%{lifecycle_state: :published} = instance, opts) do
-    Communities.cancel_huddl!(instance, nil, opts)
+  defp remove_instance!(published, opts) do
+    Communities.cancel_huddl!(published, nil, opts)
   end
-
-  defp remove_instance!(%{lifecycle_state: :cancelled}, _actor), do: :ok
 
   # Updates a kept instance in place via the :update action with
   # edit_type "instance", so the per-instance update notification emails this
@@ -304,7 +304,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       base
       |> Map.put(:group_id, source.group_id)
       |> Map.put(:huddl_template_id, template.id)
-      |> Map.put(:lifecycle_state, source.lifecycle_state)
+      |> Map.put(:draft, Huddl.draft?(source))
     else
       base
     end

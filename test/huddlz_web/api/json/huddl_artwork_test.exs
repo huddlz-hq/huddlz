@@ -57,15 +57,14 @@ defmodule HuddlzWeb.Api.Json.HuddlArtworkTest do
     for opts <- [
           [group_id: public_group.id, is_private: true],
           [group_id: private_group.id],
-          [group_id: public_group.id, lifecycle_state: :draft],
-          [group_id: public_group.id, lifecycle_state: :cancelled, is_private: true]
+          [group_id: public_group.id, draft: true],
+          [group_id: public_group.id, cancelled: true, is_private: true]
         ] do
-      huddl =
-        generate(
-          huddl(Keyword.delete(opts, :lifecycle_state) ++ [actor: owner, thumbnail_url: nil])
-        )
+      {cancelled?, opts} = Keyword.pop(opts, :cancelled, false)
+      huddl = generate(huddl(opts ++ [actor: owner, thumbnail_url: nil]))
 
-      huddl = Ash.Seed.update!(huddl, %{lifecycle_state: opts[:lifecycle_state] || :published})
+      huddl =
+        if cancelled?, do: Huddlz.Communities.cancel_huddl!(huddl, nil, actor: owner), else: huddl
 
       Ash.Seed.seed!(Huddlz.Communities.HuddlCoverImage, %{
         huddl_id: huddl.id,

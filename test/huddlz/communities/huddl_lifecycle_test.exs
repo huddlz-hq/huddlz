@@ -30,7 +30,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
   test "a draft is private to organizers and excluded from discovery", context do
     draft = create_draft(context)
 
-    assert draft.lifecycle_state == :draft
+    assert Huddl.draft?(draft)
     assert draft.published_at == nil
     assert draft.published_by_id == nil
     assert {:error, _error} = Communities.get_huddl(draft.id, actor: context.member)
@@ -62,7 +62,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
              Communities.publish_huddl(draft, actor: context.member)
 
     assert {:ok, published} = Communities.publish_huddl(draft, actor: context.owner)
-    assert published.lifecycle_state == :published
+    assert Huddl.published?(published)
     assert %DateTime{} = published.published_at
     assert published.published_by_id == context.owner.id
 
@@ -79,7 +79,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
     assert {:ok, cancelled} =
              Communities.cancel_huddl(huddl, "Venue lost power", actor: context.owner)
 
-    assert cancelled.lifecycle_state == :cancelled
+    assert Huddl.cancelled?(cancelled)
     assert cancelled.cancellation_reason == "Venue lost power"
     assert %DateTime{} = cancelled.cancelled_at
     assert cancelled.cancelled_by_id == context.owner.id
@@ -134,7 +134,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
              Communities.publish_huddl(draft, actor: context.owner)
 
     assert Exception.message(error) =~ "already ended"
-    assert Communities.get_huddl!(draft.id, actor: context.owner).lifecycle_state == :draft
+    assert Huddl.draft?(Communities.get_huddl!(draft.id, actor: context.owner))
     assert notification_count(context.member.id, :huddl_new) == 0
   end
 
@@ -168,7 +168,6 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
         is_private: false,
         group_id: context.group.id,
         creator_id: context.owner.id,
-        lifecycle_state: :published,
         published_at: DateTime.add(now, -3, :hour),
         published_by_id: context.owner.id
       })
@@ -196,7 +195,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
           group_id: context.group.id,
           creator_id: context.owner.id,
           huddl_template_id: template.id,
-          lifecycle_state: :draft,
+          draft: true,
           date: Date.add(Date.utc_today(), 2)
         )
       )
@@ -207,13 +206,15 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
           group_id: context.group.id,
           creator_id: context.owner.id,
           huddl_template_id: template.id,
-          lifecycle_state: :draft,
+          draft: true,
           date: Date.add(Date.utc_today(), 9)
         )
       )
 
     assert {:ok, _published} = Communities.publish_huddl(source, actor: context.owner)
-    assert Communities.get_huddl!(future.id, actor: context.owner).lifecycle_state == :draft
+
+    assert Huddl.draft?(Communities.get_huddl!(future.id, actor: context.owner))
+
     assert notification_count(context.member.id, "huddl_new") == 1
   end
 
@@ -249,7 +250,6 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
         is_private: false,
         group_id: context.group.id,
         creator_id: context.owner.id,
-        lifecycle_state: :published,
         published_at: DateTime.add(now, -3, :hour),
         published_by_id: context.owner.id
       })
@@ -257,7 +257,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
     ended = Communities.get_huddl!(ended.id, actor: context.owner, load: [:status])
 
     assert ended.status == :completed
-    assert ended.lifecycle_state == :published
+    assert Huddl.published?(ended)
 
     assert {:ok, past} =
              Communities.get_past_group_huddlz(context.group.id, actor: context.owner)
@@ -294,7 +294,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
 
     assert tasks
            |> Task.await_many()
-           |> Enum.all?(&match?({:ok, %{lifecycle_state: :published}}, &1))
+           |> Enum.all?(&match?({:ok, %{published_at: %DateTime{}}}, &1))
 
     assert notification_count(context.member.id, "huddl_new") == 1
   end
@@ -304,7 +304,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
       huddl(
         group_id: context.group.id,
         creator_id: context.owner.id,
-        lifecycle_state: :draft
+        draft: true
       )
     )
   end

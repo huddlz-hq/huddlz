@@ -102,7 +102,7 @@ defmodule AdminCopiesSteps do
   end
 
   step "{string} made a draft copy in {string}", %{args: [email, group_name]} = context do
-    copied = copy(email, upcoming_huddl(group_name, email), %{lifecycle_state: :draft})
+    copied = copy(email, upcoming_huddl(group_name, email), %{draft: true})
     Map.put(context, :last_copy, copied)
   end
 
@@ -190,8 +190,7 @@ defmodule AdminCopiesSteps do
         group_location_id: address_book_location_id(group.id),
         time_zone: group.time_zone,
         starts_at: DateTime.add(ends_at, -2, :hour),
-        ends_at: ends_at,
-        lifecycle_state: :published
+        ends_at: ends_at
       )
     )
   end

@@ -127,9 +127,7 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
       # ended, cancelled huddl and isolates the cancellation branch of the
       # policy's `forbid_unless`, distinct from the "before huddl ends" test.
       cancelled_huddl =
-        generate(
-          past_huddl(group_id: group.id, creator_id: owner.id, lifecycle_state: :cancelled)
-        )
+        generate(past_huddl(group_id: group.id, creator_id: owner.id, cancelled: true))
 
       attrs = %{
         filename: "photo.jpg",

@@ -895,7 +895,6 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
           is_private: false,
           group_id: group.id,
           creator_id: owner.id,
-          lifecycle_state: :published,
           published_at: DateTime.add(now, -3, :hour),
           published_by_id: owner.id
         })
@@ -969,7 +968,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
             is_private: false,
             group_id: group.id,
             huddl_template_id: template.id,
-            lifecycle_state: :draft
+            draft: true
           },
           actor: owner
         )
@@ -1000,7 +999,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
           huddl(
             group_id: group.id,
             creator_id: owner.id,
-            lifecycle_state: :draft
+            draft: true
           )
         )
 
@@ -1058,7 +1057,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       refute_has(session, "a", text: "Edit huddl")
 
       reloaded = Communities.get_huddl!(huddl.id, actor: member)
-      assert reloaded.lifecycle_state == :cancelled
+      assert Huddl.cancelled?(reloaded)
       assert length(Communities.list_huddl_attendees!(huddl.id, actor: owner)) == 2
     end
   end

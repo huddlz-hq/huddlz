@@ -1458,7 +1458,8 @@ defmodule HuddlzWeb.HuddlLive.Show do
     until_end = DateTime.diff(huddl.ends_at, DateTime.utc_now(), :millisecond)
 
     timer =
-      if connected?(socket) and huddl.lifecycle_state == :published and until_end > 0 and
+      if connected?(socket) and Huddl.published?(huddl) and not Huddl.cancelled?(huddl) and
+           until_end > 0 and
            until_end < @end_refresh_horizon do
         Process.send_after(self(), {:huddl_ended, huddl.id}, until_end + @end_refresh_margin)
       end
@@ -1507,7 +1508,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     )
     |> assign(
       :can_publish_huddl,
-      Group.active?(huddl.group) && huddl.lifecycle_state == :draft &&
+      Group.active?(huddl.group) && Huddl.draft?(huddl) &&
         Communities.can_publish_huddl?(user, huddl)
     )
     |> assign(

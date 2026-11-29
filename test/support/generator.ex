@@ -304,7 +304,7 @@ defmodule Huddlz.Generator do
         group_id: group_id,
         creator_id: creator_id
       },
-      overrides: opts
+      overrides: seeded_lifecycle(opts, default_starts_at)
     )
   end
 
@@ -408,11 +408,11 @@ defmodule Huddlz.Generator do
         event_type: :in_person,
         group_location_id: group_location_id,
         is_private: false,
-        lifecycle_state: :published,
         huddl_template_id: nil,
         is_recurring: false,
         max_attendees: nil,
-        copied_from_id: nil
+        copied_from_id: nil,
+        draft: false
       ],
       overrides: opts,
       actor: actor
@@ -519,8 +519,21 @@ defmodule Huddlz.Generator do
         group_id: group_id,
         creator_id: creator_id
       },
-      overrides: opts
+      overrides: seeded_lifecycle(opts, default_starts_at)
     )
+  end
+
+  # A seeded huddl was published before it started unless it is a draft
+  # (`draft: true`); `cancelled: true` calls it off as well.
+  defp seeded_lifecycle(opts, default_starts_at) do
+    {draft?, opts} = Keyword.pop(opts, :draft, false)
+    {cancelled?, opts} = Keyword.pop(opts, :cancelled, false)
+    now = DateTime.utc_now()
+    earliest = Enum.min([opts[:starts_at] || default_starts_at, now], DateTime)
+
+    opts
+    |> Keyword.put_new(:published_at, if(!draft?, do: DateTime.add(earliest, -1, :day)))
+    |> Keyword.put_new(:cancelled_at, if(cancelled?, do: now))
   end
 
   # Helper function to generate random hex color

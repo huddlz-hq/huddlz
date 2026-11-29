@@ -339,7 +339,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       assert_path(session, ~p"/groups/#{group.slug}/huddlz/#{draft.id}")
       assert_has(session, ".hero .eyebrow", text: "Draft")
       assert_has(session, "#publish-huddl", text: "Publish huddl")
-      assert draft.lifecycle_state == :draft
+      assert Huddl.draft?(draft)
       assert draft.published_at == nil
     end
 

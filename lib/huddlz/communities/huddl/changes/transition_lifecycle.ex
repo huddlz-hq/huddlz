@@ -30,10 +30,17 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
     apply_transition(changeset, current, target, actor_id)
   end
 
-  defp apply_transition(changeset, %{lifecycle_state: :draft} = draft, :published, actor_id) do
+  # A cancelled huddl keeps its publication, so cancellation is matched first.
+  defp apply_transition(changeset, %{cancelled_at: %DateTime{}} = current, :cancelled, _actor_id),
+    do: reflect_current_lifecycle(changeset, current)
+
+  defp apply_transition(changeset, %{cancelled_at: %DateTime{}}, :published, _actor_id) do
+    Ash.Changeset.add_error(changeset, "A cancelled huddl cannot be published.")
+  end
+
+  defp apply_transition(changeset, %{published_at: nil} = draft, :published, actor_id) do
     if DateTime.after?(draft.ends_at, DateTime.utc_now()) do
       changeset
-      |> Ash.Changeset.force_change_attribute(:lifecycle_state, :published)
       |> Ash.Changeset.force_change_attribute(:published_at, DateTime.utc_now())
       |> Ash.Changeset.force_change_attribute(:published_by_id, actor_id)
       |> Ash.Changeset.put_context(:lifecycle_transition, :published)
@@ -45,32 +52,15 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
     end
   end
 
-  defp apply_transition(
-         changeset,
-         %{lifecycle_state: :published} = current,
-         :published,
-         _actor_id
-       ),
-       do: reflect_current_lifecycle(changeset, current)
-
-  defp apply_transition(changeset, %{lifecycle_state: :published} = huddl, :cancelled, actor_id) do
-    cancel_before_end(changeset, huddl, actor_id)
-  end
-
-  defp apply_transition(
-         changeset,
-         %{lifecycle_state: :cancelled} = current,
-         :cancelled,
-         _actor_id
-       ),
-       do: reflect_current_lifecycle(changeset, current)
-
-  defp apply_transition(changeset, %{lifecycle_state: :cancelled}, :published, _actor_id) do
-    Ash.Changeset.add_error(changeset, "A cancelled huddl cannot be published.")
-  end
-
-  defp apply_transition(changeset, %{lifecycle_state: :draft}, :cancelled, _actor_id) do
+  defp apply_transition(changeset, %{published_at: nil}, :cancelled, _actor_id) do
     Ash.Changeset.add_error(changeset, "Delete an unpublished draft instead of cancelling it.")
+  end
+
+  defp apply_transition(changeset, published, :published, _actor_id),
+    do: reflect_current_lifecycle(changeset, published)
+
+  defp apply_transition(changeset, published, :cancelled, actor_id) do
+    cancel_before_end(changeset, published, actor_id)
   end
 
   defp cancel_before_end(changeset, huddl, actor_id) do
@@ -83,7 +73,6 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
 
   defp apply_cancellation(changeset, actor_id) do
     changeset
-    |> Ash.Changeset.force_change_attribute(:lifecycle_state, :cancelled)
     |> Ash.Changeset.force_change_attribute(:cancelled_at, DateTime.utc_now())
     |> Ash.Changeset.force_change_attribute(:cancelled_by_id, actor_id)
     |> Ash.Changeset.force_change_attribute(
@@ -96,7 +85,6 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
   defp reflect_current_lifecycle(changeset, current) do
     Enum.reduce(
       [
-        :lifecycle_state,
         :published_at,
         :published_by_id,
         :cancelled_at,

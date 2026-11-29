@@ -49,7 +49,7 @@ defmodule OrganizerHuddlzSteps do
           group_id: group.id,
           creator_id: host.id,
           is_private: false,
-          lifecycle_state: :draft,
+          draft: true,
           date: Date.add(eastern_today(), 4),
           actor: host
         )

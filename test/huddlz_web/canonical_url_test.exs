@@ -71,7 +71,7 @@ defmodule HuddlzWeb.CanonicalURLTest do
       for {group, opts} <- [
             {public_group, [is_private: true]},
             {private_group, []},
-            {public_group, [lifecycle_state: :draft]}
+            {public_group, [draft: true]}
           ] do
         huddl =
           generate(

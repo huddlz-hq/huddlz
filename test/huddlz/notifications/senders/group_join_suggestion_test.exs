@@ -24,8 +24,7 @@ defmodule Huddlz.Notifications.Senders.GroupJoinSuggestionTest do
           title: "Long Run",
           group_id: group.id,
           creator_id: owner.id,
-          is_private: false,
-          lifecycle_state: :published
+          is_private: false
         )
       )
 
@@ -100,8 +99,7 @@ defmodule Huddlz.Notifications.Senders.GroupJoinSuggestionTest do
         past_huddl(
           title: "<script>x</script>",
           group_id: group.id,
-          creator_id: owner.id,
-          lifecycle_state: :published
+          creator_id: owner.id
         )
       )
 

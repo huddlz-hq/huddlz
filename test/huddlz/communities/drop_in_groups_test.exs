@@ -22,15 +22,8 @@ defmodule Huddlz.Communities.DropInGroupsTest do
     generate(huddl([group_id: group.id, creator_id: owner.id, is_private: false] ++ opts))
   end
 
-  defp finished(group, owner, state \\ :published) do
-    generate(
-      past_huddl(
-        group_id: group.id,
-        creator_id: owner.id,
-        is_private: false,
-        lifecycle_state: state
-      )
-    )
+  defp finished(group, owner, opts \\ []) do
+    generate(past_huddl([group_id: group.id, creator_id: owner.id, is_private: false] ++ opts))
   end
 
   defp hold_rsvp(person, huddl) do
@@ -100,7 +93,7 @@ defmodule Huddlz.Communities.DropInGroupsTest do
   end
 
   test "a cancelled huddl does not count", ctx do
-    hold_rsvp(ctx.person, finished(ctx.group, ctx.owner, :cancelled))
+    hold_rsvp(ctx.person, finished(ctx.group, ctx.owner, cancelled: true))
     assert dropped_in(ctx.person) == []
   end
 

@@ -170,7 +170,7 @@ defmodule Huddlz.AuditTest do
   end
 
   test "deleting a huddl retains its versions and deletion", %{owner: owner, group: group} do
-    huddl = generate(huddl(group_id: group.id, actor: owner, lifecycle_state: :draft))
+    huddl = generate(huddl(group_id: group.id, actor: owner, draft: true))
     Ash.destroy!(huddl, actor: owner)
     versions = versions(huddl)
     assert Enum.any?(versions, &(&1.version_action_type == :create))

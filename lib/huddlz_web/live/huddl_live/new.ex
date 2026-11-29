@@ -310,13 +310,12 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   @impl true
   def handle_event("save", %{"form" => params} = event_params, socket) do
-    lifecycle_state =
-      if event_params["intent"] == "draft", do: "draft", else: "published"
+    draft? = event_params["intent"] == "draft"
 
     params =
       params
       |> Map.put("group_id", socket.assigns.group.id)
-      |> Map.put("lifecycle_state", lifecycle_state)
+      |> Map.put("draft", draft?)
       |> put_copy_params(socket.assigns)
       |> inject_saved_location_params(
         socket.assigns[:selected_location],
@@ -331,13 +330,11 @@ defmodule HuddlzWeb.HuddlLive.New do
          ) do
       {:ok, huddl} ->
         {message, path} =
-          case huddl.lifecycle_state do
-            :draft ->
-              {"Draft saved. Publish it when you are ready.",
-               ~p"/groups/#{socket.assigns.group.slug}/huddlz/#{huddl.id}"}
-
-            :published ->
-              {"Huddl created successfully!", ~p"/groups/#{socket.assigns.group.slug}"}
+          if Huddl.draft?(huddl) do
+            {"Draft saved. Publish it when you are ready.",
+             ~p"/groups/#{socket.assigns.group.slug}/huddlz/#{huddl.id}"}
+          else
+            {"Huddl created successfully!", ~p"/groups/#{socket.assigns.group.slug}"}
           end
 
         {:noreply,

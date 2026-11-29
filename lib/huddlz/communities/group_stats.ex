@@ -312,7 +312,7 @@ defmodule Huddlz.Communities.GroupStats do
       HuddlAttendee
       |> Ash.Query.filter(
         huddl.group_id == ^group.id and not is_nil(waitlisted_at) and
-          huddl.lifecycle_state == :published and huddl.ends_at > ^now
+          huddl.published and not huddl.cancelled and huddl.ends_at > ^now
       )
       |> Ash.Query.load(huddl: [:title])
       |> Ash.read!(authorize?: false)

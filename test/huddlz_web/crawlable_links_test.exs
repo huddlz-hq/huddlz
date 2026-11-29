@@ -75,7 +75,7 @@ defmodule HuddlzWeb.CrawlableLinksTest do
       for {target, attrs} <- [
             {group, [is_private: true]},
             {private_group, []},
-            {group, [lifecycle_state: :draft]}
+            {group, [draft: true]}
           ] do
         generate(huddl([group_id: target.id, actor: owner] ++ attrs))
       end
@@ -117,7 +117,7 @@ defmodule HuddlzWeb.CrawlableLinksTest do
     public = generate(past_huddl(group_id: group.id, creator_id: owner.id))
 
     hidden =
-      for attrs <- [[is_private: true], [lifecycle_state: :draft], [lifecycle_state: :cancelled]] do
+      for attrs <- [[is_private: true], [draft: true], [cancelled: true]] do
         generate(past_huddl([group_id: group.id, creator_id: owner.id] ++ attrs))
       end
 

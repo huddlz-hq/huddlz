@@ -31,6 +31,20 @@ defmodule ScheduleHuddlApiSteps do
     schedule(context, api, DateTime.add(DateTime.utc_now(), 1, :hour))
   end
 
+  step "I save a draft virtual huddl through {string} starting an hour from now",
+       %{args: [api]} = context do
+    schedule(context, api, DateTime.add(DateTime.utc_now(), 1, :hour), %{"draft" => true})
+  end
+
+  step "that huddl is {string}", %{args: [status]} = context do
+    assert [huddl] = group_huddlz(context)
+
+    assert Ash.load!(huddl, :status, actor: context.owner).status ==
+             String.to_existing_atom(status)
+
+    context
+  end
+
   step "the huddl is refused because {string} {string}", %{args: [field, message]} = context do
     errors = refusal_errors(context)
 
@@ -51,7 +65,7 @@ defmodule ScheduleHuddlApiSteps do
     context
   end
 
-  defp schedule(context, api, starts_at) do
+  defp schedule(context, api, starts_at, extra \\ %{}) do
     starts_at = DateTime.truncate(starts_at, :second)
 
     attributes = %{
@@ -63,7 +77,7 @@ defmodule ScheduleHuddlApiSteps do
       "ends_at" => DateTime.to_iso8601(DateTime.add(starts_at, 1, :hour))
     }
 
-    response = request(context.conn, api, attributes)
+    response = request(context.conn, api, Map.merge(attributes, extra))
     Map.merge(context, %{response: response, api: api, starts_at: starts_at})
   end
 
@@ -118,6 +132,6 @@ defmodule ScheduleHuddlApiSteps do
   defp group_huddlz(context) do
     Huddl
     |> Ash.Query.filter(group_id == ^context.group.id)
-    |> Ash.read!(authorize?: false)
+    |> Ash.read!(actor: context.owner)
   end
 end

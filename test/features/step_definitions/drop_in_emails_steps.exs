@@ -156,7 +156,7 @@ defmodule DropInEmailsSteps do
   # Time passing: every ended huddl ended that many hours earlier.
   defp move_ended_huddlz_back(hours) do
     Huddl
-    |> Ash.Query.filter(lifecycle_state == :published and ends_at <= now())
+    |> Ash.Query.filter(ended)
     |> Ash.read!(authorize?: false)
     |> Enum.each(fn huddl ->
       Ash.Seed.update!(huddl, %{

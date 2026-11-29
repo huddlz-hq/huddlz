@@ -190,7 +190,7 @@ defmodule GroupArchivalSteps do
           group_id: group.id,
           actor: owner,
           title: title,
-          lifecycle_state: :draft
+          draft: true
         )
       )
 

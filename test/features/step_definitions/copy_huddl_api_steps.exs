@@ -37,7 +37,6 @@ defmodule CopyHuddlApiSteps do
           is_private: false,
           starts_at: starts_at,
           ends_at: DateTime.add(starts_at, 120, :minute),
-          lifecycle_state: :published,
           group_id: group.id,
           creator_id: owner.id
         )
@@ -99,7 +98,7 @@ defmodule CopyHuddlApiSteps do
     {owner, group} = organized_group()
     source = generate(huddl(title: title, group_id: group.id, actor: owner))
     source = Communities.cancel_huddl!(source, nil, actor: owner)
-    assert source.lifecycle_state == :cancelled
+    assert Huddl.cancelled?(source)
     organizer_context(context, owner, group, source)
   end
 
@@ -114,12 +113,12 @@ defmodule CopyHuddlApiSteps do
           description: @description,
           group_id: group.id,
           actor: owner,
-          lifecycle_state: :draft,
+          draft: true,
           max_attendees: 12
         )
       )
 
-    assert source.lifecycle_state == :draft
+    assert Huddl.draft?(source)
     assert source.is_private
     organizer_context(context, owner, group, source)
   end
@@ -136,8 +135,7 @@ defmodule CopyHuddlApiSteps do
           group_id: group.id,
           group_location_id: address_book_location_id(group.id),
           time_zone: group.time_zone,
-          creator_id: owner.id,
-          lifecycle_state: :published
+          creator_id: owner.id
         )
       )
 
@@ -425,7 +423,7 @@ defmodule CopyHuddlApiSteps do
 
   step "the copy is scheduled", context do
     %{copy: copy} = copied(context)
-    assert copy.lifecycle_state == :published
+    assert Huddl.published?(copy)
     assert is_nil(copy.cancelled_at)
     context
   end

@@ -164,7 +164,7 @@ defmodule CopyHuddlSteps do
     source = context.source
 
     assert copy.title == title
-    assert copy.lifecycle_state == :published
+    assert Huddl.published?(copy)
     assert local_date(copy) == CopySuggestion.date(source)
     assert local_start(copy) == local_start(source)
 
@@ -183,7 +183,7 @@ defmodule CopyHuddlSteps do
     source = context.source
     reloaded = Ash.get!(Huddl, source.id, actor: context.owner, authorize?: false)
 
-    for field <- [:title, :starts_at, :ends_at, :lifecycle_state, :group_location_id] do
+    for field <- [:title, :starts_at, :ends_at, :published_at, :cancelled_at, :group_location_id] do
       assert Map.get(reloaded, field) == Map.get(source, field), "#{field} changed"
     end
 

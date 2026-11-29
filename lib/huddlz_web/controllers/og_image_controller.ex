@@ -16,11 +16,13 @@ defmodule HuddlzWeb.OgImageController do
   end
 
   def huddl(conn, %{"id" => id}) do
-    with {:ok, huddl} <- Communities.get_huddl(id, load: [:status, :group], actor: nil),
-         true <- shareable?(huddl) do
-      send_card(conn, OgImage.etag(huddl), fn -> OgImage.huddl_card(huddl) end, "huddl #{id}")
-    else
-      _ -> send_resp(conn, 404, "Not found")
+    # Read as an anonymous viewer, so only a publicly visible huddl comes back.
+    case Communities.get_huddl(id, load: [:status, :group], actor: nil) do
+      {:ok, huddl} ->
+        send_card(conn, OgImage.etag(huddl), fn -> OgImage.huddl_card(huddl) end, "huddl #{id}")
+
+      _ ->
+        send_resp(conn, 404, "Not found")
     end
   end
 
@@ -61,10 +63,4 @@ defmodule HuddlzWeb.OgImageController do
     Logger.error("Could not draw the preview card for #{subject}: #{inspect(reason)}")
     conn |> delete_resp_header("cache-control") |> send_resp(500, "Preview unavailable")
   end
-
-  defp shareable?(%{is_private: false, group: %{is_public: true}, lifecycle_state: state})
-       when state in [:published, :cancelled],
-       do: true
-
-  defp shareable?(_huddl), do: false
 end

@@ -29,8 +29,7 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
           [
             group_id: group.id,
             creator_id: owner.id,
-            is_private: false,
-            lifecycle_state: :published
+            is_private: false
           ] ++ attrs
         )
       )

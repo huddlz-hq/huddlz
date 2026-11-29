@@ -74,7 +74,7 @@ defmodule AccountDeletionSteps do
         ends_at: ends_at,
         event_type: :virtual,
         virtual_link: "https://example.com/draft",
-        lifecycle_state: :draft,
+        draft: true,
         group_id: group.id
       },
       actor: host
@@ -253,7 +253,7 @@ defmodule AccountDeletionSteps do
   end
 
   step "the huddl {string} is cancelled", %{args: [title]} = context do
-    assert find_huddl(title).lifecycle_state == :cancelled
+    assert Huddl.cancelled?(find_huddl(title))
     context
   end
 

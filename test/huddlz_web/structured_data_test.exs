@@ -162,7 +162,7 @@ defmodule HuddlzWeb.StructuredDataTest do
       for {target_group, opts} <- [
             {group, [is_private: true]},
             {private_group, []},
-            {group, [lifecycle_state: :draft]}
+            {group, [draft: true]}
           ] do
         huddl = generate(huddl([actor: owner, group_id: target_group.id] ++ opts))
         ~p"/groups/#{target_group.slug}/huddlz/#{huddl.id}"
@@ -307,7 +307,6 @@ defmodule HuddlzWeb.StructuredDataTest do
         past_huddl(
           group_id: group.id,
           creator_id: owner.id,
-          lifecycle_state: :published,
           starts_at: ~U[2025-07-20 16:00:00Z],
           ends_at: ~U[2025-07-20 17:00:00Z]
         )
