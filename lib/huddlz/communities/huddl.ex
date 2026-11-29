@@ -1289,21 +1289,23 @@ defmodule Huddlz.Communities.Huddl do
       calculation expr(
                     group.owner_id == ^actor(:id) or
                       exists(group.group_members, user_id == ^actor(:id) and role == :organizer) or
-                      (lifecycle_state == :published and
+                      (lifecycle_state == :published and ends_at > now() and
                          exists(attendees, user_id == ^actor(:id) and is_nil(waitlisted_at)))
                   )
     end
 
     calculate :visible_virtual_link, :string do
       description """
-      Returns the virtual link for published huddlz only to group organizers or
-      actors with a confirmed RSVP. Waitlisted attendance rows do not grant access.
+      Returns the virtual link for published huddlz that have not ended, only to
+      group organizers or actors with a confirmed RSVP. Waitlisted attendance rows
+      do not grant access.
       """
 
       public? true
 
       calculation expr(
-                    if lifecycle_state == :published and can_read_virtual_link do
+                    if lifecycle_state == :published and ends_at > now() and
+                         can_read_virtual_link do
                       virtual_link
                     else
                       nil
