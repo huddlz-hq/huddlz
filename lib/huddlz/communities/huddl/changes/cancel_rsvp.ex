@@ -34,7 +34,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CancelRsvp do
   defp cancel(cs, user_id) do
     # Lock the huddl row up front so the freed seat and any waitlist
     # promotion serialize against concurrent RSVP/waitlist transactions.
-    case LockedHuddl.fetch(cs.data.id) do
+    case LockedHuddl.fetch_open(cs.data.id) do
       {:ok, %Huddl{}} -> cancel_locked(cs, user_id)
       error -> LockedHuddl.add_read_error(cs, error)
     end

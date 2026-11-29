@@ -49,6 +49,9 @@ config :huddlz, Oban,
   ],
   repo: Huddlz.Repo,
   plugins: [
+    # Finished, cancelled and discarded jobs are kept for a week, long enough
+    # to see what a failing job said, and then removed.
+    {Oban.Plugins.Pruner, max_age: 60 * 60 * 24 * 7},
     {Oban.Plugins.Cron,
      crontab: [
        {"@reboot", Huddlz.Sitemaps.Refresh},

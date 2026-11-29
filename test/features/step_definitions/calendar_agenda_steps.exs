@@ -76,11 +76,7 @@ defmodule CalendarAgendaSteps do
         )
       )
 
-    for huddl <- [past, upcoming] do
-      huddl
-      |> Ash.Changeset.for_update(:rsvp, %{}, actor: attendee)
-      |> Ash.update!()
-    end
+    for huddl <- [past, upcoming], do: hold_rsvp!(huddl, attendee)
 
     context
   end

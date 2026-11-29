@@ -32,7 +32,7 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
       group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
       huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
 
-      Communities.rsvp_huddl!(huddl, actor: attendee)
+      attended!(huddl, attendee)
 
       attrs = %{
         filename: "photo.jpg",
@@ -215,7 +215,7 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
       attendee = generate(user(role: :user))
       group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
       huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
-      Communities.rsvp_huddl!(huddl, actor: attendee)
+      attended!(huddl, attendee)
 
       {:ok, photo} =
         Communities.create_huddl_photo(
@@ -237,7 +237,7 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
       attendee = generate(user(role: :user))
       group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
       huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
-      Communities.rsvp_huddl!(huddl, actor: attendee)
+      attended!(huddl, attendee)
 
       {:ok, photo} =
         Communities.create_huddl_photo(
@@ -260,8 +260,8 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
       other_attendee = generate(user(role: :user))
       group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
       huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
-      Communities.rsvp_huddl!(huddl, actor: uploader)
-      Communities.rsvp_huddl!(huddl, actor: other_attendee)
+      attended!(huddl, uploader)
+      attended!(huddl, other_attendee)
 
       {:ok, photo} =
         Communities.create_huddl_photo(

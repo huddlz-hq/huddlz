@@ -68,7 +68,7 @@ defmodule RecentActivitySteps do
     person = find_user(name)
     huddl = find_huddl(title)
 
-    Communities.rsvp_huddl!(huddl, actor: person)
+    hold_rsvp!(huddl, person)
     backdate_latest(huddl, person, :rsvped, ago(amount, unit))
     context
   end
@@ -78,7 +78,7 @@ defmodule RecentActivitySteps do
     person = find_user(name)
     huddl = find_huddl(title)
 
-    Communities.cancel_rsvp_huddl!(huddl, actor: person)
+    withdraw_rsvp!(huddl, person)
     backdate_latest(huddl, person, :cancelled_rsvp, ago(amount, unit))
     context
   end

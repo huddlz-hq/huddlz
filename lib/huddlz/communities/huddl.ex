@@ -77,7 +77,7 @@ defmodule Huddlz.Communities.Huddl do
       :lifecycle_state,
       :published_at,
       :cancelled_at,
-      :completed_at,
+      :status,
       :cancellation_reason,
       :inserted_at,
       :image_url,
@@ -111,6 +111,13 @@ defmodule Huddlz.Communities.Huddl do
 
   field_policies do
     private_fields :include
+
+    # Background jobs act for nobody, so no rule below would let them read a
+    # restricted field, and an audit snapshot cannot be built from a record
+    # with fields missing. They read the whole huddl.
+    field_policy_bypass :* do
+      authorize_if AshOban.Checks.AshObanInteraction
+    end
 
     field_policy :virtual_link do
       authorize_if expr(can_read_virtual_link)
@@ -168,9 +175,8 @@ defmodule Huddlz.Communities.Huddl do
     check_constraints do
       check_constraint :lifecycle_state,
                        "huddlz_valid_lifecycle_state",
-                       check:
-                         "lifecycle_state IN ('draft', 'published', 'cancelled', 'completed')",
-                       message: "must be draft, published, cancelled, or completed"
+                       check: "lifecycle_state IN ('draft', 'published', 'cancelled')",
+                       message: "must be draft, published, or cancelled"
     end
   end
 
@@ -194,15 +200,6 @@ defmodule Huddlz.Communities.Huddl do
         scheduler_module_name Huddlz.Notifications.Workers.HuddlReminder1hScheduler
       end
 
-      trigger :complete_huddl do
-        action :complete
-        read_action :due_for_completion
-        scheduler_cron "*/2 * * * *"
-        queue :default
-        worker_module_name Huddlz.Communities.Workers.CompleteHuddl
-        scheduler_module_name Huddlz.Communities.Workers.CompleteHuddlScheduler
-      end
-
       trigger :suggest_joining do
         action :suggest_joining
         read_action :due_for_join_suggestions
@@ -215,7 +212,8 @@ defmodule Huddlz.Communities.Huddl do
   end
 
   paper_trail do
-    ignore_actions [:send_24h_reminder, :send_1h_reminder]
+    # Delivery stamps are bookkeeping, not history.
+    ignore_actions [:send_24h_reminder, :send_1h_reminder, :suggest_joining]
     change_tracking_mode :snapshot
     store_action_name? true
     reference_source? false
@@ -362,14 +360,6 @@ defmodule Huddlz.Communities.Huddl do
       change {Huddlz.Communities.Huddl.Changes.TransitionLifecycle, to: :cancelled}
       change Huddlz.Communities.Huddl.Changes.NotifyCancelled
       change Huddlz.Communities.Huddl.Changes.PlanSocialPosts
-    end
-
-    update :complete do
-      description "Persist completion after a published huddl ends."
-      require_atomic? false
-      change Huddlz.Audit.MarkAutomatic
-
-      change {Huddlz.Communities.Huddl.Changes.TransitionLifecycle, to: :completed}
     end
 
     update :record_turnout do
@@ -520,10 +510,7 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     read :past do
-      filter expr(
-               lifecycle_state == :completed or
-                 (lifecycle_state == :published and ends_at < now())
-             )
+      filter expr(ended)
 
       prepare Huddlz.Communities.Huddl.Preparations.FilterByVisibility
       prepare build(sort: [starts_at: :desc])
@@ -618,9 +605,7 @@ defmodule Huddlz.Communities.Huddl do
 
       filter expr(
                group_id == ^arg(:group_id) and
-                 ((lifecycle_state == :cancelled and not is_nil(group.archived_at)) or
-                    lifecycle_state == :completed or
-                    (lifecycle_state == :published and ends_at < now()))
+                 ((lifecycle_state == :cancelled and not is_nil(group.archived_at)) or ended)
              )
 
       pagination keyset?: true,
@@ -716,9 +701,7 @@ defmodule Huddlz.Communities.Huddl do
                   ends_at > now()) or
                  (^arg(:state) == :draft and lifecycle_state == :draft) or
                  (^arg(:state) == :cancelled and lifecycle_state == :cancelled) or
-                 (^arg(:state) == :past and
-                    (lifecycle_state == :completed or
-                       (lifecycle_state == :published and ends_at < now())))
+                 (^arg(:state) == :past and ended)
              )
     end
 
@@ -815,26 +798,24 @@ defmodule Huddlz.Communities.Huddl do
              )
     end
 
-    read :due_for_completion do
-      description "Published huddlz whose scheduled end time has passed."
+    read :due_for_join_suggestions do
+      description "Huddlz whose join suggestions are timely and have not been sent."
 
       pagination keyset?: true, required?: false, default_limit: 100
-      filter expr(lifecycle_state == :published and ends_at <= now())
+
+      filter expr(join_suggestion_timely and is_nil(join_suggestions_sent_at))
     end
 
-    read :due_for_join_suggestions do
-      description "Huddlz that completed at least a day ago and have not had their join suggestions sent."
+    read :timely_for_join_suggestion do
+      description "Internal check at delivery: the huddl a queued join suggestion is about, while the suggestion is still timely."
 
-      pagination keyset?: true, required?: false, default_limit: 100
-
-      filter expr(
-               lifecycle_state == :completed and completed_at <= ago(1, :day) and
-                 is_nil(join_suggestions_sent_at)
-             )
+      get? true
+      argument :id, :uuid, allow_nil?: false
+      filter expr(id == ^arg(:id) and join_suggestion_timely)
     end
 
     update :suggest_joining do
-      description "Mark and fan out the join suggestion to this completed huddl's drop-ins. Invoked by the AshOban scheduler."
+      description "Mark and fan out the join suggestion to this ended huddl's drop-ins. Invoked by the AshOban scheduler."
       require_atomic? false
 
       change Huddlz.Communities.Huddl.Changes.SuggestJoining
@@ -873,7 +854,8 @@ defmodule Huddlz.Communities.Huddl do
              :location_deletion_blockers,
              :get_for_recurrence,
              :get_for_mutation,
-             :get_for_lifecycle_transition
+             :get_for_lifecycle_transition,
+             :timely_for_join_suggestion
            ]) do
       forbid_if always()
     end
@@ -892,16 +874,23 @@ defmodule Huddlz.Communities.Huddl do
       authorize_if always()
     end
 
-    # Background lifecycle and reminder actions run through AshOban with no actor.
-    policy action([:complete, :send_24h_reminder, :send_1h_reminder, :suggest_joining]) do
-      description "Scheduled huddl maintenance runs from background workers"
-      authorize_if always()
+    # Background reminder and suggestion actions run through AshOban with no actor.
+    policy action([
+             :due_for_24h_reminder,
+             :due_for_1h_reminder,
+             :due_for_join_suggestions,
+             :send_24h_reminder,
+             :send_1h_reminder,
+             :suggest_joining
+           ]) do
+      description "Scheduled huddl maintenance runs from background workers only"
+      authorize_if AshOban.Checks.AshObanInteraction
     end
 
     # RSVP, cancellation, and waitlist all share the same visibility rule
     policy action([:rsvp, :cancel_rsvp, :join_waitlist]) do
-      description "Users can manage their attendance on huddlz they have access to"
-      forbid_unless expr(lifecycle_state == :published)
+      description "Users can manage their attendance on huddlz they have access to, until the huddl ends"
+      forbid_unless expr(lifecycle_state == :published and ends_at > now())
       authorize_if expr(is_private == false and group.is_public == true)
       authorize_if expr(exists(group.members, id == ^actor(:id)))
     end
@@ -924,10 +913,7 @@ defmodule Huddlz.Communities.Huddl do
     policy action([:record_turnout, :skip_turnout]) do
       description "Group owners and organizers record turnout once a huddl has ended"
 
-      forbid_unless expr(
-                      lifecycle_state == :completed or
-                        (lifecycle_state == :published and ends_at < now())
-                    )
+      forbid_unless expr(ended)
 
       authorize_if expr(group.owner_id == ^actor(:id))
 
@@ -974,7 +960,6 @@ defmodule Huddlz.Communities.Huddl do
     publish :update, [:id]
     publish :publish, [:id]
     publish :cancel, [:id]
-    publish :complete, [:id]
   end
 
   validations do
@@ -1099,8 +1084,9 @@ defmodule Huddlz.Communities.Huddl do
       allow_nil? false
       public? true
       default :published
-      constraints one_of: [:draft, :published, :cancelled, :completed]
-      description "Explicit organizer-controlled lifecycle state."
+      constraints one_of: [:draft, :published, :cancelled]
+
+      description "What an organizer did with the huddl. Whether it is over is a matter of the clock: see `status`."
     end
 
     attribute :published_at, :utc_datetime_usec do
@@ -1109,11 +1095,6 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :cancelled_at, :utc_datetime_usec do
-      allow_nil? true
-      public? true
-    end
-
-    attribute :completed_at, :utc_datetime_usec do
       allow_nil? true
       public? true
     end
@@ -1166,7 +1147,7 @@ defmodule Huddlz.Communities.Huddl do
       allow_nil? true
       public? false
 
-      description "Stamped when the join suggestion has gone out to this completed huddl's drop-ins. Huddlz completed before the suggestion existed were stamped by its migration."
+      description "Stamped when the join suggestion has gone out to this ended huddl's drop-ins. Huddlz that ended before the suggestion worked were stamped by migrations, so nobody is emailed about them."
     end
 
     attribute :reminder_24h_sent_at, :utc_datetime_usec do
@@ -1270,14 +1251,33 @@ defmodule Huddlz.Communities.Huddl do
       calculation expr(not is_nil(^actor(:id)) and creator_id == ^actor(:id))
     end
 
+    calculate :ended, :boolean do
+      description "A published huddl is over from the moment its end time passes. Nothing is stored when that happens."
+
+      calculation expr(lifecycle_state == :published and ends_at <= now())
+    end
+
+    calculate :join_suggestion_timely, :boolean do
+      description "A join suggestion goes out a day after a huddl ends. Past a week it is stale: whatever held it up, nobody is told about a huddl that old."
+
+      calculation expr(
+                    lifecycle_state == :published and ends_at <= ago(1, :day) and
+                      ends_at > ago(7, :day)
+                  )
+    end
+
     calculate :status, :atom do
+      public? true
+      constraints one_of: [:draft, :upcoming, :in_progress, :completed, :cancelled]
+
+      description "Where the huddl stands right now: draft, upcoming, in_progress, completed (its end time has passed) or cancelled."
+
       calculation expr(
                     cond do
                       lifecycle_state == :draft -> :draft
                       lifecycle_state == :cancelled -> :cancelled
-                      lifecycle_state == :completed -> :completed
+                      ended -> :completed
                       starts_at > now() -> :upcoming
-                      ends_at < now() -> :completed
                       true -> :in_progress
                     end
                   )
@@ -1289,21 +1289,23 @@ defmodule Huddlz.Communities.Huddl do
       calculation expr(
                     group.owner_id == ^actor(:id) or
                       exists(group.group_members, user_id == ^actor(:id) and role == :organizer) or
-                      (lifecycle_state == :published and
+                      (lifecycle_state == :published and ends_at > now() and
                          exists(attendees, user_id == ^actor(:id) and is_nil(waitlisted_at)))
                   )
     end
 
     calculate :visible_virtual_link, :string do
       description """
-      Returns the virtual link for published huddlz only to group organizers or
-      actors with a confirmed RSVP. Waitlisted attendance rows do not grant access.
+      Returns the virtual link for published huddlz that have not ended, only to
+      group organizers or actors with a confirmed RSVP. Waitlisted attendance rows
+      do not grant access.
       """
 
       public? true
 
       calculation expr(
-                    if lifecycle_state == :published and can_read_virtual_link do
+                    if lifecycle_state == :published and ends_at > now() and
+                         can_read_virtual_link do
                       virtual_link
                     else
                       nil
@@ -1315,7 +1317,7 @@ defmodule Huddlz.Communities.Huddl do
       description "Whether anyone can open this huddl's detail page"
 
       calculation expr(
-                    lifecycle_state in [:published, :completed, :cancelled] and
+                    lifecycle_state in [:published, :cancelled] and
                       is_private == false and group.is_public == true and
                       is_nil(group.archived_at)
                   )

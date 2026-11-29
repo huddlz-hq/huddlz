@@ -25,7 +25,7 @@ defmodule Huddlz.Communities.DropInsTest do
   defp completed(group, owner, opts) do
     generate(
       past_huddl(
-        [group_id: group.id, creator_id: owner.id, is_private: false, lifecycle_state: :completed] ++
+        [group_id: group.id, creator_id: owner.id, is_private: false, lifecycle_state: :published] ++
           opts
       )
     )

@@ -63,7 +63,7 @@ defmodule HuddlzWeb.OgImageController do
   end
 
   defp shareable?(%{is_private: false, group: %{is_public: true}, lifecycle_state: state})
-       when state in [:published, :completed, :cancelled],
+       when state in [:published, :cancelled],
        do: true
 
   defp shareable?(_huddl), do: false

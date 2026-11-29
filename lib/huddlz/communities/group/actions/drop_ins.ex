@@ -12,13 +12,12 @@ defmodule Huddlz.Communities.Group.Actions.DropIns do
     * otherwise the most recently completed huddl they held an RSVP at.
 
   Groups come back newest activity first, by the person's latest RSVP there.
-  huddlz knows who RSVPd, not who came, so a completed huddl is `:rsvpd`,
+  huddlz knows who RSVPd, not who came, so an ended huddl is `:rsvpd`,
   never "went" (ADR-0003, ADR-0008).
 
   Nothing here decides whether a spot counts: the two reads already have.
-  The end time is consulted only for wording, because a huddl that is over
-  stays published until the completion job records it, and "You're going to"
-  would be wrong for it.
+  The end time is consulted only for wording: "You're going to" would be
+  wrong for a huddl that is over.
   """
 
   use Ash.Resource.Actions.Implementation
@@ -89,7 +88,6 @@ defmodule Huddlz.Communities.Group.Actions.DropIns do
     if ended?(spot.huddl, now), do: :rsvpd, else: spot(spot)
   end
 
-  defp ended?(%{lifecycle_state: :completed}, _now), do: true
   defp ended?(huddl, now), do: DateTime.compare(huddl.ends_at, now) != :gt
 
   defp spot(%{waitlisted_at: nil}), do: :going

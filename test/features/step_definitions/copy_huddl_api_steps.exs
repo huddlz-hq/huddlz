@@ -37,7 +37,7 @@ defmodule CopyHuddlApiSteps do
           is_private: false,
           starts_at: starts_at,
           ends_at: DateTime.add(starts_at, 120, :minute),
-          lifecycle_state: :completed,
+          lifecycle_state: :published,
           group_id: group.id,
           creator_id: owner.id
         )
@@ -137,7 +137,7 @@ defmodule CopyHuddlApiSteps do
           group_location_id: address_book_location_id(group.id),
           time_zone: group.time_zone,
           creator_id: owner.id,
-          lifecycle_state: :completed
+          lifecycle_state: :published
         )
       )
 

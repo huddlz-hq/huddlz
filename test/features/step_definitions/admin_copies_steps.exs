@@ -191,7 +191,7 @@ defmodule AdminCopiesSteps do
         time_zone: group.time_zone,
         starts_at: DateTime.add(ends_at, -2, :hour),
         ends_at: ends_at,
-        lifecycle_state: :completed
+        lifecycle_state: :published
       )
     )
   end

@@ -19,8 +19,8 @@ Feature: Groups I've dropped in on appear on my groups page
     Then "Drop In Groups Page Tuesday Runners" is listed among groups I've dropped in on
     And its listing says I'm going to "Long Run"
 
-  Scenario: A completed huddl lists the group
-    Given "maya605@example.com" held an RSVP to "Track Night" in "Drop In Groups Page Tuesday Runners" when it completed
+  Scenario: An ended huddl lists the group
+    Given "maya605@example.com" held an RSVP to "Track Night" in "Drop In Groups Page Tuesday Runners" when it ended
     When I visit "/groups"
     Then "Drop In Groups Page Tuesday Runners" is listed among groups I've dropped in on
     And its listing says I RSVPd to "Track Night"
@@ -33,13 +33,8 @@ Feature: Groups I've dropped in on appear on my groups page
     Then "Drop In Groups Page Tuesday Runners" is listed among groups I've dropped in on
     And its listing says I'm waitlisted for "Long Run"
 
-  Scenario: An ended huddl reads as a past RSVP before completion is recorded
+  Scenario: An upcoming huddl is mentioned ahead of an ended one
     Given "maya605@example.com" held an RSVP to "Track Night" in "Drop In Groups Page Tuesday Runners" when it ended
-    When I visit "/groups"
-    Then its listing says I RSVPd to "Track Night"
-
-  Scenario: An upcoming huddl is mentioned ahead of a completed one
-    Given "maya605@example.com" held an RSVP to "Track Night" in "Drop In Groups Page Tuesday Runners" when it completed
     And an upcoming huddl "Long Run" exists in "Drop In Groups Page Tuesday Runners"
     And "maya605@example.com" has RSVPd to "Long Run"
     When I visit "/groups"

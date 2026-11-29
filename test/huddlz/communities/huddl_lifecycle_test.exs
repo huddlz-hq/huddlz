@@ -123,6 +123,22 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
   end
 
   @tag :huddl_lifecycle
+  test "a draft whose end time has passed cannot be published", context do
+    draft =
+      Ash.Seed.update!(create_draft(context), %{
+        starts_at: DateTime.add(DateTime.utc_now(), -2, :hour),
+        ends_at: DateTime.add(DateTime.utc_now(), -1, :hour)
+      })
+
+    assert {:error, %Ash.Error.Invalid{} = error} =
+             Communities.publish_huddl(draft, actor: context.owner)
+
+    assert Exception.message(error) =~ "already ended"
+    assert Communities.get_huddl!(draft.id, actor: context.owner).lifecycle_state == :draft
+    assert notification_count(context.member.id, :huddl_new) == 0
+  end
+
+  @tag :huddl_lifecycle
   test "invalid lifecycle transitions return handled errors", context do
     draft = create_draft(context)
 
@@ -134,9 +150,6 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
 
     assert {:error, %Ash.Error.Invalid{}} =
              Communities.publish_huddl(cancelled, actor: context.owner)
-
-    assert {:error, %Ash.Error.Invalid{}} =
-             Communities.complete_huddl(published, authorize?: false)
   end
 
   @tag :huddl_lifecycle
@@ -221,14 +234,14 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
   end
 
   @tag :huddl_lifecycle
-  test "completion is persisted and idempotent after a published huddl ends", context do
+  test "a published huddl is over once its end time passes, with nothing stored", context do
     now = DateTime.utc_now()
 
     ended =
       Ash.Seed.seed!(Huddl, %{
         time_zone: "America/New_York",
         title: "Already Ended",
-        description: "Ready for lifecycle completion",
+        description: "Over by the clock",
         starts_at: DateTime.add(now, -2, :hour),
         ends_at: DateTime.add(now, -1, :hour),
         event_type: :virtual,
@@ -241,12 +254,18 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
         published_by_id: context.owner.id
       })
 
-    assert {:ok, completed} = Communities.complete_huddl(ended, authorize?: false)
-    assert completed.lifecycle_state == :completed
-    assert %DateTime{} = completed.completed_at
+    ended = Communities.get_huddl!(ended.id, actor: context.owner, load: [:status])
 
-    assert {:ok, repeated} = Communities.complete_huddl(completed, authorize?: false)
-    assert repeated.completed_at == completed.completed_at
+    assert ended.status == :completed
+    assert ended.lifecycle_state == :published
+
+    assert {:ok, past} =
+             Communities.get_past_group_huddlz(context.group.id, actor: context.owner)
+
+    assert ended.id in Enum.map(past, & &1.id)
+
+    assert {:error, %Ash.Error.Invalid{}} =
+             Communities.cancel_huddl(ended, nil, actor: context.owner)
   end
 
   @tag :huddl_lifecycle

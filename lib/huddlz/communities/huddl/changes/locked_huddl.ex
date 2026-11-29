@@ -23,6 +23,24 @@ defmodule Huddlz.Communities.Huddl.Changes.LockedHuddl do
     end
   end
 
+  @doc """
+  Like `fetch/2`, for changes to attendance. Attendance closes when the huddl
+  ends or stops being published, and the policy that says so ran before the
+  row was locked, so the locked row is checked again.
+  """
+  @spec fetch_open(Ecto.UUID.t(), term()) ::
+          {:ok, Huddl.t() | nil} | {:error, Ash.Error.t()}
+  def fetch_open(huddl_id, load \\ []) do
+    with {:ok, %Huddl{} = huddl} <- fetch(huddl_id, load) do
+      if open?(huddl), do: {:ok, huddl}, else: {:ok, nil}
+    end
+  end
+
+  defp open?(%Huddl{lifecycle_state: :published, ends_at: ends_at}),
+    do: DateTime.after?(ends_at, DateTime.utc_now())
+
+  defp open?(_huddl), do: false
+
   @spec add_read_error(Ash.Changeset.t(), {:ok, nil} | {:error, Ash.Error.t()}) ::
           Ash.Changeset.t()
   def add_read_error(changeset, {:ok, nil}) do

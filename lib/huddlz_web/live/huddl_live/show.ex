@@ -1424,6 +1424,12 @@ defmodule HuddlzWeb.HuddlLive.Show do
     {:noreply, refresh_attendance(socket, huddl, socket.assigns.current_user)}
   end
 
+  def handle_info({:huddl_ended, id}, %{assigns: %{huddl: %{id: id} = huddl}} = socket) do
+    {:noreply, refresh_attendance(socket, huddl, socket.assigns.current_user)}
+  end
+
+  def handle_info({:huddl_ended, _id}, socket), do: {:noreply, socket}
+
   defp get_huddl(id, group_slug, user) do
     case Communities.get_huddl(id, load: @huddl_loads, actor: user) do
       {:ok, %{group: %{slug: ^group_slug}} = huddl} ->
@@ -1438,6 +1444,26 @@ defmodule HuddlzWeb.HuddlLive.Show do
       {:error, _} ->
         {:error, :not_authorized}
     end
+  end
+
+  # Nothing is written when a huddl ends, so no change is broadcast. A page
+  # that is open across the end time reloads itself: the RSVP controls and
+  # the meeting link go, and the photos and the turnout prompt arrive.
+  @end_refresh_horizon :timer.hours(24)
+  @end_refresh_margin 500
+
+  defp refresh_when_ended(socket, huddl) do
+    if timer = socket.assigns[:end_refresh_timer], do: Process.cancel_timer(timer)
+
+    until_end = DateTime.diff(huddl.ends_at, DateTime.utc_now(), :millisecond)
+
+    timer =
+      if connected?(socket) and huddl.lifecycle_state == :published and until_end > 0 and
+           until_end < @end_refresh_horizon do
+        Process.send_after(self(), {:huddl_ended, huddl.id}, until_end + @end_refresh_margin)
+      end
+
+    assign(socket, :end_refresh_timer, timer)
   end
 
   defp reload_huddl(huddl, user) do
@@ -1469,6 +1495,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     |> assign(:attendance, attendance)
     |> assign(:waitlist_position, waitlist_position)
     |> assign(:going_visible, @going_visible)
+    |> refresh_when_ended(huddl)
     |> assign_going(huddl, user, attendance)
     |> assign_group_membership(huddl.group, user)
     |> assign_join_suggestion(huddl, attendance)

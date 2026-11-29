@@ -307,7 +307,7 @@ defmodule HuddlzWeb.StructuredDataTest do
         past_huddl(
           group_id: group.id,
           creator_id: owner.id,
-          lifecycle_state: :completed,
+          lifecycle_state: :published,
           starts_at: ~U[2025-07-20 16:00:00Z],
           ends_at: ~U[2025-07-20 17:00:00Z]
         )

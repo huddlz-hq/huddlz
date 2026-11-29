@@ -183,7 +183,7 @@ defmodule Huddlz.Admin.PlatformStats do
     Huddl
     |> Ash.Query.filter(
       group_id in ^group_ids and ends_at < ^now and
-        lifecycle_state in [:published, :completed, :cancelled]
+        lifecycle_state in [:published, :cancelled]
     )
     |> Ash.Query.select([
       :id,

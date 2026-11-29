@@ -25,7 +25,7 @@ defmodule Huddlz.Notifications.Senders.GroupJoinSuggestionTest do
           group_id: group.id,
           creator_id: owner.id,
           is_private: false,
-          lifecycle_state: :completed
+          lifecycle_state: :published
         )
       )
 
@@ -101,7 +101,7 @@ defmodule Huddlz.Notifications.Senders.GroupJoinSuggestionTest do
           title: "<script>x</script>",
           group_id: group.id,
           creator_id: owner.id,
-          lifecycle_state: :completed
+          lifecycle_state: :published
         )
       )
 

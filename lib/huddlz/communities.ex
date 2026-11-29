@@ -65,9 +65,14 @@ defmodule Huddlz.Communities do
       define :join_waitlist_huddl, action: :join_waitlist
       define :publish_huddl, action: :publish
       define :cancel_huddl, action: :cancel, args: [{:optional, :cancellation_reason}]
-      define :complete_huddl, action: :complete
       define :suggest_joining, action: :suggest_joining
       define :huddlz_due_for_join_suggestions, action: :due_for_join_suggestions
+
+      define :get_huddl_timely_for_join_suggestion,
+        action: :timely_for_join_suggestion,
+        args: [:id],
+        not_found_error?: false
+
       define :record_turnout, action: :record_turnout
       define :skip_turnout, action: :skip_turnout
       define :destroy_huddl, action: :destroy

@@ -317,6 +317,31 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> assert_has("a.virtual-link-text", text: "Join virtually")
     end
 
+    test "an open page withdraws the virtual link when the huddl ends", %{
+      conn: conn,
+      member: member,
+      group: group,
+      huddl: huddl
+    } do
+      Huddlz.Communities.rsvp_huddl!(huddl, actor: member)
+
+      Ash.Seed.update!(huddl, %{
+        starts_at: DateTime.add(DateTime.utc_now(), -1, :hour),
+        ends_at: DateTime.add(DateTime.utc_now(), 3, :second)
+      })
+
+      session =
+        conn
+        |> login(member)
+        |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
+        |> assert_has("a.virtual-link-text", text: "Join virtually")
+
+      # Nothing is written when a huddl ends, so the page has to notice itself.
+      session
+      |> refute_has("a.virtual-link-text", timeout: 8_000)
+      |> assert_has(".facts .value .muted", text: "Link expired")
+    end
+
     test "hides the virtual link while waitlisted and reveals it on promotion", %{
       conn: conn,
       member: member,
@@ -679,10 +704,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
           )
         )
 
-      # RSVP to the past huddl (directly in database since it's past)
-      past_huddl
-      |> Ash.Changeset.for_update(:rsvp, %{}, actor: member)
-      |> Ash.update!()
+      attended!(past_huddl, member)
 
       conn
       |> login(member)

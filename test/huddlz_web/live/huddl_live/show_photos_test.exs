@@ -54,7 +54,7 @@ defmodule HuddlzWeb.HuddlLive.ShowPhotosTest do
     } do
       attendee = generate(user(role: :user))
       huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
-      Communities.rsvp_huddl!(huddl, actor: attendee)
+      attended!(huddl, attendee)
 
       {:ok, view, _html} =
         conn
@@ -171,7 +171,7 @@ defmodule HuddlzWeb.HuddlLive.ShowPhotosTest do
     } do
       attendee = generate(user(role: :user))
       huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
-      Communities.rsvp_huddl!(huddl, actor: attendee)
+      attended!(huddl, attendee)
 
       {:ok, view, _html} =
         conn
@@ -237,7 +237,7 @@ defmodule HuddlzWeb.HuddlLive.ShowPhotosTest do
          %{conn: conn, owner: owner, group: group} do
       attendee = generate(user(role: :user))
       huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
-      Communities.rsvp_huddl!(huddl, actor: attendee)
+      attended!(huddl, attendee)
 
       {:ok, view, _html} =
         conn
@@ -335,7 +335,7 @@ defmodule HuddlzWeb.HuddlLive.ShowPhotosTest do
       photo: photo
     } do
       other_attendee = generate(user(role: :user))
-      Communities.rsvp_huddl!(huddl, actor: other_attendee)
+      attended!(huddl, other_attendee)
 
       {:ok, view, _html} =
         conn

@@ -277,9 +277,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     Communities.cancel_huddl!(instance, nil, opts)
   end
 
-  defp remove_instance!(%{lifecycle_state: state}, _actor)
-       when state in [:cancelled, :completed],
-       do: :ok
+  defp remove_instance!(%{lifecycle_state: :cancelled}, _actor), do: :ok
 
   # Updates a kept instance in place via the :update action with
   # edit_type "instance", so the per-instance update notification emails this

@@ -1,6 +1,6 @@
 defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
   @moduledoc """
-  Serializes publish, cancellation, and completion transitions on the huddl row.
+  Serializes publish and cancellation transitions on the huddl row.
 
   Repeating the transition is a successful no-op. The context flag is consumed
   by notification changes so retries and concurrent submissions fan out once.
@@ -13,8 +13,8 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
   @impl true
   def init(opts) do
     case Keyword.fetch(opts, :to) do
-      {:ok, target} when target in [:published, :cancelled, :completed] -> {:ok, opts}
-      _ -> {:error, "expected :to to be :published, :cancelled, or :completed"}
+      {:ok, target} when target in [:published, :cancelled] -> {:ok, opts}
+      _ -> {:error, "expected :to to be :published or :cancelled"}
     end
   end
 
@@ -30,12 +30,19 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
     apply_transition(changeset, current, target, actor_id)
   end
 
-  defp apply_transition(changeset, %{lifecycle_state: :draft}, :published, actor_id) do
-    changeset
-    |> Ash.Changeset.force_change_attribute(:lifecycle_state, :published)
-    |> Ash.Changeset.force_change_attribute(:published_at, DateTime.utc_now())
-    |> Ash.Changeset.force_change_attribute(:published_by_id, actor_id)
-    |> Ash.Changeset.put_context(:lifecycle_transition, :published)
+  defp apply_transition(changeset, %{lifecycle_state: :draft} = draft, :published, actor_id) do
+    if DateTime.after?(draft.ends_at, DateTime.utc_now()) do
+      changeset
+      |> Ash.Changeset.force_change_attribute(:lifecycle_state, :published)
+      |> Ash.Changeset.force_change_attribute(:published_at, DateTime.utc_now())
+      |> Ash.Changeset.force_change_attribute(:published_by_id, actor_id)
+      |> Ash.Changeset.put_context(:lifecycle_transition, :published)
+    else
+      Ash.Changeset.add_error(
+        changeset,
+        "This huddl has already ended. Move it to a future time before publishing."
+      )
+    end
   end
 
   defp apply_transition(
@@ -58,37 +65,12 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
        ),
        do: reflect_current_lifecycle(changeset, current)
 
-  defp apply_transition(changeset, %{lifecycle_state: :published} = huddl, :completed, _actor_id) do
-    complete_after_end(changeset, huddl.ends_at)
-  end
-
-  defp apply_transition(
-         changeset,
-         %{lifecycle_state: :completed} = current,
-         :completed,
-         _actor_id
-       ),
-       do: reflect_current_lifecycle(changeset, current)
-
   defp apply_transition(changeset, %{lifecycle_state: :cancelled}, :published, _actor_id) do
     Ash.Changeset.add_error(changeset, "A cancelled huddl cannot be published.")
   end
 
   defp apply_transition(changeset, %{lifecycle_state: :draft}, :cancelled, _actor_id) do
     Ash.Changeset.add_error(changeset, "Delete an unpublished draft instead of cancelling it.")
-  end
-
-  defp apply_transition(changeset, %{lifecycle_state: :completed}, :published, _actor_id) do
-    Ash.Changeset.add_error(changeset, "A completed huddl cannot be published.")
-  end
-
-  defp apply_transition(changeset, %{lifecycle_state: :completed}, :cancelled, _actor_id) do
-    Ash.Changeset.add_error(changeset, "A completed huddl cannot be cancelled.")
-  end
-
-  defp apply_transition(changeset, %{lifecycle_state: state}, :completed, _actor_id)
-       when state in [:draft, :cancelled] do
-    Ash.Changeset.add_error(changeset, "Only a published huddl can be completed.")
   end
 
   defp cancel_before_end(changeset, huddl, actor_id) do
@@ -111,19 +93,6 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
     |> Ash.Changeset.put_context(:lifecycle_transition, :cancelled)
   end
 
-  defp complete_after_end(changeset, ends_at) do
-    case DateTime.compare(ends_at, DateTime.utc_now()) do
-      comparison when comparison in [:lt, :eq] ->
-        changeset
-        |> Ash.Changeset.force_change_attribute(:lifecycle_state, :completed)
-        |> Ash.Changeset.force_change_attribute(:completed_at, DateTime.utc_now())
-        |> Ash.Changeset.put_context(:lifecycle_transition, :completed)
-
-      :gt ->
-        Ash.Changeset.add_error(changeset, "A huddl cannot be completed before it ends.")
-    end
-  end
-
   defp reflect_current_lifecycle(changeset, current) do
     Enum.reduce(
       [
@@ -132,7 +101,6 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
         :published_by_id,
         :cancelled_at,
         :cancelled_by_id,
-        :completed_at,
         :cancellation_reason
       ],
       changeset,

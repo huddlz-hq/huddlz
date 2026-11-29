@@ -32,7 +32,7 @@ defmodule DropInEmailsSteps do
   end
 
   step "{string} completes", %{args: [title]} = context do
-    complete!(title)
+    end!(title)
     context
   end
 
@@ -43,7 +43,19 @@ defmodule DropInEmailsSteps do
   end
 
   step "a day passes", context do
-    a_day_passes()
+    move_ended_huddlz_back(25)
+    Huddlz.ObanTriggers.run!(Huddl, :suggest_joining)
+    context
+  end
+
+  step "{int} days pass before suggestions are next sent", %{args: [days]} = context do
+    move_ended_huddlz_back(days * 24)
+    Huddlz.ObanTriggers.run!(Huddl, :suggest_joining)
+    context
+  end
+
+  step "the queued suggestion waits another {int} days", %{args: [days]} = context do
+    move_ended_huddlz_back(days * 24)
     context
   end
 
@@ -70,8 +82,9 @@ defmodule DropInEmailsSteps do
   step "{string} was emailed the suggestion to join {string} after {string}",
        %{args: [email, group_name, title]} = context do
     Communities.rsvp_huddl!(find_huddl(title), actor: find_user(email))
-    complete!(title)
-    a_day_passes()
+    end!(title)
+    move_ended_huddlz_back(25)
+    Huddlz.ObanTriggers.run!(Huddl, :suggest_joining)
     assert suggestion(emails_to(email), group_name)
     context
   end
@@ -132,28 +145,25 @@ defmodule DropInEmailsSteps do
     Map.put(context, :session, session)
   end
 
-  # The scheduler's own path: end the huddl, then run the completion action.
-  defp complete!(title) do
+  defp end!(title) do
     ended_at = DateTime.add(DateTime.utc_now(), -60, :second)
 
     title
     |> find_huddl()
     |> Ash.Seed.update!(%{starts_at: DateTime.add(ended_at, -1, :hour), ends_at: ended_at})
-    |> Communities.complete_huddl!(authorize?: false)
   end
 
-  # Moves every completion back a day, then runs what the scheduler would.
-  defp a_day_passes do
+  # Time passing: every ended huddl ended that many hours earlier.
+  defp move_ended_huddlz_back(hours) do
     Huddl
-    |> Ash.Query.filter(lifecycle_state == :completed)
+    |> Ash.Query.filter(lifecycle_state == :published and ends_at <= now())
     |> Ash.read!(authorize?: false)
     |> Enum.each(fn huddl ->
-      Ash.Seed.update!(huddl, %{completed_at: DateTime.add(huddl.completed_at, -25, :hour)})
+      Ash.Seed.update!(huddl, %{
+        starts_at: DateTime.add(huddl.starts_at, -hours, :hour),
+        ends_at: DateTime.add(huddl.ends_at, -hours, :hour)
+      })
     end)
-
-    [authorize?: false]
-    |> Communities.huddlz_due_for_join_suggestions!()
-    |> Enum.each(&Communities.suggest_joining!(&1, authorize?: false))
   end
 
   defp suggestion(emails, group_name) do

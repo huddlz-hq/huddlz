@@ -45,6 +45,19 @@ Feature: Drop-ins are told once by email that they can join the group
     When "Long Run" completes
     Then "maya606@example.com" receives no email about joining "Drop In Emails Tuesday Runners"
 
+  Scenario: A suggestion that is more than a week late is not sent
+    Given "maya606@example.com" has RSVPd to "Long Run"
+    When "Long Run" completes
+    And 8 days pass before suggestions are next sent
+    Then "maya606@example.com" receives no email about joining "Drop In Emails Tuesday Runners"
+
+  Scenario: A queued suggestion is not delivered once the huddl is more than a week old
+    Given "maya606@example.com" has RSVPd to "Long Run"
+    When "Long Run" completes
+    And a day passes
+    And the queued suggestion waits another 7 days
+    Then "maya606@example.com" receives no email about joining "Drop In Emails Tuesday Runners"
+
   Scenario: The suggestion email says when nothing is scheduled
     Given "maya606@example.com" has RSVPd to "Long Run"
     When "Long Run" completes

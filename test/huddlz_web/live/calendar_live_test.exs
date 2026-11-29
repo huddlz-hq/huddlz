@@ -254,7 +254,7 @@ defmodule HuddlzWeb.CalendarLiveTest do
       public_group: public_group
     } do
       past = create_past_huddl(host, public_group, title: "Old Workshop")
-      rsvp!(past, attendee, :rsvp)
+      attended!(past, attendee)
 
       conn
       |> login(attendee)
@@ -568,7 +568,7 @@ defmodule HuddlzWeb.CalendarLiveTest do
       waitlisted = Ash.reload!(waitlisted)
       rsvp!(waitlisted, attendee, :join_waitlist)
       past = create_past_huddl(host, public_group, title: "Agenda Past")
-      rsvp!(past, attendee, :rsvp)
+      attended!(past, attendee)
 
       conn
       |> login(attendee)
@@ -588,7 +588,7 @@ defmodule HuddlzWeb.CalendarLiveTest do
       public_group: public_group
     } do
       past = create_past_huddl(host, public_group, title: "Old Workshop")
-      rsvp!(past, attendee, :rsvp)
+      attended!(past, attendee)
 
       conn
       |> login(attendee)
@@ -724,7 +724,7 @@ defmodule HuddlzWeb.CalendarLiveTest do
       public_group: public_group
     } do
       past = create_past_huddl(host, public_group, title: "Agenda Gone By")
-      rsvp!(past, attendee, :rsvp)
+      attended!(past, attendee)
       day = DateTime.to_date(HuddlCardHelpers.local_starts_at(past))
 
       conn

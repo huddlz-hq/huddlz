@@ -26,13 +26,7 @@ defmodule DropInGroupsPageSteps do
 
   step "{string} held an RSVP to {string} in {string} when it ended",
        %{args: [email, title, group_name]} = context do
-    hold_past_rsvp(email, title, group_name, :published)
-    context
-  end
-
-  step "{string} held an RSVP to {string} in {string} when it completed",
-       %{args: [email, title, group_name]} = context do
-    hold_past_rsvp(email, title, group_name, :completed)
+    hold_past_rsvp(email, title, group_name)
     context
   end
 
@@ -95,7 +89,7 @@ defmodule DropInGroupsPageSteps do
     context
   end
 
-  defp hold_past_rsvp(email, title, group_name, lifecycle_state) do
+  defp hold_past_rsvp(email, title, group_name) do
     group = find_group(group_name)
 
     huddl =
@@ -104,8 +98,7 @@ defmodule DropInGroupsPageSteps do
           title: title,
           group_id: group.id,
           creator_id: group.owner_id,
-          is_private: false,
-          lifecycle_state: lifecycle_state
+          is_private: false
         )
       )
 
