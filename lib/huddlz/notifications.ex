@@ -179,10 +179,11 @@ defmodule Huddlz.Notifications do
   defp eligible_for_payload?(_user, :group_join_suggestion, _payload), do: false
   defp eligible_for_payload?(_user, _trigger, _payload), do: true
 
+  # Raises when the lookup itself fails, so the delivery is retried instead
+  # of being counted as skipped: the person's one suggestion is already claimed.
   defp join_suggestion_timely?(huddl_id) do
-    match?(
-      {:ok, %{}},
-      Huddlz.Communities.get_huddl_timely_for_join_suggestion(huddl_id, authorize?: false)
+    not is_nil(
+      Huddlz.Communities.get_huddl_timely_for_join_suggestion!(huddl_id, authorize?: false)
     )
   end
 

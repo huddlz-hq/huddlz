@@ -155,6 +155,16 @@ defmodule Huddlz.Communities.JoinSuggestionTest do
     end
   end
 
+  test "a delivery that cannot look the huddl up fails so it is retried, rather than being skipped",
+       %{person: person, group: group} do
+    assert_raise Ash.Error.Invalid, fn ->
+      Huddlz.Notifications.deliver_now(person, :group_join_suggestion, %{
+        "group_id" => group.id,
+        "huddl_id" => "not-an-id"
+      })
+    end
+  end
+
   defp change_eligibility(:dismissed, %{group: group, person: person}) do
     Communities.dismiss_join_suggestion!(group.id, actor: person)
   end
