@@ -93,7 +93,11 @@ defmodule HuddlzWeb.SitemapControllerTest do
     assert {:ok, :ok} = Sitemaps.refresh()
     assert sitemap_entries() == before
 
-    huddl = huddl |> Ash.Changeset.for_update(:send_24h_reminder, %{}) |> Ash.update!()
+    huddl =
+      huddl
+      |> Ash.Changeset.for_update(:send_24h_reminder, %{})
+      |> Ash.update!(authorize?: false)
+
     assert {:ok, :ok} = Sitemaps.refresh()
     assert sitemap_entries()[loc] == original
 

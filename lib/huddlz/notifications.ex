@@ -166,14 +166,25 @@ defmodule Huddlz.Notifications do
     end
   end
 
-  # Queued suggestions can outlive membership or reminder changes. Recheck
-  # on every attempt, including retries after a mail provider failure.
-  defp eligible_for_payload?(user, :group_join_suggestion, %{"group_id" => group_id}) do
-    Huddlz.Communities.drop_in?(group_id, actor: user)
+  # Queued suggestions can outlive membership or reminder changes, and a
+  # delivery held up for long enough is about a huddl too old to mention.
+  # Recheck on every attempt, including retries after a mail provider failure.
+  defp eligible_for_payload?(user, :group_join_suggestion, %{
+         "group_id" => group_id,
+         "huddl_id" => huddl_id
+       }) do
+    join_suggestion_timely?(huddl_id) and Huddlz.Communities.drop_in?(group_id, actor: user)
   end
 
   defp eligible_for_payload?(_user, :group_join_suggestion, _payload), do: false
   defp eligible_for_payload?(_user, _trigger, _payload), do: true
+
+  defp join_suggestion_timely?(huddl_id) do
+    match?(
+      {:ok, %{}},
+      Huddlz.Communities.get_huddl_timely_for_join_suggestion(huddl_id, authorize?: false)
+    )
+  end
 
   # The registry references sender modules for triggers whose phases haven't
   # shipped yet. Raise a clear error rather than the cryptic

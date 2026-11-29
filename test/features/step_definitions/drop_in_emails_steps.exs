@@ -43,7 +43,19 @@ defmodule DropInEmailsSteps do
   end
 
   step "a day passes", context do
-    a_day_passes()
+    move_ended_huddlz_back(25)
+    Huddlz.ObanTriggers.run!(Huddl, :suggest_joining)
+    context
+  end
+
+  step "{int} days pass before suggestions are next sent", %{args: [days]} = context do
+    move_ended_huddlz_back(days * 24)
+    Huddlz.ObanTriggers.run!(Huddl, :suggest_joining)
+    context
+  end
+
+  step "the queued suggestion waits another {int} days", %{args: [days]} = context do
+    move_ended_huddlz_back(days * 24)
     context
   end
 
@@ -71,7 +83,8 @@ defmodule DropInEmailsSteps do
        %{args: [email, group_name, title]} = context do
     Communities.rsvp_huddl!(find_huddl(title), actor: find_user(email))
     end!(title)
-    a_day_passes()
+    move_ended_huddlz_back(25)
+    Huddlz.ObanTriggers.run!(Huddl, :suggest_joining)
     assert suggestion(emails_to(email), group_name)
     context
   end
@@ -140,21 +153,17 @@ defmodule DropInEmailsSteps do
     |> Ash.Seed.update!(%{starts_at: DateTime.add(ended_at, -1, :hour), ends_at: ended_at})
   end
 
-  # Moves every ended huddl back a day, then runs what the scheduler would.
-  defp a_day_passes do
+  # Time passing: every ended huddl ended that many hours earlier.
+  defp move_ended_huddlz_back(hours) do
     Huddl
     |> Ash.Query.filter(lifecycle_state == :published and ends_at <= now())
     |> Ash.read!(authorize?: false)
     |> Enum.each(fn huddl ->
       Ash.Seed.update!(huddl, %{
-        starts_at: DateTime.add(huddl.starts_at, -25, :hour),
-        ends_at: DateTime.add(huddl.ends_at, -25, :hour)
+        starts_at: DateTime.add(huddl.starts_at, -hours, :hour),
+        ends_at: DateTime.add(huddl.ends_at, -hours, :hour)
       })
     end)
-
-    [authorize?: false]
-    |> Communities.huddlz_due_for_join_suggestions!()
-    |> Enum.each(&Communities.suggest_joining!(&1, authorize?: false))
   end
 
   defp suggestion(emails, group_name) do

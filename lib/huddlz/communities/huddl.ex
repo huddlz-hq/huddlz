@@ -112,6 +112,13 @@ defmodule Huddlz.Communities.Huddl do
   field_policies do
     private_fields :include
 
+    # Background jobs act for nobody, so no rule below would let them read a
+    # restricted field, and an audit snapshot cannot be built from a record
+    # with fields missing. They read the whole huddl.
+    field_policy_bypass :* do
+      authorize_if AshOban.Checks.AshObanInteraction
+    end
+
     field_policy :virtual_link do
       authorize_if expr(can_read_virtual_link)
     end
@@ -205,7 +212,8 @@ defmodule Huddlz.Communities.Huddl do
   end
 
   paper_trail do
-    ignore_actions [:send_24h_reminder, :send_1h_reminder]
+    # Delivery stamps are bookkeeping, not history.
+    ignore_actions [:send_24h_reminder, :send_1h_reminder, :suggest_joining]
     change_tracking_mode :snapshot
     store_action_name? true
     reference_source? false
@@ -791,14 +799,19 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     read :due_for_join_suggestions do
-      description "Huddlz that ended at least a day ago and have not had their join suggestions sent."
+      description "Huddlz whose join suggestions are timely and have not been sent."
 
       pagination keyset?: true, required?: false, default_limit: 100
 
-      filter expr(
-               lifecycle_state == :published and ends_at <= ago(1, :day) and
-                 is_nil(join_suggestions_sent_at)
-             )
+      filter expr(join_suggestion_timely and is_nil(join_suggestions_sent_at))
+    end
+
+    read :timely_for_join_suggestion do
+      description "Internal check at delivery: the huddl a queued join suggestion is about, while the suggestion is still timely."
+
+      get? true
+      argument :id, :uuid, allow_nil?: false
+      filter expr(id == ^arg(:id) and join_suggestion_timely)
     end
 
     update :suggest_joining do
@@ -841,7 +854,8 @@ defmodule Huddlz.Communities.Huddl do
              :location_deletion_blockers,
              :get_for_recurrence,
              :get_for_mutation,
-             :get_for_lifecycle_transition
+             :get_for_lifecycle_transition,
+             :timely_for_join_suggestion
            ]) do
       forbid_if always()
     end
@@ -861,9 +875,16 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     # Background reminder and suggestion actions run through AshOban with no actor.
-    policy action([:send_24h_reminder, :send_1h_reminder, :suggest_joining]) do
-      description "Scheduled huddl maintenance runs from background workers"
-      authorize_if always()
+    policy action([
+             :due_for_24h_reminder,
+             :due_for_1h_reminder,
+             :due_for_join_suggestions,
+             :send_24h_reminder,
+             :send_1h_reminder,
+             :suggest_joining
+           ]) do
+      description "Scheduled huddl maintenance runs from background workers only"
+      authorize_if AshOban.Checks.AshObanInteraction
     end
 
     # RSVP, cancellation, and waitlist all share the same visibility rule
@@ -1234,6 +1255,15 @@ defmodule Huddlz.Communities.Huddl do
       description "A published huddl is over from the moment its end time passes. Nothing is stored when that happens."
 
       calculation expr(lifecycle_state == :published and ends_at <= now())
+    end
+
+    calculate :join_suggestion_timely, :boolean do
+      description "A join suggestion goes out a day after a huddl ends. Past a week it is stale: whatever held it up, nobody is told about a huddl that old."
+
+      calculation expr(
+                    lifecycle_state == :published and ends_at <= ago(1, :day) and
+                      ends_at > ago(7, :day)
+                  )
     end
 
     calculate :status, :atom do
