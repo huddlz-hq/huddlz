@@ -79,6 +79,15 @@ defmodule RecurringHuddlGenerationSteps do
     context
   end
 
+  step "the organizer cancels it before its occurrences are generated", context do
+    Map.put(context, :huddl, Communities.cancel_huddl!(context.huddl, nil, actor: context.owner))
+  end
+
+  step "no future occurrences should exist", context do
+    assert future_occurrences(context.huddl) == []
+    context
+  end
+
   step "two future occurrences should exist", context do
     assert length(future_occurrences(context.huddl)) == 2
     context

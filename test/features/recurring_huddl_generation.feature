@@ -1,4 +1,4 @@
-@async @database
+@async @database @recurring_generation
 Feature: Reliable recurring huddl generation
   As a group organizer
   I want every recurring occurrence to retain the series details
@@ -25,6 +25,12 @@ Feature: Reliable recurring huddl generation
     Given a weekly recurring huddl
     When its recurring occurrences are generated twice
     Then two future occurrences should exist
+
+  Scenario: A huddl cancelled before its occurrences are generated starts no series
+    Given a weekly recurring huddl
+    And the organizer cancels it before its occurrences are generated
+    When its recurring occurrences are generated
+    Then no future occurrences should exist
 
   Scenario: The organizer learns when generation ultimately fails
     Given a weekly recurring virtual huddl that cannot generate future occurrences
