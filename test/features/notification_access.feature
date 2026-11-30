@@ -87,6 +87,13 @@ Feature: News about a huddl reaches only the people who can open it
     When the owner cancels "Long Run" because "The trail is flooded"
     Then "maya730@example.com" is not told about any cancelled huddl
 
+  Scenario: A queued cancellation is not emailed once the group has become private
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner cancels "Long Run" because "The trail is flooded"
+    And the owner makes "Notification Access Runners" private
+    Then "maya730@example.com" is not emailed about any cancelled huddl
+
   Scenario: A non-member with a spot on a public huddl is told when it is cancelled
     Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
     And "maya730@example.com" RSVPs to "Long Run"

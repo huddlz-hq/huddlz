@@ -230,6 +230,13 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "{string} is not emailed about any cancelled huddl", %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert emails(context, email, ["Cancelled: "]) == []
+    context
+  end
+
   step "{string} is told that {string} was cancelled because {string}",
        %{args: [email, title, reason]} = context do
     context = deliver_queued(context)

@@ -4,8 +4,8 @@ defmodule Huddlz.Notifications.HuddlAccess do
 
   Holding an RSVP or waitlist row says who signed up, not who can still open
   the huddl: a membership ends, a role changes, a huddl becomes members-only.
-  Everything here reads the huddl as the recipient, through the same actor-scoped
-  read the huddl page uses, so a notification never says more than the page would.
+  Everything here reads the huddl as the recipient, the way the huddl page
+  does, so a notification never says more than the page would.
   Queued payloads are never trusted as a source of meeting links.
   """
 
@@ -13,12 +13,13 @@ defmodule Huddlz.Notifications.HuddlAccess do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
+  alias Huddlz.Communities.Group
   alias Huddlz.Communities.Huddl
 
   @doc """
-  Whether `user` can open every huddl the payload names: its own `"huddl_id"`
-  and each calendar entry of a series summary. A payload naming no huddl is
-  not about one, so there is nothing to check.
+  Whether `user` can open the page of every huddl the payload names: its own
+  `"huddl_id"` and each calendar entry of a series summary. A payload naming
+  no huddl is not about one, so there is nothing to check.
 
   Raises when the lookup itself fails, so a queued delivery is retried rather
   than counted as skipped.
@@ -29,15 +30,22 @@ defmodule Huddlz.Notifications.HuddlAccess do
     MapSet.subset?(MapSet.new(ids), readable_ids(ids, user))
   end
 
-  @doc "The subset of `ids` that `user` can open."
+  @doc """
+  The subset of `ids` whose page `user` can open. The page needs the huddl and
+  the group that hosts it, each read as that person: a cancelled huddl stays
+  readable through RSVP history after its group has closed to them, and its
+  page does not.
+  """
   @spec readable_ids([Ecto.UUID.t()], User.t()) :: MapSet.t(Ecto.UUID.t())
   def readable_ids([], _user), do: MapSet.new()
 
   def readable_ids(ids, %User{} = user) do
     Huddl
     |> Ash.Query.filter(id in ^ids)
-    |> Ash.Query.select([:id])
+    |> Ash.Query.select([:id, :group_id])
+    |> Ash.Query.load(:group)
     |> Ash.read!(actor: user)
+    |> Enum.filter(&match?(%Huddl{group: %Group{}}, &1))
     |> MapSet.new(& &1.id)
   end
 
