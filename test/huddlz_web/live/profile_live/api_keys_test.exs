@@ -39,8 +39,38 @@ defmodule HuddlzWeb.ProfileLive.ApiKeysTest do
       |> assert_has("*", text: "Keys can't be created while viewing as someone else")
       |> refute_has("button", text: "Create key")
 
-    # Asking anyway opens no form.
+    # Asking anyway opens no form, and sending the form anyway creates nothing.
     refute Phoenix.LiveViewTest.render_click(session.view, "new_key") =~ "api-key-form"
+    send_form_events(session.view)
     assert Ash.read!(ApiKey, authorize?: false) == []
+  end
+
+  test "form events with no form open are ignored", %{conn: conn} do
+    session = conn |> Authentication.login(generate(user())) |> visit("/profile/api-keys")
+
+    send_form_events(session.view)
+    assert Ash.read!(ApiKey, authorize?: false) == []
+
+    # Nor does a second submit make a second key once the first is shown.
+    session =
+      session
+      |> click_button("Create key")
+      |> fill_in("Name", with: "Laptop")
+      |> click_button("#api-key-form button[type=submit]", "Create key")
+      |> assert_has("#new-api-key")
+
+    send_form_events(session.view)
+    assert [%{name: "Laptop"}] = Ash.read!(ApiKey, authorize?: false)
+  end
+
+  defp send_form_events(view) do
+    for event <- ["validate", "create"] do
+      html =
+        Phoenix.LiveViewTest.render_hook(view, event, %{
+          "api_key" => %{"name" => "Planted", "expires_in_days" => "30"}
+        })
+
+      assert html =~ "API keys"
+    end
   end
 end

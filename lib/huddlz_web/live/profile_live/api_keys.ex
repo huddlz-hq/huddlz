@@ -59,13 +59,13 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
     {:noreply, socket |> assign(:mode, :list) |> load_keys()}
   end
 
-  def handle_event("validate", %{"api_key" => params}, socket) do
+  def handle_event("validate", %{"api_key" => params}, %{assigns: %{mode: :create}} = socket) do
     {expiry, params} = pop_expiry(params)
     form = AshPhoenix.Form.validate(socket.assigns.form, params)
     {:noreply, socket |> assign(:form, form) |> assign(:expiry, expiry)}
   end
 
-  def handle_event("create", %{"api_key" => params}, socket) do
+  def handle_event("create", %{"api_key" => params}, %{assigns: %{mode: :create}} = socket) do
     {expiry, params} = pop_expiry(params)
     params = Map.put(params, "expires_at", expires_at(expiry))
 
@@ -78,6 +78,12 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
       {:error, form} ->
         {:noreply, socket |> assign(:form, form) |> assign(:expiry, expiry)}
     end
+  end
+
+  # Only an open form takes form events: the list has none, and the form that
+  # made the key now on show must not make a second one.
+  def handle_event(event, _params, socket) when event in ["validate", "create"] do
+    {:noreply, socket}
   end
 
   # The list leaves the page while a key is being created, so its stream is
