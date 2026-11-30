@@ -67,6 +67,12 @@ defmodule GroupManagementSteps do
     Map.merge(context, %{session: session, conn: session})
   end
 
+  step "I change the group address to one of {int} characters", %{args: [length]} = context do
+    session = context[:session] || context[:conn]
+    session = fill_in(session, "URL Slug", with: String.duplicate("a", length))
+    Map.merge(context, %{session: session, conn: session})
+  end
+
   step "I fill in the following:", context do
     # For 2-column tables without headers, Cucumber treats them as key-value pairs
     # Access the raw table data instead

@@ -5,9 +5,16 @@ defmodule Huddlz.Communities.Group.Changes.GenerateSlug do
 
   Order of resolution:
     1. If the caller passed a `slug` argument and it's non-blank, use it.
-    2. Otherwise, derive `Slug.slugify(name)`.
-    3. If neither slug nor name is available, leave the changeset alone —
-       name validation will surface the real error.
+       The group's slug validations judge it.
+    2. Otherwise, derive it from the name. A derived slug always passes
+       those validations: `Slug.slugify/1` joins transliterated words with
+       single hyphens, and what it can still get wrong is put right here:
+       control characters it lets through become word breaks and an
+       overlong slug is cut to the longest one allowed.
+    3. If the name has nothing a slug can be made of (only emoji or
+       punctuation, say), the name is refused.
+    4. If neither slug nor a valid name is available, leave the changeset
+       alone — name validation will surface the real error.
 
   Only runs on create actions; update flows must not silently rewrite
   slugs.
@@ -17,35 +24,41 @@ defmodule Huddlz.Communities.Group.Changes.GenerateSlug do
   alias Huddlz.Communities.Group
 
   @impl true
-  def change(changeset, _opts, _context) do
-    if changeset.action_type == :create do
-      case resolve_slug(changeset) do
-        nil -> changeset
-        slug -> Ash.Changeset.force_change_attribute(changeset, :slug, slug)
+  def change(%{action_type: :create} = changeset, _opts, _context) do
+    case Ash.Changeset.get_argument(changeset, :slug) do
+      slug when is_binary(slug) and slug != "" ->
+        Ash.Changeset.force_change_attribute(changeset, :slug, slug)
+
+      _ ->
+        derive_from_name(changeset, Ash.Changeset.get_attribute(changeset, :name))
+    end
+  end
+
+  def change(changeset, _opts, _context), do: changeset
+
+  defp derive_from_name(changeset, nil), do: changeset
+
+  defp derive_from_name(changeset, name) do
+    if Group.valid_name_length?(name) do
+      case slugify(to_string(name)) do
+        "" ->
+          Ash.Changeset.add_error(changeset,
+            field: :name,
+            message: "Must include a letter or number"
+          )
+
+        slug ->
+          Ash.Changeset.force_change_attribute(changeset, :slug, slug)
       end
     else
       changeset
     end
   end
 
-  defp resolve_slug(changeset) do
-    case Ash.Changeset.get_argument(changeset, :slug) do
-      slug when is_binary(slug) and slug != "" ->
-        slug
-
-      _ ->
-        case Ash.Changeset.get_attribute(changeset, :name) do
-          nil -> nil
-          name -> slugify_valid_name(name)
-        end
-    end
-  end
-
-  defp slugify_valid_name(name) do
-    if Group.valid_name_length?(name) do
-      name
-      |> to_string()
-      |> Slug.slugify()
-    end
+  defp slugify(name) do
+    (Slug.slugify(name) || "")
+    |> String.replace(~r/[^a-z0-9]+/, "-")
+    |> String.slice(0, Group.slug_max_length())
+    |> String.trim("-")
   end
 end
