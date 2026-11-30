@@ -3,6 +3,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.Huddl.Changes.CopyFromHuddl
 
   @virtual_link "https://meet.example.com/pdx-elixir"
   @rotated_link "https://meet.example.com/pdx-elixir-rotated"
@@ -150,6 +151,8 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
       assert sql =~ ~s(FROM "huddlz")
       assert sql =~ ~s("confirmed_at")
       assert sql =~ ~s("group_members")
+      # Only the online link's field policy asks who is going.
+      assert sql =~ ~s("huddl_attendees")
     end
   end
 
@@ -170,6 +173,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
     assert changeset.attributes.virtual_link == @virtual_link
     assert changeset.attributes.title == context.source.title
     assert changeset.attributes.group_id == context.group.id
+    assert CopyFromHuddl.source_id(changeset) == context.source.id
   end
 
   test "an organizer of a private group can copy a draft and its online link" do
@@ -269,6 +273,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
     assert changeset.context[:paper_trail_metadata] == missing.context[:paper_trail_metadata]
     assert error_messages(changeset) == error_messages(missing)
     assert {:copied_from_id, "could not be found"} in error_messages(changeset)
+    assert is_nil(CopyFromHuddl.source_id(changeset))
   end
 
   # Publishing stamps each changeset with its own moment.
