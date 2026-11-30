@@ -18,7 +18,10 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   that asked, so no caller can undo the stored row once the link is out.
   An email change that completes later finds that row and revokes it.
 
-  A send that fails is retried.
+  A send that fails is retried. The retry cannot mail the first link again,
+  since it was not kept, so it mints another and revokes the account's
+  outstanding ones as it does: whether or not the failed attempt's mail got
+  through, one request leaves one working link.
 
   The request's action context is not carried over: it belongs to the
   request, which has ended by the time the mail is sent.
@@ -33,10 +36,10 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   def perform(%Oban.Job{} = job), do: deliver(job, Info.strategy!(User, :password))
 
   @doc false
-  def deliver(%Oban.Job{args: %{"user_id" => user_id, "email" => email} = args}, strategy) do
+  def deliver(%Oban.Job{args: %{"user_id" => user_id, "email" => email} = args} = job, strategy) do
     tenant = args["tenant"]
 
-    case PasswordReset.issue(user_id, email, tenant: tenant) do
+    case PasswordReset.issue(user_id, email, tenant: tenant, replace_earlier?: job.attempt > 1) do
       {:ok, {%User{} = user, token}} -> send_link(strategy, user, token, tenant)
       {:ok, nil} -> :ok
       {:error, error} -> {:error, error}

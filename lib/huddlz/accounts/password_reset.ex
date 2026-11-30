@@ -65,6 +65,11 @@ defmodule Huddlz.Accounts.PasswordReset do
   and the account is no longer found at the address it left, or waits and
   revokes this link with the rest.
 
+  `replace_earlier?: true` revokes the account's outstanding links first,
+  under the same lock. A delivery that is being retried asks for it: the
+  attempt before it stored a link and may or may not have got it mailed,
+  and nothing of that link was kept to pick it out by.
+
   Only `Huddlz.Accounts.PasswordResetDelivery` calls this. The link must be
   committed before it is mailed, and a queued job is where that holds:
   nothing around it can still roll the stored row back.
@@ -72,6 +77,7 @@ defmodule Huddlz.Accounts.PasswordReset do
   def issue(user_id, email, opts \\ []) do
     Ash.transaction(User, fn ->
       with {:ok, %User{} = user} <- locked_account(user_id, email, opts[:tenant]),
+           :ok <- revoke_earlier(user, opts[:replace_earlier?]),
            {:ok, token} <- mint(user) do
         {user, token}
       else
@@ -81,6 +87,9 @@ defmodule Huddlz.Accounts.PasswordReset do
       end
     end)
   end
+
+  defp revoke_earlier(%User{} = user, true), do: revoke_links(user)
+  defp revoke_earlier(_user, _keep), do: :ok
 
   defp account(email, tenant) do
     email
