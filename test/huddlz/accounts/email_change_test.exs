@@ -44,6 +44,27 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     assert {:error, _} = sign_in(replacement)
   end
 
+  test "a completed change ends a reset link stored the way they were before they had their own purpose, and no session" do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    replacement = "earlier-#{user.id}@example.com"
+    {:ok, strategy} = AshAuthentication.Info.strategy(User, :password)
+    {:ok, earlier_link} = AshAuthentication.Strategy.Password.reset_token_for(strategy, user)
+    new_session = session(user)
+    old_session = session(user)
+    age_stored_token(old_session, 6)
+
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    {old_token, new_token} = approval_tokens(original, replacement)
+    assert {:ok, _} = EmailChange.approve(old_token)
+    assert {:ok, _} = EmailChange.approve(new_token)
+
+    assert {:error, _} = reset_password(earlier_link)
+    assert {:ok, %User{}} = sign_in(replacement)
+    assert signed_in?(new_session)
+    assert signed_in?(old_session)
+  end
+
   test "a password reset link survives an approval that leaves the change pending" do
     user = generate(user_with_password(password: "Password123!"))
     original = to_string(user.email)
@@ -222,6 +243,42 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     User
     |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: email})
     |> Ash.run_action!()
+  end
+
+  defp session(user) do
+    {:ok, token, _claims} = AshAuthentication.Jwt.token_for_user(user, %{}, domain: Accounts)
+    token
+  end
+
+  # A stored token as it will be `days` from now: issued that much earlier
+  # and that much closer to its expiry.
+  defp age_stored_token(token, days) do
+    {:ok, %{"jti" => jti}} = AshAuthentication.Jwt.peek(token)
+
+    Huddlz.Repo.query!(
+      """
+      UPDATE tokens
+      SET created_at = created_at - make_interval(days => $2),
+          expires_at = expires_at - make_interval(days => $2)
+      WHERE jti = $1
+      """,
+      [jti, days]
+    )
+  end
+
+  # What authentication asks of a session token: still verifiable, and
+  # still stored as a session.
+  defp signed_in?(token) do
+    with {:ok, %{"jti" => jti}, _resource} <- AshAuthentication.Jwt.verify(token, User),
+         {:ok, [_stored]} <-
+           AshAuthentication.TokenResource.Actions.get_token(Huddlz.Accounts.Token, %{
+             "jti" => jti,
+             "purpose" => "user"
+           }) do
+      true
+    else
+      _ -> false
+    end
   end
 
   defp reset_token(email) do

@@ -11,12 +11,16 @@ defmodule Huddlz.Accounts.PasswordReset do
   revokes every stored token of the account, these links included.
   """
 
-  alias AshAuthentication.{Info, Jwt}
+  alias AshAuthentication.{Info, Jwt, Utils}
   alias Huddlz.Accounts.{Token, User}
 
   require Ash.Query
 
   @purpose "password_reset"
+
+  # Seconds. A row is stored just after its token is signed, so the lifetime
+  # on record is never longer than the token's; this is only a margin.
+  @storage_slack 60
 
   @doc """
   Mint a reset link for the account at an address, if there is one:
@@ -51,7 +55,7 @@ defmodule Huddlz.Accounts.PasswordReset do
   end
 
   defp mint(%User{} = user) do
-    %{resettable: resettable} = Info.strategy!(User, :password)
+    %{resettable: resettable} = strategy()
 
     with {:ok, token, _claims} <-
            Jwt.token_for_user(user, %{"act" => resettable.password_reset_action_name},
@@ -62,11 +66,28 @@ defmodule Huddlz.Accounts.PasswordReset do
     end
   end
 
-  @doc "Revoke every outstanding reset link of the account."
+  @doc """
+  Revoke every outstanding reset link of the account.
+
+  Links minted before they had their own purpose are stored as `"user"`,
+  like a session, and the stored row keeps none of the token's claims but
+  its expiry. That is enough to tell them apart: a reset link is issued
+  with the reset lifetime, which is shorter than a session's, so a `"user"`
+  row that was issued with no more than the reset lifetime is one of those
+  links. Sessions are left alone however close to expiry they are. The
+  last such link expires one reset lifetime after this shipped; the second
+  half of the filter can go then.
+  """
   def revoke_links(%User{} = user) do
+    earlier_lifetime = reset_lifetime() + @storage_slack
+
     %{status: :success} =
       Token
-      |> Ash.Query.filter(purpose == ^@purpose)
+      |> Ash.Query.filter(
+        purpose == ^@purpose or
+          (purpose == "user" and
+             expires_at <= datetime_add(created_at, ^earlier_lifetime, :second))
+      )
       |> Ash.bulk_update(
         :revoke_all_stored_for_subject,
         %{subject: AshAuthentication.user_to_subject(user)},
@@ -78,4 +99,10 @@ defmodule Huddlz.Accounts.PasswordReset do
 
     :ok
   end
+
+  defp reset_lifetime do
+    Utils.lifetime_to_seconds(strategy().resettable.token_lifetime)
+  end
+
+  defp strategy, do: Info.strategy!(User, :password)
 end
