@@ -280,9 +280,12 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
                        fn -> carry_on(@action, ctx) end
                      ])
 
-            assert_membership_and_spot_gone(ctx)
+            if @action == :cancel do
+              # A cancellation that came first keeps the spot as history.
+              assert_membership_gone(ctx)
+            else
+              assert_membership_and_spot_gone(ctx)
 
-            if @action != :cancel do
               assert [%{waitlisted_at: nil}] =
                        Communities.check_user_rsvp!(ctx.huddl.id, actor: ctx.other_member)
             end
@@ -411,7 +414,10 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
   defp assert_membership_and_spot_gone(ctx) do
     assert [] = Communities.check_user_rsvp!(ctx.huddl.id, actor: ctx.member, authorize?: false)
+    assert_membership_gone(ctx)
+  end
 
+  defp assert_membership_gone(ctx) do
     assert {:ok, nil} =
              Communities.get_membership_in_group(ctx.group.id,
                actor: ctx.member,

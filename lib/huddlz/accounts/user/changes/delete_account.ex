@@ -145,7 +145,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     |> Enum.each(fn %{id: group_id} ->
       # The group's lock comes before its drafts and huddlz, so closing it
       # waits for, or holds back, anyone leaving it or changing its huddlz.
-      group = RequireActiveGroup.lock(group_id)
+      %Group{} = group = RequireActiveGroup.lock(group_id)
       destroy_draft_huddlz(group, opts)
 
       if is_nil(group.archived_at) do
