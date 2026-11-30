@@ -114,6 +114,15 @@ defmodule AdminImpersonationSteps do
     assert gql_post(conn, "{ __typename }").status == 401
     assert McpCase.post_rpc(%{key: token}, "ping").status == 401
 
+    browser_response =
+      session.conn
+      |> Phoenix.ConnTest.recycle()
+      |> Plug.Conn.put_req_header("accept", "*/*")
+      |> Plug.Conn.put_req_header("authorization", "Bearer " <> token)
+      |> McpCase.json_post("/mcp", %{jsonrpc: "2.0", id: 1, method: "ping"})
+
+    assert browser_response.status == 401
+
     assert {:ok, socket} = GraphqlSocket.connect(%{"token" => token}, %Phoenix.Socket{}, %{})
     assert GraphqlSocket.id(socket) == nil
     context

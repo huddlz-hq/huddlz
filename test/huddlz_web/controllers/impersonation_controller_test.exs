@@ -2,6 +2,8 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
   use HuddlzWeb.ConnCase, async: false
   @moduletag :impersonation_controller
 
+  import Phoenix.LiveViewTest, only: [live: 1, has_element?: 3]
+
   alias AshAuthentication.TokenResource.Actions, as: Tokens
   alias Huddlz.Accounts.Token
   alias Huddlz.Admin.Impersonation
@@ -45,10 +47,29 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
     assert Ash.get!(Impersonation, id, authorize?: false).ended_at
   end
 
-  test "viewing as a person issues a browser-scoped credential", ctx do
+  test "a viewing credential requires its own active browser session", ctx do
     conn = build_conn() |> login(ctx.admin) |> post(~p"/admin/impersonations/#{ctx.target.id}")
-    {:ok, claims} = AshAuthentication.Jwt.peek(get_session(conn, :user_token))
-    assert claims["purpose"] == "impersonation"
+    session = get_session(conn)
+    another = Huddlz.Admin.start_impersonation!(ctx.target.id, actor: ctx.admin)
+    page = get(recycle(conn), ~p"/agenda")
+
+    for _connection <- 1..2 do
+      assert {:ok, view, _html} = live(page)
+      assert has_element?(view, "button", "Stop viewing as #{ctx.target.display_name}")
+      GenServer.stop(view.pid)
+    end
+
+    for id <- [nil, another.id] do
+      request = build_conn() |> init_test_session(Map.put(session, "impersonation_id", id))
+      response = get(request, ~p"/agenda")
+      assert redirected_to(response) =~ "/sign-in"
+    end
+
+    record = Ash.get!(Impersonation, session["impersonation_id"], authorize?: false)
+    Huddlz.Admin.stop_impersonation!(record, actor: ctx.admin)
+    assert redirected_to(get(recycle(conn), ~p"/agenda")) =~ "/sign-in"
+    assert {:error, {:redirect, %{to: path}}} = live(page)
+    assert path =~ "/sign-in"
   end
 
   test "signing out clears both identities and stops impersonation", ctx do
