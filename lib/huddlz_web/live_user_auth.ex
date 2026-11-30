@@ -7,6 +7,7 @@ defmodule HuddlzWeb.LiveUserAuth do
   use HuddlzWeb, :verified_routes
 
   alias AshAuthentication.Phoenix.LiveSession
+  alias Huddlz.Accounts.AccessEvents
   alias Huddlz.Accounts.ActiveDays
   alias Huddlz.Accounts.Checks.ConfirmedActor
   alias Huddlz.Accounts.ConfirmationDestination
@@ -140,6 +141,7 @@ defmodule HuddlzWeb.LiveUserAuth do
       |> maybe_subscribe_to_unread_count()
       |> maybe_attach_theme_menu()
       |> watch_for_suspension()
+      |> watch_for_access_change()
       |> Phoenix.LiveView.attach_hook(:auth_return_to, :handle_params, fn _params, uri, socket ->
         {:cont, assign(socket, :auth_return_to, AuthReturnTo.from_uri(uri))}
       end)
@@ -175,6 +177,29 @@ defmodule HuddlzWeb.LiveUserAuth do
   end
 
   defp watch_for_suspension(socket), do: socket
+
+  # A page authorizes as it mounts. When the person's access changes while it
+  # is open, the page visits itself again: a fresh mount verifies the session,
+  # reloads the account and lets the page's own rules decide. Someone still
+  # allowed stays where they were; anyone else lands where a new visit would.
+  defp watch_for_access_change(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
+    if Phoenix.LiveView.connected?(socket) do
+      :ok = AccessEvents.subscribe(user_id)
+
+      Phoenix.LiveView.attach_hook(socket, :access_changed, :handle_info, fn
+        {:access_changed, ^user_id}, socket ->
+          to = socket.assigns[:auth_return_to] || ~p"/"
+          {:halt, Phoenix.LiveView.push_navigate(socket, to: to, replace: true)}
+
+        _message, socket ->
+          {:cont, socket}
+      end)
+    else
+      socket
+    end
+  end
+
+  defp watch_for_access_change(socket), do: socket
 
   defp guard_admin(socket) do
     socket

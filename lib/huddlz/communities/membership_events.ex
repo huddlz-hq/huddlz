@@ -6,6 +6,8 @@ defmodule Huddlz.Communities.MembershipEvents do
   connected views to re-read through those authorized actions.
   """
 
+  alias Huddlz.Accounts.AccessEvents
+
   @pubsub Huddlz.PubSub
 
   @behaviour Ash.Notifier
@@ -15,8 +17,13 @@ defmodule Huddlz.Communities.MembershipEvents do
 
   @impl true
   def notify(%Ash.Notifier.Notification{action: %{name: name}, data: member})
-      when name in [:join_group, :leave_group, :add_member, :accept_invitation, :set_role] do
+      when name in [:join_group, :add_member, :accept_invitation] do
     broadcast(member.group_id, member.user_id)
+  end
+
+  def notify(%Ash.Notifier.Notification{action: %{name: name}, data: member})
+      when name in [:leave_group, :set_role] do
+    broadcast_access_change(member.group_id, member.user_id)
   end
 
   def notify(_notification), do: :ok
@@ -42,6 +49,19 @@ defmodule Huddlz.Communities.MembershipEvents do
         {:organizer_access_changed, user_id}
       )
     end)
+  end
+
+  @doc """
+  A role changed or a membership ended. Besides the usual refresh, every page
+  the affected people have open decides again whether they may see it.
+  """
+  def broadcast_access_change(group_id, affected_user_ids) when is_binary(group_id) do
+    broadcast(group_id, affected_user_ids)
+
+    affected_user_ids
+    |> List.wrap()
+    |> Enum.uniq()
+    |> Enum.each(&AccessEvents.changed/1)
   end
 
   defp topic(group_id), do: "group-membership:#{group_id}"

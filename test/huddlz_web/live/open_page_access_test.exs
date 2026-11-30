@@ -1,0 +1,255 @@
+defmodule HuddlzWeb.OpenPageAccessTest do
+  @moduledoc """
+  A page that is already open follows the person's current access: it visits
+  itself again when that access changes, so its own mount decides afresh.
+  """
+  use HuddlzWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+
+  alias Huddlz.Accounts
+  alias Huddlz.Communities
+
+  @password "Password123!"
+  @new_password "NewPassword456!"
+
+  defp open(user, path) do
+    {:ok, view, _html} = build_conn() |> login(user) |> live(path)
+    view
+  end
+
+  defp change_password!(user) do
+    user
+    |> Ash.Changeset.for_update(
+      :change_password,
+      %{
+        current_password: @password,
+        password: @new_password,
+        password_confirmation: @new_password
+      },
+      actor: user
+    )
+    |> Ash.update!()
+  end
+
+  # A page works through its other refreshes before it reaches the signal.
+  defp assert_revisits(view, path), do: assert_redirect(view, path, 1_000)
+
+  describe "an account role change" do
+    setup do
+      %{
+        admin: generate(user(role: :admin)),
+        other_admin: generate(user(role: :admin)),
+        person: generate(user(role: :user))
+      }
+    end
+
+    for path <- ["/admin", "/admin/users", "/admin/users?scope=suspended", "/admin/reports"] do
+      test "sends an open #{path} back through its own door", ctx do
+        view = open(ctx.admin, unquote(path))
+
+        Accounts.update_role!(ctx.admin, :user, actor: ctx.other_admin)
+
+        assert_revisits(view, unquote(path))
+
+        assert {:error, {:redirect, %{to: "/agenda"}}} =
+                 build_conn() |> login(ctx.admin) |> live(unquote(path))
+      end
+    end
+
+    test "reaches a page open outside the admin area", ctx do
+      view = open(ctx.person, "/profile")
+
+      Accounts.update_role!(ctx.person, :admin, actor: ctx.admin)
+
+      assert_revisits(view, "/profile")
+    end
+
+    test "leaves everyone else's pages alone", ctx do
+      view = open(ctx.other_admin, "/admin/users")
+
+      Accounts.update_role!(ctx.person, :admin, actor: ctx.admin)
+
+      refute_redirected(view)
+      assert render(view) =~ "People"
+    end
+  end
+
+  describe "a new password" do
+    setup do
+      user =
+        generate(user_with_password(password: @password))
+        |> Ash.Seed.update!(%{confirmed_at: DateTime.utc_now()})
+
+      %{user: user}
+    end
+
+    for path <- ["/agenda", "/profile", "/profile/api-keys", "/groups"] do
+      test "sends an open #{path} back through its own door", %{user: user} do
+        conn = login(build_conn(), user)
+        {:ok, view, _html} = live(conn, unquote(path))
+
+        change_password!(user)
+
+        assert_revisits(view, unquote(path))
+        assert {:error, {:redirect, %{to: "/sign-in" <> _}}} = live(conn, unquote(path))
+      end
+    end
+
+    test "leaves the page that changed it where it is", %{user: user} do
+      view = open(user, "/profile")
+
+      html =
+        view
+        |> form("#password-form", %{
+          "form" => %{
+            "current_password" => @password,
+            "password" => @new_password,
+            "password_confirmation" => @new_password
+          }
+        })
+        |> render_submit()
+
+      assert html =~ "Password updated successfully"
+      refute_redirected(view)
+    end
+  end
+
+  describe "a group role change" do
+    setup do
+      owner = generate(user())
+      organizer = generate(user())
+      group = generate(group(is_public: true, owner_id: owner.id, actor: owner))
+
+      membership =
+        generate(
+          group_member(group_id: group.id, user_id: organizer.id, role: :organizer, actor: owner)
+        )
+
+      generate(
+        group_location(
+          group_id: group.id,
+          actor: owner,
+          name: "Clubhouse",
+          address: "1 Hidden Lane, Austin, TX"
+        )
+      )
+
+      huddl = generate(huddl(group_id: group.id, creator_id: owner.id))
+
+      %{owner: owner, organizer: organizer, group: group, membership: membership, huddl: huddl}
+    end
+
+    defp organizer_pages(%{group: group, huddl: huddl}) do
+      [
+        "/groups/#{group.slug}/huddlz/new",
+        "/groups/#{group.slug}/huddlz/new/locations/new",
+        "/groups/#{group.slug}/huddlz/#{huddl.id}/edit",
+        "/groups/#{group.slug}/locations"
+      ]
+    end
+
+    test "turns a demoted organizer away from each organizer page they had open", ctx do
+      views = for path <- organizer_pages(ctx), do: {path, open(ctx.organizer, path)}
+
+      Communities.change_member_role!(ctx.membership, :member, actor: ctx.owner)
+
+      for {path, view} <- views do
+        # The page that held the address book is gone, not just out of date.
+        ref = Process.monitor(view.pid)
+        assert_revisits(view, path)
+        assert_receive {:DOWN, ^ref, :process, _pid, _reason}
+
+        assert {:error,
+                {:redirect, %{to: to, flash: %{"error" => "You don't have permission" <> _}}}} =
+                 build_conn() |> login(ctx.organizer) |> live(path)
+
+        refute to == path
+      end
+    end
+
+    test "reloads a page the person may still see", ctx do
+      path = "/groups/#{ctx.group.slug}"
+      view = open(ctx.organizer, path)
+
+      Communities.change_member_role!(ctx.membership, :member, actor: ctx.owner)
+
+      assert_revisits(view, path)
+      assert {:ok, _view, _html} = build_conn() |> login(ctx.organizer) |> live(path)
+    end
+
+    test "reaches both people when ownership moves", ctx do
+      path = "/groups/#{ctx.group.slug}"
+      new_owner_view = open(ctx.organizer, path)
+
+      Communities.transfer_group_ownership!(ctx.group, ctx.organizer.id, actor: ctx.owner)
+
+      assert_revisits(new_owner_view, path)
+    end
+
+    test "reaches the person's pages when they leave from somewhere else", ctx do
+      path = "/groups/#{ctx.group.slug}/locations"
+      view = open(ctx.organizer, path)
+
+      :ok = Communities.leave_group(ctx.membership, actor: ctx.organizer)
+
+      assert_revisits(view, path)
+    end
+
+    test "leaves the page a person leaves the group from where it is", ctx do
+      member = generate(user())
+      generate(group_member(group_id: ctx.group.id, user_id: member.id, actor: ctx.owner))
+      view = open(member, "/groups/#{ctx.group.slug}")
+
+      render_click(view, "open_leave_dialog", %{})
+      html = render_click(view, "leave_group", %{})
+
+      assert html =~ "Successfully left the group"
+      refute_redirected(view)
+    end
+
+    test "turns a removed member away from an open page", ctx do
+      member = generate(user())
+      generate(group_member(group_id: ctx.group.id, user_id: member.id, actor: ctx.owner))
+      path = "/groups/#{ctx.group.slug}"
+      view = open(member, path)
+
+      membership = Communities.get_group_member!(ctx.group.id, member.id, authorize?: false)
+      Communities.remove_member!(membership, ctx.group.id, member.id, actor: ctx.owner)
+
+      assert_revisits(view, path)
+    end
+
+    test "leaves a newly added member's pages alone", ctx do
+      newcomer = generate(user())
+      view = open(newcomer, "/groups/#{ctx.group.slug}")
+
+      generate(group_member(group_id: ctx.group.id, user_id: newcomer.id, actor: ctx.owner))
+
+      refute_redirected(view)
+    end
+  end
+
+  describe "viewing as someone" do
+    test "the borrowed page follows that person's access", %{conn: conn} do
+      admin = generate(user(role: :admin))
+      owner = generate(user())
+      person = generate(user())
+      group = generate(group(is_public: true, owner_id: owner.id, actor: owner))
+
+      membership =
+        generate(
+          group_member(group_id: group.id, user_id: person.id, role: :organizer, actor: owner)
+        )
+
+      conn = conn |> login(admin) |> post(~p"/admin/impersonations/#{person.id}")
+      path = "/groups/#{group.slug}/locations"
+      {:ok, view, html} = conn |> recycle() |> live(path)
+      assert html =~ "Viewing huddlz as"
+
+      Communities.change_member_role!(membership, :member, actor: owner)
+
+      assert_revisits(view, path)
+    end
+  end
+end
