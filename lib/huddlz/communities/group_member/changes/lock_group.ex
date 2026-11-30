@@ -1,8 +1,8 @@
 defmodule Huddlz.Communities.GroupMember.Changes.LockGroup do
   @moduledoc """
-  Takes the group's row lock before a membership ends, the lock
-  `RequireActiveGroup` takes for removal, role changes, RSVPs and huddl
-  edits, and at the same place: ahead of the membership row and the huddlz.
+  Locks the group's row before a membership ends: the row
+  `RequireActiveGroup` locks for removal, role changes, RSVPs and huddl
+  edits, taken at the same place, ahead of the membership row and the huddlz.
 
   Leaving is allowed in an archived group, so the group is locked and nothing
   is asked of it. Holding the lock is what settles a leave against the
