@@ -10,8 +10,9 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
   import Huddlz.Generator
 
   alias Ecto.Adapters.SQL.Sandbox
+  alias Huddlz.Accounts.AccessEvents
   alias Huddlz.{Audit, Communities, Repo}
-  alias Huddlz.Communities.GroupMember
+  alias Huddlz.Communities.{GroupMember, MembershipEvents}
 
   require Ash.Query
 
@@ -72,6 +73,11 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
     Sandbox.unboxed_run(Repo, fn ->
       ctx = roster()
       as_loaded = membership(ctx.group, ctx.member)
+      %{group: %{id: group_id}, member: %{id: member_id}} = ctx
+
+      # What the member's own open pages and an open roster listen for.
+      :ok = AccessEvents.subscribe(member_id)
+      :ok = MembershipEvents.subscribe(group_id)
 
       promotion =
         held_open(self(), :promoted, fn ->
@@ -79,6 +85,8 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
         end)
 
       assert_receive :promoted, 5_000
+      refute_received {:access_changed, _}
+      refute_received {:group_membership_changed, _}
 
       # Asked of a member, to stay a member: no change when it was asked.
       kept =
@@ -95,6 +103,15 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
 
       assert [%{"previous_role" => "organizer", "new_role" => "member"} | _] =
                role_notices(ctx.member)
+
+      # Each change is announced once it commits, the promotion and then the
+      # change back: the member's pages first, then the open roster.
+      assert announcements(4) == [
+               {:access_changed, member_id},
+               {:group_membership_changed, group_id},
+               {:access_changed, member_id},
+               {:group_membership_changed, group_id}
+             ]
     end)
   end
 
@@ -163,6 +180,17 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
     end)
   end
 
+  defp announcements(0), do: []
+
+  defp announcements(count) do
+    receive do
+      {name, _id} = announcement when name in [:access_changed, :group_membership_changed] ->
+        [announcement | announcements(count - 1)]
+    after
+      2_000 -> []
+    end
+  end
+
   # Newest first.
   defp role_notices(user) do
     uuid = Ecto.UUID.dump!(user.id)
@@ -202,10 +230,12 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
   end
 
   # Runs `fun` on its own connection inside a transaction that stays open
-  # until the task is told to commit.
+  # until the task is told to commit. The transaction is Ash's, as every
+  # caller's is: a change is announced once the transaction that holds it
+  # commits, and Ash cannot see a bare repo transaction commit.
   defp held_open(parent, done, fun) do
     on_its_own_connection(fn ->
-      Repo.transaction(fn ->
+      Ash.transact(GroupMember, fn ->
         result = fun.()
         send(parent, done)
 

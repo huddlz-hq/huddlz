@@ -6,7 +6,10 @@ defmodule Huddlz.Communities.MembershipEvents do
   connected views to re-read through those authorized actions.
 
   A notifier, so a message goes out only once the change has committed: a
-  change rolled back by a surrounding transaction says nothing.
+  change rolled back by a surrounding transaction says nothing. The
+  surrounding transaction has to be Ash's (`Ash.transact/2`): Ash cannot see
+  a bare repo transaction commit, and a change made inside one is never
+  announced.
   """
 
   alias Huddlz.Accounts.AccessEvents
