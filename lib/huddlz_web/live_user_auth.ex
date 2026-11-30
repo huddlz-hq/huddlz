@@ -126,8 +126,13 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   # `:browser_identity` and then `:app`, for a route that can take only one
   # hook from this module.
+  # A signed-out visitor gets the first step alone, as this route always
+  # gave them: there is no access to follow, and `:app` would restyle the page.
   def on_mount(:identified_app, params, session, socket) do
-    on_mount(:app, params, session, assign_impersonation(socket, session))
+    case assign_impersonation(socket, session) do
+      %{assigns: %{current_user: %User{}}} = socket -> on_mount(:app, params, session, socket)
+      socket -> {:cont, socket}
+    end
   end
 
   defp redirect_to_sign_in(socket, params) do

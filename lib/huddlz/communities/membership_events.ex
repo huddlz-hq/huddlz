@@ -44,7 +44,7 @@ defmodule Huddlz.Communities.MembershipEvents do
   def notify(%Ash.Notifier.Notification{
         resource: Huddlz.Communities.Group,
         action: %{name: :transfer_ownership},
-        changeset: %Ash.Changeset{context: %{owner_without_membership: user_id}},
+        metadata: %{owner_without_membership: user_id},
         data: %{id: group_id}
       })
       when is_binary(user_id) do

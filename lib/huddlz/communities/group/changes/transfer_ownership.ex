@@ -13,16 +13,19 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
   The two role changes announce themselves: each goes through
   `GroupMember.:set_role`, whose notifier tells that person's open pages and
   refreshes the roster once the outermost transaction has committed. An
-  outgoing owner with no membership row has no role change, so they are
-  named in the changeset's context for the same notifier to tell.
+  outgoing owner with no membership row has no role change, so the action
+  adds one notification of its own for the same notifier to send.
   """
 
   use Ash.Resource.Change
 
   require Ash.Query
 
+  alias Ash.Notifier.Notification
   alias Huddlz.Accounts.User
+  alias Huddlz.Communities.Group
   alias Huddlz.Communities.GroupMember
+  alias Huddlz.Communities.MembershipEvents
   alias Huddlz.Notifications
 
   @impl true
@@ -32,16 +35,11 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
 
     changeset
     |> Ash.Changeset.force_change_attribute(:owner_id, new_owner_id)
-    |> Ash.Changeset.before_action(fn cs ->
-      if previous_owner_id && is_nil(fetch_membership(cs.data.id, previous_owner_id)),
-        do: Ash.Changeset.put_context(cs, :owner_without_membership, previous_owner_id),
-        else: cs
-    end)
     |> Ash.Changeset.after_action(fn cs, group ->
-      with :ok <- demote(group.id, previous_owner_id, cs),
+      with {:ok, demoted?} <- demote(group.id, previous_owner_id, cs),
            :ok <- promote(group.id, new_owner_id, cs) do
         notify(group, previous_owner_id, new_owner_id)
-        {:ok, group}
+        {:ok, group, unannounced(demoted?, previous_owner_id, group, cs)}
       end
     end)
   end
@@ -86,20 +84,42 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
     end
   end
 
-  defp demote(_group_id, nil, _cs), do: :ok
+  # Whether a membership was there to demote.
+  defp demote(_group_id, nil, _cs), do: {:ok, false}
 
   defp demote(group_id, user_id, cs) do
     case fetch_membership(group_id, user_id) do
       nil ->
-        :ok
+        {:ok, false}
 
       membership ->
         membership
         |> Ash.Changeset.for_update(:set_role, %{role: :organizer}, Huddlz.Audit.nested_opts(cs))
         |> Ash.update(authorize?: false)
         |> ok_or_error()
+        |> with_ok(true)
     end
   end
+
+  defp with_ok(:ok, value), do: {:ok, value}
+  defp with_ok(error, _value), do: error
+
+  # The outgoing owner's demotion announces the handover to them. With no
+  # membership to demote there is no such announcement, so one is added for
+  # the same notifier, which sends it once the outermost transaction commits.
+  defp unannounced(false, previous_owner_id, group, cs) when is_binary(previous_owner_id) do
+    [
+      Notification.new(Group,
+        data: group,
+        action: cs.action,
+        changeset: cs,
+        for: [MembershipEvents],
+        metadata: %{owner_without_membership: previous_owner_id}
+      )
+    ]
+  end
+
+  defp unannounced(_demoted?, _previous_owner_id, _group, _cs), do: []
 
   defp promote(group_id, user_id, cs) do
     case fetch_membership(group_id, user_id) do

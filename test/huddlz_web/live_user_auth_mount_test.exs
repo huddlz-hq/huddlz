@@ -56,6 +56,17 @@ defmodule HuddlzWeb.LiveUserAuthMountTest do
              )
   end
 
+  test "the sign-out page leaves a signed-out visitor's page as it was" do
+    visitor = %Phoenix.LiveView.Socket{
+      transport_pid: self(),
+      router: HuddlzWeb.Router,
+      assigns: %{__changed__: %{}, flash: %{}, current_user: nil}
+    }
+
+    assert {:cont, socket} = LiveUserAuth.on_mount(:identified_app, %{}, %{}, visitor)
+    refute Map.has_key?(socket.assigns, :body_class)
+  end
+
   test "an administrator demoted as the page connected is sent round again" do
     admin = generate(user(role: :admin))
     other_admin = generate(user(role: :admin))
