@@ -58,5 +58,9 @@ defmodule HuddlzWeb.GraphqlSocket do
       %User{suspended_at: nil} = user -> user
       _ -> nil
     end
+  rescue
+    # The library reads a token's subject before verifying it, and raises on
+    # one that is not a string. A token like that signs nobody in.
+    FunctionClauseError -> nil
   end
 end

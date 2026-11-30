@@ -42,6 +42,16 @@ defmodule HuddlzWeb.GraphqlSocketTest do
   # The socket takes what the HTTP GraphQL endpoint takes as a bearer token:
   # a stored sign-in token. A token minted for one purpose is not a sign-in.
   describe "a token minted for something else" do
+    test "connects with actor: nil when the token names no person a subject could be" do
+      header = Base.url_encode64(~s({"alg":"HS256","typ":"JWT"}), padding: false)
+      claims = Base.url_encode64(~s({"sub":123}), padding: false)
+
+      assert {:ok, socket} =
+               GraphqlSocket.connect(%{"token" => "#{header}.#{claims}.unsigned"}, socket(), %{})
+
+      assert socket.assigns.absinthe.opts[:context][:actor] == nil
+    end
+
     test "a confirmation link does not sign anyone in" do
       person = generate(user(role: :user))
       {:ok, link} = Confirmation.mint(person)
