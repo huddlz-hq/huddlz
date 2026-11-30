@@ -127,6 +127,34 @@ defmodule Huddlz.Accounts.ApiKeyTest do
     end
   end
 
+  describe "managing keys takes a sign-in" do
+    test "a key can't create, read or revoke keys, its own included" do
+      user = generate(user())
+      other = build_key!(user, in_days(7))
+      own = build_key!(user, in_days(7))
+      with_key = signed_in_with(own)
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Ash.create(ApiKey, %{name: "Successor", expires_at: in_days(365)}, actor: with_key)
+
+      assert {:error, %Ash.Error.Forbidden{}} = Ash.read(ApiKey, actor: with_key)
+
+      for key <- [other, own] do
+        assert {:error, %Ash.Error.Forbidden{}} = Ash.get(ApiKey, key.id, actor: with_key)
+        assert {:error, %Ash.Error.Forbidden{}} = Ash.destroy(key, actor: with_key)
+      end
+
+      assert length(Ash.read!(ApiKey, actor: user)) == 2
+    end
+
+    test "a key still records its own use" do
+      own = build_key!(generate(user()), in_days(7))
+
+      assert {:ok, %{last_used_at: %DateTime{}}} =
+               Ash.update(own, %{}, action: :mark_used, actor: signed_in_with(own))
+    end
+  end
+
   describe "ownership invariants" do
     test "fails to create without an actor" do
       assert {:error, %Ash.Error.Invalid{errors: errors}} =
@@ -207,6 +235,13 @@ defmodule Huddlz.Accounts.ApiKeyTest do
       actor: user
     )
     |> Ash.create!()
+  end
+
+  # The person as a request authenticated with this key sees them.
+  defp signed_in_with(key) do
+    User
+    |> Ash.Query.for_read(:sign_in_with_api_key, %{api_key: key.__metadata__.plaintext_api_key})
+    |> Ash.read_one!()
   end
 
   defp load_valid(record) do

@@ -186,9 +186,7 @@ defmodule HuddlzWeb.Api.AuthController do
           )
 
         {:error, error} ->
-          conn
-          |> put_status(:unprocessable_entity)
-          |> json(%{errors: format_errors(error)})
+          key_management_error(conn, user, error, &unprocessable(&1, error))
       end
     else
       :unauthorized ->
@@ -203,19 +201,18 @@ defmodule HuddlzWeb.Api.AuthController do
 
   def list_api_keys(conn, _params) do
     case conn.assigns[:current_user] do
-      %User{} = user ->
-        keys =
-          ApiKey
-          |> Ash.Query.sort(inserted_at: :desc_nils_last)
-          |> Ash.read!(actor: user)
-          |> Enum.map(&serialize_api_key/1)
+      %User{} = user -> list_keys(conn, user)
+      _ -> auth_required(conn)
+    end
+  end
 
-        json(conn, %{api_keys: keys})
+  defp list_keys(conn, user) do
+    case ApiKey |> Ash.Query.sort(inserted_at: :desc_nils_last) |> Ash.read(actor: user) do
+      {:ok, keys} ->
+        json(conn, %{api_keys: Enum.map(keys, &serialize_api_key/1)})
 
-      _ ->
-        conn
-        |> put_status(:unauthorized)
-        |> json(%{error: "Authentication required"})
+      {:error, error} ->
+        key_management_error(conn, user, error, fn _conn -> raise error end)
     end
   end
 
@@ -242,8 +239,30 @@ defmodule HuddlzWeb.Api.AuthController do
          :ok <- Ash.destroy(record, actor: user) do
       send_resp(conn, :no_content, "")
     else
-      _ -> not_found(conn)
+      {:error, error} -> key_management_error(conn, user, error, &not_found/1)
     end
+  end
+
+  # The ApiKey policies refuse every key-management action to a request that
+  # signed in with an API key; say why instead of a bare "forbidden". Any
+  # other failure keeps the response it always had.
+  defp key_management_error(
+         conn,
+         %User{__metadata__: %{using_api_key?: true}},
+         %Ash.Error.Forbidden{},
+         _otherwise
+       ) do
+    conn
+    |> put_status(:forbidden)
+    |> json(%{error: "Sign in to manage API keys. An API key can't create, list or revoke keys."})
+  end
+
+  defp key_management_error(conn, _user, _error, otherwise), do: otherwise.(conn)
+
+  defp unprocessable(conn, error) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(%{errors: format_errors(error)})
   end
 
   defp auth_required(conn) do

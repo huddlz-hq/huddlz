@@ -88,3 +88,16 @@ Feature: API keys
     And I am signed in as "keys637@example.com"
     When I visit "/profile/api-keys"
     Then I should not see "Someone else's script"
+
+  Scenario: A key cannot manage keys
+    Given I am signed in as "keys637@example.com"
+    And I have an API key named "Calendar sync script"
+    And I have an API key named "Old laptop"
+    When software holding "Calendar sync script" asks for a new key
+    Then it is told to sign in to manage API keys
+    When software holding "Calendar sync script" asks for my keys
+    Then it is told to sign in to manage API keys
+    When software holding "Calendar sync script" tries to revoke "Old laptop"
+    Then it is told to sign in to manage API keys
+    And my keys are "Calendar sync script" and "Old laptop"
+    And my key "Old laptop" is used with the API
