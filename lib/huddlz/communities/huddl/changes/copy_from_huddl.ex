@@ -16,6 +16,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   use Ash.Resource.Change
 
   alias Huddlz.Accounts.Checks.ConfirmedActor
+  alias Huddlz.Communities
   alias Huddlz.Communities.GroupRoles
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.CopyDefaults
@@ -48,23 +49,21 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
     end
   end
 
-  # Only someone who may organize huddlz in the source's group can copy it,
-  # and that is settled here, before any of its values reach the changeset:
-  # a changeset is shown back to its caller (a form, an error) whether or not
-  # the create is later authorized. Any other huddl counts as missing.
-  #
-  # The read's visibility filter runs with the actor, so organizers can copy
-  # drafts and private huddlz. Authorization stays off so field policies
-  # don't mask values such as the online link.
-  defp fetch_source(source_id, actor) do
-    with {:ok, %Huddl{} = source} <-
-           Ash.get(Huddl, source_id, actor: actor, authorize?: false),
-         true <- may_copy_from?(actor, source.group_id) do
-      {:ok, source}
-    else
+  # Only a confirmed owner or organizer of the source's active group can copy
+  # it, and that is settled here in one authorized database query before any
+  # of its values reach the changeset: a changeset is shown back to its caller
+  # (a form, an error) whether or not the create is later authorized. Reading
+  # the source row, its group role, confirmation status and field policies in a
+  # single SQL snapshot guarantees role or link changes cannot interleave. Any
+  # other huddl counts as missing.
+  defp fetch_source(source_id, %{id: actor_id} = actor) when not is_nil(actor_id) do
+    case Communities.get_copy_source(source_id, actor: actor) do
+      {:ok, %Huddl{} = source} -> {:ok, source}
       _missing -> :error
     end
   end
+
+  defp fetch_source(_source_id, _actor), do: :error
 
   @doc """
   Whether `actor` may copy huddlz of the group: the same two things the create

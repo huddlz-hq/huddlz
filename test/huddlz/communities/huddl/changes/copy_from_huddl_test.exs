@@ -1,9 +1,11 @@
 defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
   use Huddlz.DataCase, async: true
 
+  alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
 
   @virtual_link "https://meet.example.com/pdx-elixir"
+  @rotated_link "https://meet.example.com/pdx-elixir-rotated"
 
   setup do
     owner = generate(user(role: :user))
@@ -51,6 +53,104 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
 
       assert_treated_as_missing(context.source, context.owner, %{})
     end
+
+    test "gives an organizer nothing while their email address is unconfirmed", context do
+      organizer = generate(user(role: :user))
+
+      generate(
+        group_member(
+          group_id: context.group.id,
+          user_id: organizer.id,
+          role: "organizer",
+          actor: context.owner
+        )
+      )
+
+      Ash.Seed.update!(organizer, %{confirmed_at: nil})
+
+      assert_treated_as_missing(context.source, organizer, %{})
+    end
+
+    test "gives an owner nothing once the group is archived", context do
+      Ash.Seed.update!(context.group, %{archived_at: DateTime.utc_now()})
+
+      assert_treated_as_missing(context.source, context.owner, %{})
+    end
+  end
+
+  describe "consistent read and authorization" do
+    test "cannot hand a newly promoted organizer a meeting link replaced before promotion",
+         context do
+      member = generate(user(role: :user))
+
+      membership =
+        generate(
+          group_member(
+            group_id: context.group.id,
+            user_id: member.id,
+            role: "member",
+            actor: context.owner
+          )
+        )
+
+      changeset =
+        on_first_huddl_read(
+          fn ->
+            Communities.update_huddl!(
+              context.source,
+              %{virtual_link: @rotated_link},
+              actor: context.owner
+            )
+
+            Communities.change_member_role!(membership, :organizer, actor: context.owner)
+          end,
+          fn -> copy_changeset(context.source.id, member, %{}) end
+        )
+
+      refute changeset.attributes[:virtual_link] == @virtual_link
+      assert {:copied_from_id, "could not be found"} in error_messages(changeset)
+    end
+
+    test "cannot hand a newly confirmed owner a meeting link replaced before confirmation",
+         context do
+      Ash.Seed.update!(context.owner, %{confirmed_at: nil})
+
+      changeset =
+        on_first_huddl_read(
+          fn ->
+            Ash.Seed.update!(context.source, %{virtual_link: @rotated_link})
+            Ash.Seed.update!(context.owner, %{confirmed_at: DateTime.utc_now()})
+          end,
+          fn -> copy_changeset(context.source.id, context.owner, %{}) end
+        )
+
+      refute changeset.attributes[:virtual_link] == @virtual_link
+      assert {:copied_from_id, "could not be found"} in error_messages(changeset)
+    end
+
+    test "reads and authorizes the copy source in a single database query", context do
+      organizer = generate(user(role: :user))
+
+      generate(
+        group_member(
+          group_id: context.group.id,
+          user_id: organizer.id,
+          role: "organizer",
+          actor: context.owner
+        )
+      )
+
+      {{:ok, source}, queries} =
+        record_queries(fn ->
+          Communities.get_copy_source(context.source.id, actor: organizer)
+        end)
+
+      assert source.virtual_link == @virtual_link
+      assert [sql] = queries
+      assert sql =~ ~s(FROM "huddlz")
+      assert sql =~ ~s("confirmed_at")
+      assert sql =~ ~s("group_members")
+    end
   end
 
   test "an organizer of the source's group gets its details, online link included", context do
@@ -70,6 +170,95 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
     assert changeset.attributes.virtual_link == @virtual_link
     assert changeset.attributes.title == context.source.title
     assert changeset.attributes.group_id == context.group.id
+  end
+
+  test "an organizer of a private group can copy a draft and its online link" do
+    owner = generate(user(role: :user))
+    group = generate(group(owner_id: owner.id, is_public: false, actor: owner))
+    organizer = generate(user(role: :user))
+
+    generate(
+      group_member(
+        group_id: group.id,
+        user_id: organizer.id,
+        role: "organizer",
+        actor: owner
+      )
+    )
+
+    draft =
+      generate(
+        huddl(
+          group_id: group.id,
+          actor: owner,
+          draft: true,
+          event_type: :virtual,
+          virtual_link: @virtual_link
+        )
+      )
+
+    changeset = copy_changeset(draft.id, organizer, %{})
+
+    assert changeset.attributes.virtual_link == @virtual_link
+    assert changeset.attributes.title == draft.title
+    assert changeset.attributes.group_id == group.id
+  end
+
+  defp on_first_huddl_read(callback, fun) do
+    test_pid = self()
+    triggered = :atomics.new(1, [])
+    handler_id = "copy-huddl-interleave-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      handler_id,
+      [:huddlz, :repo, :query],
+      fn _event, _measurements, metadata, _config ->
+        if self() == test_pid and
+             is_binary(metadata[:query]) and
+             metadata.query =~ ~s(FROM "huddlz") and
+             :atomics.compare_exchange(triggered, 1, 0, 1) == :ok do
+          callback.()
+        end
+      end,
+      nil
+    )
+
+    try do
+      fun.()
+    after
+      :telemetry.detach(handler_id)
+    end
+  end
+
+  defp record_queries(fun) do
+    test_pid = self()
+    handler_id = "copy-huddl-queries-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      handler_id,
+      [:huddlz, :repo, :query],
+      fn _event, _measurements, metadata, _config ->
+        if self() == test_pid and is_binary(metadata[:query]) do
+          send(test_pid, {:recorded_query, metadata.query})
+        end
+      end,
+      nil
+    )
+
+    try do
+      result = fun.()
+      {result, drain_queries([])}
+    after
+      :telemetry.detach(handler_id)
+    end
+  end
+
+  defp drain_queries(acc) do
+    receive do
+      {:recorded_query, sql} -> drain_queries([sql | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
   end
 
   defp assert_treated_as_missing(source, actor, input) do

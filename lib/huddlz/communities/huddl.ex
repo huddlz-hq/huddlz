@@ -248,6 +248,28 @@ defmodule Huddlz.Communities.Huddl do
       prepare Huddlz.Communities.Huddl.Preparations.FilterByVisibility
     end
 
+    read :copy_source do
+      description """
+      Fetch a single huddl the actor may copy: a confirmed owner or organizer
+      of its active group. Evaluates role, email confirmation, group status,
+      and field access in one database snapshot so none can interleave.
+      """
+
+      get? true
+      argument :id, :uuid, allow_nil?: false
+
+      filter expr(
+               id == ^arg(:id) and
+                 is_nil(group.archived_at) and
+                 ((group.owner_id == ^actor(:id) and not is_nil(group.owner.confirmed_at)) or
+                    exists(
+                      group.group_members,
+                      user_id == ^actor(:id) and role == :organizer and
+                        not is_nil(user.confirmed_at)
+                    ))
+             )
+    end
+
     create :create do
       # Copying fills the group and schedule inputs, so it runs first.
       change Huddlz.Communities.Huddl.Changes.CopyFromHuddl
@@ -867,6 +889,11 @@ defmodule Huddlz.Communities.Huddl do
     policy action(:create) do
       description "Only group owners and organizers can create huddls"
       authorize_if Huddlz.Communities.Huddl.Checks.GroupOwnerOrOrganizer
+    end
+
+    policy action(:copy_source) do
+      description "Only a signed-in actor may read a huddl as a copy source"
+      authorize_if actor_present()
     end
 
     # Read policies - visibility filtering is handled by the FilterByVisibility preparation
