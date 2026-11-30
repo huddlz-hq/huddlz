@@ -18,52 +18,70 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
       add_if_not_exists :group_id, :uuid
     end
 
-    # A series is started by creating its first huddl, and the audit history
-    # records that huddl being created with the series. Its group is the
-    # series' home. Huddlz that joined the series later, however many, never
-    # decide it.
+    # A series' home is the group of the huddl that started it.
+    #
+    # Its first huddl is the earliest added of the huddlz carrying it. A huddl
+    # whose own creation record shows it was created outside the series joined
+    # it afterwards and is left out, here and in the count below.
+    #
+    # When the audit history holds the first huddl's creation with the series,
+    # that settles it: its group is the home, however many huddlz carry the
+    # series elsewhere. A creation record of any later huddl proves nothing
+    # about the huddlz that were there before it, so when the first huddl has
+    # none (it predates the history, or the record has expired) the home is the
+    # group holding most of the series' huddlz. Groups holding as many as each
+    # other: the one whose huddl was added first, then the lower group id.
     execute """
-    UPDATE huddl_templates AS t
-    SET group_id = started.group_id
-    FROM (
-      SELECT DISTINCT ON (v.changes->>'huddl_template_id')
-        (v.changes->>'huddl_template_id')::uuid AS template_id,
-        (v.changes->>'group_id')::uuid AS group_id
+    WITH created AS (
+      SELECT DISTINCT ON (v.version_source_id)
+        v.version_source_id AS huddl_id,
+        v.changes->>'huddl_template_id' AS template_id
       FROM huddlz_versions AS v
       WHERE v.version_action_type = 'create'
-        AND v.changes->>'huddl_template_id' IS NOT NULL
-        AND v.changes->>'group_id' IS NOT NULL
-      ORDER BY v.changes->>'huddl_template_id', v.version_inserted_at ASC, v.id ASC
-    ) AS started
-    JOIN groups AS g ON g.id = started.group_id
-    WHERE t.id = started.template_id
+        AND v.changes ? 'huddl_template_id'
+      ORDER BY v.version_source_id, v.version_inserted_at ASC, v.id ASC
+    ),
+    member AS (
+      SELECT
+        h.id,
+        h.huddl_template_id AS template_id,
+        h.group_id,
+        h.inserted_at,
+        c.huddl_id IS NOT NULL AS created_with_series
+      FROM huddlz AS h
+      JOIN huddl_templates AS t ON t.id = h.huddl_template_id
+      LEFT JOIN created AS c ON c.huddl_id = h.id
+      WHERE t.group_id IS NULL
+        AND (c.huddl_id IS NULL OR c.template_id = h.huddl_template_id::text)
+    ),
+    first_huddl AS (
+      SELECT DISTINCT ON (template_id) template_id, group_id, created_with_series
+      FROM member
+      ORDER BY template_id, inserted_at ASC, id ASC
+    ),
+    largest_group AS (
+      SELECT DISTINCT ON (template_id) template_id, group_id
+      FROM (
+        SELECT template_id, group_id, count(*) AS huddlz, min(inserted_at) AS first_added
+        FROM member
+        GROUP BY template_id, group_id
+      ) AS held
+      ORDER BY template_id, huddlz DESC, first_added ASC, group_id ASC
+    )
+    UPDATE huddl_templates AS t
+    SET group_id =
+      CASE
+        WHEN first_huddl.created_with_series THEN first_huddl.group_id
+        ELSE largest_group.group_id
+      END
+    FROM first_huddl
+    JOIN largest_group USING (template_id)
+    WHERE t.id = first_huddl.template_id
       AND t.group_id IS NULL
     """
 
-    # A series with no such record (its history has expired, or it was never
-    # written through the application) takes the group holding most of its
-    # huddlz; a tie goes to the group whose huddl was added first.
-    execute """
-    UPDATE huddl_templates AS t
-    SET group_id = (
-      SELECT h.group_id
-      FROM huddlz AS h
-      WHERE h.huddl_template_id = t.id
-      GROUP BY h.group_id
-      ORDER BY count(*) DESC, min(h.inserted_at) ASC, h.group_id ASC
-      LIMIT 1
-    )
-    WHERE t.group_id IS NULL
-      AND NOT EXISTS (
-        SELECT 1
-        FROM huddlz_versions AS v
-        WHERE v.version_action_type = 'create'
-          AND v.changes->>'huddl_template_id' = t.id::text
-      )
-    """
-
-    # A huddl in any other group becomes a one-off. So does every huddl of a
-    # series left without a home: the group that started it is gone.
+    # A huddl in any other group becomes a one-off. So does a huddl carrying a
+    # series left without a home: none of its huddlz was created with it.
     execute """
     UPDATE huddlz AS h
     SET huddl_template_id = NULL

@@ -46,6 +46,68 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     assert Enum.all?(joined, &(series_of(&1) == nil))
   end
 
+  test "huddlz created into a series later do not outvote the huddl that started it", %{
+    pairing: pairing,
+    others: others
+  } do
+    joined = for _ <- 1..(length(pairing.huddlz) + 1), do: one_off(others)
+    Enum.each(joined, &created_into_series(&1, pairing.template_id))
+
+    migrate(:up)
+
+    assert home_group(pairing.template_id) == pairing.group.id
+    assert Enum.all?(pairing.huddlz, &(series_of(&1) == pairing.template_id))
+    assert Enum.all?(joined, &(series_of(&1) == nil))
+  end
+
+  test "an older huddl attached to a series is not taken for its first huddl", %{
+    pairing: pairing,
+    others: others
+  } do
+    older = one_off(others)
+    added_long_ago(older)
+    carry_series(older, pairing.template_id)
+
+    migrate(:up)
+
+    assert home_group(pairing.template_id) == pairing.group.id
+    assert series_of(older) == nil
+  end
+
+  # The audit history proves where a series started only when it holds the
+  # creation of the series' first huddl. A later huddl's record proves nothing
+  # about the huddlz that were there before it.
+  test "a later huddl's creation record does not take a series from older huddlz without one",
+       %{pairing: pairing, others: others} do
+    forget_history(pairing.template_id)
+    later = one_off(others)
+    Communities.rsvp_huddl!(later, actor: Generator.generate(Generator.user()))
+    created_into_series(later, pairing.template_id)
+    rsvps_before = Enum.map([later | pairing.huddlz], &rsvps/1)
+
+    migrate(:up)
+
+    assert home_group(pairing.template_id) == pairing.group.id
+    assert Enum.all?(pairing.huddlz, &(series_of(&1) == pairing.template_id))
+    assert series_of(later) == nil
+    assert Enum.map([later | pairing.huddlz], &rsvps/1) == rsvps_before
+  end
+
+  test "groups holding as much of a series as each other: the one whose huddl was added first",
+       %{pairing: pairing, others: others} do
+    forget_history(pairing.template_id)
+    [first | rest] = pairing.huddlz
+    Enum.each(rest, &leave_series/1)
+    later = one_off(others)
+    created_into_series(later, pairing.template_id)
+
+    migrate(:up)
+
+    assert home_group(pairing.template_id) == pairing.group.id
+    assert series_of(first) == pairing.template_id
+    assert series_of(later) == nil
+  end
+
   test "a huddl taken out of another group's series keeps everything else", %{
     pairing: pairing,
     others: others
@@ -182,6 +244,32 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
   defp carry_series(huddl, template_id) do
     Repo.query!("UPDATE huddlz SET huddl_template_id = $1 WHERE id = $2", [
       Ecto.UUID.dump!(template_id),
+      Ecto.UUID.dump!(huddl.id)
+    ])
+  end
+
+  # A huddl whose own creation record says it was created with the series.
+  defp created_into_series(huddl, template_id) do
+    carry_series(huddl, template_id)
+
+    Repo.query!(
+      """
+      UPDATE huddlz_versions
+      SET changes = jsonb_set(changes, '{huddl_template_id}', to_jsonb($1::text))
+      WHERE version_source_id = $2 AND version_action_type = 'create'
+      """,
+      [template_id, Ecto.UUID.dump!(huddl.id)]
+    )
+  end
+
+  defp leave_series(huddl) do
+    Repo.query!("UPDATE huddlz SET huddl_template_id = NULL WHERE id = $1", [
+      Ecto.UUID.dump!(huddl.id)
+    ])
+  end
+
+  defp added_long_ago(huddl) do
+    Repo.query!("UPDATE huddlz SET inserted_at = inserted_at - interval '1 year' WHERE id = $1", [
       Ecto.UUID.dump!(huddl.id)
     ])
   end
