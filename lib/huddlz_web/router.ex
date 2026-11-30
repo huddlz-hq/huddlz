@@ -13,6 +13,7 @@ defmodule HuddlzWeb.Router do
   @graphql_max_complexity 100
 
   pipeline :graphql do
+    plug :forget_session_user
     plug :load_from_bearer
     plug :set_actor, :user
     plug HuddlzWeb.ApiAuth, resource: Huddlz.Accounts.User, required?: false
@@ -45,6 +46,7 @@ defmodule HuddlzWeb.Router do
   # MCP takes the same bearer credentials as the JSON API (an API key, or a
   # JWT from the API sign-in), but every call needs a signed-in person.
   pipeline :mcp do
+    plug :forget_session_user
     plug :load_from_bearer
     plug :set_actor, :user
 
@@ -61,6 +63,7 @@ defmodule HuddlzWeb.Router do
 
   pipeline :api do
     plug :accepts, ["json"]
+    plug :forget_session_user
     plug :load_from_bearer
     plug :set_actor, :user
     plug HuddlzWeb.ApiAuth, resource: Huddlz.Accounts.User, required?: false
@@ -158,7 +161,10 @@ defmodule HuddlzWeb.Router do
           do: [HuddlzWeb.Hooks.AllowEctoSandbox],
           else: []
         ),
-      on_mount: {HuddlzWeb.LiveUserAuth, :load_user_details} do
+      on_mount: [
+        {HuddlzWeb.LiveUserAuth, :browser_identity},
+        {HuddlzWeb.LiveUserAuth, :load_user_details}
+      ] do
       # in each liveview, add one of the following at the top of the module:
       #
       # If an authenticated user must be present:
@@ -224,7 +230,7 @@ defmodule HuddlzWeb.Router do
     auth_routes AuthController, Huddlz.Accounts.User, path: "/auth"
 
     sign_out_route AuthController, "/sign-out",
-      on_mount: [{HuddlzWeb.LiveUserAuth, :app}],
+      on_mount: [{HuddlzWeb.LiveUserAuth, :browser_identity}, {HuddlzWeb.LiveUserAuth, :app}],
       layout: {HuddlzWeb.Layouts, :impersonation_layout}
 
     # An administrator viewing huddlz as someone else, and stopping.
@@ -238,13 +244,19 @@ defmodule HuddlzWeb.Router do
     # The confirmation email's page; registration signs people in before
     # they confirm, so it takes a signed-in visitor too.
     ash_authentication_live_session :confirm_routes,
-      on_mount: [{HuddlzWeb.LiveUserAuth, :live_user_optional}] do
+      on_mount: [
+        {HuddlzWeb.LiveUserAuth, :browser_identity},
+        {HuddlzWeb.LiveUserAuth, :live_user_optional}
+      ] do
       live "/confirm_new_user/:token", AuthLive.ConfirmEmail, :confirm
     end
 
     # Custom authentication pages
     ash_authentication_live_session :custom_auth_routes,
-      on_mount: [{HuddlzWeb.LiveUserAuth, :live_no_user}] do
+      on_mount: [
+        {HuddlzWeb.LiveUserAuth, :browser_identity},
+        {HuddlzWeb.LiveUserAuth, :live_no_user}
+      ] do
       # Custom sign-in page overrides the default
       live "/sign-in", AuthLive.SignIn, :index
       # Custom registration page
@@ -302,6 +314,11 @@ defmodule HuddlzWeb.Router do
     do: conn
 
   defp load_from_session_unless_loaded(conn, _opts), do: load_from_session(conn, [])
+
+  # The JSON API, GraphQL and MCP act for whoever the Authorization header
+  # names. `load_from_bearer` keeps a person an earlier plug assigned when the
+  # request has no bearer, so a browser sign-in must not reach these pipelines.
+  defp forget_session_user(conn, _opts), do: Plug.Conn.assign(conn, :current_user, nil)
 
   defp put_mcp_cache_control(conn, _opts),
     do: Plug.Conn.put_resp_header(conn, "cache-control", "no-store")
