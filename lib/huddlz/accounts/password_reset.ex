@@ -30,9 +30,12 @@ defmodule Huddlz.Accounts.PasswordReset do
   email change takes the same lock to complete, so it either finishes first,
   and no account is found at the address it left, or waits and revokes this
   link with the rest. The caller mails the link once this returns, which is
-  after the commit.
+  after the commit: issuing inside an enclosing transaction is refused,
+  because there the commit would still be the caller's to make or undo.
   """
   def issue(email) do
+    refuse_enclosing_transaction!()
+
     Ash.transaction(User, fn ->
       with {:ok, %User{} = user} <- locked_account(email),
            {:ok, token} <- mint(user) do
@@ -43,6 +46,17 @@ defmodule Huddlz.Accounts.PasswordReset do
         :error -> Ash.DataLayer.rollback(User, :token_not_minted)
       end
     end)
+  end
+
+  # The link is mailed once this returns, and that has to be after its row
+  # is committed: a link mailed from inside a caller's transaction would
+  # outlive a rollback with no row left for an email change to revoke.
+  defp refuse_enclosing_transaction! do
+    if Ash.DataLayer.in_transaction?(User) do
+      raise ArgumentError,
+            "a password reset link cannot be issued inside a transaction: " <>
+              "it is mailed as soon as it is stored, so its row must commit first"
+    end
   end
 
   defp locked_account(email) do

@@ -94,31 +94,46 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
     end)
   end
 
-  test "a reset link issued while the final approval waits is revoked by that approval" do
+  test "a reset requested as the final approval lands never leaves a working link at the original address" do
+    # Whichever takes the account's lock first, the other waits for it: either
+    # no link is mailed, or the mailed link is revoked by the approval.
+    for round <- 1..6 do
+      Sandbox.unboxed_run(Repo, fn ->
+        {user, original, replacement, final_approval} =
+          change_awaiting_final_approval("racing-#{round}")
+
+        [_requested, approved] =
+          race([fn -> request_reset(original) end, fn -> EmailChange.approve(final_approval) end])
+
+        assert {:ok, _} = approved
+        assert to_string(Accounts.get_user!(user.id).email) == replacement
+
+        receive do
+          {:email, %Swoosh.Email{subject: "Reset your password", to: [{"", ^original}]} = email} ->
+            assert {:error, _} = reset_password(link_token(email, "Reset password"))
+        after
+          0 -> :ok
+        end
+      end)
+    end
+  end
+
+  test "a reset link cannot be requested inside a transaction that could still roll back" do
     Sandbox.unboxed_run(Repo, fn ->
-      {user, original, replacement, final_approval} = change_awaiting_final_approval("waiting")
-      parent = self()
-      request = held_open(parent, :requested, fn -> request_reset(original) end)
-      assert_receive :requested, 5_000
+      user = generate(user_with_password(password: "Password123!"))
+      cleanup([user], [])
+      address = to_string(user.email)
 
-      approval =
-        Task.async(fn ->
-          Sandbox.unboxed_run(Repo, fn -> EmailChange.approve(final_approval) end)
-        end)
+      assert {:error, _} =
+               Repo.transaction(fn ->
+                 assert_raise Ash.Error.Unknown, ~r/inside a transaction/, fn ->
+                   request_reset(address)
+                 end
 
-      # Long enough for an approval that does not wait for the request to finish.
-      approved = Task.yield(approval, 500)
-      send(request.pid, :commit)
-      assert {:ok, _} = Task.await(request, 10_000)
-      assert {:ok, {:ok, _}} = approved || {:ok, Task.await(approval, 10_000)}
+                 Repo.rollback(:undone)
+               end)
 
-      assert to_string(Accounts.get_user!(user.id).email) == replacement
-
-      assert_received {:email,
-                       %Swoosh.Email{subject: "Reset your password", to: [{"", ^original}]} =
-                         email}
-
-      assert {:error, _} = reset_password(link_token(email, "Reset password"))
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
     end)
   end
 
