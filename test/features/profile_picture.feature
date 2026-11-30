@@ -25,6 +25,15 @@ Feature: Profile Picture Management
     And I upload "test/fixtures/corrupt_image.jpg" to "Upload a photo"
     Then I should see "That file could not be read as an image"
 
+  Scenario Outline: A profile picture that cannot be kept is refused with the reason
+    When I visit "/profile"
+    And I upload "<picture>" to "Upload a photo"
+    Then I should see "<reason>"
+
+    Examples:
+      | picture                    | reason                                   |
+      | test/fixtures/cut_short.jpg | That file could not be read as an image. |
+
   Scenario: User can see remove button only when they have a profile picture
     When I visit "/profile"
     Then I should not see "Remove"

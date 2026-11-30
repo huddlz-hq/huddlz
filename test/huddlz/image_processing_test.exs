@@ -20,6 +20,23 @@ defmodule Huddlz.ImageProcessingTest do
     end
   end
 
+  test "neither the full-size picture nor a thumbnail is made from half a picture" do
+    whole = Image.open!("test/fixtures/test_image.jpg")
+
+    for {extension, type} <- [
+          {".jpg", "image/jpeg"},
+          {".png", "image/png"},
+          {".webp", "image/webp"}
+        ] do
+      complete = Image.write!(whole, :memory, suffix: extension)
+      half = binary_part(complete, 0, div(byte_size(complete), 2))
+
+      assert {:error, _} = ImageProcessing.create_original(half, type)
+      assert {:error, _} = ImageProcessing.create_thumbnail(half)
+      assert {:error, _} = ImageProcessing.create_banner_thumbnail(half)
+    end
+  end
+
   test "an unsupported output type returns an error before decoding" do
     binary = File.read!("test/fixtures/test_image.jpg")
     assert {:error, :unsupported_type} = ImageProcessing.create_original(binary, "image/gif")

@@ -38,6 +38,17 @@ Feature: Huddl Image Management
     And the huddl "Code Review Session" should be 60 minutes long
     And the huddl "Code Review Session" should use the group image
 
+  Scenario Outline: A huddl cover that cannot be kept is refused with the reason
+    Given a public group "Cover Image Tech Meetup" exists with owner "owner+huddl-cover-image@example.com"
+    And I am signed in as "owner+huddl-cover-image@example.com"
+    When I visit the new huddl page for group "Cover Image Tech Meetup"
+    And I upload "<picture>" to "Cover image"
+    Then the cover slot says "<reason>"
+
+    Examples:
+      | picture                    | reason                                   |
+      | test/fixtures/cut_short.jpg | That file could not be read as an image. |
+
   Scenario: Creating a huddl with its own image
     Given a public group "Cover Image Tech Meetup" exists with owner "owner+huddl-cover-image@example.com"
     And the group "Cover Image Tech Meetup" has an image

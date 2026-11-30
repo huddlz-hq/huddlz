@@ -44,15 +44,20 @@ defmodule Huddlz.ImageProcessing do
     with {:ok, image} <- load(binary, 1), do: autorotate(image)
   end
 
+  # A picture that is cut short or that its decoder reports as damaged fails to
+  # decode instead of coming back with the missing rows filled in. Decoder
+  # warnings do not fail it: cameras write JPEGs that decode whole with warnings.
+  @fail_on :VIPS_FAIL_ON_ERROR
+
   # `frames` is the number of WebP frames to read, -1 for all of them.
   defp load(<<0xFF, 0xD8, 0xFF, _::binary>> = binary, _frames),
-    do: loaded(Operation.jpegload_buffer(binary))
+    do: loaded(Operation.jpegload_buffer(binary, "fail-on": @fail_on))
 
   defp load(<<0x89, "PNG\r\n", 0x1A, "\n", _::binary>> = binary, _frames),
-    do: loaded(Operation.pngload_buffer(binary))
+    do: loaded(Operation.pngload_buffer(binary, "fail-on": @fail_on))
 
   defp load(<<"RIFF", _size::32, "WEBP", _::binary>> = binary, frames),
-    do: loaded(Operation.webpload_buffer(binary, n: frames))
+    do: loaded(Operation.webpload_buffer(binary, n: frames, "fail-on": @fail_on))
 
   defp load(_binary, _frames), do: {:error, :unsupported_format}
 

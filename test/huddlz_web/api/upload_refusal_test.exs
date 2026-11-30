@@ -18,6 +18,12 @@ defmodule HuddlzWeb.Api.UploadRefusalTest do
               "That file could not be read as an image."}
   end
 
+  test "a picture that was cut short", %{conn: conn} do
+    assert refusals(conn, "test/fixtures/cut_short.jpg", "cut_short.jpg", "image/jpeg") ==
+             {"That file could not be read as an image.",
+              "That file could not be read as an image."}
+  end
+
   # The message JSON:API and GraphQL each give for the same refused profile picture.
   defp refusals(conn, path, filename, content_type) do
     conn = authenticated_conn(conn, generate(user()))

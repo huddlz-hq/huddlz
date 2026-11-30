@@ -166,6 +166,59 @@ defmodule Huddlz.ImageUploadTest do
     refute_received {:stored, _path, _type}
   end
 
+  for {storage, action} <- [
+        {ProfilePictures, :store},
+        {GroupImages, :store},
+        {GroupImages, :store_pending},
+        {HuddlCoverImages, :store},
+        {HuddlCoverImages, :store_pending},
+        {HuddlPhotos, :store}
+      ] do
+    owner_args = if action == :store, do: ["owner"], else: []
+
+    @tag :tmp_dir
+    test "#{inspect(storage)}.#{action} refuses a picture that is cut short or damaged", %{
+      tmp_dir: tmp_dir
+    } do
+      keep_stored_files(tmp_dir)
+      whole = Image.open!("test/fixtures/test_image.jpg")
+
+      for {extension, type} <- [
+            {".jpg", "image/jpeg"},
+            {".png", "image/png"},
+            {".webp", "image/webp"}
+          ],
+          complete = Image.write!(whole, :memory, suffix: extension),
+          {damage, incomplete} <- incomplete_copies(complete, extension) do
+        source = Path.join(tmp_dir, "incomplete" <> extension)
+        File.write!(source, incomplete)
+        args = [source, "incomplete" <> extension, type] ++ unquote(owner_args)
+
+        assert {:error, :invalid_image} = apply(unquote(storage), unquote(action), args),
+               "a #{extension} with #{damage} was accepted"
+      end
+
+      refute_received {:stored, _path, _type}
+    end
+  end
+
+  # Copies libvips still opens, because the header is whole, but cannot fully decode.
+  defp incomplete_copies(complete, extension) do
+    size = byte_size(complete)
+    half = div(size, 2)
+    <<head::binary-size(^half), _::binary-size(64), tail::binary>> = complete
+
+    cut = [
+      {"its second half missing", binary_part(complete, 0, half)},
+      {"its last 16 bytes missing", binary_part(complete, 0, size - 16)}
+    ]
+
+    # Only PNG checksums its pixel data, so only there is every overwrite detectable.
+    if extension == ".png",
+      do: [{"64 bytes overwritten", head <> :binary.copy(<<0>>, 64) <> tail} | cut],
+      else: cut
+  end
+
   defp keep_stored_files(tmp_dir) do
     test = self()
 

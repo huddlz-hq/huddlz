@@ -62,6 +62,17 @@ Feature: Group Image Management
     Then I should see "Group created successfully"
     And the group "Recovered Cover Group" should have an image
 
+  Scenario Outline: A group cover that cannot be kept is refused with the reason
+    Given I am signed in as "group-image-owner@example.com"
+    When I visit "/groups/new"
+    And I upload "<picture>" to "Cover image"
+    Then the cover slot says "<reason>"
+    And the cover slot still offers to browse for another
+
+    Examples:
+      | picture                    | reason                                   |
+      | test/fixtures/cut_short.jpg | That file could not be read as an image. |
+
   Scenario: A file that is not an image is refused inside the cover slot and the form stays usable
     Given I am signed in as "group-image-owner@example.com"
     When I visit "/groups/new"
