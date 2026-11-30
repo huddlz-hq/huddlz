@@ -4,6 +4,7 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias Huddlz.Accounts
   alias Huddlz.Accounts.EmailChange
+  alias Huddlz.Accounts.User
   alias Huddlz.Repo
 
   test "simultaneous inbox approvals complete the change exactly once" do
@@ -72,6 +73,101 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
     end)
   end
 
+  test "a reset requested while the final approval is uncommitted mails no link to the original address" do
+    Sandbox.unboxed_run(Repo, fn ->
+      {user, original, replacement, final_approval} = change_awaiting_final_approval("in-flight")
+      parent = self()
+
+      approval =
+        held_open(parent, :approved, fn -> EmailChange.approve(final_approval) end)
+
+      assert_receive :approved, 5_000
+      request = Task.async(fn -> Sandbox.unboxed_run(Repo, fn -> request_reset(original) end) end)
+      # Long enough for a request that does not wait for the approval to finish.
+      answered = Task.yield(request, 500)
+      send(approval.pid, :commit)
+      assert {:ok, {:ok, _}} = Task.await(approval, 10_000)
+      answered || Task.await(request, 10_000)
+
+      assert to_string(Accounts.get_user!(user.id).email) == replacement
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    end)
+  end
+
+  test "a reset link issued while the final approval waits is revoked by that approval" do
+    Sandbox.unboxed_run(Repo, fn ->
+      {user, original, replacement, final_approval} = change_awaiting_final_approval("waiting")
+      parent = self()
+      request = held_open(parent, :requested, fn -> request_reset(original) end)
+      assert_receive :requested, 5_000
+
+      approval =
+        Task.async(fn ->
+          Sandbox.unboxed_run(Repo, fn -> EmailChange.approve(final_approval) end)
+        end)
+
+      # Long enough for an approval that does not wait for the request to finish.
+      approved = Task.yield(approval, 500)
+      send(request.pid, :commit)
+      assert {:ok, _} = Task.await(request, 10_000)
+      assert {:ok, {:ok, _}} = approved || {:ok, Task.await(approval, 10_000)}
+
+      assert to_string(Accounts.get_user!(user.id).email) == replacement
+
+      assert_received {:email,
+                       %Swoosh.Email{subject: "Reset your password", to: [{"", ^original}]} =
+                         email}
+
+      assert {:error, _} = reset_password(link_token(email, "Reset password"))
+    end)
+  end
+
+  defp change_awaiting_final_approval(label) do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    replacement = "reset-#{label}-#{user.id}@example.com"
+    cleanup([user], [replacement])
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    Oban.drain_queue(queue: :notifications)
+    assert {:ok, _} = EmailChange.approve(token(original))
+    {user, original, replacement, token(replacement)}
+  end
+
+  # Runs `fun` on its own connection inside a transaction that stays open
+  # until the task is told to commit.
+  defp held_open(parent, done, fun) do
+    Task.async(fn ->
+      Sandbox.unboxed_run(Repo, fn ->
+        Repo.transaction(fn ->
+          result = fun.()
+          send(parent, done)
+
+          receive do
+            :commit -> result
+          after
+            5_000 -> flunk("Commit signal was not received")
+          end
+        end)
+      end)
+    end)
+  end
+
+  defp request_reset(email) do
+    User
+    |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: email})
+    |> Ash.run_action!()
+  end
+
+  defp reset_password(token) do
+    {:ok, strategy} = AshAuthentication.Info.strategy(User, :password)
+
+    AshAuthentication.Strategy.action(strategy, :reset, %{
+      "reset_token" => token,
+      "password" => "Replaced123!",
+      "password_confirmation" => "Replaced123!"
+    })
+  end
+
   defp token(recipient) do
     assert_receive {:email,
                     %Swoosh.Email{
@@ -79,11 +175,15 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
                       to: [{"", ^recipient}]
                     } = email}
 
+    link_token(email, "Review email change")
+  end
+
+  defp link_token(email, label) do
     [url] =
       email.html_body
       |> Floki.parse_document!()
       |> Floki.find("a")
-      |> Enum.filter(&(Floki.text(&1) == "Review email change"))
+      |> Enum.filter(&(Floki.text(&1) == label))
       |> Floki.attribute("href")
 
     url |> URI.parse() |> Map.fetch!(:path) |> String.split("/") |> List.last()
