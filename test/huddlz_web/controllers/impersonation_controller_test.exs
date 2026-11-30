@@ -34,13 +34,21 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
     id = get_session(conn, :impersonation_id)
     assert id
     refute get_session(conn, :user_token) == original_token
+    target_token = get_session(conn, :user_token)
 
     conn = conn |> recycle() |> delete(~p"/admin/impersonations/current")
     assert redirected_to(conn) == "/admin/users"
     assert get_session(conn, :user_token) == original_token
+    assert Tokens.token_revoked?(Token, target_token)
     refute get_session(conn, :impersonator_token)
     refute get_session(conn, :impersonation_id)
     assert Ash.get!(Impersonation, id, authorize?: false).ended_at
+  end
+
+  test "viewing as a person issues a browser-scoped credential", ctx do
+    conn = build_conn() |> login(ctx.admin) |> post(~p"/admin/impersonations/#{ctx.target.id}")
+    {:ok, claims} = AshAuthentication.Jwt.peek(get_session(conn, :user_token))
+    assert claims["purpose"] == "impersonation"
   end
 
   test "signing out clears both identities and stops impersonation", ctx do
