@@ -8,8 +8,6 @@ defmodule AddressBookApiSteps do
 
   alias Huddlz.Communities.GroupLocation
 
-  require Ash.Query
-
   @address "412 Maple Street, Portland, OR"
 
   step "a {string} group with {string} saved in its address book",
@@ -88,11 +86,11 @@ defmodule AddressBookApiSteps do
   defp rename_refused?("JSON:API", response), do: response.status == 404
 
   defp rename_refused?("GraphQL", response) do
-    case json_response(response, 200) do
-      %{"data" => %{"updateGroupLocation" => %{"result" => nil, "errors" => [_ | _]}}} -> true
-      %{"data" => %{"updateGroupLocation" => nil}, "errors" => [_ | _]} -> true
-      _renamed_or_malformed -> false
-    end
+    body = json_response(response, 200)
+    mutation = get_in(body, ["data", "updateGroupLocation"]) || %{}
+    errors = (body["errors"] || []) ++ (mutation["errors"] || [])
+
+    is_nil(mutation["result"]) and Enum.any?(errors, &(&1["code"] == "not_found"))
   end
 
   defp conn_for(_context, "a visitor"), do: build_conn()
@@ -130,7 +128,7 @@ defmodule AddressBookApiSteps do
       conn,
       """
       mutation ($id: ID!, $input: UpdateGroupLocationInput) {
-        updateGroupLocation(id: $id, input: $input) { result { id name } errors { message } }
+        updateGroupLocation(id: $id, input: $input) { result { id name } errors { message code } }
       }
       """,
       %{"id" => id, "input" => %{"name" => name}}
