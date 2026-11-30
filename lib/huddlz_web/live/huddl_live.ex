@@ -71,7 +71,6 @@ defmodule HuddlzWeb.HuddlLive do
       huddls: [],
       groups: [],
       page_info: %{total_pages: 1, current_page: 1, total_count: 0},
-      search_succeeded?: false,
       noindex?: false
     )
   end
@@ -132,7 +131,6 @@ defmodule HuddlzWeb.HuddlLive do
     socket
     |> assign(:search_ref, ref)
     |> assign(:results_loading?, true)
-    |> assign(:search_succeeded?, false)
     |> assign(:noindex?, false)
     |> start_async({:search, ref, page}, fn -> search_results(input, page) end)
   end
@@ -159,14 +157,10 @@ defmodule HuddlzWeb.HuddlLive do
 
   @impl true
   def handle_async({:search, ref, page}, {:ok, results}, %{assigns: %{search_ref: ref}} = socket) do
-    socket =
-      socket
-      |> assign(results)
-      |> assign(results_loading?: false, search_ref: nil)
-
     {:noreply,
      socket
-     |> assign(:noindex?, noindex_empty_discovery?(socket.assigns))
+     |> assign(results)
+     |> assign(results_loading?: false, search_ref: nil)
      |> patch_page_overflow(page)}
   end
 
@@ -182,7 +176,6 @@ defmodule HuddlzWeb.HuddlLive do
      |> assign(huddls: [], groups: [], page_info: empty_page_info())
      |> assign(
        results_loading?: false,
-       search_succeeded?: false,
        search_ref: nil,
        noindex?: false
      )}
@@ -420,8 +413,7 @@ defmodule HuddlzWeb.HuddlLive do
   defp put_scope(params, :groups), do: [{"scope", "groups"} | params]
 
   defp perform_search(socket, page) do
-    socket = assign(socket, search_results(search_input(socket.assigns), page))
-    assign(socket, :noindex?, noindex_empty_discovery?(socket.assigns))
+    assign(socket, search_results(search_input(socket.assigns), page))
   end
 
   defp search_results(%{scope: :huddlz} = assigns, page) do
@@ -445,15 +437,16 @@ defmodule HuddlzWeb.HuddlLive do
       huddls: Enum.zip(huddls, distances),
       groups: [],
       page_info: page_info,
-      search_succeeded?: match?({:ok, _}, main_page)
+      noindex?:
+        match?({:ok, %{count: 0, results: []}}, main_page) and public_filtered_search?(assigns)
     }
   end
 
   defp search_results(%{scope: :groups} = assigns, page) do
-    {groups, total, succeeded?} = list_groups(assigns, page, assigns[:current_user])
+    {groups, total} = list_groups(assigns, page, assigns[:current_user])
 
     page_info =
-      if total > 0 do
+      if is_integer(total) and total > 0 do
         %{
           total_pages: ceil(total / @page_size),
           current_page: page,
@@ -463,7 +456,12 @@ defmodule HuddlzWeb.HuddlLive do
         empty_page_info()
       end
 
-    %{huddls: [], groups: groups, page_info: page_info, search_succeeded?: succeeded?}
+    %{
+      huddls: [],
+      groups: groups,
+      page_info: page_info,
+      noindex?: total === 0 and groups == [] and public_filtered_search?(assigns)
+    }
   end
 
   defp empty_page_info, do: %{total_pages: 1, current_page: 1, total_count: 0}
@@ -539,11 +537,11 @@ defmodule HuddlzWeb.HuddlLive do
            ]
          ) do
       {:ok, %{results: results, count: count}} ->
-        {results, count || 0, true}
+        {results, count}
 
       {:error, reason} ->
         Logger.warning("HuddlLive group search failed: #{inspect(reason)}")
-        {[], 0, false}
+        {[], nil}
     end
   end
 
@@ -1022,18 +1020,8 @@ defmodule HuddlzWeb.HuddlLive do
       assigns.date_filter != "upcoming" or assigns.location_active or assigns.sort != :soonest
   end
 
-  # Only mark direct public discovery responses noindex after a search succeeds
-  # with zero total matches under a narrowing filter for the active scope.
-  # Loading defaults, failed queries, authenticated views, sort-only variants,
-  # and ordinary unfiltered discovery stay clear.
-  defp noindex_empty_discovery?(assigns) do
-    not assigns.results_loading? and
-      assigns.search_succeeded? and
-      is_nil(assigns.current_user) and
-      assigns.yours == :all and
-      narrowing_filter_active?(assigns) and
-      results_empty?(assigns) and
-      assigns.page_info.total_count == 0
+  defp public_filtered_search?(assigns) do
+    is_nil(assigns.current_user) and assigns.yours == :all and narrowing_filter_active?(assigns)
   end
 
   defp narrowing_filter_active?(%{scope: :groups} = assigns) do
