@@ -134,7 +134,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     read :mine do
       description "List invitations addressed to the current actor."
-      filter expr(invitee_id == ^actor(:id))
+      filter expr(invitee_id == ^actor(:id) and invitee_confirmed?)
       prepare build(sort: [inserted_at: :desc])
     end
 
@@ -143,7 +143,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       get? true
 
       argument :id, :uuid, allow_nil?: false
-      filter expr(id == ^arg(:id) and invitee_id == ^actor(:id))
+      filter expr(id == ^arg(:id) and invitee_id == ^actor(:id) and invitee_confirmed?)
     end
 
     read :for_group do
@@ -157,7 +157,10 @@ defmodule Huddlz.Communities.GroupInvitation do
     read :pending_for_user do
       description "Pending, current invitations addressed to the actor — backs the Invites tab."
 
-      filter expr(invitee_id == ^actor(:id) and status == :pending and expires_at > now())
+      filter expr(
+               invitee_id == ^actor(:id) and invitee_confirmed? and status == :pending and
+                 expires_at > now()
+             )
 
       prepare build(sort: [inserted_at: :desc])
 
@@ -307,7 +310,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     end
 
     policy action(:read) do
-      authorize_if expr(invitee_id == ^actor(:id))
+      authorize_if expr(invitee_id == ^actor(:id) and invitee_confirmed?)
       authorize_if expr(group.owner_id == ^actor(:id))
 
       authorize_if expr(
@@ -371,6 +374,15 @@ defmodule Huddlz.Communities.GroupInvitation do
       read_action :read_for_others
       attribute_type :uuid
       allow_nil? false
+    end
+  end
+
+  calculations do
+    calculate :invitee_confirmed?, :boolean, expr(not is_nil(invitee.confirmed_at)) do
+      description """
+      Whether the bound account has confirmed its address. An account sees
+      its invitations, and organizers see it as the recipient, only once it has.
+      """
     end
   end
 end

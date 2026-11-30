@@ -37,6 +37,15 @@ defmodule Huddlz.Communities.ConfirmedRecipientWorkerTest do
     assert [] = Notifications.list_for_user!(actor: context.recipient)
   end
 
+  test "an unconfirmed account cannot claim an invitation to its address", context do
+    Ash.Seed.update!(context.recipient, %{confirmed_at: nil})
+
+    assert :ok = ConfirmedRecipientWorker.perform(context.job)
+
+    assert %{invitee_id: nil} =
+             Communities.get_group_invitation!(context.invitation.id, authorize?: false)
+  end
+
   test "confirmation proof for another email cannot claim the recipient's invitation", context do
     job = %{context.job | args: %{context.job.args | "email" => "previous@example.com"}}
 

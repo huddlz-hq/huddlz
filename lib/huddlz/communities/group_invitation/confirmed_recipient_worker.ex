@@ -12,12 +12,12 @@ defmodule Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker do
   @impl true
   def perform(%Oban.Job{args: %{"user_id" => id, "email" => email}}) do
     case Ash.get(User, id, authorize?: false, not_found_error?: false) do
-      {:ok, %User{} = user} ->
+      {:ok, %User{confirmed_at: %DateTime{}} = user} ->
         if Ash.CiString.compare(user.email, email) == :eq,
           do: claim_invitations(user, email),
           else: :ok
 
-      {:ok, nil} ->
+      {:ok, _unconfirmed_or_missing} ->
         :ok
 
       {:error, reason} ->
@@ -33,16 +33,26 @@ defmodule Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker do
     |> Ash.read(authorize?: false)
     |> case do
       {:ok, invitations} ->
-        Enum.reduce_while(invitations, :ok, &claim_invitation(&1, &2, user))
+        Enum.reduce_while(invitations, :ok, &claim_next(&1, &2, user))
 
       {:error, reason} ->
         {:error, reason}
     end
   end
 
-  defp claim_invitation(invitation, :ok, user) do
-    # The queued confirmation proves ownership of this exact email.
-    # Reuse the locked claim action and its one-time notification path.
+  defp claim_next(invitation, :ok, user) do
+    case claim(invitation, user) do
+      :ok -> {:cont, :ok}
+      {:error, reason} -> {:halt, {:error, reason}}
+    end
+  end
+
+  @doc """
+  Binds a pending email invitation to `user`, whose confirmation proves
+  ownership of the invited address. Reuses the locked claim action and its
+  one-time notification path.
+  """
+  def claim(invitation, %User{confirmed_at: %DateTime{}} = user) do
     case Communities.open_email_group_invitation(EmailToken.sign(invitation),
            actor: user,
            context: %{
@@ -50,8 +60,8 @@ defmodule Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker do
              shared: %{audit_system_action?: true}
            }
          ) do
-      {:ok, _invitation} -> {:cont, :ok}
-      {:error, reason} -> {:halt, {:error, reason}}
+      {:ok, _invitation} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 end

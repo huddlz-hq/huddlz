@@ -2,7 +2,6 @@ defmodule Huddlz.Communities.GroupInvitation.OpenEmailInvitation do
   @moduledoc false
   use Ash.Resource.Actions.Implementation
 
-  alias Huddlz.Communities
   alias Huddlz.Communities.GroupInvitation
   alias Huddlz.Communities.GroupInvitation.EmailToken
 
@@ -22,7 +21,10 @@ defmodule Huddlz.Communities.GroupInvitation.OpenEmailInvitation do
     |> Ash.update()
   end
 
-  defp open(invitation, _token, actor, _context) do
-    Communities.get_group_invitation_for_actor(invitation.id, actor: actor)
-  end
+  # The emailed link is itself proof of the inbox, so the account it was
+  # claimed by can reopen it before confirming its address.
+  defp open(%{invitee_id: id} = invitation, _token, %{id: id}, _context), do: {:ok, invitation}
+
+  defp open(_invitation, _token, _actor, _context),
+    do: {:error, "That invitation isn't available."}
 end

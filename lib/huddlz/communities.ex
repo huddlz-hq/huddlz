@@ -268,6 +268,6 @@ defmodule Huddlz.Communities do
   authorized access to the invitation itself.
   """
   def load_group_invitation_details!(invitation) do
-    Ash.load!(invitation, [:group, :invitee, :inviter], authorize?: false)
+    Ash.load!(invitation, [:group, :invitee, :inviter, :invitee_confirmed?], authorize?: false)
   end
 end
