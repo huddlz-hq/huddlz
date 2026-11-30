@@ -9,6 +9,7 @@ defmodule HuddlzWeb.OpenPageAccessTest do
 
   alias Huddlz.Accounts
   alias Huddlz.Communities
+  alias Huddlz.Communities.MembershipEvents
 
   @password "Password123!"
   @new_password "NewPassword456!"
@@ -211,7 +212,7 @@ defmodule HuddlzWeb.OpenPageAccessTest do
     test "leaves both people's pages alone when a handover is rolled back", ctx do
       former_owner_view = open(ctx.owner, "/groups")
       new_owner_view = open(ctx.organizer, "/groups/#{ctx.group.slug}")
-      :ok = Huddlz.Communities.MembershipEvents.subscribe(ctx.group.id)
+      :ok = MembershipEvents.subscribe(ctx.group.id)
 
       assert {:error, _rolled_back} =
                Ash.transact([Communities.Group, Communities.GroupMember], fn ->

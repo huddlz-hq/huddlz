@@ -279,9 +279,15 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     member: member,
     group: group
   } do
-    {:ok, view, _} = conn |> login(owner) |> live(~p"/organize/#{group.slug}/settings")
+    path = ~p"/organize/#{group.slug}/settings"
+    conn = login(conn, owner)
+    {:ok, view, _} = live(conn, path)
     assert {:ok, _} = Communities.transfer_group_ownership(group, member.id, actor: owner)
-    assert_redirect(view, ~p"/organize/#{group.slug}")
+
+    # The page visits itself again, and the fresh visit is sent to the overview.
+    assert_redirect(view, path)
+    overview = ~p"/organize/#{group.slug}"
+    assert {:error, {_kind, %{to: ^overview}}} = live(conn, path)
   end
 
   test "the roster rejects forged transfer controls", %{
