@@ -22,8 +22,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   use Ash.Resource.Change
 
   alias Huddlz.Accounts.{ApiKey, ProfilePicture, Token, User}
-  alias Huddlz.Communities.Changes.RequireActiveGroup
-  alias Huddlz.Communities.{Group, GroupInvitation, GroupMember, Huddl, ReleaseSpots}
+  alias Huddlz.Communities.{Group, GroupInvitation, GroupLock, GroupMember, Huddl, ReleaseSpots}
   alias Huddlz.Notifications.Notification
 
   require Ash.Query
@@ -145,7 +144,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     |> Enum.each(fn %{id: group_id} ->
       # The group's lock comes before its drafts and huddlz, so closing it
       # waits for, or holds back, anyone leaving it or changing its huddlz.
-      %Group{} = group = RequireActiveGroup.lock(group_id)
+      %Group{} = group = GroupLock.take(group_id)
       destroy_draft_huddlz(group, opts)
 
       if is_nil(group.archived_at) do

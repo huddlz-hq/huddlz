@@ -12,14 +12,14 @@ defmodule Huddlz.Communities.GroupMember.Changes.LockGroup do
 
   use Ash.Resource.Change
 
-  alias Huddlz.Communities.Changes.RequireActiveGroup
+  alias Huddlz.Communities.GroupLock
 
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.before_action(
       changeset,
       fn changeset ->
-        RequireActiveGroup.lock(changeset.data.group_id)
+        GroupLock.take(changeset.data.group_id)
         changeset
       end,
       prepend?: true

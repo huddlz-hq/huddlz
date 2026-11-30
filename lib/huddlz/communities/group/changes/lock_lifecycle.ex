@@ -3,13 +3,17 @@ defmodule Huddlz.Communities.Group.Changes.LockLifecycle do
   use Ash.Resource.Change
   require Ash.Query
 
-  alias Huddlz.Communities.Changes.RequireActiveGroup
-  alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.{Group, Huddl}
 
   @impl true
   def change(changeset, _, context) do
     Ash.Changeset.before_action(changeset, fn changeset ->
-      group = RequireActiveGroup.lock(changeset.data.id)
+      group =
+        Group
+        |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
+        |> Ash.Query.filter(id == ^changeset.data.id)
+        |> Ash.Query.lock("FOR UPDATE")
+        |> Ash.read_one!()
 
       cond do
         is_nil(group) ->
