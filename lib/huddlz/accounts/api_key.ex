@@ -11,7 +11,8 @@ defmodule Huddlz.Accounts.ApiKey do
 
   Keys are managed with a sign-in only. A request signed in with a key can't
   create, list or revoke keys, so a key that leaks can't outlive its expiry
-  by issuing a successor.
+  by issuing a successor. An administrator viewing as someone can't create
+  a key for them either, since the key would outlast that session.
   """
 
   use Ash.Resource,
@@ -93,7 +94,8 @@ defmodule Huddlz.Accounts.ApiKey do
     end
 
     policy action(:create) do
-      description "Confirmed users can create API keys for themselves"
+      description "Confirmed users can create API keys for themselves; an administrator viewing as them cannot"
+      forbid_if Huddlz.Accounts.Checks.ImpersonatedActor
       authorize_if Huddlz.Accounts.Checks.ConfirmedActor
     end
 

@@ -25,4 +25,22 @@ defmodule HuddlzWeb.ProfileLive.ApiKeysTest do
     |> assert_has("#api-key-#{key.id}", text: "Expires")
     |> refute_has("#api-key-#{key.id}", text: "Created")
   end
+
+  test "an administrator viewing as someone can't create a key for them", %{conn: conn} do
+    admin = generate(user(role: :admin))
+    member = generate(user())
+
+    session =
+      conn
+      |> Authentication.login(admin)
+      |> visit("/admin/users")
+      |> click_link("View as #{member.email}")
+      |> visit("/profile/api-keys")
+      |> assert_has("*", text: "Keys can't be created while viewing as someone else")
+      |> refute_has("button", text: "Create key")
+
+    # Asking anyway opens no form.
+    refute Phoenix.LiveViewTest.render_click(session.view, "new_key") =~ "api-key-form"
+    assert Ash.read!(ApiKey, authorize?: false) == []
+  end
 end

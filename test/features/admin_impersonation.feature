@@ -99,3 +99,9 @@ Feature: Administrators troubleshoot as a user instead of editing as one
     And every page says I am viewing as "Maya Updated"
     When I stop viewing as "Maya Updated"
     Then I am on the users page
+
+  Scenario: An administrator viewing as someone cannot create an API key for them
+    Given I am viewing huddlz as "member554@example.com"
+    When I visit "/profile/api-keys"
+    Then I should see "Keys can't be created while viewing as someone else"
+    And I am not offered to create an API key

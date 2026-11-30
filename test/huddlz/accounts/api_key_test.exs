@@ -153,6 +153,22 @@ defmodule Huddlz.Accounts.ApiKeyTest do
       assert {:ok, %{last_used_at: %DateTime{}}} =
                Ash.update(own, %{}, action: :mark_used, actor: signed_in_with(own))
     end
+
+    test "an administrator viewing as someone can't create a key for them" do
+      admin = generate(user(role: :admin))
+      user = generate(user())
+      key = build_key!(user, in_days(7))
+
+      impersonation = Huddlz.Admin.start_impersonation!(user.id, actor: admin)
+      viewed_as = Ash.Resource.put_metadata(user, :impersonation, impersonation)
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Ash.create(ApiKey, %{name: "Planted", expires_at: in_days(7)}, actor: viewed_as)
+
+      assert [%{id: id}] = Ash.read!(ApiKey, actor: viewed_as)
+      assert id == key.id
+      assert :ok = Ash.destroy(key, actor: viewed_as)
+    end
   end
 
   describe "ownership invariants" do

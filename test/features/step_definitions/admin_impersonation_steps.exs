@@ -117,6 +117,11 @@ defmodule AdminImpersonationSteps do
     Map.merge(context, %{conn: session, session: session})
   end
 
+  step "I am not offered to create an API key", %{session: session} = context do
+    refute_has(session, "button", text: "Create key")
+    context
+  end
+
   step "I am on the users page", %{session: session} = context do
     assert_path(session, "/admin/users")
     context

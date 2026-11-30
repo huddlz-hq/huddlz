@@ -32,6 +32,7 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
          |> assign(:page_title, "API keys")
          |> assign(:mode, :list)
          |> assign(:revoking, nil)
+         |> assign(:can_create?, Ash.can?({ApiKey, :create}, socket.assigns.current_user))
          |> stream_configure(:keys, dom_id: &"api-key-#{&1.id}")
          |> load_keys()}
 
@@ -43,7 +44,13 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
     end
   end
 
+  # An administrator viewing as someone can look at and revoke that person's
+  # keys but is not offered a new one, which would outlast the session.
   @impl true
+  def handle_event("new_key", _params, %{assigns: %{can_create?: false}} = socket) do
+    {:noreply, socket}
+  end
+
   def handle_event("new_key", _params, socket) do
     {:noreply, socket |> assign(:mode, :create) |> assign_form(@default_expiry)}
   end
@@ -175,7 +182,12 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
       </div>
 
       <div class="settings-stack">
-        <.keys_panel :if={@mode == :list} keys={@streams.keys} key_count={@key_count} />
+        <.keys_panel
+          :if={@mode == :list}
+          keys={@streams.keys}
+          key_count={@key_count}
+          can_create?={@can_create?}
+        />
         <.create_panel :if={@mode == :create} form={@form} expiry={@expiry} choices={@expiry_choices} />
         <.shown_panel :if={match?({:shown, _, _}, @mode)} mode={@mode} />
       </div>
@@ -187,6 +199,7 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
 
   attr :keys, :any, required: true
   attr :key_count, :integer, required: true
+  attr :can_create?, :boolean, required: true
 
   defp keys_panel(assigns) do
     ~H"""
@@ -194,17 +207,30 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
       <div class="panel-head">
         <div>
           <h2 id="api-keys-title">Your keys</h2>
-          <div class="panel-sub">
+          <div :if={@can_create?} class="panel-sub">
             A key acts as you. Each one is shown once and can be revoked any time.
           </div>
+          <div :if={!@can_create?} id="api-keys-no-create" class="panel-sub">
+            Keys can't be created while viewing as someone else.
+          </div>
         </div>
-        <.button id="new-api-key-button" variant={:primary} type="button" phx-click="new_key">
+        <.button
+          :if={@can_create?}
+          id="new-api-key-button"
+          variant={:primary}
+          type="button"
+          phx-click="new_key"
+        >
           Create key
         </.button>
       </div>
 
       <.empty_state :if={@key_count == 0} id="api-keys-empty" icon="hero-key" title="No keys yet">
-        Create one when you want an agent or a script to use huddlz for you.
+        <%= if @can_create? do %>
+          Create one when you want an agent or a script to use huddlz for you.
+        <% else %>
+          This person has not created a key.
+        <% end %>
       </.empty_state>
 
       <ul
