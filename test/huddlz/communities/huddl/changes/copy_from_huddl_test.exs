@@ -1,9 +1,12 @@
 defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
   use Huddlz.DataCase, async: true
 
+  import Ecto.Query, only: [where: 2]
+
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.Changes.CopyFromHuddl
+  alias Huddlz.Communities.HuddlCoverImage
 
   @virtual_link "https://meet.example.com/pdx-elixir"
   @rotated_link "https://meet.example.com/pdx-elixir-rotated"
@@ -141,12 +144,15 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
         )
       )
 
+      cover = cover_image(context.source)
+
       {{:ok, source}, queries} =
         record_queries(fn ->
           Communities.get_copy_source(context.source.id, actor: organizer)
         end)
 
       assert source.virtual_link == @virtual_link
+      assert source.current_cover_image_id == cover.id
       assert [sql] = queries
       assert sql =~ ~s(FROM "huddlz")
       assert sql =~ ~s("confirmed_at")
@@ -154,6 +160,23 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
       # Only the online link's field policy asks who is going.
       assert sql =~ ~s("huddl_attendees")
     end
+  end
+
+  test "a cover that is gone by the time the copy is saved is left behind", context do
+    cover = cover_image(context.source)
+
+    assert {:ok, copy} =
+             on_first_huddl_read(
+               fn -> Huddlz.Repo.delete_all(where(HuddlCoverImage, id: ^cover.id)) end,
+               fn ->
+                 Communities.create_huddl(
+                   %{copied_from_id: context.source.id, date: Date.add(eastern_today(), 12)},
+                   actor: context.owner
+                 )
+               end
+             )
+
+    assert Communities.list_huddl_cover_images!(copy.id, authorize?: false) == []
   end
 
   test "an organizer of the source's group gets its details, online link included", context do
@@ -206,6 +229,17 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
     assert changeset.attributes.virtual_link == @virtual_link
     assert changeset.attributes.title == draft.title
     assert changeset.attributes.group_id == group.id
+  end
+
+  defp cover_image(huddl) do
+    Ash.Seed.seed!(HuddlCoverImage, %{
+      filename: "banner.jpg",
+      content_type: "image/jpeg",
+      size_bytes: 1000,
+      storage_path: "/uploads/huddl_cover_images/#{huddl.id}/banner.jpg",
+      thumbnail_path: "/uploads/huddl_cover_images/#{huddl.id}/banner_thumb.jpg",
+      huddl_id: huddl.id
+    })
   end
 
   defp on_first_huddl_read(callback, fun) do

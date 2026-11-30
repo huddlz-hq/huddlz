@@ -178,12 +178,14 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
 
   # The form supplies its pending upload just before submission, after changes
   # have run. Decide here so that an uploaded replacement takes precedence.
+  # The cover copied is the one the source's read named when the copy was
+  # allowed, even if the source has a newer cover by now.
   defp copy_cover_to(changeset, huddl, source) do
     if Ash.Changeset.get_argument(changeset, :pending_image_id) ||
          Ash.Changeset.get_argument(changeset, :copy_cover) == false do
       {:ok, huddl}
     else
-      case CoverCopy.copy_current(source.id, huddl.id, cover_opts(changeset)) do
+      case CoverCopy.copy(source.current_cover_image_id, huddl.id, cover_opts(changeset)) do
         :ok -> {:ok, huddl}
         {:error, error} -> {:error, error}
       end
