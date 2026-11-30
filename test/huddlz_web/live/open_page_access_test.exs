@@ -225,8 +225,6 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       path = "/groups/#{ctx.group.slug}/locations"
       view = open(ctx.organizer, path)
 
-      # A group with upcoming huddlz can't be closed.
-      Communities.destroy_huddl!(ctx.huddl, authorize?: false)
       Communities.destroy_group!(ctx.group, actor: ctx.owner)
 
       assert_revisits(view, path)
@@ -240,7 +238,6 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       organizer_view = open(ctx.organizer, "/groups/#{ctx.group.slug}/locations")
 
       membership = Communities.get_group_member!(ctx.group.id, member.id, authorize?: false)
-      Communities.destroy_huddl!(ctx.huddl, authorize?: false)
 
       assert {:error, _rolled_back} =
                Ash.transact([Communities.GroupMember, Communities.Group], fn ->

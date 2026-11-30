@@ -13,6 +13,7 @@ defmodule Huddlz.Communities.Group.Changes.NotifyArchived do
   require Ash.Query
 
   alias Huddlz.Accounts.User
+  alias Huddlz.Communities.Group
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Notifications
 
@@ -24,6 +25,11 @@ defmodule Huddlz.Communities.Group.Changes.NotifyArchived do
   end
 
   defp capture_members(cs) do
+    # Joining and adding a member take this lock first, so a membership that
+    # commits while the group is closing is either already counted here or
+    # refused. The delete that follows takes the same row anyway.
+    lock_group(cs.data.id)
+
     user_ids =
       GroupMember
       |> Ash.Query.filter(group_id == ^cs.data.id)
@@ -43,6 +49,15 @@ defmodule Huddlz.Communities.Group.Changes.NotifyArchived do
     cs
     |> Ash.Changeset.put_context(:group_archived_recipients, recipients)
     |> Ash.Changeset.put_context(:group_member_ids, user_ids)
+  end
+
+  defp lock_group(group_id) do
+    Group
+    |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
+    |> Ash.Query.filter(id == ^group_id)
+    |> Ash.Query.select([:id])
+    |> Ash.Query.lock("FOR UPDATE")
+    |> Ash.read_one!()
   end
 
   defp notify(cs, group) do
