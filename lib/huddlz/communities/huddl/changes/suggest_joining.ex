@@ -24,6 +24,7 @@ defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.HuddlAccess
 
   @impl true
   def change(changeset, _opts, _context) do
@@ -40,6 +41,10 @@ defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
     |> Enum.map(& &1.user_id)
     |> people()
     |> Enum.filter(&Communities.drop_in?(huddl.group_id, actor: &1))
+    # Before the claim: the suggestion names this huddl, so it is not raised
+    # for someone who can no longer open it, and their one suggestion stays
+    # free for a later huddl they can.
+    |> Enum.filter(&HuddlAccess.readable?(payload(huddl), &1))
     |> Enum.reduce_while({:ok, huddl}, fn user, result ->
       case suggest(user, huddl) do
         {:ok, _job} -> {:cont, result}

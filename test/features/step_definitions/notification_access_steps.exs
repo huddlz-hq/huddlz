@@ -102,6 +102,17 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "{string} ended a day ago and suggestions to join go out", %{args: [title]} = context do
+    ended_at = DateTime.add(DateTime.utc_now(), -25, :hour)
+
+    title
+    |> find_huddl()
+    |> Ash.Seed.update!(%{starts_at: DateTime.add(ended_at, -1, :hour), ends_at: ended_at})
+
+    Huddlz.ObanTriggers.run!(Huddl, :suggest_joining)
+    context
+  end
+
   step "the owner renames the whole {string} series to {string}",
        %{args: [title, new_title]} = context do
     huddl = find_huddl(title)

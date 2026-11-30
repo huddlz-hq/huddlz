@@ -107,6 +107,18 @@ Feature: News about a huddl reaches only the people who can open it
     When "Long Run" is a day away and reminders go out
     Then "maya730@example.com" gets no reminder about any huddl
 
+  Scenario: A huddl a drop-in can no longer open does not use up their one suggestion to join
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And an upcoming huddl "Track Night" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    And "maya730@example.com" RSVPs to "Track Night"
+    And the owner makes "Long Run" members-only
+    When "Long Run" ended a day ago and suggestions to join go out
+    Then "maya730@example.com" receives no email about joining "Notification Access Runners"
+    When "Track Night" ended a day ago and suggestions to join go out
+    Then "maya730@example.com" receives an email suggesting they join "Notification Access Runners"
+    And it says they RSVPd to "Track Night"
+
   Scenario: A member's RSVP to a members-only huddl is confirmed by email
     Given an upcoming huddl "Insider Run" exists in "Notification Access Insiders"
     And "maya730@example.com" is a member of "Notification Access Insiders"
