@@ -3,6 +3,19 @@ defmodule Huddlz.ImageProcessingTest do
 
   alias Huddlz.ImageProcessing
 
+  test "full-size WebP keeps both frames, timing, loop count and transparency" do
+    binary = File.read!("test/fixtures/animated_transparent.webp")
+    assert {:ok, original} = ImageProcessing.create_original(binary, "image/webp")
+    assert {:ok, image} = Image.from_binary(original, pages: :all)
+    assert Image.pages(image) == 2
+    assert {:ok, [110, 230]} = Vix.Vips.Image.header_value(image, "delay")
+    assert {:ok, 3} = Vix.Vips.Image.header_value(image, "loop")
+    assert {:ok, [first, second]} = Image.extract_pages(image)
+    assert [_, _, _, 0] = Image.get_pixel!(first, 12, 2)
+    assert [_, _, blue, 255] = Image.get_pixel!(second, 12, 2)
+    assert blue > 240
+  end
+
   describe "create_thumbnail/1" do
     test "creates a 256px thumbnail from image binary" do
       {:ok, binary} = File.read("test/fixtures/test_image.jpg")

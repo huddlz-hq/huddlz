@@ -3,6 +3,7 @@ defmodule Huddlz.Storage.ImageUpload do
   Shared validation and storage for originals with generated JPEG thumbnails.
   Removes a newly stored original if its thumbnail cannot be saved.
   """
+  alias Huddlz.ImageProcessing
   alias Huddlz.Storage
 
   @extensions ~w(.jpg .jpeg .png .webp)
@@ -18,15 +19,22 @@ defmodule Huddlz.Storage.ImageUpload do
 
   def thumbnail_path(path), do: String.replace(path, ~r/\.\w+$/, "_thumb.jpg")
 
-  def store(source, filename, type, destination, thumbnail) do
+  def store(
+        source,
+        filename,
+        type,
+        destination,
+        thumbnail,
+        validate_size \\ &validate_file_size/1
+      ) do
     with :ok <- validate_extension(filename),
          :ok <- validate_file_type(type),
          {:ok, %{size: size}} <- File.stat(source),
-         :ok <- validate_file_size(size),
+         :ok <- validate_size.(size),
          {:ok, binary} <- File.read(source),
-         {:ok, preview} <- create_thumbnail(binary, thumbnail),
-         {:ok, _} <- Storage.put(source, destination, type) do
-      save_thumbnail(preview, destination, size)
+         {:ok, original, preview} <- prepare_images(binary, type, thumbnail),
+         {:ok, _} <- put_binary(original, destination, type) do
+      save_thumbnail(preview, destination, byte_size(original))
     end
   end
 
@@ -36,27 +44,34 @@ defmodule Huddlz.Storage.ImageUpload do
       else: {:error, :invalid_extension}
   end
 
-  defp create_thumbnail(binary, thumbnail) do
-    case thumbnail.(binary) do
-      {:ok, preview} -> {:ok, preview}
+  defp prepare_images(binary, type, thumbnail) do
+    with {:ok, original} <- ImageProcessing.create_original(binary, type),
+         {:ok, preview} <- thumbnail.(binary) do
+      {:ok, original, preview}
+    else
       {:error, _} -> {:error, :invalid_image}
     end
   end
 
   defp save_thumbnail(binary, destination, size) do
     path = thumbnail_path(destination)
-    temp = Path.join(System.tmp_dir!(), "thumb_#{Ecto.UUID.generate()}.jpg")
+
+    case put_binary(binary, path, "image/jpeg") do
+      {:ok, _} ->
+        {:ok, %{storage_path: destination, thumbnail_path: path, size_bytes: size}}
+
+      {:error, reason} ->
+        Storage.delete(destination)
+        Storage.delete(path)
+        {:error, reason}
+    end
+  end
+
+  defp put_binary(binary, path, type) do
+    temp = Path.join(System.tmp_dir!(), "upload_#{Ecto.UUID.generate()}")
 
     try do
-      with :ok <- File.write(temp, binary),
-           {:ok, _} <- Storage.put(temp, path, "image/jpeg") do
-        {:ok, %{storage_path: destination, thumbnail_path: path, size_bytes: size}}
-      else
-        {:error, reason} ->
-          Storage.delete(destination)
-          Storage.delete(path)
-          {:error, reason}
-      end
+      with :ok <- File.write(temp, binary), do: Storage.put(temp, path, type)
     after
       File.rm(temp)
     end
