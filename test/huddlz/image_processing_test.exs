@@ -4,6 +4,28 @@ defmodule Huddlz.ImageProcessingTest do
   alias Huddlz.ImageProcessing
   alias Vix.Vips.Image, as: VipsImage
 
+  for type <- ["image/jpeg", "image/png"] do
+    test "encoding animated WebP as #{type} stores only the first frame" do
+      binary = File.read!("test/fixtures/animated_transparent.webp")
+      {:ok, first_frame} = Image.from_binary(binary)
+      assert {:ok, original} = ImageProcessing.create_original(binary, unquote(type))
+      assert {:ok, image} = Image.from_binary(original)
+
+      assert {Image.width(image), Image.height(image)} ==
+               {Image.width(first_frame), Image.height(first_frame)}
+
+      # The second frame paints this transparent area blue.
+      [_, _, blue | _] = Image.get_pixel!(image, 12, 2)
+      assert blue < 20
+    end
+  end
+
+  test "an unsupported output type returns an error before decoding" do
+    binary = File.read!("test/fixtures/test_image.jpg")
+    assert {:error, :unsupported_type} = ImageProcessing.create_original(binary, "image/gif")
+    assert {:error, :unsupported_type} = ImageProcessing.create_original(<<>>, "image/gif")
+  end
+
   test "full-size WebP keeps both frames, timing, loop count and transparency" do
     binary = File.read!("test/fixtures/animated_transparent.webp")
     assert {:ok, original} = ImageProcessing.create_original(binary, "image/webp")

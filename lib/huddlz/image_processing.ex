@@ -14,19 +14,23 @@ defmodule Huddlz.ImageProcessing do
 
   @doc "Encodes the full-size picture with its orientation baked in and camera metadata removed."
   def create_original(binary, type) do
-    with {:ok, upright} <- upright_original(binary) do
-      encode(upright, Map.fetch!(@suffixes, type), 92)
+    with {:ok, suffix} <- Map.fetch(@suffixes, type),
+         {:ok, upright} <- upright_original(binary, type) do
+      encode(upright, suffix, 92)
+    else
+      :error -> {:error, :unsupported_type}
+      {:error, _} = error -> error
     end
   end
 
-  # WebP can contain multiple frames. Rotate each frame around its own bounds.
-  defp upright_original(<<"RIFF", _size::32, "WEBP", _::binary>> = binary) do
+  # Preserve all frames only when both the source and destination support animation.
+  defp upright_original(<<"RIFF", _size::32, "WEBP", _::binary>> = binary, "image/webp") do
     with {:ok, image} <- Image.from_binary(binary, pages: :all) do
       Image.map_join_pages(image, &autorotate/1)
     end
   end
 
-  defp upright_original(binary) do
+  defp upright_original(binary, _type) do
     with {:ok, image} <- Image.from_binary(binary), do: autorotate(image)
   end
 
