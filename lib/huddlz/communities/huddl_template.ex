@@ -91,12 +91,10 @@ defmodule Huddlz.Communities.HuddlTemplate do
       forbid_if always()
     end
 
-    # A series belongs to one group. Mirror Group's read policy so a private
-    # group's schedule is only readable by its members and owner, while active
-    # public groups' series stay readable.
+    # A series is read through the one group it belongs to, by the people who
+    # can read that group. Carrying its id on a huddl elsewhere opens nothing.
     policy action_type(:read) do
       authorize_if expr(group.is_public == true and is_nil(group.archived_at))
-      authorize_if expr(group.owner_id == ^actor(:id))
       authorize_if relates_to_actor_via([:group, :members])
     end
   end

@@ -29,59 +29,53 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
   end
 
   defp reconcile_series(changeset, huddl, actor, changed_fields) do
+    repeat_until = Ash.Changeset.get_argument(changeset, :repeat_until)
+    frequency = Ash.Changeset.get_argument(changeset, :frequency)
+
     # The update result doesn't carry loaded relationships, and API/GraphQL
     # callers may not have preloaded the template, so load it here.
-    # The :huddl_template relationship is scoped to the huddl's own group,
-    # so another group's template is never loaded.
     huddl = Ash.load!(huddl, :huddl_template, authorize?: false)
 
     case huddl.huddl_template do
       nil ->
-        # Not part of a series belonging to this group; nothing to reconcile.
+        # Not part of a series; nothing to reconcile.
         {:ok, huddl}
 
       huddl_template ->
-        update_series(changeset, huddl, huddl_template, actor, changed_fields)
-    end
-  end
+        changed_fields =
+          if schedule_changed?(huddl_template, repeat_until, frequency) do
+            [:schedule | changed_fields]
+          else
+            changed_fields
+          end
 
-  defp update_series(changeset, huddl, huddl_template, actor, changed_fields) do
-    repeat_until = Ash.Changeset.get_argument(changeset, :repeat_until)
-    frequency = Ash.Changeset.get_argument(changeset, :frequency)
+        schedule = series_schedule(huddl_template, changeset.data, huddl, frequency)
 
-    changed_fields =
-      if schedule_changed?(huddl_template, repeat_until, frequency) do
-        [:schedule | changed_fields]
-      else
-        changed_fields
-      end
+        {:ok, huddl_template} =
+          huddl_template
+          |> Ash.Changeset.for_update(
+            :update,
+            Map.merge(schedule, %{
+              repeat_until: repeat_until,
+              frequency: frequency
+            }),
+            Huddlz.Audit.nested_opts(changeset)
+          )
+          |> Ash.update(authorize?: false)
 
-    schedule = series_schedule(huddl_template, changeset.data, huddl, frequency)
+        # Synchronous: "edit all" is a rare organizer action, bounded at the
+        # series cap, and immediate consistency is preferable here. The create
+        # path defers its fan-out to RegenerateRecurringSeries instead.
+        case RecurrenceHelper.reconcile_future_instances(huddl, huddl_template, actor, %{
+               paper_trail_metadata: changeset.context[:paper_trail_metadata] || %{}
+             }) do
+          :ok ->
+            notify_series(huddl, actor, changed_fields)
+            {:ok, huddl}
 
-    {:ok, huddl_template} =
-      huddl_template
-      |> Ash.Changeset.for_update(
-        :update,
-        Map.merge(schedule, %{
-          repeat_until: repeat_until,
-          frequency: frequency
-        }),
-        Huddlz.Audit.nested_opts(changeset)
-      )
-      |> Ash.update(authorize?: false)
-
-    # Synchronous: "edit all" is a rare organizer action, bounded at the
-    # series cap, and immediate consistency is preferable here. The create
-    # path defers its fan-out to RegenerateRecurringSeries instead.
-    case RecurrenceHelper.reconcile_future_instances(huddl, huddl_template, actor, %{
-           paper_trail_metadata: changeset.context[:paper_trail_metadata] || %{}
-         }) do
-      :ok ->
-        notify_series(huddl, actor, changed_fields)
-        {:ok, huddl}
-
-      {:error, reason} ->
-        {:error, reason}
+          {:error, reason} ->
+            {:error, reason}
+        end
     end
   end
 

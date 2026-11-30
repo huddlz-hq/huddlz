@@ -1,42 +1,281 @@
 defmodule Huddlz.Communities.HuddlTemplateGroupTest do
+  @moduledoc """
+  A recurring series belongs to one group. Its schedule is read, posted and
+  changed only for that group.
+  """
+
   use Huddlz.DataCase, async: true
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlTemplate
+  alias Huddlz.Communities.SocialPost
   alias Huddlz.Communities.Workers.RegenerateRecurringSeries
-  alias Huddlz.Generator
 
   require Ash.Query
 
-  defp build_series(opts) do
-    is_public = Keyword.get(opts, :is_public, false)
-    time_zone = Keyword.get(opts, :time_zone, "America/Los_Angeles")
-    owner = Generator.generate(Generator.user())
+  @schedule [:repeat_until, :interval, :unit, :starts_at_local, :ends_at_local, :time_zone]
+
+  describe "a series and its group" do
+    test "a new series belongs to the group of the huddl that starts it" do
+      %{group: group, first: first, template: template} = weekly_series()
+
+      assert template.group_id == group.id
+
+      assert Enum.all?(
+               RecurrenceHelper.future_instances(first),
+               &(&1.group_id == group.id and &1.huddl_template_id == template.id)
+             )
+    end
+
+    test "a huddl is never created into another group's series" do
+      %{template: template} = weekly_series()
+      %{owner: owner, group: group} = owned_group()
+      starts_at = DateTime.add(DateTime.utc_now(), 3, :day)
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               Huddl
+               |> Ash.Changeset.for_create(
+                 :create,
+                 %{
+                   title: "Lunchtime check-in",
+                   group_id: group.id,
+                   event_type: :virtual,
+                   virtual_link: "https://meet.example.com/lunch",
+                   starts_at: starts_at,
+                   ends_at: DateTime.add(starts_at, 1, :hour)
+                 },
+                 actor: owner,
+                 private_arguments: %{series_template_id: template.id}
+               )
+               |> Ash.create()
+
+      assert [] = Huddl |> Ash.Query.filter(group_id == ^group.id) |> Ash.read!(authorize?: false)
+    end
+
+    test "a private group's series is read by its members and by nobody else" do
+      %{owner: owner, group: group, template: template} = weekly_series(is_public: false)
+      member = generate(user())
+      generate(group_member(group_id: group.id, user_id: member.id, actor: owner))
+      %{owner: outsider} = owned_group()
+
+      assert {:ok, %HuddlTemplate{}} = Ash.get(HuddlTemplate, template.id, actor: owner)
+      assert {:ok, %HuddlTemplate{}} = Ash.get(HuddlTemplate, template.id, actor: member)
+      assert {:error, _not_found} = Ash.get(HuddlTemplate, template.id, actor: outsider)
+      assert {:error, _not_found} = Ash.get(HuddlTemplate, template.id, actor: nil)
+    end
+
+    test "a series goes when its group is deleted" do
+      %{owner: owner, group: group, template: template} = weekly_series()
+
+      assert :ok = Communities.destroy_group(group, actor: owner)
+      assert {:error, _not_found} = Ash.get(HuddlTemplate, template.id, authorize?: false)
+    end
+  end
+
+  # No action links a huddl to a series of another group. A row written
+  # before that was so, or outside the application, still names a series only
+  # its own group has.
+  describe "a huddl whose row names another group's series" do
+    test "has no series, whoever reads it" do
+      %{first: first, template: template} = weekly_series(is_public: true)
+      %{owner: owner, huddl: huddl} = huddl_naming(template)
+
+      assert Ash.load!(huddl, :huddl_template, actor: owner).huddl_template == nil
+      assert Ash.load!(huddl, :huddl_template, authorize?: false).huddl_template == nil
+
+      # Read together with a huddl that is in the series, only that one has it.
+      [in_series, not_in_series] =
+        Ash.load!([first, huddl], :huddl_template, authorize?: false)
+
+      assert in_series.huddl_template.id == template.id
+      assert not_in_series.huddl_template == nil
+
+      # Nor does the series count it among its huddlz.
+      series = Ash.load!(template, :huddlz, authorize?: false)
+      refute huddl.id in Enum.map(series.huddlz, & &1.id)
+    end
+
+    test "does not let its organizer read a private group's series" do
+      %{template: template} = weekly_series(is_public: false)
+      %{owner: owner} = huddl_naming(template)
+
+      assert {:error, _not_found} = Ash.get(HuddlTemplate, template.id, actor: owner)
+    end
+
+    test "is announced as the one huddl it is, without the series' schedule" do
+      # The series meets at 7:15 in the morning; the huddl below is at 6 PM.
+      %{template: template} = weekly_series(start_time: ~T[07:15:00])
+
+      %{owner: owner, group: group, huddl: draft} =
+        huddl_naming(template, draft: true, start_time: ~T[18:00:00])
+
+      generate(social_connection(group_id: group.id, moments: [:when_published], actor: owner))
+      test = self()
+
+      Req.Test.stub(Huddlz.Social, fn conn ->
+        send(test, {:social_post, conn.body_params["text"]})
+        Req.Test.json(conn, %{"ok" => true})
+      end)
+
+      Communities.publish_huddl!(draft, actor: owner)
+
+      AshOban.Test.schedule_and_run_triggers(SocialPost,
+        drain_queues?: true,
+        with_scheduled: true,
+        with_recursion: true
+      )
+
+      assert_receive {:social_post, text}
+      assert text =~ draft.title
+      assert text =~ "at 6:00 PM"
+      refute text =~ "Every"
+      refute text =~ "7:15"
+      refute_receive {:social_post, _another}
+    end
+
+    test "takes its own group's time zone when it moves online" do
+      %{template: template} = weekly_series(time_zone: "America/Los_Angeles")
+
+      %{owner: owner, huddl: huddl} =
+        huddl_naming(template, time_zone: "America/New_York", event_type: :in_person)
+
+      updated =
+        Communities.update_huddl!(
+          huddl,
+          %{event_type: :virtual, virtual_link: "https://meet.example.com/online"},
+          actor: owner
+        )
+
+      assert updated.time_zone == "America/New_York"
+    end
+
+    test "is edited on its own when its whole series is edited" do
+      %{owner: series_owner, first: first, template: template} = weekly_series()
+      %{owner: owner, group: group, huddl: huddl} = huddl_naming(template)
+      series_before = series_snapshot(first)
+
+      assert {:ok, updated} =
+               Communities.update_huddl(
+                 huddl,
+                 %{
+                   title: "Lunchtime check-in, renamed",
+                   edit_type: "all",
+                   frequency: "monthly",
+                   repeat_until: Date.add(eastern_today(), 60)
+                 },
+                 actor: owner
+               )
+
+      assert updated.title == "Lunchtime check-in, renamed"
+      assert huddlz_of(group) == [huddl.id]
+
+      assert HuddlTemplate
+             |> Ash.get!(template.id, authorize?: false)
+             |> Map.take(@schedule) == Map.take(template, @schedule)
+
+      assert series_snapshot(first) == series_before
+
+      # The series' own group still edits it whole, and that leaves the other
+      # group's huddl alone.
+      [second | _] = RecurrenceHelper.future_instances(first)
+      Communities.rsvp_huddl!(second, actor: generate(user()))
+
+      assert {:ok, _first} =
+               Communities.update_huddl(
+                 first,
+                 %{
+                   title: "Thursday pairing, renamed",
+                   edit_type: "all",
+                   frequency: "weekly",
+                   repeat_until: DateTime.to_date(template.repeat_until)
+                 },
+                 actor: series_owner
+               )
+
+      assert Ash.get!(Huddl, second.id, authorize?: false).title == "Thursday pairing, renamed"
+      assert Ash.get!(Huddl, huddl.id, authorize?: false).title == "Lunchtime check-in, renamed"
+    end
+
+    test "starts no series when its series is regenerated" do
+      %{first: first, template: template} = weekly_series()
+      %{group: group, huddl: huddl} = huddl_naming(template)
+      series_before = series_snapshot(first)
+
+      assert :ok = RegenerateRecurringSeries.perform(%Oban.Job{args: %{"huddl_id" => huddl.id}})
+
+      assert series_snapshot(first) == series_before
+      assert huddlz_of(group) == [huddl.id]
+    end
+
+    test "is left out when the series itself is edited or regenerated" do
+      %{owner: series_owner, first: first, template: template} = weekly_series()
+
+      %{huddl: huddl} = huddl_naming(template, date: Date.add(eastern_today(), 10))
+      going = generate(user())
+      Communities.rsvp_huddl!(huddl, actor: going)
+      before = Map.take(huddl, [:title, :starts_at, :ends_at, :cancelled_at])
+
+      Communities.update_huddl!(
+        first,
+        %{
+          title: "Thursday pairing, renamed",
+          edit_type: "all",
+          frequency: "weekly",
+          repeat_until: DateTime.to_date(first.starts_at)
+        },
+        actor: series_owner
+      )
+
+      assert :ok = RegenerateRecurringSeries.perform(%Oban.Job{args: %{"huddl_id" => first.id}})
+
+      after_edit = Ash.get!(Huddl, huddl.id, load: [:rsvp_count], authorize?: false)
+      assert Map.take(after_edit, [:title, :starts_at, :ends_at, :cancelled_at]) == before
+      assert after_edit.rsvp_count == 2
+    end
+
+    test "stays, as a one-off, when the series' group is deleted" do
+      %{owner: series_owner, group: series_group, template: template} = weekly_series()
+      %{huddl: huddl} = huddl_naming(template)
+
+      assert :ok = Communities.destroy_group(series_group, actor: series_owner)
+
+      assert Ash.get!(Huddl, huddl.id, authorize?: false).huddl_template_id == nil
+    end
+  end
+
+  defp owned_group(opts \\ []) do
+    owner = generate(user())
 
     group =
-      Generator.generate(
-        Generator.group(
+      generate(
+        group(
           owner_id: owner.id,
-          is_public: is_public,
-          time_zone: time_zone,
+          is_public: Keyword.get(opts, :is_public, true),
+          time_zone: Keyword.get(opts, :time_zone, "America/New_York"),
           actor: owner
         )
       )
 
-    today = Generator.eastern_today()
+    %{owner: owner, group: group}
+  end
+
+  defp weekly_series(opts \\ []) do
+    %{owner: owner, group: group} = owned = owned_group(opts)
+    today = eastern_today()
 
     first =
-      Generator.generate(
-        Generator.huddl(
-          title: "Victim weekly",
+      generate(
+        huddl(
+          title: "Thursday pairing",
           group_id: group.id,
           actor: owner,
           event_type: :virtual,
-          virtual_link: "https://meet.example.com/victim",
-          is_private: not is_public,
+          virtual_link: "https://meet.example.com/pairing",
+          is_private: not group.is_public,
           date: Date.add(today, 7),
+          start_time: Keyword.get(opts, :start_time, ~T[14:00:00]),
           is_recurring: true,
           frequency: "weekly",
           repeat_until: Date.add(today, 21)
@@ -46,244 +285,61 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
     Oban.drain_queue(queue: :default)
     template = Ash.get!(HuddlTemplate, first.huddl_template_id, authorize?: false)
 
-    %{owner: owner, group: group, first: first, template: template}
+    Map.merge(owned, %{first: first, template: template})
   end
 
-  defp build_stray(template, opts \\ []) do
-    time_zone = Keyword.get(opts, :time_zone, "America/New_York")
-    event_type = Keyword.get(opts, :event_type, :virtual)
-    other_owner = Generator.generate(Generator.user())
+  # A huddl of another group whose row names `template`.
+  defp huddl_naming(template, opts \\ []) do
+    %{owner: owner, group: group} = owned = owned_group(opts)
 
-    other_group =
-      Generator.generate(
-        Generator.group(
-          owner_id: other_owner.id,
-          is_public: true,
-          time_zone: time_zone,
-          actor: other_owner
-        )
-      )
-
-    base_attrs =
-      case event_type do
+    place =
+      case Keyword.get(opts, :event_type, :virtual) do
         :virtual ->
-          [
-            event_type: :virtual,
-            virtual_link: "https://meet.example.com/stray"
-          ]
+          [event_type: :virtual, virtual_link: "https://meet.example.com/lunch"]
 
         :in_person ->
           location =
-            Generator.generate(
-              Generator.group_location(
-                group_id: other_group.id,
-                time_zone: time_zone,
-                actor: other_owner
+            generate(
+              group_location(
+                group_id: group.id,
+                time_zone: Keyword.get(opts, :time_zone, "America/New_York"),
+                actor: owner
               )
             )
 
-          [
-            event_type: :in_person,
-            group_location_id: location.id,
-            physical_location: location.address
-          ]
+          [event_type: :in_person, group_location_id: location.id]
       end
 
-    stray =
-      Generator.generate(
-        Generator.huddl(
-          Keyword.merge(
-            [
-              title: "Stray huddl",
-              group_id: other_group.id,
-              actor: other_owner,
-              date: Date.add(Generator.eastern_today(), 3)
-            ],
-            base_attrs
-          )
+    huddl =
+      generate(
+        huddl(
+          [
+            title: "Lunchtime check-in",
+            group_id: group.id,
+            actor: owner,
+            date: Keyword.get(opts, :date, Date.add(eastern_today(), 3)),
+            start_time: Keyword.get(opts, :start_time, ~T[12:00:00]),
+            draft: Keyword.get(opts, :draft, false)
+          ] ++ place
         )
       )
       |> Ash.Seed.update!(%{huddl_template_id: template.id})
 
-    %{owner: other_owner, group: other_group, stray: stray}
+    Map.put(owned, :huddl, huddl)
   end
 
-  test "loading :huddl_template on a stray huddl returns nil even for a public group or without authorization" do
-    %{first: public_first, template: public_template} = build_series(is_public: true)
-    %{owner: other_owner, stray: public_stray} = build_stray(public_template)
-
-    %{template: private_template} = build_series(is_public: false)
-    %{owner: other_owner2, stray: private_stray} = build_stray(private_template)
-
-    assert Ash.load!(public_stray, :huddl_template, actor: other_owner).huddl_template == nil
-    assert Ash.load!(public_stray, :huddl_template, authorize?: false).huddl_template == nil
-
-    assert Ash.load!(private_stray, :huddl_template, actor: other_owner2).huddl_template == nil
-    assert Ash.load!(private_stray, :huddl_template, authorize?: false).huddl_template == nil
-
-    # Mixed batch load sharing the same huddl_template_id attaches the template
-    # only to the home group's huddl.
-    [loaded_home, loaded_stray] =
-      Ash.load!([public_first, public_stray], :huddl_template, authorize?: false)
-
-    assert loaded_home.huddl_template.id == public_template.id
-    assert loaded_stray.huddl_template == nil
+  defp huddlz_of(group) do
+    Huddl
+    |> Ash.Query.filter(group_id == ^group.id)
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.id)
   end
 
-  test "direct read of a private group's template is denied to another group's organizer carrying a stray link" do
-    %{template: private_template} = build_series(is_public: false)
-    %{owner: other_owner} = build_stray(private_template)
-
-    assert {:error, _} = Ash.get(HuddlTemplate, private_template.id, actor: other_owner)
-  end
-
-  test "creating a huddl with another group's series_template_id is refused" do
-    %{template: template} = build_series(is_public: true)
-    other_owner = Generator.generate(Generator.user())
-
-    other_group =
-      Generator.generate(Generator.group(owner_id: other_owner.id, actor: other_owner))
-
-    starts_at = DateTime.add(DateTime.utc_now(), 3, :day)
-
-    assert {:error, _error} =
-             Huddl
-             |> Ash.Changeset.for_create(
-               :create,
-               %{
-                 title: "Cross-group attempt",
-                 group_id: other_group.id,
-                 event_type: :virtual,
-                 virtual_link: "https://meet.example.com/cross",
-                 starts_at: starts_at,
-                 ends_at: DateTime.add(starts_at, 1, :hour)
-               },
-               actor: other_owner,
-               private_arguments: %{series_template_id: template.id}
-             )
-             |> Ash.create()
-  end
-
-  test "switching a stray huddl to virtual uses its own group's time zone, not the other group's template" do
-    %{template: pacific_template} =
-      build_series(is_public: false, time_zone: "America/Los_Angeles")
-
-    %{owner: other_owner, stray: stray} =
-      build_stray(pacific_template, time_zone: "America/New_York", event_type: :in_person)
-
-    updated =
-      Communities.update_huddl!(
-        stray,
-        %{event_type: :virtual, virtual_link: "https://meet.example.com/switched"},
-        actor: other_owner
-      )
-
-    assert updated.time_zone == "America/New_York"
-  end
-
-  test "edit-all on a stray huddl behaves as a one-off while the home group can still edit its series" do
-    %{owner: owner, first: first, template: template} = build_series(is_public: true)
-    %{owner: other_owner, group: other_group, stray: stray} = build_stray(template)
-
-    series_before =
-      [first | RecurrenceHelper.future_instances(first)]
-      |> Enum.sort_by(& &1.starts_at, DateTime)
-
-    # Editing the stray with edit_type: "all" updates only the stray huddl itself.
-    assert {:ok, updated_stray} =
-             Communities.update_huddl(
-               stray,
-               %{
-                 title: "Edited stray only",
-                 edit_type: "all",
-                 frequency: "monthly",
-                 repeat_until: Date.add(Generator.eastern_today(), 60)
-               },
-               actor: other_owner
-             )
-
-    assert updated_stray.title == "Edited stray only"
-
-    schedule_fields = [
-      :repeat_until,
-      :interval,
-      :unit,
-      :starts_at_local,
-      :ends_at_local,
-      :time_zone
-    ]
-
-    assert Ash.get!(HuddlTemplate, template.id, authorize?: false) |> Map.take(schedule_fields) ==
-             Map.take(template, schedule_fields)
-
-    # No extra huddlz created in the stray's group.
-    other_group_huddlz =
-      Huddl |> Ash.Query.filter(group_id == ^other_group.id) |> Ash.read!(authorize?: false)
-
-    assert Enum.map(other_group_huddlz, & &1.id) == [stray.id]
-
-    # Victim series is completely untouched.
-    series_after =
-      [Ash.get!(Huddl, first.id, authorize?: false) | RecurrenceHelper.future_instances(first)]
-      |> Enum.sort_by(& &1.starts_at, DateTime)
-
-    assert Enum.map(
-             series_after,
-             &Map.take(&1, [:id, :title, :starts_at, :ends_at, :cancelled_at])
-           ) ==
-             Enum.map(
-               series_before,
-               &Map.take(&1, [:id, :title, :starts_at, :ends_at, :cancelled_at])
-             )
-
-    # Home group can still edit its own series as a whole without touching the stray.
-    attendee = Generator.generate(Generator.user())
-    [second | _] = RecurrenceHelper.future_instances(first)
-    Communities.rsvp_huddl!(second, actor: attendee)
-
-    assert {:ok, _} =
-             Communities.update_huddl(
-               first,
-               %{
-                 title: "Home group updated",
-                 edit_type: "all",
-                 frequency: "weekly",
-                 repeat_until: DateTime.to_date(template.repeat_until)
-               },
-               actor: owner
-             )
-
-    assert Ash.get!(Huddl, second.id, authorize?: false).title == "Home group updated"
-    assert Ash.get!(Huddl, stray.id, authorize?: false).title == "Edited stray only"
-  end
-
-  test "RegenerateRecurringSeries on a stray huddl is a no-op" do
-    %{first: first, template: template} = build_series(is_public: false)
-    %{group: other_group, stray: stray} = build_stray(template)
-
-    victim_ids_before =
-      [first | RecurrenceHelper.future_instances(first)] |> Enum.map(& &1.id) |> Enum.sort()
-
-    assert :ok =
-             RegenerateRecurringSeries.perform(%Oban.Job{args: %{"huddl_id" => stray.id}})
-
-    victim_ids_after =
-      [first | RecurrenceHelper.future_instances(first)] |> Enum.map(& &1.id) |> Enum.sort()
-
-    assert victim_ids_after == victim_ids_before
-
-    other_group_huddlz =
-      Huddl |> Ash.Query.filter(group_id == ^other_group.id) |> Ash.read!(authorize?: false)
-
-    assert Enum.map(other_group_huddlz, & &1.id) == [stray.id]
-  end
-
-  test "deleting a group with a recurring series succeeds cleanly" do
-    %{owner: owner, group: group, template: template} = build_series(is_public: false)
-    %{stray: stray} = build_stray(template)
-
-    assert :ok = Communities.destroy_group(group, actor: owner)
-    assert {:error, _} = Ash.get(HuddlTemplate, template.id, authorize?: false)
-    assert Ash.get!(Huddl, stray.id, authorize?: false).huddl_template_id == nil
+  # The series as the people going to it see it: each of its huddlz with its
+  # title, times and whether it is still on.
+  defp series_snapshot(first) do
+    [Ash.get!(Huddl, first.id, authorize?: false) | RecurrenceHelper.future_instances(first)]
+    |> Enum.sort_by(& &1.starts_at, DateTime)
+    |> Enum.map(&Map.take(&1, [:id, :title, :starts_at, :ends_at, :cancelled_at]))
   end
 end
