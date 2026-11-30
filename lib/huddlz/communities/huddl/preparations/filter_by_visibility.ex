@@ -3,8 +3,10 @@ defmodule Huddlz.Communities.Huddl.Preparations.FilterByVisibility do
   Filters huddlz based on visibility and lifecycle rules:
   - Published and cancelled public huddlz in public groups are visible to everyone, before and after they end
   - Published private huddlz are only visible to group members
-  - Drafts are visible only to their organizers
-  - Private cancelled huddlz remain visible to organizers and people with RSVP history
+  - Drafts are visible only to the group's current owner and organizers
+  - Private cancelled huddlz remain visible to the group's current owner and
+    organizers, and to people with RSVP history
+  - Having created a huddl grants nothing: access follows the current role
 
   This preparation leverages Ash calculations and relationships for a more
   declarative approach to visibility filtering.
@@ -33,7 +35,7 @@ defmodule Huddlz.Communities.Huddl.Preparations.FilterByVisibility do
         (published and not cancelled and
            (is_publicly_visible == true or exists(group.members, id == ^actor.id))) or
         ((cancelled or not published) and
-           (creator_id == ^actor.id or group.owner_id == ^actor.id or
+           (group.owner_id == ^actor.id or
               exists(
                 group.group_members,
                 user_id == ^actor.id and role == :organizer
