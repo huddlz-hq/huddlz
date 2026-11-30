@@ -253,7 +253,6 @@ defmodule Huddlz.Communities.GroupMember do
         message "owners cannot leave their own group; transfer ownership first"
       end
 
-      change Huddlz.Communities.GroupMember.Changes.HoldGroup
       change Huddlz.Communities.GroupMember.Changes.CloseDropInReminder
     end
 

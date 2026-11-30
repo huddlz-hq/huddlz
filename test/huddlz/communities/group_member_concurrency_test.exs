@@ -137,6 +137,32 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
     end
   end
 
+  test "leaving does not wait behind a change that holds the group" do
+    Sandbox.unboxed_run(Repo, fn ->
+      ctx = roster()
+      organizer_row = membership(ctx.group, ctx.organizer)
+      member_row = membership(ctx.group, ctx.member)
+
+      # A removal elsewhere in the roster holds the group's row until it commits.
+      removal =
+        held_open(self(), :removed, fn ->
+          Communities.remove_member!(organizer_row, ctx.group.id, ctx.organizer.id,
+            actor: ctx.owner
+          )
+        end)
+
+      assert_receive :removed, 5_000
+
+      leave =
+        on_its_own_connection(fn -> Communities.leave_group(member_row, actor: ctx.member) end)
+
+      assert {:ok, :ok} = Task.yield(leave, 2_000)
+      send(removal.pid, :commit)
+      assert {:ok, _} = Task.await(removal, 10_000)
+      assert is_nil(membership(ctx.group, ctx.member))
+    end)
+  end
+
   # Newest first.
   defp role_notices(user) do
     uuid = Ecto.UUID.dump!(user.id)
