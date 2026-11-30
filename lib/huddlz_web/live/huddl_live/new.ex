@@ -52,6 +52,7 @@ defmodule HuddlzWeb.HuddlLive.New do
     |> assign(:selected_location, nil)
     |> CoverUpload.init()
     |> assign(:copy_source, nil)
+    |> assign(:copy_settled?, false)
     |> assign(:copy_cover?, false)
     |> maybe_allow_image_upload()
   end
@@ -89,14 +90,19 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   # `?copy=<huddl id>` fills the form from another huddl of this group. Nothing
   # is saved until the organizer submits; an id they can't copy from leaves
-  # the form empty. Later patches (the location modal) drop the param but
-  # keep the copy.
+  # the form empty. Whether the form is a copy, and of what, is settled once,
+  # as it opens: later patches (the location modal) drop the param but keep
+  # the copy, and a form opened empty stays empty.
   @impl true
-  def handle_params(%{"copy" => id}, _uri, %{assigns: %{copy_source: nil}} = socket)
-      when is_binary(id) do
-    case fetch_copy_source(id, socket.assigns.group, socket.assigns.current_user) do
-      {:ok, source} -> {:noreply, assign_copy(socket, source)}
-      :error -> {:noreply, socket}
+  def handle_params(params, _uri, %{assigns: %{copy_settled?: false}} = socket) do
+    socket = assign(socket, :copy_settled?, true)
+
+    with %{"copy" => id} when is_binary(id) <- params,
+         {:ok, source} <-
+           fetch_copy_source(id, socket.assigns.group, socket.assigns.current_user) do
+      {:noreply, assign_copy(socket, source)}
+    else
+      _no_copy -> {:noreply, socket}
     end
   end
 

@@ -98,6 +98,19 @@ defmodule CopyHuddlSteps do
     ask_form_to_copy(context, context.other_group)
   end
 
+  step "I open the new huddl form", context do
+    Map.put(context, :session, visit(context.conn, "/groups/#{context.group.slug}/huddlz/new"))
+  end
+
+  step "the open form's address is changed to copy that huddl", context do
+    Phoenix.LiveViewTest.render_patch(
+      context.session.view,
+      "/groups/#{context.group.slug}/huddlz/new?copy=#{context.source.id}"
+    )
+
+    context
+  end
+
   step "that form is submitted as a copy of that huddl", context do
     Phoenix.LiveViewTest.render_submit(context.session.view, "save", %{
       "form" => copy_request(context),

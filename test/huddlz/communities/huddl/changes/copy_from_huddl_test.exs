@@ -45,6 +45,12 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddlTest do
 
       assert_treated_as_missing(context.source, member, %{})
     end
+
+    test "gives its owner nothing while their email address is unconfirmed", context do
+      Ash.Seed.update!(context.owner, %{confirmed_at: nil})
+
+      assert_treated_as_missing(context.source, context.owner, %{})
+    end
   end
 
   test "an organizer of the source's group gets its details, online link included", context do

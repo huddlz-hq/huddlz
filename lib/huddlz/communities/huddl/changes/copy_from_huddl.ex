@@ -15,6 +15,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
 
   use Ash.Resource.Change
 
+  alias Huddlz.Accounts.Checks.ConfirmedActor
   alias Huddlz.Communities.GroupRoles
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.CopyDefaults
@@ -58,11 +59,17 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   defp fetch_source(source_id, actor) do
     with {:ok, %Huddl{} = source} <-
            Ash.get(Huddl, source_id, actor: actor, authorize?: false),
-         true <- GroupRoles.owns_or_organizes?(actor, source.group_id) do
+         true <- may_organize?(actor, source.group_id) do
       {:ok, source}
     else
       _missing -> :error
     end
+  end
+
+  # The same two things the create policy asks of the actor: a confirmed
+  # address, and owning or organizing the group.
+  defp may_organize?(actor, group_id) do
+    ConfirmedActor.match?(actor, %{}, []) and GroupRoles.owns_or_organizes?(actor, group_id)
   end
 
   defp put_group(changeset, source) do

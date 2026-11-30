@@ -100,6 +100,12 @@ Feature: Copy a huddl
     When the new huddl form for the other group is asked to copy that huddl
     Then nothing from that huddl appears in the form
 
+  Scenario: A form opened empty stays empty
+    Given I organize a group with a past huddl "Hands-on with Ash Framework"
+    When I open the new huddl form
+    And the open form's address is changed to copy that huddl
+    Then nothing from that huddl appears in the form
+
   Scenario: Copying a huddl with a 45-minute duration
     Given I organize a group with a 45-minute huddl
     When I visit that huddl and choose to copy it
