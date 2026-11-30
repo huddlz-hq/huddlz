@@ -96,6 +96,10 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
     WHERE group_id IS NULL
     """
 
+    # The column stays optional. Servers of the release before this one keep
+    # running while this one rolls out, and they start series without a group;
+    # the application requires one of every series it starts, and gives a home
+    # to any it finds without.
     drop_if_exists constraint(:huddl_templates, "huddl_templates_group_id_fkey")
 
     alter table(:huddl_templates) do
@@ -106,8 +110,7 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
                type: :uuid,
                prefix: "public",
                on_delete: :delete_all
-             ),
-             null: false
+             )
     end
 
     create_if_not_exists index(:huddl_templates, [:group_id])

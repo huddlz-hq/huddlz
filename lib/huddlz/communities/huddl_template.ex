@@ -9,7 +9,10 @@ defmodule Huddlz.Communities.HuddlTemplate do
     domain: Huddlz.Communities,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    extensions: [AshPaperTrail.Resource]
+    extensions: [AshPaperTrail.Resource],
+    # The primary read settles series written without a group, on purpose:
+    # it is the read a huddl's series is loaded through.
+    primary_read_warning?: false
 
   postgres do
     table "huddl_templates"
@@ -41,10 +44,15 @@ defmodule Huddlz.Communities.HuddlTemplate do
   actions do
     read :read do
       primary? true
+      prepare Huddlz.Communities.HuddlTemplate.Preparations.SettleHomes
     end
 
     create :create do
       primary? true
+
+      # Required here rather than by the column: while a release rolls out,
+      # servers of the one before still start series without a group.
+      require_attributes [:group_id]
 
       accept [
         :group_id,
@@ -141,7 +149,7 @@ defmodule Huddlz.Communities.HuddlTemplate do
     belongs_to :group, Huddlz.Communities.Group do
       read_action :read_with_archived
       attribute_type :uuid
-      allow_nil? false
+      allow_nil? true
     end
 
     # Only huddlz of the series' own group; see Huddl's :huddl_template.
