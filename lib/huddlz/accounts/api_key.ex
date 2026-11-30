@@ -105,8 +105,8 @@ defmodule Huddlz.Accounts.ApiKey do
     end
 
     policy action(:mark_used) do
-      description "A key's use is recorded for its owner"
-      authorize_if expr(user_id == ^actor(:id))
+      description "A key's use is recorded by the request it authenticated, not by its owner or a sibling key"
+      authorize_if expr(id == ^actor([:__metadata__, :api_key, :id]))
     end
 
     policy action(:destroy) do

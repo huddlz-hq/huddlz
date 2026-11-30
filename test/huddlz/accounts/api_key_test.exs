@@ -71,7 +71,7 @@ defmodule Huddlz.Accounts.ApiKeyTest do
     test "keeps a key's lifecycle without its name, hash or last use" do
       user = generate(user())
       key = build_key!(user, in_days(7))
-      key |> Ash.Changeset.for_update(:mark_used, %{}, actor: user) |> Ash.update!()
+      Ash.update!(key, %{}, action: :mark_used, actor: signed_in_with(key))
       :ok = Ash.destroy(key, actor: user)
 
       versions =
@@ -91,27 +91,41 @@ defmodule Huddlz.Accounts.ApiKeyTest do
 
   describe ":mark_used action" do
     test "stamps the first use and skips repeats within a minute" do
-      user = generate(user())
-      key = build_key!(user, in_days(7))
+      key = build_key!(generate(user()), in_days(7))
+      with_key = signed_in_with(key)
       assert key.last_used_at == nil
 
-      used = key |> Ash.Changeset.for_update(:mark_used, %{}, actor: user) |> Ash.update!()
+      used = Ash.update!(key, %{}, action: :mark_used, actor: with_key)
       assert %DateTime{} = used.last_used_at
 
-      again = used |> Ash.Changeset.for_update(:mark_used, %{}, actor: user) |> Ash.update!()
+      again = Ash.update!(used, %{}, action: :mark_used, actor: with_key)
       assert again.last_used_at == used.last_used_at
 
       stale = Ash.Seed.update!(again, %{last_used_at: DateTime.add(again.last_used_at, -120)})
-      later = stale |> Ash.Changeset.for_update(:mark_used, %{}, actor: user) |> Ash.update!()
+      later = Ash.update!(stale, %{}, action: :mark_used, actor: with_key)
       assert DateTime.after?(later.last_used_at, stale.last_used_at)
     end
 
-    test "only the owner's use is recorded" do
-      key = build_key!(generate(user()), in_days(7))
-      stranger = generate(user())
+    test "a key records only its own use" do
+      user = generate(user())
+      own = build_key!(user, in_days(7))
+      sibling = build_key!(user, in_days(7))
+      strangers = build_key!(generate(user()), in_days(7))
+
+      for key <- [sibling, strangers] do
+        assert {:error, %Ash.Error.Forbidden{}} =
+                 Ash.update(key, %{}, action: :mark_used, actor: signed_in_with(own))
+
+        assert Ash.get!(ApiKey, key.id, authorize?: false).last_used_at == nil
+      end
+    end
+
+    test "a sign-in records no key's use" do
+      user = generate(user())
+      key = build_key!(user, in_days(7))
 
       assert {:error, %Ash.Error.Forbidden{}} =
-               key |> Ash.Changeset.for_update(:mark_used, %{}, actor: stranger) |> Ash.update()
+               Ash.update(key, %{}, action: :mark_used, actor: user)
     end
 
     test "an existing key with more than a year left can still be used and revoked" do
@@ -121,7 +135,7 @@ defmodule Huddlz.Accounts.ApiKeyTest do
       assert %{valid: true} = load_valid(key)
 
       assert {:ok, %{last_used_at: %DateTime{}}} =
-               Ash.update(key, %{}, action: :mark_used, actor: user)
+               Ash.update(key, %{}, action: :mark_used, actor: signed_in_with(key))
 
       assert :ok = Ash.destroy(key, actor: user)
     end
