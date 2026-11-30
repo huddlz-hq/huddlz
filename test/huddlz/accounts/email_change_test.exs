@@ -54,7 +54,7 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     {:ok, earlier_link} = Password.reset_token_for(strategy, user)
     new_session = session(user)
     old_session = session(user)
-    age_stored_token(old_session, 6)
+    age_until_days_left(old_session, 1)
 
     {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
     {old_token, new_token} = approval_tokens(original, replacement)
@@ -252,20 +252,21 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     token
   end
 
-  # A stored token as it will be `days` from now: issued that much earlier
-  # and that much closer to its expiry.
-  defp age_stored_token(token, days) do
+  # A stored token as it will be when only `days_left` of its lifetime
+  # remain: issued that much earlier, whatever lifetime it was issued with.
+  defp age_until_days_left(token, days_left) do
     {:ok, %{"jti" => jti}} = AshAuthentication.Jwt.peek(token)
 
-    Huddlz.Repo.query!(
-      """
-      UPDATE tokens
-      SET created_at = created_at - make_interval(days => $2),
-          expires_at = expires_at - make_interval(days => $2)
-      WHERE jti = $1
-      """,
-      [jti, days]
-    )
+    %{num_rows: 1} =
+      Huddlz.Repo.query!(
+        """
+        UPDATE tokens
+        SET created_at = created_at - (expires_at - (now() + make_interval(days => $2))),
+            expires_at = now() + make_interval(days => $2)
+        WHERE jti = $1 AND expires_at > now() + make_interval(days => $2)
+        """,
+        [jti, days_left]
+      )
   end
 
   # What authentication asks of a session token: still verifiable, and
