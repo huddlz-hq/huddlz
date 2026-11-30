@@ -65,6 +65,15 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
       assert redirected_to(response) =~ "/sign-in"
     end
 
+    # A page that does not exist treats the visitor as signed out too.
+    for id <- [nil, another.id] do
+      request = build_conn() |> init_test_session(Map.put(session, "impersonation_id", id))
+      response = get(request, "/no-such-page")
+      assert html_response(response, 404)
+      refute response.assigns[:current_user]
+      refute response.resp_body =~ "Back to your agenda"
+    end
+
     record = Ash.get!(Impersonation, session["impersonation_id"], authorize?: false)
     Huddlz.Admin.stop_impersonation!(record, actor: ctx.admin)
     assert redirected_to(get(recycle(conn), ~p"/agenda")) =~ "/sign-in"
