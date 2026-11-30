@@ -57,14 +57,19 @@ defmodule Huddlz.Social.Discord do
 
   @impl true
   def post(webhook_url, text, req_options) do
-    case Req.post(
-           webhook_url,
-           [json: %{"content" => text}, retry: false, redirect: false] ++ req_options
-         ) do
+    payload = %{"content" => escape_markdown(text), "allowed_mentions" => %{"parse" => []}}
+
+    case Req.post(webhook_url, [json: payload, retry: false, redirect: false] ++ req_options) do
       {:ok, %{status: status}} when status in 200..299 -> :ok
       {:ok, %{status: status}} when status in [403, 404, 410] -> {:error, :revoked}
       {:ok, %{status: status}} -> {:error, {:status, status}}
       {:error, reason} -> {:error, reason}
     end
+  end
+
+  # Escape backslashes in the same pass as the markup they could otherwise unescape.
+  # Dots and hyphens in a bare huddl URL are ordinary text, unlike list markers.
+  defp escape_markdown(text) do
+    String.replace(text, ~r/[\\`*_~|<>\[\]#]|[-+.](?=\s)/u, &("\\" <> &1))
   end
 end
