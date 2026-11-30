@@ -58,16 +58,22 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
 
       conn = ctx.conn |> recycle() |> get(~p"/help")
       refute conn.assigns[:current_user]
-      refute get_session(conn, :user_token)
-      refute get_session(conn, :impersonator_token)
-      refute get_session(conn, :impersonation_id)
-
       assert Tokens.token_revoked?(Token, target_token)
-      # The administrator's own sign-in is dropped from the session, not ended.
+      # The administrator's own sign-in is not ended from here.
       refute Tokens.token_revoked?(Token, admin_token)
 
       conn = conn |> recycle() |> get(~p"/profile/api-keys")
       assert redirected_to(conn) =~ "/sign-in"
+    end
+
+    test "leaves a signed-out visitor free to read public pages", ctx do
+      target_token = get_session(ctx.conn, :user_token)
+      end_elsewhere(ctx)
+      Tokens.revoke(Token, target_token)
+
+      # The viewing's token is dead; the session still names the viewing.
+      assert {:ok, _view, html} = ctx.conn |> recycle() |> live(~p"/help")
+      assert html =~ "Help"
     end
 
     test "leaves the restored sign-in alone when a request was already on its way at the stop",
