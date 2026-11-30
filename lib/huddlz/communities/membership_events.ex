@@ -38,6 +38,19 @@ defmodule Huddlz.Communities.MembershipEvents do
     broadcast_access_change(member.group_id, member.user_id)
   end
 
+  # A handover is announced by its two role changes (`:set_role` above). An
+  # owner whose membership row is missing has no role change to announce it,
+  # so `TransferOwnership` names them and they are told from here.
+  def notify(%Ash.Notifier.Notification{
+        resource: Huddlz.Communities.Group,
+        action: %{name: :transfer_ownership},
+        changeset: %Ash.Changeset{context: %{owner_without_membership: user_id}},
+        data: %{id: group_id}
+      })
+      when is_binary(user_id) do
+    broadcast_access_change(group_id, user_id)
+  end
+
   # A group that is permanently deleted takes its memberships with it.
   # `NotifyArchived` reads who the members were before the rows go. Only
   # their own pages are told: there is no roster left for anyone to re-read.

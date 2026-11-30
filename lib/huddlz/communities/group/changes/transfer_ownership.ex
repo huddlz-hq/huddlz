@@ -11,8 +11,10 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
   transaction as the owner_id update.
 
   The two role changes announce themselves: each goes through
-  `GroupMember.:set_role`, whose notifier tells both people's open pages
-  and refreshes the roster once the outermost transaction has committed.
+  `GroupMember.:set_role`, whose notifier tells that person's open pages and
+  refreshes the roster once the outermost transaction has committed. An
+  outgoing owner with no membership row has no role change, so they are
+  named in the changeset's context for the same notifier to tell.
   """
 
   use Ash.Resource.Change
@@ -30,6 +32,11 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
 
     changeset
     |> Ash.Changeset.force_change_attribute(:owner_id, new_owner_id)
+    |> Ash.Changeset.before_action(fn cs ->
+      if previous_owner_id && is_nil(fetch_membership(cs.data.id, previous_owner_id)),
+        do: Ash.Changeset.put_context(cs, :owner_without_membership, previous_owner_id),
+        else: cs
+    end)
     |> Ash.Changeset.after_action(fn cs, group ->
       with :ok <- demote(group.id, previous_owner_id, cs),
            :ok <- promote(group.id, new_owner_id, cs) do

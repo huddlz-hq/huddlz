@@ -312,7 +312,56 @@ defmodule HuddlzWeb.OpenPageAccessTest do
     end
   end
 
+  describe "an owner whose membership row is missing" do
+    setup do
+      owner = generate(user())
+      heir = generate(user())
+      group = generate(group(is_public: true, owner_id: owner.id, actor: owner))
+      generate(group_member(group_id: group.id, user_id: heir.id, role: :organizer, actor: owner))
+
+      Huddlz.Repo.query!("DELETE FROM group_members WHERE group_id = $1 AND user_id = $2", [
+        Ecto.UUID.dump!(group.id),
+        Ecto.UUID.dump!(owner.id)
+      ])
+
+      %{owner: owner, heir: heir, group: group}
+    end
+
+    test "hears a handover of their group", ctx do
+      path = "/groups?filter=hosting"
+      view = open(ctx.owner, path)
+
+      Communities.transfer_group_ownership!(ctx.group, ctx.heir.id, actor: ctx.owner)
+
+      assert_revisits(view, path)
+    end
+
+    test "hears their group being permanently deleted", ctx do
+      path = "/groups?filter=hosting"
+      view = open(ctx.owner, path)
+
+      Communities.destroy_group!(ctx.group, actor: ctx.heir, authorize?: false)
+
+      assert_revisits(view, path)
+    end
+  end
+
   describe "viewing as someone" do
+    test "the sign-out page follows that person's access too", %{conn: conn} do
+      admin = generate(user(role: :admin))
+
+      person =
+        generate(user_with_password(password: @password, password_confirmation: @password))
+
+      conn = conn |> login(admin) |> post(~p"/admin/impersonations/#{person.id}")
+      {:ok, view, html} = conn |> recycle() |> live("/sign-out")
+      assert html =~ "Viewing huddlz as"
+
+      change_password!(person)
+
+      assert_revisits(view, "/sign-out")
+    end
+
     test "the borrowed page follows that person's access", %{conn: conn} do
       admin = generate(user(role: :admin))
       owner = generate(user())

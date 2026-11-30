@@ -124,6 +124,12 @@ defmodule HuddlzWeb.LiveUserAuth do
     reject_suspended(socket, fn -> mount_app(params, session, socket) end)
   end
 
+  # `:browser_identity` and then `:app`, for a route that can take only one
+  # hook from this module.
+  def on_mount(:identified_app, params, session, socket) do
+    on_mount(:app, params, session, assign_impersonation(socket, session))
+  end
+
   defp redirect_to_sign_in(socket, params) do
     return_to = AuthReturnTo.for_live_view(socket, params)
     Phoenix.LiveView.redirect(socket, to: AuthReturnTo.path(~p"/sign-in", return_to))

@@ -28,15 +28,18 @@ defmodule Huddlz.Communities.Group.Changes.NotifyArchived do
     # Joining and adding a member take this lock first, so a membership that
     # commits while the group is closing is either already counted here or
     # refused. The delete that follows takes the same row anyway.
-    lock_group(cs.data.id)
+    group = lock_group(cs.data.id)
 
-    user_ids =
+    member_ids =
       GroupMember
       |> Ash.Query.filter(group_id == ^cs.data.id)
       |> Ash.Query.select([:user_id])
       |> Ash.read!(authorize?: false)
       |> Enum.map(& &1.user_id)
-      |> Enum.uniq()
+
+    # The owner is named by the group itself and counts whether or not their
+    # membership row is there.
+    user_ids = Enum.uniq([group && group.owner_id | member_ids]) -- [nil]
 
     actor_id =
       case cs.context[:private][:actor] do
@@ -55,7 +58,7 @@ defmodule Huddlz.Communities.Group.Changes.NotifyArchived do
     Group
     |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
     |> Ash.Query.filter(id == ^group_id)
-    |> Ash.Query.select([:id])
+    |> Ash.Query.select([:id, :owner_id])
     |> Ash.Query.lock("FOR UPDATE")
     |> Ash.read_one!()
   end

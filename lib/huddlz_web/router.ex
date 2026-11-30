@@ -230,7 +230,8 @@ defmodule HuddlzWeb.Router do
     auth_routes AuthController, Huddlz.Accounts.User, path: "/auth"
 
     sign_out_route AuthController, "/sign-out",
-      on_mount: [{HuddlzWeb.LiveUserAuth, :browser_identity}, {HuddlzWeb.LiveUserAuth, :app}],
+      # One stage for both steps: this macro keeps a single hook per module.
+      on_mount: [{HuddlzWeb.LiveUserAuth, :identified_app}],
       layout: {HuddlzWeb.Layouts, :impersonation_layout}
 
     # An administrator viewing huddlz as someone else, and stopping.
