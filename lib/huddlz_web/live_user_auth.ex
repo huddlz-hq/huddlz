@@ -205,6 +205,11 @@ defmodule HuddlzWeb.LiveUserAuth do
   # is open, the page visits itself again: a fresh mount verifies the session,
   # reloads the account and lets the page's own rules decide. Someone still
   # allowed stays where they were; anyone else lands where a new visit would.
+  #
+  # The page is sent there from here, at once, whatever the browser does. An
+  # address reaches the server without its fragment, so the browser is told a
+  # visit is coming and keeps the fragment and keyboard focus itself
+  # (`assets/js/page_revisit.mjs`).
   defp watch_for_access_change(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
     if Phoenix.LiveView.connected?(socket) do
       :ok = AccessEvents.subscribe(user_id)
@@ -222,7 +227,11 @@ defmodule HuddlzWeb.LiveUserAuth do
       Phoenix.LiveView.attach_hook(socket, :access_changed, :handle_info, fn
         {:access_changed, ^user_id}, socket ->
           to = socket.assigns[:auth_return_to] || ~p"/"
-          {:halt, Phoenix.LiveView.push_navigate(socket, to: to, replace: true)}
+
+          {:halt,
+           socket
+           |> Phoenix.LiveView.push_event("revisit", %{})
+           |> Phoenix.LiveView.push_navigate(to: to, replace: true)}
 
         _message, socket ->
           {:cont, socket}

@@ -179,6 +179,20 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       assert {:ok, _view, _html} = build_conn() |> login(ctx.organizer) |> live(path)
     end
 
+    # The server never sees a fragment. The browser is told the visit is
+    # coming so it can keep its own, and the visit goes ahead regardless.
+    test "tells the browser a visit is coming, and sends the page without waiting", ctx do
+      path = "/groups/#{ctx.group.slug}"
+      view = open(ctx.organizer, path)
+      ref = Process.monitor(view.pid)
+
+      Communities.change_member_role!(ctx.membership, :member, actor: ctx.owner)
+
+      assert_push_event(view, "revisit", %{})
+      assert_revisits(view, path)
+      assert_receive {:DOWN, ^ref, :process, _pid, _reason}
+    end
+
     test "keeps the person on the page of results they were on", ctx do
       for _ <- 1..21 do
         group = generate(group(is_public: true, owner_id: ctx.owner.id, actor: ctx.owner))

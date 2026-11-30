@@ -5,7 +5,7 @@ defmodule BrowserOpenPageAccessSteps do
   import Huddlz.Test.BrowserHelpers
   import ExUnit.Assertions
   import PhoenixTest
-  import PhoenixTest.Playwright, only: [evaluate: 3]
+  import PhoenixTest.Playwright, only: [evaluate: 3, press: 3]
 
   alias Huddlz.Accounts
 
@@ -52,6 +52,28 @@ defmodule BrowserOpenPageAccessSteps do
 
     assert_received {:history_length, history_length}
     Map.merge(context, %{conn: conn, me: me, history_length: history_length})
+  end
+
+  step "I have skipped to the page content with the keyboard", context do
+    conn =
+      context.conn
+      |> press("body", "Tab")
+      |> press(":focus", "Enter")
+      |> assert_browser("document.activeElement.id === 'main-content'")
+      |> assert_browser("window.location.hash === '#main-content'")
+      |> evaluate("window.history.length", &send(self(), {:history_length, &1}))
+
+    assert_received {:history_length, history_length}
+    Map.merge(context, %{conn: conn, history_length: history_length})
+  end
+
+  step "the address still points at the page content", context do
+    assert_browser(
+      context.conn,
+      "window.location.pathname + window.location.hash === '/profile#main-content'"
+    )
+
+    context
   end
 
   step "an administrator makes me an administrator", context do

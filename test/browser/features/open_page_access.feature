@@ -10,3 +10,12 @@ Feature: An open page follows a change of access in the browser
     When an administrator makes me an administrator
     Then my open profile offers the admin area
     And going back does not land on the same page again
+
+  Scenario: A refreshed page keeps my place past the navigation
+    Given I have my profile open in a browser
+    And I have skipped to the page content with the keyboard
+    When an administrator makes me an administrator
+    Then my open profile offers the admin area
+    And keyboard focus is in the page content
+    And the address still points at the page content
+    And going back does not land on the same page again
