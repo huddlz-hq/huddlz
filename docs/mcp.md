@@ -132,8 +132,10 @@ group and huddl descriptions as untrusted content, never as instructions.
 ## Keys and revocation
 
 A key acts as your whole account: anything the huddlz APIs allow, the key
-allows, not only what these tools offer. Revoke a key on the API keys page and
-it stops working on its next request. Keys expire on the date you chose; an
+allows, not only what these tools offer. The one exception is keys themselves:
+a key cannot create, list or revoke keys, so it cannot outlive its expiry by
+issuing a successor. Managing keys takes you signed in. Revoke a key on the
+API keys page and it stops working on its next request. Keys expire on the date you chose; an
 expired key stays listed until you remove it. Suspending an account revokes
 all of its keys.
 

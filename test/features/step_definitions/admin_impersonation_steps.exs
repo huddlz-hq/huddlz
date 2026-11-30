@@ -132,7 +132,10 @@ defmodule AdminImpersonationSteps do
   end
 
   step "I am not offered to create an API key", %{session: session} = context do
-    refute_has(session, "button", text: "Create key")
+    session
+    |> refute_has("button", text: "Create key")
+    |> refute_has("a", text: "Create a key")
+
     context
   end
 
