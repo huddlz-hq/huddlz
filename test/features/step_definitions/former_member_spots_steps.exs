@@ -2,6 +2,7 @@ defmodule FormerMemberSpotsSteps do
   use Cucumber.StepDefinition
 
   import ExUnit.Assertions
+  import PhoenixTest
 
   require Ash.Query
 
@@ -32,6 +33,39 @@ defmodule FormerMemberSpotsSteps do
     assert HuddlAttendee
            |> Ash.Query.filter(user_id == ^user.id and huddl_id == ^find_huddl(title).id)
            |> Ash.exists?(authorize?: false)
+
+    context
+  end
+
+  step "I have the page for {string} open", %{args: [title]} = context do
+    huddl = find_huddl(title)
+
+    session =
+      visit(context[:session] || context[:conn], "/groups/#{huddl.group.slug}/huddlz/#{huddl.id}")
+
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "the page I left open shows that I am going", context do
+    context.session
+    |> assert_has("button", text: "Cancel RSVP")
+    |> refute_has("button", text: "Leave waitlist")
+
+    context
+  end
+
+  step "the page I left open does not name {string} among the people going",
+       %{args: [name]} = context do
+    refute_has(context.session, "*", text: name)
+    context
+  end
+
+  step "the page I left open says the huddl is no longer available", context do
+    unwrap(context.session, fn view ->
+      {_path, flash} = Phoenix.LiveViewTest.assert_redirect(view)
+      assert flash["error"] == "This huddl is no longer available."
+      ""
+    end)
 
     context
   end

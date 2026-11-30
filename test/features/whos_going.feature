@@ -62,6 +62,12 @@ Feature: Who's going
     When "quinn14@example.com" RSVPs to "Elixir hack night" in another session
     Then the people going are "You, Owner Olive, Sam Rivera, Quinn Park"
 
+  Scenario: Someone else cancelling their RSVP disappears without a reload
+    Given I am signed in as "maya14@example.com"
+    And I visit the huddl "Elixir hack night"
+    When "sam14@example.com" cancels their RSVP to "Elixir hack night"
+    Then the people going are "You, Owner Olive"
+
   Scenario: A long list folds to six names
     Given 10 more people have RSVPd to "Elixir hack night"
     And I am signed in as "maya14@example.com"

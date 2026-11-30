@@ -36,6 +36,23 @@ Feature: Spots are released when a membership ends
     And I click "Yes, leave group"
     Then "fran-spots@example.com" is no longer attending "Chapter Night"
 
+  Scenario: A huddl page left open shows the seat changing hands
+    Given "Chapter Night" has room for 2 people
+    And "fran-spots@example.com" has RSVPed to "Chapter Night"
+    And "wren-spots@example.com" is on the waitlist for "Chapter Night"
+    And I am signed in as "wren-spots@example.com"
+    And I have the page for "Chapter Night" open
+    When the owner removes "fran-spots@example.com" from "Quiet Readers"
+    Then the page I left open shows that I am going
+    And the page I left open does not name "Former Fran" among the people going
+
+  Scenario: A huddl page left open by the person who left closes
+    Given "fran-spots@example.com" has RSVPed to "Chapter Night"
+    And I am signed in as "fran-spots@example.com"
+    And I have the page for "Chapter Night" open
+    When "fran-spots@example.com" leaves "Quiet Readers"
+    Then the page I left open says the huddl is no longer available
+
   Scenario: A spot on a huddl that is open to everyone stays
     Given a public group "Open Readers" exists with owner "owner-spots@example.com"
     And "fran-spots@example.com" is a member of "Open Readers"
