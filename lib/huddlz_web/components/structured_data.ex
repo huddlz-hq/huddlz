@@ -104,7 +104,7 @@ defmodule HuddlzWeb.StructuredData do
   defp physical_location(huddl) do
     %{
       "@type" => "Place",
-      "name" => huddl.group_location && huddl.group_location.name,
+      "name" => huddl.location_name,
       "address" => %{"@type" => "PostalAddress", "name" => huddl.physical_location}
     }
     |> Map.reject(fn {_key, value} -> is_nil(value) end)
