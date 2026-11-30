@@ -204,6 +204,60 @@ defmodule Huddlz.ImageUploadTest do
     end
   end
 
+  @tag :tmp_dir
+  test "every way of writing an accepted format is refused when its last bytes are missing", %{
+    tmp_dir: tmp_dir
+  } do
+    keep_stored_files(tmp_dir)
+    whole = Image.open!("test/fixtures/test_image.jpg")
+
+    {:ok, lossless} = VipsImage.write_to_buffer(whole, ".webp", lossless: true)
+
+    variants = [
+      {"progressive.jpg", "image/jpeg",
+       Image.write!(whole, :memory, suffix: ".jpg", progressive: true)},
+      {"interlaced.png", "image/png",
+       Image.write!(whole, :memory, suffix: ".png", progressive: true)},
+      {"lossless.webp", "image/webp", lossless},
+      {"animated.webp", "image/webp", File.read!("test/fixtures/animated_transparent.webp")}
+    ]
+
+    for {filename, type, complete} <- variants, missing <- [12, 8, 4, 2, 1] do
+      source = Path.join(tmp_dir, filename)
+      File.write!(source, binary_part(complete, 0, byte_size(complete) - missing))
+
+      assert {:error, :invalid_image} = HuddlPhotos.store(source, filename, type, "owner"),
+             "#{filename} without its last #{missing} bytes was accepted"
+    end
+
+    refute_received {:stored, _path, _type}
+  end
+
+  # Phones append a video or a depth map after a complete JPEG, so bytes after the
+  # end of a complete picture are not damage. They are never read and never stored.
+  @tag :tmp_dir
+  test "bytes after the end of a complete picture are ignored and not stored", %{
+    tmp_dir: tmp_dir
+  } do
+    keep_stored_files(tmp_dir)
+    whole = Image.open!("test/fixtures/test_image.jpg")
+    appended = String.duplicate("appended video ", 64)
+
+    for {extension, type} <- [
+          {".jpg", "image/jpeg"},
+          {".png", "image/png"},
+          {".webp", "image/webp"}
+        ] do
+      source = Path.join(tmp_dir, "appended" <> extension)
+      File.write!(source, Image.write!(whole, :memory, suffix: extension) <> appended)
+
+      assert {:ok, stored} = HuddlPhotos.store(source, "appended" <> extension, type, "owner")
+      kept = Path.join(tmp_dir, Path.basename(stored.storage_path))
+      assert Image.shape(Image.open!(kept)) == {400, 400, 3}
+      refute File.read!(kept) =~ "appended video"
+    end
+  end
+
   @entry_points [
     {ProfilePictures, :store, ["owner"]},
     {GroupImages, :store, ["owner"]},
@@ -346,10 +400,13 @@ defmodule Huddlz.ImageUploadTest do
     half = div(size, 2)
     <<head::binary-size(^half), _::binary-size(64), tail::binary>> = complete
 
-    cut = [
-      {"its second half missing", binary_part(complete, 0, half)},
-      {"its last 16 bytes missing", binary_part(complete, 0, size - 16)}
-    ]
+    # The shortest cuts leave every pixel in place and remove only the end of the file:
+    # the JPEG end-of-image marker, the PNG IEND chunk, the end of the WebP RIFF data.
+    cut =
+      [{"its second half missing", binary_part(complete, 0, half)}] ++
+        for missing <- [16, 12, 8, 4, 2, 1] do
+          {"its last #{missing} bytes missing", binary_part(complete, 0, size - missing)}
+        end
 
     # Only PNG checksums its pixel data, so only there is every overwrite detectable.
     if extension == ".png",

@@ -95,16 +95,35 @@ defmodule Huddlz.ImageProcessing do
   @fail_on :VIPS_FAIL_ON_ERROR
 
   # `frames` is the number of WebP frames to read, -1 for all of them.
+  #
+  # A picture must also reach its own end. The JPEG decoder fails without the
+  # end-of-image marker, but the PNG decoder stops at the last row of pixels and
+  # never looks for the closing chunk, so that is checked here, as is the length
+  # a WebP declares for itself. Bytes after the end are left unread: phones append
+  # a video or a depth map to a complete JPEG.
   defp load(<<0xFF, 0xD8, 0xFF, _::binary>> = binary, _frames),
     do: loaded(Operation.jpegload_buffer(binary, "fail-on": @fail_on))
 
-  defp load(<<0x89, "PNG\r\n", 0x1A, "\n", _::binary>> = binary, _frames),
-    do: loaded(Operation.pngload_buffer(binary, "fail-on": @fail_on))
+  defp load(<<0x89, "PNG\r\n", 0x1A, "\n", chunks::binary>> = binary, _frames) do
+    if png_closed?(chunks),
+      do: loaded(Operation.pngload_buffer(binary, "fail-on": @fail_on)),
+      else: {:error, :incomplete}
+  end
 
-  defp load(<<"RIFF", _size::32, "WEBP", _::binary>> = binary, frames),
-    do: loaded(Operation.webpload_buffer(binary, n: frames, "fail-on": @fail_on))
+  defp load(<<"RIFF", size::little-32, "WEBP", _::binary>> = binary, frames)
+       when byte_size(binary) >= size + 8,
+       do: loaded(Operation.webpload_buffer(binary, n: frames, "fail-on": @fail_on))
 
+  defp load(<<"RIFF", _size::32, "WEBP", _::binary>>, _frames), do: {:error, :incomplete}
   defp load(_binary, _frames), do: {:error, :unsupported_format}
+
+  # Walks the chunks to a well-formed IEND: no data, and the checksum of its name.
+  defp png_closed?(<<0::32, "IEND", 0xAE, 0x42, 0x60, 0x82, _appended::binary>>), do: true
+
+  defp png_closed?(<<length::32, _type::32, _data::binary-size(length), _crc::32, rest::binary>>),
+    do: png_closed?(rest)
+
+  defp png_closed?(_cut_short), do: false
 
   # Loading reads the header alone, so the budgets are checked before any decoding.
   defp loaded({:ok, {image, _flags}}) do
