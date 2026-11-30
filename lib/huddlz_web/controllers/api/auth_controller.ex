@@ -1,11 +1,15 @@
 defmodule HuddlzWeb.Api.AuthController do
   use HuddlzWeb, :controller
 
+  alias AshAuthentication.Checks.UsingApiKey
   alias AshAuthentication.Errors.AuthenticationFailed
   alias AshAuthentication.TokenResource
   alias AshRateLimiter.LimitExceeded
   alias Huddlz.Accounts
   alias Huddlz.Accounts.{ApiKey, Token, User}
+
+  plug :require_sign_in_to_manage_keys
+       when action in [:create_api_key, :list_api_keys, :delete_api_key]
 
   def register(conn, params) do
     User
@@ -164,6 +168,22 @@ defmodule HuddlzWeb.Api.AuthController do
     end
   end
 
+  # The ApiKey policies refuse key management to a request that authenticated
+  # with an API key. Answer before the request is read, so the refusal is the
+  # same whatever it sent.
+  defp require_sign_in_to_manage_keys(conn, _opts) do
+    if UsingApiKey.match?(conn.assigns[:current_user], %{}, []) do
+      conn
+      |> put_status(:forbidden)
+      |> json(%{
+        error: "Sign in to manage API keys. An API key can't create, list or revoke keys."
+      })
+      |> halt()
+    else
+      conn
+    end
+  end
+
   @api_key_default_days 30
 
   def create_api_key(conn, params) do
@@ -186,7 +206,9 @@ defmodule HuddlzWeb.Api.AuthController do
           )
 
         {:error, error} ->
-          key_management_error(conn, user, error, &unprocessable(&1, error))
+          conn
+          |> put_status(:unprocessable_entity)
+          |> json(%{errors: format_errors(error)})
       end
     else
       :unauthorized ->
@@ -201,18 +223,19 @@ defmodule HuddlzWeb.Api.AuthController do
 
   def list_api_keys(conn, _params) do
     case conn.assigns[:current_user] do
-      %User{} = user -> list_keys(conn, user)
-      _ -> auth_required(conn)
-    end
-  end
+      %User{} = user ->
+        keys =
+          ApiKey
+          |> Ash.Query.sort(inserted_at: :desc_nils_last)
+          |> Ash.read!(actor: user)
+          |> Enum.map(&serialize_api_key/1)
 
-  defp list_keys(conn, user) do
-    case ApiKey |> Ash.Query.sort(inserted_at: :desc_nils_last) |> Ash.read(actor: user) do
-      {:ok, keys} ->
-        json(conn, %{api_keys: Enum.map(keys, &serialize_api_key/1)})
+        json(conn, %{api_keys: keys})
 
-      {:error, error} ->
-        key_management_error(conn, user, error, fn _conn -> raise error end)
+      _ ->
+        conn
+        |> put_status(:unauthorized)
+        |> json(%{error: "Authentication required"})
     end
   end
 
@@ -239,30 +262,8 @@ defmodule HuddlzWeb.Api.AuthController do
          :ok <- Ash.destroy(record, actor: user) do
       send_resp(conn, :no_content, "")
     else
-      {:error, error} -> key_management_error(conn, user, error, &not_found/1)
+      _ -> not_found(conn)
     end
-  end
-
-  # The ApiKey policies refuse every key-management action to a request that
-  # signed in with an API key; say why instead of a bare "forbidden". Any
-  # other failure keeps the response it always had.
-  defp key_management_error(
-         conn,
-         %User{__metadata__: %{using_api_key?: true}},
-         %Ash.Error.Forbidden{},
-         _otherwise
-       ) do
-    conn
-    |> put_status(:forbidden)
-    |> json(%{error: "Sign in to manage API keys. An API key can't create, list or revoke keys."})
-  end
-
-  defp key_management_error(conn, _user, _error, otherwise), do: otherwise.(conn)
-
-  defp unprocessable(conn, error) do
-    conn
-    |> put_status(:unprocessable_entity)
-    |> json(%{errors: format_errors(error)})
   end
 
   defp auth_required(conn) do

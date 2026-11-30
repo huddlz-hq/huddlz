@@ -101,3 +101,15 @@ Feature: API keys
     Then it is told to sign in to manage API keys
     And my keys are "Calendar sync script" and "Old laptop"
     And my key "Old laptop" is used with the API
+
+  Scenario Outline: A key is refused whatever it sends
+    Given I am signed in as "keys637@example.com"
+    And I have an API key named "Calendar sync script"
+    When software holding "Calendar sync script" <request>
+    Then it is told to sign in to manage API keys
+
+    Examples:
+      | request                                 |
+      | asks for a new key with no name         |
+      | asks for a new key that never expires   |
+      | tries to revoke a key that is not there |

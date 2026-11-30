@@ -85,6 +85,27 @@ defmodule ApiKeysSteps do
     Map.put(context, :api_response, response)
   end
 
+  step "software holding {string} asks for a new key with no name", %{args: [name]} = context do
+    response = post(key_conn(context, name), "/api/auth/api_keys", %{"expires_in_days" => 30})
+    Map.put(context, :api_response, response)
+  end
+
+  step "software holding {string} asks for a new key that never expires",
+       %{args: [name]} = context do
+    response =
+      post(key_conn(context, name), "/api/auth/api_keys", %{
+        "name" => "Successor",
+        "expires_in_days" => 0
+      })
+
+    Map.put(context, :api_response, response)
+  end
+
+  step "software holding {string} tries to revoke a key that is not there",
+       %{args: [name]} = context do
+    Map.put(context, :api_response, delete(key_conn(context, name), "/api/auth/api_keys/nothing"))
+  end
+
   step "software holding {string} asks for my keys", %{args: [name]} = context do
     Map.put(context, :api_response, get(key_conn(context, name), "/api/auth/api_keys"))
   end

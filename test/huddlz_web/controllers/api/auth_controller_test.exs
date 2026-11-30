@@ -520,6 +520,20 @@ defmodule HuddlzWeb.Api.AuthControllerTest do
       assert key_names(target) == ["Laptop", "Leaked"]
     end
 
+    test "a key is refused the same way whatever it sends", %{conn: conn} do
+      with_key = api_key_conn(conn, generate(user()))
+
+      for params <- [%{}, %{"name" => ""}, %{"name" => "Successor", "expires_in_days" => 0}] do
+        assert with_key |> post("/api/auth/api_keys", params) |> json_response(403) ==
+                 @sign_in_to_manage
+      end
+
+      for id <- ["nothing", Ash.UUID.generate()] do
+        assert with_key |> delete("/api/auth/api_keys/#{id}") |> json_response(403) ==
+                 @sign_in_to_manage
+      end
+    end
+
     test "a sign-in still manages keys while a key exists", %{conn: conn} do
       target = generate(user())
       api_key_conn(conn, target, name: "Laptop")
