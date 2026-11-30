@@ -87,13 +87,19 @@ defmodule HuddlzWeb.LiveUserAuth do
   # lives on the User resource (`User.admin?/1` + the `:is_admin` calculation),
   # so this hook stays in sync with the policy bypass that uses the same role
   # check on every Ash action.
+  #
+  # Those policies read the role off the actor they are handed, and an open
+  # page hands them the account it loaded when it mounted. So once mounted,
+  # the page asks the database again before each thing an administrator does.
   def on_mount(:admin_required, params, _session, socket) do
     case socket.assigns[:current_user] do
       nil ->
         {:halt, redirect_to_sign_in(socket, params)}
 
       user ->
-        authorize_admin(user, socket)
+        if User.admin?(user),
+          do: {:cont, guard_admin(socket)},
+          else: {:halt, refuse_admin(socket)}
     end
   end
 
@@ -169,6 +175,23 @@ defmodule HuddlzWeb.LiveUserAuth do
   end
 
   defp watch_for_suspension(socket), do: socket
+
+  defp guard_admin(socket) do
+    socket
+    |> Phoenix.LiveView.attach_hook(:admin_guard, :handle_event, fn _event, _params, socket ->
+      require_current_admin(socket)
+    end)
+    |> Phoenix.LiveView.attach_hook(:admin_guard, :handle_params, fn _params, _uri, socket ->
+      require_current_admin(socket)
+    end)
+  end
+
+  defp require_current_admin(%{assigns: %{current_user: %User{id: id}}} = socket) do
+    case Ash.get(User, id, authorize?: false) do
+      {:ok, %User{role: :admin}} -> {:cont, socket}
+      _ -> {:halt, refuse_admin(socket)}
+    end
+  end
 
   # UI recovery for stale pages. Resource policies independently enforce the
   # same requirement for every caller, including requests without a browser.
@@ -306,15 +329,10 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp maybe_load_user_details(socket), do: socket
 
-  defp authorize_admin(user, socket) do
-    if User.admin?(user) do
-      {:cont, socket}
-    else
-      {:halt,
-       socket
-       |> Phoenix.LiveView.put_flash(:error, "You don't have access to the admin area.")
-       |> Phoenix.LiveView.redirect(to: ~p"/agenda")}
-    end
+  defp refuse_admin(socket) do
+    socket
+    |> Phoenix.LiveView.put_flash(:error, "You don't have access to the admin area.")
+    |> Phoenix.LiveView.redirect(to: ~p"/agenda")
   end
 
   def refresh_sidebar_groups(socket) do
