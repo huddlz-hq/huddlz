@@ -133,7 +133,7 @@ defmodule Huddlz.Communities.Huddl do
 
     field_policy :cancellation_reason do
       authorize_if expr(
-                     creator_id == ^actor(:id) or group.owner_id == ^actor(:id) or
+                     group.owner_id == ^actor(:id) or
                        exists(group.group_members, user_id == ^actor(:id) and role == :organizer) or
                        exists(attendees, user_id == ^actor(:id))
                    )
