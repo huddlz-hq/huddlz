@@ -37,6 +37,39 @@ defmodule Huddlz.Communities.ConfirmedRecipientWorkerTest do
     assert [] = Notifications.list_for_user!(actor: context.recipient)
   end
 
+  test "a password reset proves the address and brings in the waiting invitation", context do
+    account = generate(user_with_password(email: "reset@example.com"))
+    assert is_nil(account.confirmed_at)
+
+    invitation =
+      Communities.invite_to_group_by_email!(context.invitation.group_id, account.email, :member,
+        actor: context.owner
+      )
+
+    assert is_nil(invitation.invitee_id)
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
+
+    {:ok, reset_token, _claims} =
+      AshAuthentication.Jwt.token_for_user(
+        account,
+        %{"act" => "reset_password_with_token"},
+        domain: Huddlz.Accounts
+      )
+
+    account
+    |> Ash.Changeset.for_update(:reset_password_with_token, %{
+      reset_token: reset_token,
+      password: "ChangedPassword123!",
+      password_confirmation: "ChangedPassword123!"
+    })
+    |> Ash.update!(authorize?: false)
+
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
+
+    assert [claimed] = Communities.group_invitations_for_actor!(actor: account)
+    assert claimed.id == invitation.id
+  end
+
   test "an unconfirmed account cannot claim an invitation to its address", context do
     Ash.Seed.update!(context.recipient, %{confirmed_at: nil})
 
