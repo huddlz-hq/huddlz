@@ -72,14 +72,25 @@ defmodule Huddlz.Notifications.HuddlAccess do
   end
 
   defp identified?(payload) do
-    is_binary(payload["huddl_id"]) or huddl_detail_keys(payload) == []
+    huddl_detail_keys(payload) == [] or
+      (is_binary(payload["huddl_id"]) and calendar_identified?(payload))
   end
 
+  # Each date a series summary lists is a huddl of its own.
+  defp calendar_identified?(payload) do
+    payload["calendar_huddlz"]
+    |> List.wrap()
+    |> Enum.all?(&match?(%{"huddl_id" => id} when is_binary(id), &1))
+  end
+
+  # Atom keys count too: the stored payload has string keys either way, and
+  # the id is only ever read under its string key.
   defp huddl_detail_keys(payload) do
     for key <- Map.keys(payload),
-        is_binary(key),
-        key == "calendar_huddlz" or String.starts_with?(key, "huddl_"),
-        do: key
+        is_binary(key) or is_atom(key),
+        name = to_string(key),
+        name == "calendar_huddlz" or String.starts_with?(name, "huddl_"),
+        do: name
   end
 
   @doc """

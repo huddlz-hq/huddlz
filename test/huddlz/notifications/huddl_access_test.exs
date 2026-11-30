@@ -58,6 +58,25 @@ defmodule Huddlz.Notifications.HuddlAccessTest do
       end
     end
 
+    test "cannot be raised under atom keys either", ctx do
+      assert_raise ArgumentError, ~r/huddl_id/, fn ->
+        Notifications.deliver(ctx.attendee, :social_connection_stopped, %{
+          group_name: ctx.group.name,
+          huddl_id: ctx.open.id,
+          huddl_title: "Open Date"
+        })
+      end
+    end
+
+    test "cannot be raised with a calendar entry that names no huddl", ctx do
+      nameless = ctx.closed |> entry(ctx.group) |> Map.delete("huddl_id")
+      payload = Map.put(summary(ctx), "calendar_huddlz", [entry(ctx.open, ctx.group), nameless])
+
+      assert_raise ArgumentError, ~r/huddl_id/, fn ->
+        Notifications.deliver(ctx.attendee, :huddl_series_updated, payload)
+      end
+    end
+
     test "is not emailed from a job queued before the id was required", ctx do
       assert :skipped =
                Notifications.deliver_now(ctx.attendee, :social_connection_stopped, %{
