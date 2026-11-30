@@ -54,6 +54,22 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
       assert [] = Huddl |> Ash.Query.filter(group_id == ^group.id) |> Ash.read!(authorize?: false)
     end
 
+    test "neither a series nor one of its huddlz moves to another group" do
+      %{owner: owner, first: first, template: template} = weekly_series()
+      %{group: elsewhere} = owned_group()
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               template
+               |> Ash.Changeset.for_update(:update, %{group_id: elsewhere.id})
+               |> Ash.update(authorize?: false)
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               Communities.update_huddl(first, %{group_id: elsewhere.id}, actor: owner)
+
+      assert Ash.get!(HuddlTemplate, template.id, authorize?: false).group_id == template.group_id
+      assert Ash.get!(Huddl, first.id, authorize?: false).group_id == first.group_id
+    end
+
     test "a private group's series is read by its members and by nobody else" do
       %{owner: owner, group: group, template: template} = weekly_series(is_public: false)
       member = generate(user())
