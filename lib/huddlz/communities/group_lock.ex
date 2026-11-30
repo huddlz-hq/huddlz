@@ -24,9 +24,11 @@ defmodule Huddlz.Communities.GroupLock do
     Group
     |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
     |> Ash.Query.filter(id == ^group_id)
-    # Shuts out every other taker of this lock, and no more: a row that only
-    # points at the group (a reminder, a notification) is not held up.
-    |> Ash.Query.lock("FOR NO KEY UPDATE")
+    # The strongest lock any change takes on this row. A transaction that
+    # held a weaker one and asked for more later (closing a group cancels its
+    # huddlz, then archives it) would wait on rows that point at the group,
+    # while their writers wait on a huddl that transaction already holds.
+    |> Ash.Query.lock("FOR UPDATE")
     |> Ash.read_one!()
   end
 end
