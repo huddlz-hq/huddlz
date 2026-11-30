@@ -735,8 +735,8 @@ defmodule Huddlz.Accounts.User do
         message "Enter a valid email address."
       end
 
-      # creates a reset token and invokes the relevant senders
-      run {AshAuthentication.Strategy.Password.RequestPasswordReset, action: :get_by_email}
+      # mints a reset link and mails it; see Huddlz.Accounts.PasswordReset
+      run Huddlz.Accounts.User.Actions.RequestPasswordReset
     end
 
     update :reset_password_with_token do

@@ -27,6 +27,35 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     assert Accounts.get_user!(user.id).email == completed.email
   end
 
+  test "a password reset link sent to the original address cannot reset the password after a completed change" do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    replacement = "moved-#{user.id}@example.com"
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    stale_token = reset_token(original)
+    {old_token, new_token} = approval_tokens(original, replacement)
+    assert {:ok, _} = EmailChange.approve(old_token)
+    assert {:ok, _} = EmailChange.approve(new_token)
+
+    assert {:error, _} = reset_password(stale_token)
+    assert {:ok, %User{}} = sign_in(replacement)
+
+    assert {:ok, _} = reset_password(reset_token(replacement))
+    assert {:error, _} = sign_in(replacement)
+  end
+
+  test "a password reset link survives an approval that leaves the change pending" do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    replacement = "pending-#{user.id}@example.com"
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    token = reset_token(original)
+    {_old_token, new_token} = approval_tokens(original, replacement)
+    assert {:ok, _} = EmailChange.approve(new_token)
+
+    assert {:ok, _} = reset_password(token)
+  end
+
   test "replacement requests cannot combine approvals and queued mail keeps its original recipients" do
     user = generate(user_with_password(password: "Password123!"))
     first_email = "first-#{user.id}@example.com"
@@ -193,6 +222,25 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     User
     |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: email})
     |> Ash.run_action!()
+  end
+
+  defp reset_token(email) do
+    request_reset(email)
+
+    assert_receive {:email,
+                    %Swoosh.Email{subject: "Reset your password", to: [{"", ^email}]} = message}
+
+    email_token(message, "Reset password")
+  end
+
+  defp reset_password(token) do
+    {:ok, strategy} = AshAuthentication.Info.strategy(User, :password)
+
+    AshAuthentication.Strategy.action(strategy, :reset, %{
+      "reset_token" => token,
+      "password" => "Replaced123!",
+      "password_confirmation" => "Replaced123!"
+    })
   end
 
   defp approval_tokens(old_email, new_email) do
