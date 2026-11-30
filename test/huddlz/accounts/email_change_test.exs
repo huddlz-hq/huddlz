@@ -1,7 +1,9 @@
 defmodule Huddlz.Accounts.EmailChangeTest do
   use Huddlz.DataCase, async: true
+  alias AshAuthentication.Strategy.Password
+  alias AshAuthentication.TokenResource
   alias Huddlz.Accounts
-  alias Huddlz.Accounts.{EmailChange, User}
+  alias Huddlz.Accounts.{EmailChange, Token, User}
 
   test "an old signup confirmation cannot restore the original address after a completed change" do
     user = generate(user_with_password(password: "Password123!"))
@@ -49,7 +51,7 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     original = to_string(user.email)
     replacement = "earlier-#{user.id}@example.com"
     {:ok, strategy} = AshAuthentication.Info.strategy(User, :password)
-    {:ok, earlier_link} = AshAuthentication.Strategy.Password.reset_token_for(strategy, user)
+    {:ok, earlier_link} = Password.reset_token_for(strategy, user)
     new_session = session(user)
     old_session = session(user)
     age_stored_token(old_session, 6)
@@ -271,10 +273,7 @@ defmodule Huddlz.Accounts.EmailChangeTest do
   defp signed_in?(token) do
     with {:ok, %{"jti" => jti}, _resource} <- AshAuthentication.Jwt.verify(token, User),
          {:ok, [_stored]} <-
-           AshAuthentication.TokenResource.Actions.get_token(Huddlz.Accounts.Token, %{
-             "jti" => jti,
-             "purpose" => "user"
-           }) do
+           TokenResource.Actions.get_token(Token, %{"jti" => jti, "purpose" => "user"}) do
       true
     else
       _ -> false

@@ -136,19 +136,19 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
   # Runs `fun` on its own connection inside a transaction that stays open
   # until the task is told to commit.
   defp held_open(parent, done, fun) do
-    Task.async(fn ->
-      Sandbox.unboxed_run(Repo, fn ->
-        Repo.transaction(fn ->
-          result = fun.()
-          send(parent, done)
+    Task.async(fn -> Sandbox.unboxed_run(Repo, fn -> until_commit(parent, done, fun) end) end)
+  end
 
-          receive do
-            :commit -> result
-          after
-            5_000 -> flunk("Commit signal was not received")
-          end
-        end)
-      end)
+  defp until_commit(parent, done, fun) do
+    Repo.transaction(fn ->
+      result = fun.()
+      send(parent, done)
+
+      receive do
+        :commit -> result
+      after
+        5_000 -> flunk("Commit signal was not received")
+      end
     end)
   end
 
