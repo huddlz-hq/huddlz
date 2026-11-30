@@ -53,6 +53,135 @@ defmodule Huddlz.ImageUploadTest do
     end
   end
 
+  for {storage, action} <- [
+        {ProfilePictures, :store},
+        {GroupImages, :store},
+        {GroupImages, :store_pending},
+        {HuddlCoverImages, :store},
+        {HuddlCoverImages, :store_pending},
+        {HuddlPhotos, :store}
+      ] do
+    owner_args = if action == :store, do: ["owner"], else: []
+
+    @tag :tmp_dir
+    test "#{inspect(storage)}.#{action} stores the declared type under its own extension", %{
+      tmp_dir: tmp_dir
+    } do
+      keep_stored_files(tmp_dir)
+      camera = Image.open!("test/fixtures/camera_orientation.jpg")
+
+      for source_extension <- ~w(.jpg .png .webp),
+          filename_extension <- ~w(.jpg .jpeg .png .webp),
+          {type, extension, loader} <- [
+            {"image/jpeg", ".jpg", "jpegload"},
+            {"image/png", ".png", "pngload"},
+            {"image/webp", ".webp", "webpload"}
+          ] do
+        source = Path.join(tmp_dir, "source" <> source_extension)
+        Image.write!(camera, source)
+        args = [source, "picture" <> filename_extension, type] ++ unquote(owner_args)
+        assert {:ok, stored} = apply(unquote(storage), unquote(action), args)
+
+        assert Path.extname(stored.storage_path) == extension
+        assert_received {:stored, path, ^type} when path == stored.storage_path
+        assert stored_loader(tmp_dir, stored.storage_path) == loader
+
+        assert_received {:stored, path, "image/jpeg"} when path == stored.thumbnail_path
+        assert stored_loader(tmp_dir, stored.thumbnail_path) == "jpegload"
+      end
+    end
+  end
+
+  @tag :tmp_dir
+  test "an animated WebP declared as a JPEG is stored as a one-frame JPEG", %{tmp_dir: tmp_dir} do
+    keep_stored_files(tmp_dir)
+
+    assert {:ok, stored} =
+             HuddlPhotos.store(
+               "test/fixtures/animated_transparent.webp",
+               "animated.webp",
+               "image/jpeg",
+               "owner"
+             )
+
+    assert Path.extname(stored.storage_path) == ".jpg"
+    assert stored_loader(tmp_dir, stored.storage_path) == "jpegload"
+    original = Image.open!(Path.join(tmp_dir, Path.basename(stored.storage_path)))
+    assert {Image.width(original), Image.height(original)} == {16, 8}
+  end
+
+  @tag :tmp_dir
+  test "a copied cover keeps the stored extension, not the uploaded filename's", %{
+    tmp_dir: tmp_dir
+  } do
+    keep_stored_files(tmp_dir)
+    Mox.stub(Huddlz.MockStorage, :copy, fn _source, path, _type -> {:ok, path} end)
+
+    assert {:ok, stored} =
+             HuddlCoverImages.store(
+               "test/fixtures/test_image.jpg",
+               "cover.png",
+               "image/jpeg",
+               "source-huddl"
+             )
+
+    cover = Map.merge(stored, %{filename: "cover.png", content_type: "image/jpeg"})
+    assert {:ok, copy} = HuddlCoverImages.duplicate(cover, "copied-huddl")
+    assert Path.extname(copy.storage_path) == ".jpg"
+  end
+
+  @tag :tmp_dir
+  test "pictures libvips can read but the app does not accept are refused unstored", %{
+    tmp_dir: tmp_dir
+  } do
+    keep_stored_files(tmp_dir)
+    camera = Image.open!("test/fixtures/camera_orientation.jpg")
+    svg = Path.join(tmp_dir, "vector.svg")
+
+    File.write!(svg, """
+    <svg xmlns="http://www.w3.org/2000/svg" width="96" height="64">
+      <rect width="96" height="64" fill="red"/>
+    </svg>
+    """)
+
+    # Formats this libvips build cannot write or read are left out instead of failing.
+    written =
+      for suffix <- ~w(.gif .tif .avif .heic .bmp),
+          path = Path.join(tmp_dir, "other" <> suffix),
+          match?({:ok, _}, Image.write(camera, path)),
+          do: path
+
+    readable = Enum.filter([svg | written], &match?({:ok, _}, Image.open(&1)))
+
+    for source <- readable,
+        {filename, type} <- [
+          {"picture.jpg", "image/jpeg"},
+          {"picture.png", "image/png"},
+          {"picture.webp", "image/webp"}
+        ] do
+      assert {:error, :invalid_image} = HuddlPhotos.store(source, filename, type, "owner"),
+             "#{Path.extname(source)} bytes were accepted as #{type}"
+    end
+
+    refute_received {:stored, _path, _type}
+  end
+
+  defp keep_stored_files(tmp_dir) do
+    test = self()
+
+    Mox.stub(Huddlz.MockStorage, :put, fn source, path, type ->
+      File.cp!(source, Path.join(tmp_dir, Path.basename(path)))
+      send(test, {:stored, path, type})
+      {:ok, path}
+    end)
+  end
+
+  defp stored_loader(tmp_dir, path) do
+    image = Image.open!(Path.join(tmp_dir, Path.basename(path)))
+    {:ok, loader} = VipsImage.header_value(image, "vips-loader")
+    loader
+  end
+
   defp assert_upright_and_private(image) do
     assert {:ok, fields} = VipsImage.header_field_names(image)
     assert Enum.filter(fields, &String.starts_with?(&1, ~w(exif orientation xmp iptc icc))) == []

@@ -2,6 +2,9 @@ defmodule Huddlz.Storage.ImageUpload do
   @moduledoc """
   Shared validation and storage for originals with generated JPEG thumbnails.
   Removes a newly stored original if its thumbnail cannot be saved.
+
+  The declared type chooses the format the original is written in, and the stored
+  extension follows that format, whatever the filename says.
   """
   alias Huddlz.ImageProcessing
   alias Huddlz.Storage
@@ -33,6 +36,8 @@ defmodule Huddlz.Storage.ImageUpload do
          :ok <- validate_size.(size),
          {:ok, binary} <- File.read(source),
          {:ok, original, preview} <- prepare_images(binary, type, thumbnail),
+         {:ok, extension} <- ImageProcessing.extension(type),
+         destination = Path.rootname(destination) <> extension,
          {:ok, _} <- put_binary(original, destination, type) do
       save_thumbnail(preview, destination, byte_size(original))
     end

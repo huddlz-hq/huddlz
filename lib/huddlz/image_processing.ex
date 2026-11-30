@@ -1,6 +1,10 @@
 defmodule Huddlz.ImageProcessing do
   @moduledoc """
-  Image processing utilities for resizing and optimizing uploads.
+  Decodes, re-encodes and resizes uploaded pictures.
+
+  A picture is read only when its leading bytes mark it as a JPEG, PNG or WebP,
+  and only by that format's own loader, so no other loader libvips ships is
+  reachable from an upload.
   """
 
   alias Vix.Vips.Image, as: VipsImage
@@ -12,9 +16,15 @@ defmodule Huddlz.ImageProcessing do
 
   @suffixes %{"image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp"}
 
-  @doc "Encodes the full-size picture with its orientation baked in and camera metadata removed."
+  @doc "The extension a picture written as `type` is stored under."
+  def extension(type), do: Map.fetch(@suffixes, type)
+
+  @doc """
+  Encodes the full-size picture as `type`, whatever format the source is in, with
+  its orientation baked in and camera metadata removed.
+  """
   def create_original(binary, type) do
-    with {:ok, suffix} <- Map.fetch(@suffixes, type),
+    with {:ok, suffix} <- extension(type),
          {:ok, upright} <- upright_original(binary, type) do
       encode(upright, suffix, 92)
     else
@@ -25,14 +35,29 @@ defmodule Huddlz.ImageProcessing do
 
   # Preserve all frames only when both the source and destination support animation.
   defp upright_original(<<"RIFF", _size::32, "WEBP", _::binary>> = binary, "image/webp") do
-    with {:ok, image} <- Image.from_binary(binary, pages: :all) do
+    with {:ok, image} <- load(binary, -1) do
       Image.map_join_pages(image, &autorotate/1)
     end
   end
 
   defp upright_original(binary, _type) do
-    with {:ok, image} <- Image.from_binary(binary), do: autorotate(image)
+    with {:ok, image} <- load(binary, 1), do: autorotate(image)
   end
+
+  # `frames` is the number of WebP frames to read, -1 for all of them.
+  defp load(<<0xFF, 0xD8, 0xFF, _::binary>> = binary, _frames),
+    do: loaded(Operation.jpegload_buffer(binary))
+
+  defp load(<<0x89, "PNG\r\n", 0x1A, "\n", _::binary>> = binary, _frames),
+    do: loaded(Operation.pngload_buffer(binary))
+
+  defp load(<<"RIFF", _size::32, "WEBP", _::binary>> = binary, frames),
+    do: loaded(Operation.webpload_buffer(binary, n: frames))
+
+  defp load(_binary, _frames), do: {:error, :unsupported_format}
+
+  defp loaded({:ok, {image, _flags}}), do: {:ok, image}
+  defp loaded({:error, _} = error), do: error
 
   defp autorotate(image) do
     with {:ok, {upright, _flags}} <- Image.autorotate(image), do: {:ok, upright}
@@ -71,7 +96,7 @@ defmodule Huddlz.ImageProcessing do
   end
 
   defp thumbnail(binary, dimensions) do
-    with {:ok, image} <- Image.from_binary(binary),
+    with {:ok, image} <- load(binary, 1),
          {:ok, thumbnail} <- Image.thumbnail(image, dimensions, crop: :center) do
       encode(thumbnail, ".jpg", 85)
     end
