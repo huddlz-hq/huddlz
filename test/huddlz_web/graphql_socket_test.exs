@@ -4,7 +4,10 @@ defmodule HuddlzWeb.GraphqlSocketTest do
   import Huddlz.Generator
   import Phoenix.ChannelTest, except: [socket: 0]
 
+  alias AshAuthentication.Info
+  alias AshAuthentication.Strategy.Password
   alias Huddlz.Accounts
+  alias Huddlz.Accounts.{Confirmation, Token, User}
   alias HuddlzWeb.GraphqlSocket
 
   @endpoint HuddlzWeb.Endpoint
@@ -34,6 +37,61 @@ defmodule HuddlzWeb.GraphqlSocketTest do
 
       assert socket.assigns.absinthe.opts[:context][:actor] == nil
     end
+  end
+
+  # The socket takes what the HTTP GraphQL endpoint takes as a bearer token:
+  # a stored sign-in token. A token minted for one purpose is not a sign-in.
+  describe "a token minted for something else" do
+    test "a confirmation link does not sign anyone in" do
+      person = generate(user(role: :user))
+      {:ok, link} = Confirmation.mint(person)
+
+      assert me(link) == nil
+    end
+
+    test "a confirmation link discarded by confirming does not sign anyone in" do
+      person = generate(user(role: :user))
+      {:ok, link} = Confirmation.mint(person)
+      :ok = Confirmation.discard_links(person)
+
+      assert me(link) == nil
+    end
+
+    test "a password reset link does not sign anyone in" do
+      person = generate(user(role: :user))
+      {:ok, link} = Password.reset_token_for(Info.strategy!(User, :password), person)
+
+      assert me(link) == nil
+    end
+
+    test "the short-lived token the sign-in page exchanges does not sign anyone in" do
+      person =
+        generate(user_with_password()) |> Ash.Seed.update!(%{confirmed_at: DateTime.utc_now()})
+
+      {:ok, signed_in} =
+        User
+        |> Ash.Query.for_read(
+          :sign_in_with_password,
+          %{email: person.email, password: "Password123!"},
+          context: %{token_type: :sign_in, private: %{ash_authentication?: true}}
+        )
+        |> Ash.read_one(authorize?: false)
+
+      assert me(signed_in.__metadata__.token) == nil
+    end
+  end
+
+  test "a session whose stored token is gone stops working on the next document" do
+    person = generate(user(role: :user))
+    channel = open_channel(person)
+
+    ref = run_doc(channel, "{ me { id } }")
+    assert_reply ref, :ok, %{data: %{"me" => %{"id" => _}}}, 0
+
+    Huddlz.Repo.delete_all(Token)
+
+    ref = run_doc(channel, "{ me { id } }")
+    assert_reply ref, :ok, %{data: %{"me" => nil}}, 0
   end
 
   test "suspension disconnects the transport and refuses mutations on an existing channel" do
@@ -81,11 +139,22 @@ defmodule HuddlzWeb.GraphqlSocketTest do
     assert id == person.id
   end
 
-  defp open_channel(user) do
+  defp open_channel(%User{} = user) do
     {:ok, token, _} = AshAuthentication.Jwt.token_for_user(user, %{}, domain: Accounts)
+    open_channel(token)
+  end
+
+  defp open_channel(token) when is_binary(token) do
     {:ok, socket} = connect(GraphqlSocket, %{"token" => token})
     {:ok, _, channel} = subscribe_and_join(socket, "__absinthe__:control")
     channel
+  end
+
+  # Who the API says is asking, over a connection opened with this token.
+  defp me(token) do
+    ref = token |> open_channel() |> run_doc("{ me { id } }")
+    assert_reply ref, :ok, %{data: %{"me" => me}}, 0
+    me
   end
 
   # The channel replies from inside handle_in, so once it has answered a
