@@ -73,6 +73,11 @@ defmodule CopyHuddlSteps do
     context
   end
 
+  step "that huddl is deleted", context do
+    Ash.destroy!(context.source, authorize?: false)
+    context
+  end
+
   # The role goes between the page reading the huddl and the form being
   # validated: right after the first time the huddl is read.
   step "I lose my organizer role just as I open a copy of that huddl", context do
@@ -485,7 +490,10 @@ defmodule CopyHuddlSteps do
   end
 
   defp refute_shows_source(page, context) do
-    source = Ash.get!(Huddl, context.source.id, authorize?: false)
+    # A deleted huddl is remembered as it was set up.
+    source =
+      Ash.get!(Huddl, context.source.id, authorize?: false, not_found_error?: false) ||
+        context.source
 
     for field <- [:virtual_link, :title, :description] do
       shown =

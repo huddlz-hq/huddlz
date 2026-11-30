@@ -58,6 +58,7 @@ defmodule HuddlzWeb.HuddlLive.New do
     |> assign(:copy_source, nil)
     |> assign(:copy_settled?, false)
     |> assign(:copy_cover?, false)
+    |> assign(:leaving?, false)
     |> maybe_allow_image_upload()
   end
 
@@ -68,7 +69,7 @@ defmodule HuddlzWeb.HuddlLive.New do
     CoverUpload.allow(socket, socket.assigns.group.id)
   end
 
-  defp assign_create_form(socket, group, user, id \\ "form") do
+  defp assign_create_form(socket, group, user) do
     tomorrow = Date.utc_today() |> Date.add(1)
     default_time = ~T[14:00:00]
 
@@ -76,7 +77,6 @@ defmodule HuddlzWeb.HuddlLive.New do
       AshPhoenix.Form.for_create(Huddl, :create,
         domain: Huddlz.Communities,
         actor: user,
-        id: id,
         params: %{
           "group_id" => group.id,
           "date" => Date.to_iso8601(tomorrow),
@@ -169,42 +169,24 @@ defmodule HuddlzWeb.HuddlLive.New do
   end
 
   # A form opened as a copy stays one only while its latest validation still
-  # accepts the copy. Once the huddl is gone or the organizer can no longer
-  # copy it, nothing of it is kept: the form starts over empty.
-  #
-  # A browser keeps what is in the field being typed in through a re-render,
-  # so the empty form's fields get ids of their own: the browser replaces
-  # every field instead of patching it. That drops keyboard focus with the
-  # old field, so it is put back in the field named by `target`.
-  defp settle_copy(socket, target \\ nil)
+  # accepts the copy. `updated` is the page after a validation; it is kept
+  # unless the copy was refused. Once the huddl is gone or the organizer can
+  # no longer copy it, the page leaves for the group's ordinary new huddl
+  # form instead: a page of its own with an empty form, which never held the
+  # copy. Nothing is emptied in place, where a change or a save already on
+  # its way from the browser could fill the form back in.
+  defp settle_copy(%{assigns: %{copy_source: nil}}, updated), do: updated
 
-  defp settle_copy(%{assigns: %{copy_source: nil}} = socket, _target), do: socket
-
-  defp settle_copy(%{assigns: %{copy_source: source, form: form}} = socket, target) do
-    if copies?(form.source, source) do
-      socket
+  defp settle_copy(%{assigns: %{copy_source: source}} = socket, updated) do
+    if copies?(updated.assigns.form.source, source) do
+      updated
     else
-      %{group: group, current_user: user} = socket.assigns
-
       socket
-      |> assign_create_form(group, user, "form-#{System.unique_integer([:positive])}")
-      |> assign(:copy_source, nil)
-      |> assign(:copy_cover?, false)
-      |> assign(:selected_location, nil)
+      |> assign(:leaving?, true)
       |> put_flash(:error, "That huddl can no longer be copied.")
-      |> refocus(target)
+      |> push_navigate(to: new_huddl_path(socket), replace: true)
     end
   end
-
-  defp refocus(socket, ["form", field]) when is_binary(field) do
-    FormFocus.field(
-      socket,
-      "huddl-form",
-      Phoenix.HTML.Form.input_name(socket.assigns.form, field)
-    )
-  end
-
-  defp refocus(socket, _target), do: socket
 
   defp copies?(%AshPhoenix.Form{source: changeset}, %Huddl{id: id}),
     do: CopyFromHuddl.source_id(changeset) == id
@@ -339,7 +321,14 @@ defmodule HuddlzWeb.HuddlLive.New do
     """
   end
 
+  # From deciding to leave until it is gone, the page acts on nothing more: a
+  # change or a save already on its way from the form it was showing is
+  # dropped.
   @impl true
+  def handle_event(_event, _params, %{assigns: %{leaving?: true}} = socket) do
+    {:noreply, socket}
+  end
+
   def handle_event("cancel_image_upload", %{"ref" => ref}, socket) do
     {:noreply, cancel_upload(socket, :huddl_cover_image, ref)}
   end
@@ -355,22 +344,21 @@ defmodule HuddlzWeb.HuddlLive.New do
   end
 
   @impl true
-  def handle_event("validate", %{"form" => params} = event_params, socket) do
+  def handle_event("validate", %{"form" => params}, socket) do
     params =
       params
       |> Map.put("group_id", socket.assigns.group.id)
       |> put_copy_source(socket.assigns)
       |> inject_saved_location_params(socket.assigns.selected_location, socket.assigns.form)
 
-    socket = update_event_type_visibility(socket, params)
-
     form = AshPhoenix.Form.validate(socket.assigns.form, params)
 
-    {:noreply,
-     socket
-     |> assign(:form, to_form(form))
-     |> settle_copy(event_params["_target"])
-     |> CoverUpload.drop_invalid_entries()}
+    updated =
+      socket
+      |> update_event_type_visibility(params)
+      |> assign(:form, to_form(form))
+
+    {:noreply, socket |> settle_copy(updated) |> CoverUpload.drop_invalid_entries()}
   end
 
   @impl true
@@ -417,31 +405,35 @@ defmodule HuddlzWeb.HuddlLive.New do
   # it the way they would have been kept out of it.
   defp save_failed(socket, form) do
     if Enum.any?(AshPhoenix.Form.raw_errors(form), &match?(%{class: :forbidden}, &1)) do
-      refuse_create(socket, socket.assigns.group.slug)
+      socket
+      |> assign(:leaving?, true)
+      |> refuse_create(socket.assigns.group.slug)
     else
-      socket =
+      updated =
         case AshPhoenix.Form.errors(form, format: :simple)[:pending_image_id] do
           nil -> socket
           message -> put_flash(socket, :error, message)
         end
+        |> assign(:form, to_form(form))
 
-      socket
-      |> assign(:form, to_form(form))
-      |> settle_copy()
-      |> FormFocus.first_error("huddl-form")
+      case settle_copy(socket, updated) do
+        %{assigns: %{leaving?: true}} = leaving -> leaving
+        kept -> FormFocus.first_error(kept, "huddl-form")
+      end
     end
   end
 
   @impl true
+  def handle_info(_message, %{assigns: %{leaving?: true}} = socket), do: {:noreply, socket}
+
   def handle_info({:address_book_location_created, location}, socket) do
     group_locations = load_group_locations(socket.assigns.group.id, socket.assigns.current_user)
+    socket = assign(socket, :group_locations, group_locations)
 
-    {:noreply,
-     socket
-     |> assign(:group_locations, group_locations)
-     |> apply_saved_location_to_form(location)
-     |> settle_copy()
-     |> push_patch(to: new_huddl_path(socket))}
+    case settle_copy(socket, apply_saved_location_to_form(socket, location)) do
+      %{assigns: %{leaving?: true}} = leaving -> {:noreply, leaving}
+      kept -> {:noreply, push_patch(kept, to: new_huddl_path(kept))}
+    end
   end
 
   def handle_info(:address_book_location_failed, socket) do
@@ -450,12 +442,12 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   @impl true
   def handle_info({:saved_location_selected, "saved-location-picker", location}, socket) do
-    {:noreply, socket |> apply_saved_location_to_form(location) |> settle_copy()}
+    {:noreply, settle_copy(socket, apply_saved_location_to_form(socket, location))}
   end
 
   @impl true
   def handle_info({:saved_location_cleared, "saved-location-picker"}, socket) do
-    {:noreply, socket |> clear_saved_location() |> settle_copy()}
+    {:noreply, settle_copy(socket, clear_saved_location(socket))}
   end
 
   # Which huddl is being copied was settled when the form opened. The browser

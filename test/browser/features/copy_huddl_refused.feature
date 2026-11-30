@@ -1,21 +1,35 @@
 @copy_refused_browser
 Feature: A copy that can no longer be made
-  As someone who stopped organizing a group
-  I want a copy I had open to clear itself completely
-  So that nothing of the huddl stays in the form I am typing in
+  As an organizer with a copy open
+  I want the page to leave the copy behind once it can no longer be made
+  So that nothing of the huddl stays in a form I am typing in
 
-  Scenario: The field I am typing in is emptied with the rest of the form
+  Scenario: Typing on after the huddl is deleted leaves for an empty form
+    Given I opened a copy of an online huddl as one of its group's organizers
+    When that huddl is deleted
+    And I type several characters into the title in quick succession
+    Then I am told that huddl can no longer be copied
+    And I am on the group's new huddl page without a copy
+    And no field of the form holds anything from that huddl
+
+  Scenario: Saving a draft as the copy is refused saves nothing
+    Given I opened a copy of an online huddl as one of its group's organizers
+    When that huddl is deleted
+    And I change the title and save a draft before the page answers
+    Then I am told that huddl can no longer be copied
+    And the group has no draft
+    And I am on the group's new huddl page without a copy
+    And no field of the form holds anything from that huddl
+
+  Scenario: Moving on to the description is not undone
+    Given I opened a copy of an online huddl as one of its group's organizers
+    When that huddl is deleted
+    And I type into the title and press Tab
+    Then I am told that huddl can no longer be copied
+    And keyboard focus is not put in the title
+
+  Scenario: Losing the organizer role sends me back to the group
     Given I opened a copy of an online huddl as one of its group's organizers
     When I lose my organizer role
     And I type one more character into the title
-    Then I am told that huddl can no longer be copied
-    And every field of the form is empty of that huddl, the title included
-    And the title still has keyboard focus
-
-  Scenario: Changing the huddl's format keeps the keyboard in the format choice
-    Given I opened a copy of an online huddl as one of its group's organizers
-    When I lose my organizer role
-    And I choose the hybrid format from the keyboard
-    Then I am told that huddl can no longer be copied
-    And every field of the form is empty of that huddl, the title included
-    And the format choice still has keyboard focus
+    Then I am told I cannot create huddlz for the group

@@ -111,21 +111,37 @@ Feature: Copy a huddl
     When I lose my organizer role just as I open a copy of that huddl
     Then nothing from that huddl appears on the page
 
-  Scenario: Losing the organizer role empties an open copy
+  Scenario: Losing the organizer role closes an open copy
     Given a group I help organize has an upcoming online huddl "Remote pairing hour"
     When I visit that huddl and choose to copy it
     Then I see the new huddl form filled in from "Remote pairing hour"
     When I lose my organizer role
     And I change the copy's title
-    Then nothing from that huddl appears in the form
-    And I am told that huddl can no longer be copied
+    Then I am told I cannot create huddlz for the group
 
   Scenario: A copy cannot be scheduled after losing the organizer role
     Given a group I help organize has an upcoming online huddl "Remote pairing hour"
     When I visit that huddl and choose to copy it
     And I lose my organizer role
     And I schedule the huddl
-    Then nothing from that huddl appears in the form
+    Then I am told I cannot create huddlz for the group
+    And the group has no new huddl
+
+  Scenario: A huddl deleted while its copy is open leaves an empty form
+    Given a group I help organize has an upcoming online huddl "Remote pairing hour"
+    When I visit that huddl and choose to copy it
+    And that huddl is deleted
+    And I change the copy's title
+    Then I am told that huddl can no longer be copied
+    And nothing from that huddl appears in the form
+
+  Scenario: A copy of a deleted huddl cannot be scheduled
+    Given a group I help organize has an upcoming online huddl "Remote pairing hour"
+    When I visit that huddl and choose to copy it
+    And that huddl is deleted
+    And I schedule the huddl
+    Then I am told that huddl can no longer be copied
+    And nothing from that huddl appears in the form
     And the group has no new huddl
 
   Scenario: Losing the organizer role as a copy is saved sends me back to the group

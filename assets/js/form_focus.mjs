@@ -15,15 +15,4 @@ export function mountFormFocus() {
 
     if (field) setTimeout(() => field.focus())
   })
-
-  // A form that starts over replaces its fields, and keyboard focus goes
-  // with the one that had it. The server names that field; of several
-  // controls sharing the name (radios, a checkbox and its hidden fallback)
-  // the checked one, or else the first, takes focus.
-  window.addEventListener("phx:focus-field", ({detail}) => {
-    const fields = [...(document.getElementById(detail.form)?.elements || [])]
-      .filter(control => control.name === detail.name && control.type !== "hidden")
-
-    ;(fields.find(control => control.checked) || fields[0])?.focus()
-  })
 }
