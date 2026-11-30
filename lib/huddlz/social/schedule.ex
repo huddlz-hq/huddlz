@@ -90,7 +90,7 @@ defmodule Huddlz.Social.Schedule do
     SocialPost
     |> Ash.Query.filter(
       occasion == :series and huddl.huddl_template_id == ^template_id and
-        huddl.group_id == ^group_id
+        huddl.group_id == ^group_id and huddl.in_series
     )
     |> Ash.Query.select([:social_connection_id])
     |> Ash.read!(authorize?: false)

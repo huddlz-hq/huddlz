@@ -32,7 +32,7 @@ defmodule Huddlz.Communities.Huddl.Changes.PlanSocialPosts do
       not published_now?(changeset, huddl) ->
         :ok
 
-      is_nil(huddl.huddl_template_id) ->
+      one_off?(huddl) ->
         Schedule.announce(huddl, :when_published)
 
       series_published?(changeset) ->
@@ -41,6 +41,15 @@ defmodule Huddlz.Communities.Huddl.Changes.PlanSocialPosts do
       true ->
         :ok
     end
+  end
+
+  # A huddl is in a series when its own group has that series. The id on its
+  # row does not say so.
+  defp one_off?(huddl) do
+    huddl
+    |> Ash.load!(:huddl_template, authorize?: false)
+    |> Map.fetch!(:huddl_template)
+    |> is_nil()
   end
 
   defp follow_up(%{lifecycle_transition: :cancelled}, huddl),

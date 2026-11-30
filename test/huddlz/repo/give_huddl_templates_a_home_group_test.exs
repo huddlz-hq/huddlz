@@ -28,15 +28,17 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     walks = weekly_series("Sunday walks")
     others = owned_group()
 
-    # Back to the tables as they were: a series names no group.
-    migrate(:down)
-
     %{pairing: pairing, book_club: book_club, walks: walks, others: others}
   end
+
+  # Back to the tables as they were: a series names no group. Everything a
+  # test builds through the application is built before this.
+  defp before_the_migration, do: migrate(:down)
 
   test "a series goes home to the group that started it, however many huddlz joined it since",
        %{pairing: pairing, others: others} do
     joined = for _ <- 1..(length(pairing.huddlz) + 1), do: one_off(others)
+    before_the_migration()
     Enum.each(joined, &carry_series(&1, pairing.template_id))
 
     migrate(:up)
@@ -51,6 +53,7 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     others: others
   } do
     joined = for _ <- 1..(length(pairing.huddlz) + 1), do: one_off(others)
+    before_the_migration()
     Enum.each(joined, &created_into_series(&1, pairing.template_id))
 
     migrate(:up)
@@ -65,6 +68,7 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     others: others
   } do
     older = one_off(others)
+    before_the_migration()
     added_long_ago(older)
     carry_series(older, pairing.template_id)
 
@@ -79,9 +83,10 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
   # about the huddlz that were there before it.
   test "a later huddl's creation record does not take a series from older huddlz without one",
        %{pairing: pairing, others: others} do
-    forget_history(pairing.template_id)
     later = one_off(others)
     Communities.rsvp_huddl!(later, actor: Generator.generate(Generator.user()))
+    before_the_migration()
+    forget_history(pairing.template_id)
     created_into_series(later, pairing.template_id)
     rsvps_before = Enum.map([later | pairing.huddlz], &rsvps/1)
 
@@ -95,10 +100,11 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
 
   test "groups holding as much of a series as each other: the one whose huddl was added first",
        %{pairing: pairing, others: others} do
+    later = one_off(others)
+    before_the_migration()
     forget_history(pairing.template_id)
     [first | rest] = pairing.huddlz
     Enum.each(rest, &leave_series/1)
-    later = one_off(others)
     created_into_series(later, pairing.template_id)
 
     migrate(:up)
@@ -115,6 +121,7 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     huddl = one_off(others)
     going = Generator.generate(Generator.user())
     Communities.rsvp_huddl!(huddl, actor: going)
+    before_the_migration()
     carry_series(huddl, pairing.template_id)
 
     before = row(huddl)
@@ -142,8 +149,9 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     book_club: book_club,
     others: others
   } do
-    forget_history(book_club.template_id)
     joined = one_off(others)
+    before_the_migration()
+    forget_history(book_club.template_id)
     carry_series(joined, book_club.template_id)
 
     migrate(:up)
@@ -159,6 +167,7 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     others: others
   } do
     joined = one_off(others)
+    before_the_migration()
     carry_series(joined, walks.template_id)
     Repo.query!("DELETE FROM groups WHERE id = $1", [Ecto.UUID.dump!(walks.group.id)])
 
@@ -176,6 +185,7 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     others: others
   } do
     joined = one_off(others)
+    before_the_migration()
     carry_series(joined, pairing.template_id)
 
     migrate(:up)

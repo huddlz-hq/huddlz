@@ -136,12 +136,7 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
       end)
 
       Communities.publish_huddl!(draft, actor: owner)
-
-      AshOban.Test.schedule_and_run_triggers(SocialPost,
-        drain_queues?: true,
-        with_scheduled: true,
-        with_recursion: true
-      )
+      deliver_social_posts()
 
       assert_receive {:social_post, text}
       assert text =~ draft.title
@@ -149,6 +144,42 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
       refute text =~ "Every"
       refute text =~ "7:15"
       refute_receive {:social_post, _another}
+
+      assert [:when_published] = announcements_of(draft)
+
+      # A second such huddl in the group is announced too; it is not taken
+      # for a later date of a series already announced.
+      %{huddl: second} =
+        huddl_naming(template,
+          in: %{owner: owner, group: group},
+          title: "Friday retro",
+          draft: true
+        )
+
+      Communities.publish_huddl!(second, actor: owner)
+      deliver_social_posts()
+
+      assert_receive {:social_post, text}
+      assert text =~ "Friday retro"
+      assert [:when_published] = announcements_of(second)
+    end
+
+    test "is not in a series, and is no later date of one" do
+      %{first: first, template: template} = weekly_series()
+      %{owner: owner, group: group, huddl: huddl} = huddl_naming(template)
+
+      %{huddl: later} =
+        huddl_naming(template,
+          in: %{owner: owner, group: group},
+          date: Date.add(eastern_today(), 5)
+        )
+
+      assert Ash.load!(first, :in_series, authorize?: false).in_series
+      refute Ash.load!(huddl, :in_series, authorize?: false).in_series
+      refute Ash.load!(later, :in_series, actor: owner).in_series
+
+      assert RecurrenceHelper.future_instances(huddl) == []
+      assert length(RecurrenceHelper.future_instances(first)) == 2
     end
 
     test "takes its own group's time zone when it moves online" do
@@ -385,7 +416,7 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
 
   # A huddl of another group whose row names `template`.
   defp huddl_naming(template, opts \\ []) do
-    %{owner: owner, group: group} = owned = owned_group(opts)
+    %{owner: owner, group: group} = owned = opts[:in] || owned_group(opts)
 
     place =
       case Keyword.get(opts, :event_type, :virtual) do
@@ -409,7 +440,7 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
       generate(
         huddl(
           [
-            title: "Lunchtime check-in",
+            title: Keyword.get(opts, :title, "Lunchtime check-in"),
             group_id: group.id,
             actor: owner,
             date: Keyword.get(opts, :date, Date.add(eastern_today(), 3)),
@@ -427,6 +458,21 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
     Huddlz.Repo.query!("UPDATE huddl_templates SET group_id = NULL WHERE id = $1", [
       Ecto.UUID.dump!(template_id)
     ])
+  end
+
+  defp deliver_social_posts do
+    AshOban.Test.schedule_and_run_triggers(SocialPost,
+      drain_queues?: true,
+      with_scheduled: true,
+      with_recursion: true
+    )
+  end
+
+  defp announcements_of(huddl) do
+    SocialPost
+    |> Ash.Query.filter(huddl_id == ^huddl.id)
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.occasion)
   end
 
   defp huddlz_of(group) do

@@ -65,6 +65,17 @@ defmodule HuddlzWeb.SitemapControllerTest do
         )
       )
 
+    # A one-off of another group whose row names that series is a one-off
+    # here too: only a series of a huddl's own group makes it a recurring date.
+    other_host = generate(user())
+    other_group = generate(group(actor: other_host, is_public: true))
+
+    naming_the_series =
+      generate(
+        huddl(group_id: other_group.id, actor: other_host, date: Date.add(eastern_today(), 365))
+      )
+      |> Ash.Seed.update!(%{huddl_template_id: near.huddl_template_id})
+
     assert {:ok, :ok} = Sitemaps.refresh()
     entries = sitemap_entries()
     assert Map.has_key?(entries, "#{HuddlzWeb.Endpoint.url()}/groups/#{group.slug}")
@@ -74,6 +85,7 @@ defmodule HuddlzWeb.SitemapControllerTest do
     end
 
     refute Map.has_key?(entries, huddl_url(group, later))
+    assert Map.has_key?(entries, huddl_url(other_group, naming_the_series))
   end
 
   test "lastmod changes for content edits but not reminder delivery" do

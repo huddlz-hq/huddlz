@@ -90,6 +90,34 @@ defmodule HuddlzWeb.HuddlLive.AnotherGroupsSeriesTest do
     |> refute_has("label", text: "Repeat until")
   end
 
+  test "deleting it says nothing of other dates", %{
+    conn: conn,
+    owner: owner,
+    group: group,
+    in_series: in_series
+  } do
+    draft =
+      generate(
+        huddl(
+          title: "Friday retro",
+          group_id: group.id,
+          actor: owner,
+          event_type: :virtual,
+          virtual_link: "https://meet.example.com/retro",
+          draft: true
+        )
+      )
+      |> Ash.Seed.update!(%{huddl_template_id: in_series.huddl_template_id})
+
+    conn
+    |> login(owner)
+    |> visit(~p"/groups/#{group.slug}/huddlz/#{draft.id}")
+    |> click_button("Delete huddl")
+    |> assert_has("#delete-huddl-modal", text: "Delete this huddl?")
+    |> refute_has("#delete-huddl-modal", text: "occurrence")
+    |> refute_has("#delete-huddl-modal", text: "series")
+  end
+
   test "copying it says nothing of a series", %{
     conn: conn,
     owner: owner,

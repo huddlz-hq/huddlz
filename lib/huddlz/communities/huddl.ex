@@ -637,8 +637,9 @@ defmodule Huddlz.Communities.Huddl do
       `authorize?: false` after authorizing the series edit.
 
       A series belongs to one group, so the read is held to the group of the
-      huddl being edited: whatever its series is, the edit never reaches
-      another group's huddlz.
+      huddl being edited and to huddlz that are in that series: whatever id
+      the edited huddl's row names, the read never reaches another group's
+      huddlz, nor a one-off whose row names the same series.
       """
 
       argument :huddl_template_id, :uuid, allow_nil?: false
@@ -648,6 +649,7 @@ defmodule Huddlz.Communities.Huddl do
       filter expr(
                huddl_template_id == ^arg(:huddl_template_id) and
                  group_id == ^arg(:group_id) and
+                 in_series and
                  starts_at > ^arg(:starting_after)
              )
     end
@@ -1238,6 +1240,14 @@ defmodule Huddlz.Communities.Huddl do
   end
 
   calculations do
+    calculate :in_series, :boolean do
+      description "Whether the huddl is part of a recurring series of its own group."
+
+      # Asked of the series, never of the id on the huddl's row: a row can
+      # name a series its group does not have, and that huddl is a one-off.
+      calculation expr(exists(huddl_template, true))
+    end
+
     calculate :attendance_state, :string do
       public? true
       description "The current caller's attendance: none, waitlisted, or confirmed"
