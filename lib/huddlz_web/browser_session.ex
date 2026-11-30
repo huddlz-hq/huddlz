@@ -16,11 +16,29 @@ defmodule HuddlzWeb.BrowserSession do
 
       :stale ->
         conn
-        |> disconnect_live_views()
-        |> finalize_impersonation()
+        |> end_stale_viewing()
         |> assign(:current_user, nil)
     end
   end
+
+  # The viewing ended somewhere else. Its token is revoked and the session
+  # emptied, but the administrator's own saved token is only dropped, never
+  # revoked: when the viewing was stopped in this browser, that token is the
+  # sign-in the stop has just restored, and a request already on its way with
+  # the old cookie must not end it. With nobody loaded the viewing's token is
+  # already dead, so the session is left as it is and no cookie is written
+  # over the restored one.
+  defp end_stale_viewing(%{assigns: %{current_user: %User{}}} = conn) do
+    revoke(get_session(conn, :user_token))
+
+    conn
+    |> disconnect_live_views()
+    |> delete_session(:impersonation_id)
+    |> delete_session(:impersonator_token)
+    |> delete_session(:user_token)
+  end
+
+  defp end_stale_viewing(conn), do: conn
 
   @doc """
   The session's person, marked with the impersonation the session carries.

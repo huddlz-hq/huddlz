@@ -62,12 +62,27 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
       refute get_session(conn, :impersonator_token)
       refute get_session(conn, :impersonation_id)
 
-      for token <- [target_token, admin_token] do
-        assert Tokens.token_revoked?(Token, token)
-      end
+      assert Tokens.token_revoked?(Token, target_token)
+      # The administrator's own sign-in is dropped from the session, not ended.
+      refute Tokens.token_revoked?(Token, admin_token)
 
       conn = conn |> recycle() |> get(~p"/profile/api-keys")
       assert redirected_to(conn) =~ "/sign-in"
+    end
+
+    test "leaves the restored sign-in alone when a request was already on its way at the stop",
+         ctx do
+      admin_token = get_session(ctx.conn, :impersonator_token)
+      stopped = ctx.conn |> recycle() |> delete(~p"/admin/impersonations/current")
+      assert get_session(stopped, :user_token) == admin_token
+
+      # Sent before the stop, so it still carries the viewing's cookie.
+      late = ctx.conn |> recycle() |> get(~p"/help")
+      refute late.assigns[:current_user]
+      refute Tokens.token_revoked?(Token, admin_token)
+
+      conn = stopped |> recycle() |> get(~p"/admin/users")
+      assert conn.assigns.current_user.id == ctx.admin.id
     end
 
     test "sends an open page to sign in when it moves on", ctx do
