@@ -70,8 +70,10 @@ Feature: Group Image Management
     And the cover slot still offers to browse for another
 
     Examples:
-      | picture                    | reason                                   |
-      | test/fixtures/cut_short.jpg | That file could not be read as an image. |
+      | picture                            | reason                                                                    |
+      | test/fixtures/cut_short.jpg        | That file could not be read as an image.                                  |
+      | test/fixtures/too_many_pixels.png  | That picture is too big. Choose one with 50 megapixels or fewer in total. |
+      | test/fixtures/too_many_frames.webp | That animation is too long. Choose one with 300 frames or fewer.          |
 
   Scenario: A file that is not an image is refused inside the cover slot and the form stays usable
     Given I am signed in as "group-image-owner@example.com"

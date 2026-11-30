@@ -20,6 +20,7 @@ defmodule Huddlz.Storage.Changes.PersistUpload do
   use Ash.Resource.Change
 
   alias Ash.Resource.Info
+  alias Huddlz.Storage.ImageUpload
 
   @impl true
   def change(changeset, opts, _context) do
@@ -99,6 +100,11 @@ defmodule Huddlz.Storage.Changes.PersistUpload do
   defp format_error(reason) when is_binary(reason), do: reason
   defp format_error(:invalid_extension), do: "Invalid file type. Allowed: JPG, PNG, WebP"
   defp format_error(:invalid_image), do: "That file could not be read as an image."
+  defp format_error(:too_large), do: "File too large. Maximum size: 5MB"
+
+  defp format_error(budget) when budget in [:too_many_pixels, :too_many_frames],
+    do: ImageUpload.budget_message(budget)
+
   defp format_error(:enoent), do: "Uploaded file is missing or unreadable"
   defp format_error({:image_processing_failed, _}), do: "Could not process image"
   defp format_error({:request_failed, _}), do: "Upload failed; please try again"

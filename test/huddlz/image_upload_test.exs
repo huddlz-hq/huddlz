@@ -10,6 +10,8 @@ defmodule Huddlz.ImageUploadTest do
   alias Huddlz.Storage
   alias Huddlz.Storage.{GroupImages, HuddlCoverImages, HuddlPhotos, ImageUpload, ProfilePictures}
   alias Vix.Vips.Image, as: VipsImage
+  alias Vix.Vips.MutableImage
+  alias Vix.Vips.Operation
 
   for {storage, action} <- [
         {ProfilePictures, :store},
@@ -196,6 +198,142 @@ defmodule Huddlz.ImageUploadTest do
 
         assert {:error, :invalid_image} = apply(unquote(storage), unquote(action), args),
                "a #{extension} with #{damage} was accepted"
+      end
+
+      refute_received {:stored, _path, _type}
+    end
+  end
+
+  @entry_points [
+    {ProfilePictures, :store, ["owner"]},
+    {GroupImages, :store, ["owner"]},
+    {GroupImages, :store_pending, []},
+    {HuddlCoverImages, :store, ["owner"]},
+    {HuddlCoverImages, :store_pending, []},
+    {HuddlPhotos, :store, ["owner"]}
+  ]
+
+  describe "decoding budgets" do
+    # The fixtures are a few kilobytes each and decode to more than the budget:
+    # 8000x6500 pixels, 301 frames, and four 4000x3300 frames.
+    for {fixture, type, reason} <- [
+          {"too_many_pixels.png", "image/png", :too_many_pixels},
+          {"too_many_frames.webp", "image/webp", :too_many_frames},
+          {"too_many_frame_pixels.webp", "image/webp", :too_many_pixels}
+        ] do
+      @tag :tmp_dir
+      test "#{fixture} is refused at every entry point before anything is stored", %{
+        tmp_dir: tmp_dir
+      } do
+        keep_stored_files(tmp_dir)
+        source = Path.join("test/fixtures", unquote(fixture))
+        assert File.stat!(source).size < 20_000
+
+        for {storage, action, owner_args} <- @entry_points do
+          args = [source, unquote(fixture), unquote(type)] ++ owner_args
+          assert {:error, unquote(reason)} = apply(storage, action, args)
+        end
+
+        refute_received {:stored, _path, _type}
+      end
+    end
+
+    @tag :tmp_dir
+    test "a picture or animation exactly on a budget is stored", %{tmp_dir: tmp_dir} do
+      keep_stored_files(tmp_dir)
+
+      # 7071 squared is the largest square under fifty million pixels.
+      square = Path.join(tmp_dir, "square.png")
+      Image.write!(Image.new!(7071, 7071, bands: 1), square)
+      assert {:ok, _stored} = HuddlPhotos.store(square, "square.png", "image/png", "owner")
+
+      wider = Path.join(tmp_dir, "wider.png")
+      Image.write!(Image.new!(7072, 7071, bands: 1), wider)
+
+      assert {:error, :too_many_pixels} =
+               HuddlPhotos.store(wider, "wider.png", "image/png", "owner")
+
+      longest = Path.join(tmp_dir, "longest.webp")
+      File.write!(longest, animation(300))
+      assert {:ok, stored} = HuddlPhotos.store(longest, "longest.webp", "image/webp", "owner")
+      kept = Image.open!(Path.join(tmp_dir, Path.basename(stored.storage_path)), pages: :all)
+      assert Image.pages(kept) == 300
+    end
+
+    @tag :tmp_dir
+    test "an animation over the frame budget is stored as a still when declared as one", %{
+      tmp_dir: tmp_dir
+    } do
+      keep_stored_files(tmp_dir)
+
+      assert {:ok, stored} =
+               HuddlPhotos.store(
+                 "test/fixtures/too_many_frames.webp",
+                 "still.webp",
+                 "image/png",
+                 "owner"
+               )
+
+      assert stored_loader(tmp_dir, stored.storage_path) == "pngload"
+    end
+
+    defp animation(frames) do
+      # Neighbouring frames differ, or the encoder would merge them.
+      shades = for frame <- 1..frames, do: Image.new!(2, 2, color: [rem(frame * 37, 255), 0, 0])
+      {:ok, strip} = Operation.arrayjoin(shades, across: 1)
+
+      {:ok, paged} =
+        VipsImage.mutate(strip, &MutableImage.set(&1, "page-height", :gint, 2))
+
+      Image.write!(paged, :memory, suffix: ".webp")
+    end
+  end
+
+  describe "the stored size limit" do
+    # Noise saved at a low quality grows when it is written at a higher one.
+    defp noisy_jpeg(path, width, height) do
+      {:ok, noise} = Operation.gaussnoise(width, height, sigma: 60.0, mean: 128.0)
+      {:ok, bytes} = Operation.cast(noise, :VIPS_FORMAT_UCHAR)
+      Image.write!(Image.join_bands!([bytes, bytes, bytes]), path, quality: 30)
+    end
+
+    @tag :tmp_dir
+    test "a picture that would outgrow the limit is written at a lower quality to fit", %{
+      tmp_dir: tmp_dir
+    } do
+      keep_stored_files(tmp_dir)
+      source = Path.join(tmp_dir, "grows.jpg")
+      noisy_jpeg(source, 3600, 2400)
+      assert File.stat!(source).size < 5_000_000
+
+      {:ok, at_full_quality} =
+        ImageProcessing.create_original(File.read!(source), "image/jpeg")
+
+      assert byte_size(at_full_quality) > 5_242_880
+
+      for {storage, action, owner_args} <- @entry_points do
+        args = [source, "grows.jpg", "image/jpeg"] ++ owner_args
+        assert {:ok, stored} = apply(storage, action, args)
+        assert stored.size_bytes <= storage.max_file_size()
+        kept = Path.join(tmp_dir, Path.basename(stored.storage_path))
+        assert File.stat!(kept).size == stored.size_bytes
+        assert Image.shape(Image.open!(kept)) == {3600, 2400, 3}
+      end
+    end
+
+    @tag :tmp_dir
+    test "a picture that cannot be written within the limit is refused unstored", %{
+      tmp_dir: tmp_dir
+    } do
+      keep_stored_files(tmp_dir)
+      source = Path.join(tmp_dir, "outgrows.jpg")
+      noisy_jpeg(source, 4800, 3200)
+      assert File.stat!(source).size < 5_000_000
+
+      for {storage, action, owner_args} <- @entry_points do
+        args = [source, "outgrows.jpg", "image/jpeg"] ++ owner_args
+        assert {:error, reason} = apply(storage, action, args)
+        assert reason in [:too_large, "File too large. Maximum size: 5MB"]
       end
 
       refute_received {:stored, _path, _type}

@@ -24,6 +24,40 @@ defmodule HuddlzWeb.Api.UploadRefusalTest do
               "That file could not be read as an image."}
   end
 
+  test "a picture with more pixels than the budget", %{conn: conn} do
+    message = "That picture is too big. Choose one with 50 megapixels or fewer in total."
+
+    assert refusals(conn, "test/fixtures/too_many_pixels.png", "big.png", "image/png") ==
+             {message, message}
+  end
+
+  test "an animation with more frames than the budget", %{conn: conn} do
+    message = "That animation is too long. Choose one with 300 frames or fewer."
+
+    assert refusals(conn, "test/fixtures/too_many_frames.webp", "long.webp", "image/webp") ==
+             {message, message}
+  end
+
+  @tag :tmp_dir
+  test "a huddl cover over the size limit", %{tmp_dir: tmp_dir} do
+    owner = generate(user())
+    group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
+    huddl = generate(huddl(group_id: group.id, creator_id: owner.id, actor: owner))
+
+    path = Path.join(tmp_dir, "huge.jpg")
+    File.write!(path, :binary.copy(<<0>>, 5_000_001))
+    upload = %Plug.Upload{path: path, filename: "huge.jpg", content_type: "image/jpeg"}
+
+    assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+             Huddlz.Communities.HuddlCoverImage
+             |> Ash.Changeset.for_create(:upload, %{file: upload, huddl_id: huddl.id},
+               actor: owner
+             )
+             |> Ash.create()
+
+    assert Exception.message(error) =~ "File too large. Maximum size: 5MB"
+  end
+
   # The message JSON:API and GraphQL each give for the same refused profile picture.
   defp refusals(conn, path, filename, content_type) do
     conn = authenticated_conn(conn, generate(user()))

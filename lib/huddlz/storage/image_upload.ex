@@ -5,6 +5,10 @@ defmodule Huddlz.Storage.ImageUpload do
 
   The declared type chooses the format the original is written in, and the stored
   extension follows that format, whatever the filename says.
+
+  Nothing is stored for a picture over a decoding budget (see
+  `Huddlz.ImageProcessing`) or one whose re-encoded original is over the size
+  limit the upload itself was held to.
   """
   alias Huddlz.ImageProcessing
   alias Huddlz.Storage
@@ -19,6 +23,16 @@ defmodule Huddlz.Storage.ImageUpload do
   def validate_file_type(_), do: {:error, "Invalid file type. Allowed: JPG, PNG, WebP"}
   def validate_file_size(size) when size <= @max_file_size, do: :ok
   def validate_file_size(_), do: {:error, :too_large}
+
+  @doc "What to tell someone whose picture is over a decoding budget."
+  def budget_message(:too_many_pixels) do
+    megapixels = div(ImageProcessing.max_pixels(), 1_000_000)
+    "That picture is too big. Choose one with #{megapixels} megapixels or fewer in total."
+  end
+
+  def budget_message(:too_many_frames) do
+    "That animation is too long. Choose one with #{ImageProcessing.max_frames()} frames or fewer."
+  end
 
   def thumbnail_path(path), do: String.replace(path, ~r/\.\w+$/, "_thumb.jpg")
 
@@ -35,7 +49,9 @@ defmodule Huddlz.Storage.ImageUpload do
          {:ok, %{size: size}} <- File.stat(source),
          :ok <- validate_size.(size),
          {:ok, binary} <- File.read(source),
-         {:ok, original, preview} <- prepare_images(binary, type, thumbnail),
+         {:ok, original} <- encode_original(binary, type, validate_size),
+         :ok <- validate_size.(byte_size(original)),
+         {:ok, preview} <- readable(thumbnail.(binary)),
          {:ok, extension} <- ImageProcessing.extension(type),
          destination = Path.rootname(destination) <> extension,
          {:ok, _} <- put_binary(original, destination, type) do
@@ -49,14 +65,17 @@ defmodule Huddlz.Storage.ImageUpload do
       else: {:error, :invalid_extension}
   end
 
-  defp prepare_images(binary, type, thumbnail) do
-    with {:ok, original} <- ImageProcessing.create_original(binary, type),
-         {:ok, preview} <- thumbnail.(binary) do
-      {:ok, original, preview}
-    else
-      {:error, _} -> {:error, :invalid_image}
-    end
+  defp encode_original(binary, type, validate_size) do
+    readable(ImageProcessing.create_original(binary, type, &(validate_size.(&1) == :ok)))
   end
+
+  # A budget refusal keeps its reason; anything else that could not be read is not a picture.
+  defp readable({:ok, _} = encoded), do: encoded
+
+  defp readable({:error, budget}) when budget in [:too_many_pixels, :too_many_frames],
+    do: {:error, budget}
+
+  defp readable({:error, _}), do: {:error, :invalid_image}
 
   defp save_thumbnail(binary, destination, size) do
     path = thumbnail_path(destination)

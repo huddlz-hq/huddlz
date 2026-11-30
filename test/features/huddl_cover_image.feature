@@ -46,8 +46,10 @@ Feature: Huddl Image Management
     Then the cover slot says "<reason>"
 
     Examples:
-      | picture                    | reason                                   |
-      | test/fixtures/cut_short.jpg | That file could not be read as an image. |
+      | picture                            | reason                                                                    |
+      | test/fixtures/cut_short.jpg        | That file could not be read as an image.                                  |
+      | test/fixtures/too_many_pixels.png  | That picture is too big. Choose one with 50 megapixels or fewer in total. |
+      | test/fixtures/too_many_frames.webp | That animation is too long. Choose one with 300 frames or fewer.          |
 
   Scenario: Creating a huddl with its own image
     Given a public group "Cover Image Tech Meetup" exists with owner "owner+huddl-cover-image@example.com"

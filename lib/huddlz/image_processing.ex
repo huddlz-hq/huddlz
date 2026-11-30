@@ -5,6 +5,18 @@ defmodule Huddlz.ImageProcessing do
   A picture is read only when its leading bytes mark it as a JPEG, PNG or WebP,
   and only by that format's own loader, so no other loader libvips ships is
   reachable from an upload.
+
+  A few kilobytes can describe billions of pixels, so every picture is measured
+  from its header, which libvips reads without decoding, and refused before any
+  pixel is decoded if it is over a budget:
+
+    * 50 megapixels in all, counting every frame that will be decoded. That
+      admits the 48 and 50 megapixel photos phones take and keeps one decode to
+      150 MB of 8-bit RGB (200 MB with transparency), which libvips holds in a
+      temporary file instead of memory once it passes 100 MB.
+    * 300 frames, a ten second loop at 30 frames a second. Each frame is turned
+      upright on its own, so a long run of tiny frames costs time the pixel
+      budget does not count.
   """
 
   alias Vix.Vips.Image, as: VipsImage
@@ -14,7 +26,19 @@ defmodule Huddlz.ImageProcessing do
   @banner_width 1280
   @banner_height 720
 
+  @max_pixels 50_000_000
+  @max_frames 300
+
+  # The full-size picture is written at the first of these that fits.
+  @original_qualities [92, 84, 76]
+
   @suffixes %{"image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp"}
+
+  @doc "The most pixels a picture may decode to, counting every frame decoded."
+  def max_pixels, do: @max_pixels
+
+  @doc "The most frames an animation may have when all of them are kept."
+  def max_frames, do: @max_frames
 
   @doc "The extension a picture written as `type` is stored under."
   def extension(type), do: Map.fetch(@suffixes, type)
@@ -22,16 +46,37 @@ defmodule Huddlz.ImageProcessing do
   @doc """
   Encodes the full-size picture as `type`, whatever format the source is in, with
   its orientation baked in and camera metadata removed.
+
+  A picture saved at a low quality grows when it is written at a higher one, so
+  `fits?` is asked about each encoding's size in bytes and the quality is lowered
+  until it agrees. PNG is lossless and is written once. When nothing fits, the
+  smallest encoding is returned for the caller to refuse.
+
+  Returns `{:error, :too_many_pixels}` or `{:error, :too_many_frames}` for a
+  picture over a decoding budget.
   """
-  def create_original(binary, type) do
+  def create_original(binary, type, fits? \\ fn _bytes -> true end) do
     with {:ok, suffix} <- extension(type),
          {:ok, upright} <- upright_original(binary, type) do
-      encode(upright, suffix, 92)
+      encode_to_fit(upright, suffix, fits?)
     else
       :error -> {:error, :unsupported_type}
       {:error, _} = error -> error
     end
   end
+
+  defp encode_to_fit(image, ".png", _fits?), do: encode(image, ".png", 92)
+
+  defp encode_to_fit(image, suffix, fits?) do
+    Enum.reduce_while(@original_qualities, nil, fn quality, _larger ->
+      image |> encode(suffix, quality) |> keep_if_fitting(fits?)
+    end)
+  end
+
+  defp keep_if_fitting({:ok, encoded} = smallest, fits?),
+    do: if(fits?.(byte_size(encoded)), do: {:halt, smallest}, else: {:cont, smallest})
+
+  defp keep_if_fitting({:error, _} = error, _fits?), do: {:halt, error}
 
   # Preserve all frames only when both the source and destination support animation.
   defp upright_original(<<"RIFF", _size::32, "WEBP", _::binary>> = binary, "image/webp") do
@@ -61,7 +106,23 @@ defmodule Huddlz.ImageProcessing do
 
   defp load(_binary, _frames), do: {:error, :unsupported_format}
 
-  defp loaded({:ok, {image, _flags}}), do: {:ok, image}
+  # Loading reads the header alone, so the budgets are checked before any decoding.
+  defp loaded({:ok, {image, _flags}}) do
+    height = VipsImage.height(image)
+
+    frames =
+      case VipsImage.header_value(image, "page-height") do
+        {:ok, frame_height} -> div(height, frame_height)
+        {:error, _} -> 1
+      end
+
+    cond do
+      frames > @max_frames -> {:error, :too_many_frames}
+      VipsImage.width(image) * height > @max_pixels -> {:error, :too_many_pixels}
+      true -> {:ok, image}
+    end
+  end
+
   defp loaded({:error, _} = error), do: error
 
   defp autorotate(image) do

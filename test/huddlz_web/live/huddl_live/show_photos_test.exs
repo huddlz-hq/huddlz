@@ -199,7 +199,11 @@ defmodule HuddlzWeb.HuddlLive.ShowPhotosTest do
     end
 
     for {picture, reason} <- [
-          {"test/fixtures/cut_short.jpg", "Choose a JPG, PNG, or WebP image."}
+          {"test/fixtures/cut_short.jpg", "Choose a JPG, PNG, or WebP image."},
+          {"test/fixtures/too_many_pixels.png",
+           "That picture is too big. Choose one with 50 megapixels or fewer in total."},
+          {"test/fixtures/too_many_frames.webp",
+           "That animation is too long. Choose one with 300 frames or fewer."}
         ] do
       test "names #{picture} with the reason it cannot be kept", %{
         conn: conn,
