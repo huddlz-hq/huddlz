@@ -51,10 +51,12 @@ defmodule Huddlz.Communities.ReleaseSpots do
   """
   @spec release_members_only_in_group(User.t(), Ecto.UUID.t(), keyword()) :: [HuddlAttendee.t()]
   def release_members_only_in_group(%User{id: user_id} = user, group_id, opts) do
-    # The group's own visibility is read once, on its locked row, so every
-    # spot is judged by the same answer even if the group is being opened or
-    # closed at the same moment.
-    case locked_group(group_id) do
+    # The group's own visibility is read once, so every spot is judged by the
+    # same answer even if the group is being opened or closed at the same
+    # moment. The group's row is deliberately left unlocked: leaving, role
+    # changes and RSVPs all reach the group and its huddlz in their own
+    # order, and a lock here would set them against each other.
+    case group_visibility(group_id) do
       nil ->
         []
 
@@ -73,11 +75,11 @@ defmodule Huddlz.Communities.ReleaseSpots do
     end
   end
 
-  defp locked_group(group_id) do
+  defp group_visibility(group_id) do
     Group
     |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
     |> Ash.Query.filter(id == ^group_id)
-    |> Ash.Query.lock("FOR UPDATE")
+    |> Ash.Query.select([:id, :is_public])
     |> Ash.read_one!()
   end
 
