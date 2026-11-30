@@ -70,7 +70,8 @@ defmodule HuddlzWeb.HuddlLive do
       sort: :soonest,
       huddls: [],
       groups: [],
-      page_info: %{total_pages: 1, current_page: 1, total_count: 0}
+      page_info: %{total_pages: 1, current_page: 1, total_count: 0},
+      noindex?: false
     )
   end
 
@@ -130,6 +131,7 @@ defmodule HuddlzWeb.HuddlLive do
     socket
     |> assign(:search_ref, ref)
     |> assign(:results_loading?, true)
+    |> assign(:noindex?, false)
     |> start_async({:search, ref, page}, fn -> search_results(input, page) end)
   end
 
@@ -172,7 +174,11 @@ defmodule HuddlzWeb.HuddlLive do
     {:noreply,
      socket
      |> assign(huddls: [], groups: [], page_info: empty_page_info())
-     |> assign(results_loading?: false, search_ref: nil)}
+     |> assign(
+       results_loading?: false,
+       search_ref: nil,
+       noindex?: false
+     )}
   end
 
   def handle_async({:search, _stale_ref, _page}, _result, socket), do: {:noreply, socket}
@@ -406,8 +412,9 @@ defmodule HuddlzWeb.HuddlLive do
   defp put_scope(params, :huddlz), do: params
   defp put_scope(params, :groups), do: [{"scope", "groups"} | params]
 
-  defp perform_search(socket, page),
-    do: assign(socket, search_results(search_input(socket.assigns), page))
+  defp perform_search(socket, page) do
+    assign(socket, search_results(search_input(socket.assigns), page))
+  end
 
   defp search_results(%{scope: :huddlz} = assigns, page) do
     offset = (page - 1) * @page_size
@@ -426,14 +433,20 @@ defmodule HuddlzWeb.HuddlLive do
         do: Map.put(page_info, :current_page, div(offset, @page_size) + 1),
         else: page_info
 
-    %{huddls: Enum.zip(huddls, distances), groups: [], page_info: page_info}
+    %{
+      huddls: Enum.zip(huddls, distances),
+      groups: [],
+      page_info: page_info,
+      noindex?:
+        match?({:ok, %{count: 0, results: []}}, main_page) and public_filtered_search?(assigns)
+    }
   end
 
   defp search_results(%{scope: :groups} = assigns, page) do
     {groups, total} = list_groups(assigns, page, assigns[:current_user])
 
     page_info =
-      if total > 0 do
+      if is_integer(total) and total > 0 do
         %{
           total_pages: ceil(total / @page_size),
           current_page: page,
@@ -443,7 +456,12 @@ defmodule HuddlzWeb.HuddlLive do
         empty_page_info()
       end
 
-    %{huddls: [], groups: groups, page_info: page_info}
+    %{
+      huddls: [],
+      groups: groups,
+      page_info: page_info,
+      noindex?: total === 0 and groups == [] and public_filtered_search?(assigns)
+    }
   end
 
   defp empty_page_info, do: %{total_pages: 1, current_page: 1, total_count: 0}
@@ -519,11 +537,11 @@ defmodule HuddlzWeb.HuddlLive do
            ]
          ) do
       {:ok, %{results: results, count: count}} ->
-        {results, count || 0}
+        {results, count}
 
       {:error, reason} ->
         Logger.warning("HuddlLive group search failed: #{inspect(reason)}")
-        {[], 0}
+        {[], nil}
     end
   end
 
@@ -1000,6 +1018,19 @@ defmodule HuddlzWeb.HuddlLive do
   defp any_filter_active?(assigns) do
     not is_nil(assigns.search_query) or not is_nil(assigns.event_type_filter) or
       assigns.date_filter != "upcoming" or assigns.location_active or assigns.sort != :soonest
+  end
+
+  defp public_filtered_search?(assigns) do
+    is_nil(assigns.current_user) and assigns.yours == :all and narrowing_filter_active?(assigns)
+  end
+
+  defp narrowing_filter_active?(%{scope: :groups} = assigns) do
+    not is_nil(assigns.search_query) or assigns.location_active
+  end
+
+  defp narrowing_filter_active?(%{scope: :huddlz} = assigns) do
+    not is_nil(assigns.search_query) or not is_nil(assigns.event_type_filter) or
+      assigns.date_filter in ["this_week", "this_month", "past"] or assigns.location_active
   end
 
   # The empty state carries its own "Clear filters" action, so the meta line
