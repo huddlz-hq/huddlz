@@ -1381,5 +1381,12 @@ defmodule Huddlz.Communities.Huddl do
       sort inserted_at: :desc
       filter expr(is_nil(deleted_at))
     end
+
+    # The address book is readable only by the people who run the group. A
+    # huddl still names its own place to everyone who can see the huddl.
+    first :location_name, :group_location, :name do
+      description "The name of the address book location this huddl meets at"
+      authorize? false
+    end
   end
 end
