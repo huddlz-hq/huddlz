@@ -88,7 +88,8 @@ defmodule SearchIndexingSteps do
              "Expected #{path} to remain indexable"
 
       assert Floki.find(doc, "head meta[name='robots']") == []
-      assert html =~ context.sitemap_huddl.title
+      detail_path = "/groups/#{context.sitemap_group.slug}/huddlz/#{context.sitemap_huddl.id}"
+      assert detail_path in Floki.attribute(doc, "a", "href")
     end
 
     :ok
@@ -121,7 +122,7 @@ defmodule SearchIndexingSteps do
              "Expected #{path} to remain indexable"
 
       assert Floki.find(doc, "head meta[name='robots']") == []
-      assert html =~ to_string(context.sitemap_group.name)
+      assert "/groups/#{context.sitemap_group.slug}" in Floki.attribute(doc, "a", "href")
     end
 
     :ok

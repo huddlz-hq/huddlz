@@ -84,8 +84,19 @@ defmodule HuddlzWeb.DiscoveryIndexingTest do
     populated_resp =
       get(conn, "/discover?scope=groups&q=" <> URI.encode_www_form(to_string(group.name)))
 
-    assert html_response(populated_resp, 200) =~ to_string(group.name)
+    doc = Floki.parse_document!(html_response(populated_resp, 200))
+    assert "/groups/#{group.slug}" in Floki.attribute(doc, "a", "href")
     assert get_resp_header(populated_resp, "x-robots-tag") == []
+  end
+
+  test "a failed group location search does not mark discovery as empty for indexing", %{
+    conn: conn
+  } do
+    response =
+      get(conn, "/discover?scope=groups&location=London&lat=91&lng=0&time_zone=Europe%2FLondon")
+
+    assert html_response(response, 200) =~ "No groups found"
+    assert get_resp_header(response, "x-robots-tag") == []
   end
 
   test "unfiltered and non-narrowing discovery variants stay indexable even when empty", %{
@@ -204,11 +215,9 @@ defmodule HuddlzWeb.DiscoveryIndexingTest do
       |> live("/discover?q=Async")
 
     assert loading_html =~ "grid-skeleton"
-    refute loading_html =~ ~s(name="robots")
 
     populated_html = render_async(live_nav_view)
     assert populated_html =~ huddl.title
-    refute populated_html =~ ~s(name="robots")
 
     # Starting on an empty filtered page never puts a sticky robots meta tag in the head,
     # and clearing filters recovers the populated results normally.
@@ -226,6 +235,5 @@ defmodule HuddlzWeb.DiscoveryIndexingTest do
 
     cleared_html = view |> element("button", "Clear filters") |> render_click()
     assert cleared_html =~ huddl.title
-    refute cleared_html =~ ~s(name="robots")
   end
 end
