@@ -15,14 +15,25 @@ parameter, including scope, search, location, date, sort, and pagination. This
 conservative policy also retains unknown parameters rather than assuming they
 are disposable. Different pages and filters are not collapsed onto unfiltered
 results or page one. Existing out-of-range page handling remains in place.
-This change does not introduce a noindex policy for search results.
+
+Direct anonymous HTTP 200 discovery responses that succeed with zero matching
+results under a narrowing filter send `X-Robots-Tag: noindex` so search engines
+do not treat empty filtered searches as soft 404s. In the default `huddlz`
+scope, narrowing filters are text search (`q`), event type (`event_type`),
+narrowing date windows (`this_week`, `this_month`, `past`), and active location
+(`lat`, `lng`, and a canonical `time_zone`). In `scope=groups`, narrowing
+filters are text search (`q`) and active location. Populated searches, ordinary
+unfiltered `/discover` and `/discover?scope=groups` (even when empty),
+non-narrowing variants (such as `sort=newest`, `date_filter=all`, blank queries,
+or unknown parameters), redirects, loading defaults, failed queries, and
+authenticated views do not send `X-Robots-Tag: noindex`.
 
 Account access responses (sign-in, registration, password reset, email
 confirmation and suspension) send `X-Robots-Tag: noindex`, including variants
 with `return_to` parameters or tokens. Crawlers may still follow their links.
-The header is scoped to the account routes, so public discovery, group and
-huddl responses remain eligible for indexing. Using a response header avoids
-retaining a noindex meta tag in the root head during LiveView navigation.
+Populated public discovery, unfiltered discovery, group, and huddl responses
+remain eligible for indexing. Using a response header avoids retaining a noindex
+meta tag in the root head during LiveView navigation.
 
 Private groups, members-only huddlz, and drafts do not receive
 public canonical links, even when an authorized viewer can access them.
