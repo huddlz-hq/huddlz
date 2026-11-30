@@ -5,13 +5,20 @@ defmodule Huddlz.Notifications.HuddlAccess do
   """
 
   alias Huddlz.Communities
-  alias Huddlz.Communities.Huddl
 
+  @doc """
+  The huddl as its recipient sees it, for the emails that are rebuilt from the
+  current row. Read as the recipient: a read with no actor finds only huddlz
+  anyone can open, so it would never find a members-only one. Raises when the
+  recipient cannot open the huddl.
+  """
   def for_recipient!(id, user) do
-    # Notification metadata remains available for queued confirmations and reminders,
-    # but private access must be resolved through the recipient's current permissions.
-    huddl = Ash.get!(Huddl, id, authorize?: false, load: [:group])
-    %{huddl | virtual_link: virtual_link(id, user)}
+    huddl =
+      id
+      |> Communities.get_huddl!(actor: user, load: :visible_virtual_link)
+      |> Ash.load!(:group, authorize?: false)
+
+    %{huddl | virtual_link: huddl.visible_virtual_link}
   end
 
   def virtual_link(id, user) when is_binary(id) do
