@@ -8,6 +8,8 @@ defmodule AddressBookApiSteps do
 
   alias Huddlz.Communities.GroupLocation
 
+  require Ash.Query
+
   @address "412 Maple Street, Portland, OR"
 
   step "a {string} group with {string} saved in its address book",
@@ -46,7 +48,13 @@ defmodule AddressBookApiSteps do
 
   step "{string} renames that address book location to {string} through {string}",
        %{args: [viewer, name, api]} = context do
-    rename_entry(conn_for(context, viewer), context.address_book_entry.id, name, api)
+    response = rename_entry(conn_for(context, viewer), context.address_book_entry.id, name, api)
+
+    Map.merge(context, %{rename_response: response, address_book_api: api})
+  end
+
+  step "the rename is refused", context do
+    assert rename_refused?(context.address_book_api, context.rename_response)
 
     context
   end
@@ -65,11 +73,26 @@ defmodule AddressBookApiSteps do
     context
   end
 
-  step "the address book location is still named {string}", %{args: [name]} = context do
-    entry = Ash.get!(GroupLocation, context.address_book_entry.id, authorize?: false)
-    assert entry.name == name
+  step "the owner sees that address book location named {string}", %{args: [name]} = context do
+    owner = Map.fetch!(context.address_book_people, "the owner")
+
+    assert [%{name: ^name}] =
+             GroupLocation
+             |> Ash.Query.for_read(:by_group, %{group_id: context.address_book_group.id})
+             |> Ash.read!(actor: owner)
 
     context
+  end
+
+  # A member is answered as if the location were not there.
+  defp rename_refused?("JSON:API", response), do: response.status == 404
+
+  defp rename_refused?("GraphQL", response) do
+    case json_response(response, 200) do
+      %{"data" => %{"updateGroupLocation" => %{"result" => nil, "errors" => [_ | _]}}} -> true
+      %{"data" => %{"updateGroupLocation" => nil}, "errors" => [_ | _]} -> true
+      _renamed_or_malformed -> false
+    end
   end
 
   defp conn_for(_context, "a visitor"), do: build_conn()

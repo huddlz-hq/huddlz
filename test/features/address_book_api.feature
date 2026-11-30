@@ -33,7 +33,18 @@ Feature: A group's address book is for the people who run the group
   Scenario Outline: A member cannot change an address book location
     Given a "public" group with "Maple Street House" saved in its address book
     When "a member" renames that address book location to "Somewhere Else" through "<api>"
-    Then the address book location is still named "Maple Street House"
+    Then the rename is refused
+    And the owner sees that address book location named "Maple Street House"
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |
+
+  Scenario Outline: The owner renames an address book location
+    Given a "public" group with "Maple Street House" saved in its address book
+    When "the owner" renames that address book location to "Somewhere Else" through "<api>"
+    Then the owner sees that address book location named "Somewhere Else"
 
     Examples:
       | api      |
