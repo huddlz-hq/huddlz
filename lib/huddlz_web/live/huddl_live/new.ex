@@ -70,27 +70,29 @@ defmodule HuddlzWeb.HuddlLive.New do
   end
 
   defp assign_create_form(socket, group, user) do
-    tomorrow = Date.utc_today() |> Date.add(1)
-    default_time = ~T[14:00:00]
-
-    form =
-      AshPhoenix.Form.for_create(Huddl, :create,
-        domain: Huddlz.Communities,
-        actor: user,
-        params: %{
-          "group_id" => group.id,
-          "date" => Date.to_iso8601(tomorrow),
-          "start_time" => Time.to_iso8601(default_time) |> String.slice(0..4),
-          "duration_minutes" => "60"
-        }
-      )
-
     socket
     |> assign(:page_title, "Schedule a huddl")
     |> assign(:group, group)
-    |> assign(:form, to_form(form))
+    |> assign(:form, to_form(create_form(group, user, "form")))
     |> assign(:show_virtual_link, false)
     |> assign(:show_physical_location, true)
+  end
+
+  defp create_form(group, user, id) do
+    tomorrow = Date.utc_today() |> Date.add(1)
+    default_time = ~T[14:00:00]
+
+    AshPhoenix.Form.for_create(Huddl, :create,
+      domain: Huddlz.Communities,
+      actor: user,
+      id: id,
+      params: %{
+        "group_id" => group.id,
+        "date" => Date.to_iso8601(tomorrow),
+        "start_time" => Time.to_iso8601(default_time) |> String.slice(0..4),
+        "duration_minutes" => "60"
+      }
+    )
   end
 
   # `?copy=<huddl id>` fills the form from another huddl of this group. Nothing
@@ -153,7 +155,10 @@ defmodule HuddlzWeb.HuddlLive.New do
       })
 
     # Validating right away shows a removed location's error as the form opens.
-    form = AshPhoenix.Form.validate(socket.assigns.form.source, params)
+    form =
+      socket.assigns.group
+      |> create_form(socket.assigns.current_user, "form-#{source.id}")
+      |> AshPhoenix.Form.validate(params)
 
     if copies?(form, source) do
       {:ok,
@@ -188,6 +193,19 @@ defmodule HuddlzWeb.HuddlLive.New do
     end
   end
 
+  # After a reconnect the browser puts back what a form held, but only into
+  # a form with the same id, and it keeps a field it finds again under the
+  # same id. A copy's form and fields are named for the huddl it copies, so
+  # its details are never put back into a form that does not hold that copy.
+  defp form_id(nil), do: "huddl-form"
+  defp form_id(%Huddl{id: id}), do: "huddl-form-#{id}"
+
+  # The same line held on the server, whatever a browser sends: each form
+  # says which copy it is, and what it held is taken back only by the form
+  # holding that copy.
+  defp copy_token(nil), do: ""
+  defp copy_token(%Huddl{id: id}), do: id
+
   defp copies?(%AshPhoenix.Form{source: changeset}, %Huddl{id: id}),
     do: CopyFromHuddl.source_id(changeset) == id
 
@@ -219,7 +237,15 @@ defmodule HuddlzWeb.HuddlLive.New do
 
       <.copy_notice :if={@copy_source} source={@copy_source} />
 
-      <.form for={@form} id="huddl-form" phx-change="validate" phx-submit="save">
+      <.form
+        for={@form}
+        id={form_id(@copy_source)}
+        phx-change="validate"
+        phx-submit="save"
+        phx-auto-recover="recover"
+      >
+        <input type="hidden" name="copy" value={copy_token(@copy_source)} />
+
         <.cover_image_panel
           id="huddl-cover-upload"
           upload={@uploads.huddl_cover_image}
@@ -344,6 +370,17 @@ defmodule HuddlzWeb.HuddlLive.New do
   end
 
   @impl true
+  def handle_event("recover", %{"copy" => copy} = params, socket) do
+    if copy == copy_token(socket.assigns.copy_source) do
+      handle_event("validate", params, socket)
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("recover", _params, socket), do: {:noreply, socket}
+
+  @impl true
   def handle_event("validate", %{"form" => params}, socket) do
     params =
       params
@@ -418,7 +455,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
       case settle_copy(socket, updated) do
         %{assigns: %{leaving?: true}} = leaving -> leaving
-        kept -> FormFocus.first_error(kept, "huddl-form")
+        kept -> FormFocus.first_error(kept, form_id(kept.assigns.copy_source))
       end
     end
   end

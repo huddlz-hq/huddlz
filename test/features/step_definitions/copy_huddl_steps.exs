@@ -213,6 +213,24 @@ defmodule CopyHuddlSteps do
     context
   end
 
+  # What a browser sends after a reconnect: the fields of the form it was
+  # showing, here an open copy of that huddl.
+  step "my browser tries to put that huddl's copy back into it", context do
+    source = context.source
+
+    Phoenix.LiveViewTest.render_change(context.session.view, "recover", %{
+      "copy" => source.id,
+      "form" =>
+        Map.merge(copy_request(context), %{
+          "title" => source.title,
+          "description" => source.description,
+          "virtual_link" => source.virtual_link
+        })
+    })
+
+    context
+  end
+
   step "that form is submitted as a copy of that huddl", context do
     Phoenix.LiveViewTest.render_submit(context.session.view, "save", %{
       "form" => copy_request(context),

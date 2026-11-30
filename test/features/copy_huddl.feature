@@ -151,6 +151,12 @@ Feature: Copy a huddl
     Then I am told I cannot create huddlz for the group
     And the group has no new huddl
 
+  Scenario: What a copy's form held is not put back into a form without the copy
+    Given a group I help organize has an upcoming online huddl "Remote pairing hour"
+    When I open the new huddl form
+    And my browser tries to put that huddl's copy back into it
+    Then nothing from that huddl appears in the form
+
   Scenario: Copying a huddl with a 45-minute duration
     Given I organize a group with a 45-minute huddl
     When I visit that huddl and choose to copy it

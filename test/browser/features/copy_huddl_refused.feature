@@ -28,6 +28,22 @@ Feature: A copy that can no longer be made
     Then I am told that huddl can no longer be copied
     And keyboard focus is not put in the title
 
+  Scenario: Reconnecting after the huddl is deleted restores nothing
+    Given I opened a copy of an online huddl as one of its group's organizers
+    When I type one more character into the title
+    And my browser loses its connection
+    And that huddl is deleted
+    And my browser reconnects
+    Then the form is no longer a copy
+    And no field of the form holds anything from that huddl
+
+  Scenario: Reconnecting with the huddl still there keeps what I typed
+    Given I opened a copy of an online huddl as one of its group's organizers
+    When I type into the title and press Tab
+    And my browser loses its connection
+    And my browser reconnects
+    Then the form is still a copy holding what I typed
+
   Scenario: Losing the organizer role sends me back to the group
     Given I opened a copy of an online huddl as one of its group's organizers
     When I lose my organizer role
