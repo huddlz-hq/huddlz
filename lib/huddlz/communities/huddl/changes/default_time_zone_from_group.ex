@@ -67,6 +67,7 @@ defmodule Huddlz.Communities.Huddl.Changes.DefaultTimeZoneFromGroup do
       {:ok, %{time_zone: time_zone}} when is_binary(time_zone) ->
         Ash.Changeset.force_change_attribute(changeset, :time_zone, time_zone)
 
+      # No such series in this huddl's group.
       {:ok, nil} ->
         put_group_time_zone(changeset)
 

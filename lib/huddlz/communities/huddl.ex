@@ -1212,6 +1212,9 @@ defmodule Huddlz.Communities.Huddl do
       primary_key? false
     end
 
+    # A huddl's series is a series of its own group. Every action that links
+    # the two keeps them in one group, and nothing in the database does, so
+    # the series is also read by group: a row naming any other has none.
     belongs_to :huddl_template, Huddlz.Communities.HuddlTemplate do
       attribute_type :uuid
       allow_nil? true

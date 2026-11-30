@@ -1,6 +1,7 @@
 defmodule Huddlz.Communities.HuddlTemplate do
   @moduledoc """
-  A huddl template contains core information for recurring huddlz
+  A recurring series: the schedule its huddlz repeat on. It belongs to the
+  group of the huddl that started it and never holds another group's huddl.
   """
 
   use Ash.Resource,
@@ -143,6 +144,7 @@ defmodule Huddlz.Communities.HuddlTemplate do
       allow_nil? false
     end
 
+    # Only huddlz of the series' own group; see Huddl's :huddl_template.
     has_many :huddlz, Huddlz.Communities.Huddl do
       destination_attribute :huddl_template_id
       filter expr(group_id == parent(group_id))
