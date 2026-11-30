@@ -50,6 +50,7 @@ defmodule Huddlz.Accounts.PasswordReset do
     |> Ash.Query.new()
     |> Ash.Query.set_context(%{private: %{ash_authentication?: true}})
     |> Ash.Query.for_read(:get_by_email, %{email: email})
+    |> Ash.Query.ensure_selected(Info.authentication_select_for_senders!(User))
     |> Ash.Query.lock(:for_update)
     |> Ash.read_one()
   end
