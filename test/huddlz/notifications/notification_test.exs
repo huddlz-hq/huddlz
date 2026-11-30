@@ -32,7 +32,10 @@ defmodule Huddlz.Notifications.NotificationTest do
 
     test "does not persist a duplicate row when Oban rejects a duplicate job" do
       user = generate(user(confirmed_at: DateTime.utc_now()))
-      payload = %{"huddl_title" => "Boat Drinks"}
+      owner = generate(user())
+      group = generate(group(owner_id: owner.id, actor: owner, is_public: true))
+      huddl = generate(huddl(group_id: group.id, actor: owner))
+      payload = %{"huddl_id" => huddl.id, "huddl_title" => "Boat Drinks"}
 
       assert {:ok, %Oban.Job{conflict?: false}} =
                Notifications.deliver(user, :huddl_updated, payload)

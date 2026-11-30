@@ -48,6 +48,30 @@ defmodule Huddlz.Notifications.HuddlAccessTest do
     end
   end
 
+  describe "a payload that carries a huddl's details without its id" do
+    test "cannot be raised, so a new trigger cannot skip the check", ctx do
+      assert_raise ArgumentError, ~r/huddl_id/, fn ->
+        Notifications.deliver(ctx.attendee, :social_connection_stopped, %{
+          "group_name" => ctx.group.name,
+          "huddl_title" => "Open Date"
+        })
+      end
+    end
+
+    test "is not emailed from a job queued before the id was required", ctx do
+      assert :skipped =
+               Notifications.deliver_now(ctx.attendee, :social_connection_stopped, %{
+                 "group_name" => to_string(ctx.group.name),
+                 "group_slug" => to_string(ctx.group.slug),
+                 "channel_name" => "#general",
+                 "platform" => "Slack",
+                 "huddl_title" => "Open Date"
+               })
+
+      refute_received {:email, _}
+    end
+  end
+
   test "a notification that names no huddl is not about one", ctx do
     assert {:ok, %Oban.Job{}} =
              Notifications.deliver(ctx.attendee, :group_member_added, %{

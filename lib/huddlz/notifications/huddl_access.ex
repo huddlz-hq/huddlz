@@ -7,6 +7,10 @@ defmodule Huddlz.Notifications.HuddlAccess do
   Everything here reads the huddl as the recipient, the way the huddl page
   does, so a notification never says more than the page would.
   Queued payloads are never trusted as a source of meeting links.
+
+  A payload that carries anything about a huddl says which one: any
+  `"huddl_…"` key, or `"calendar_huddlz"`, comes with `"huddl_id"`. That id is
+  what the check reads, so details without it could never be checked.
   """
 
   require Ash.Query
@@ -19,7 +23,8 @@ defmodule Huddlz.Notifications.HuddlAccess do
   @doc """
   Whether `user` can open the page of every huddl the payload names: its own
   `"huddl_id"` and each calendar entry of a series summary. A payload naming
-  no huddl is not about one, so there is nothing to check.
+  no huddl is not about one, so there is nothing to check. One that carries a
+  huddl's details without its id cannot be checked, and is never readable.
 
   Raises when the lookup itself fails, so a queued delivery is retried rather
   than counted as skipped.
@@ -27,7 +32,7 @@ defmodule Huddlz.Notifications.HuddlAccess do
   @spec readable?(map(), User.t()) :: boolean()
   def readable?(payload, %User{} = user) do
     ids = named_huddl_ids(payload)
-    MapSet.subset?(MapSet.new(ids), readable_ids(ids, user))
+    identified?(payload) and MapSet.subset?(MapSet.new(ids), readable_ids(ids, user))
   end
 
   @doc """
@@ -47,6 +52,34 @@ defmodule Huddlz.Notifications.HuddlAccess do
     |> Ash.read!(actor: user)
     |> Enum.filter(&match?(%Huddl{group: %Group{}}, &1))
     |> MapSet.new(& &1.id)
+  end
+
+  @doc """
+  Raises unless a payload carrying a huddl's details also carries its id.
+  Checked when a notification is raised, so a trigger that would slip past
+  the access check fails in its first test instead.
+  """
+  @spec require_huddl_id!(map(), atom()) :: :ok
+  def require_huddl_id!(payload, trigger) do
+    if identified?(payload) do
+      :ok
+    else
+      raise ArgumentError,
+            "the #{inspect(trigger)} payload carries a huddl's details " <>
+              "(#{payload |> huddl_detail_keys() |> Enum.join(", ")}) without \"huddl_id\", " <>
+              "so who can see that huddl cannot be checked. Add \"huddl_id\" to the payload."
+    end
+  end
+
+  defp identified?(payload) do
+    is_binary(payload["huddl_id"]) or huddl_detail_keys(payload) == []
+  end
+
+  defp huddl_detail_keys(payload) do
+    for key <- Map.keys(payload),
+        is_binary(key),
+        key == "calendar_huddlz" or String.starts_with?(key, "huddl_"),
+        do: key
   end
 
   @doc """

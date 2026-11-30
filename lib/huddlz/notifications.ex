@@ -73,7 +73,8 @@ defmodule Huddlz.Notifications do
 
   Returns `{:ok, %Oban.Job{}}` when the job is inserted, `{:error, reason}`
   if Oban refuses it. The trigger is validated up front so callers find out
-  about typos at enqueue time rather than after a job is already scheduled.
+  about typos at enqueue time rather than after a job is already scheduled,
+  and so is a payload that carries a huddl's details without its `"huddl_id"`.
 
   This is the only entry point app code should use. It avoids holding
   request handlers open while SMTP completes and lets failed deliveries
@@ -83,6 +84,7 @@ defmodule Huddlz.Notifications do
           {:ok, Oban.Job.t() | :skipped} | {:error, term()}
   def deliver(%User{id: user_id} = user, trigger, payload \\ %{}) when is_atom(trigger) do
     _ = Triggers.fetch!(trigger)
+    :ok = HuddlAccess.require_huddl_id!(payload, trigger)
     payload = Map.delete(payload, "virtual_link")
 
     if reachable?(user, trigger) and HuddlAccess.readable?(payload, user) do
