@@ -116,8 +116,8 @@ defmodule HuddlzWeb.LiveUserAuth do
   # Also loads the user details the sidebar reads (profile picture URL, home
   # location) plus the groups the user organizes, which appear as `sb-org-row`
   # entries in the sidebar.
-  def on_mount(:app, _params, session, socket) do
-    reject_suspended(socket, fn -> mount_app(session, socket) end)
+  def on_mount(:app, params, session, socket) do
+    reject_suspended(socket, fn -> mount_app(params, session, socket) end)
   end
 
   defp redirect_to_sign_in(socket, params) do
@@ -125,28 +125,39 @@ defmodule HuddlzWeb.LiveUserAuth do
     Phoenix.LiveView.redirect(socket, to: AuthReturnTo.path(~p"/sign-in", return_to))
   end
 
-  defp mount_app(session, socket) do
+  # Listening comes first, and what was loaded is checked once the page is
+  # listening: the account was read from the session a moment before, and a
+  # change that committed in between would otherwise never be heard.
+  defp mount_app(params, session, socket) do
+    socket = watch_for_access_change(socket)
+
+    if still_stands?(socket, session) do
+      {:cont, load_app(session, socket)}
+    else
+      to = AuthReturnTo.for_live_view(socket, params) || ~p"/"
+      {:halt, Phoenix.LiveView.redirect(socket, to: to)}
+    end
+  end
+
+  defp load_app(session, socket) do
     body_class = if socket.assigns[:current_user], do: "", else: "is-signed-out"
 
-    socket =
-      socket
-      |> maybe_load_user_details()
-      |> assign_impersonation(session)
-      |> note_hidden_reminder(session)
-      |> mark_active()
-      |> assign(:body_class, body_class)
-      |> assign_new(:sidebar_owned_groups, fn -> load_sidebar_owned_groups(socket) end)
-      |> assign_new(:unread_notification_count, fn -> load_unread_notification_count(socket) end)
-      |> subscribe_to_organizer_access_changes()
-      |> maybe_subscribe_to_unread_count()
-      |> maybe_attach_theme_menu()
-      |> watch_for_suspension()
-      |> watch_for_access_change()
-      |> Phoenix.LiveView.attach_hook(:auth_return_to, :handle_params, fn _params, uri, socket ->
-        {:cont, assign(socket, :auth_return_to, AuthReturnTo.from_uri(uri))}
-      end)
-
-    {:cont, socket}
+    socket
+    |> listen_for_access_change()
+    |> maybe_load_user_details()
+    |> assign_impersonation(session)
+    |> note_hidden_reminder(session)
+    |> mark_active()
+    |> assign(:body_class, body_class)
+    |> assign_new(:sidebar_owned_groups, fn -> load_sidebar_owned_groups(socket) end)
+    |> assign_new(:unread_notification_count, fn -> load_unread_notification_count(socket) end)
+    |> subscribe_to_organizer_access_changes()
+    |> maybe_subscribe_to_unread_count()
+    |> maybe_attach_theme_menu()
+    |> watch_for_suspension()
+    |> Phoenix.LiveView.attach_hook(:auth_return_to, :handle_params, fn _params, uri, socket ->
+      {:cont, assign(socket, :auth_return_to, AuthReturnTo.from_uri(uri))}
+    end)
   end
 
   # A token identifies an account; it does not freeze its standing. A page
@@ -183,9 +194,14 @@ defmodule HuddlzWeb.LiveUserAuth do
   # reloads the account and lets the page's own rules decide. Someone still
   # allowed stays where they were; anyone else lands where a new visit would.
   defp watch_for_access_change(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
-    if Phoenix.LiveView.connected?(socket) do
-      :ok = AccessEvents.subscribe(user_id)
+    if Phoenix.LiveView.connected?(socket), do: :ok = AccessEvents.subscribe(user_id)
+    socket
+  end
 
+  defp watch_for_access_change(socket), do: socket
+
+  defp listen_for_access_change(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
+    if Phoenix.LiveView.connected?(socket) do
       Phoenix.LiveView.attach_hook(socket, :access_changed, :handle_info, fn
         {:access_changed, ^user_id}, socket ->
           to = socket.assigns[:auth_return_to] || ~p"/"
@@ -199,7 +215,24 @@ defmodule HuddlzWeb.LiveUserAuth do
     end
   end
 
-  defp watch_for_access_change(socket), do: socket
+  defp listen_for_access_change(socket), do: socket
+
+  # Whether the account this page loaded is still what the session and the
+  # database say: the session's token still verifies (a new password or a
+  # sign-out everywhere revokes it) and the account's role and standing are
+  # the ones that were loaded.
+  defp still_stands?(%{assigns: %{current_user: %User{id: id, role: role}}} = socket, session) do
+    not Phoenix.LiveView.connected?(socket) or
+      match?(
+        {{:ok, _claims, _resource}, {:ok, %User{role: ^role, suspended_at: nil}}},
+        {verify(session["user_token"]), Ash.get(User, id, authorize?: false)}
+      )
+  end
+
+  defp still_stands?(_socket, _session), do: true
+
+  defp verify(token) when is_binary(token), do: AshAuthentication.Jwt.verify(token, User)
+  defp verify(_token), do: :error
 
   defp guard_admin(socket) do
     socket
