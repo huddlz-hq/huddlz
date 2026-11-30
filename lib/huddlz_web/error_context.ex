@@ -41,7 +41,7 @@ defmodule HuddlzWeb.ErrorContext do
     browser_path?(conn.path_info) and accepts_html?(get_req_header(conn, "accept"))
   end
 
-  defp browser_path?(["healthz"]), do: false
+  defp browser_path?([segment]), do: URI.decode(segment) not in ["healthz" | @non_browser_roots]
   defp browser_path?([root | _rest]), do: URI.decode(root) not in @non_browser_roots
   defp browser_path?([]), do: true
 
