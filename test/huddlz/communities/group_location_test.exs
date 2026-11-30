@@ -241,87 +241,59 @@ defmodule Huddlz.Communities.GroupLocationTest do
       assert names == ["Alpha Hall", "Middle Place", "Zebra Venue"]
     end
 
-    test "anyone can read group locations" do
+    test "an organizer reads the address book" do
       owner = generate(user(role: :user))
-      random_user = generate(user(role: :user))
-      group = generate(group(owner_id: owner.id, actor: owner))
-      generate(group_location(group_id: group.id, name: "Public Location", actor: owner))
+      organizer = generate(user(role: :user))
 
-      {:ok, locations} =
-        GroupLocation
-        |> Ash.Query.for_read(:by_group, %{group_id: group.id})
-        |> Ash.read(actor: random_user)
+      {group, _memberships} =
+        generate_group_with_members(
+          owner: owner,
+          group: [is_public: false],
+          members: [%{user: organizer, role: :organizer}]
+        )
 
-      assert length(locations) == 1
-    end
-
-    test "anonymous user can read a public group's locations" do
-      owner = generate(user(role: :user))
-      group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
-      generate(group_location(group_id: group.id, name: "Public Location", actor: owner))
-
-      {:ok, locations} =
-        GroupLocation
-        |> Ash.Query.for_read(:by_group, %{group_id: group.id})
-        |> Ash.read(actor: nil)
-
-      assert length(locations) == 1
-    end
-
-    test "non-member cannot read a private group's locations" do
-      owner = generate(user(role: :user))
-      outsider = generate(user(role: :user))
-      group = generate(group(owner_id: owner.id, is_public: false, actor: owner))
-      generate(group_location(group_id: group.id, name: "Secret HQ", actor: owner))
-
-      {:ok, locations} =
-        GroupLocation
-        |> Ash.Query.for_read(:by_group, %{group_id: group.id})
-        |> Ash.read(actor: outsider)
-
-      assert locations == []
-    end
-
-    test "anonymous user cannot read a private group's locations" do
-      owner = generate(user(role: :user))
-      group = generate(group(owner_id: owner.id, is_public: false, actor: owner))
-      generate(group_location(group_id: group.id, name: "Secret HQ", actor: owner))
-
-      {:ok, locations} =
-        GroupLocation
-        |> Ash.Query.for_read(:by_group, %{group_id: group.id})
-        |> Ash.read(actor: nil)
-
-      assert locations == []
-    end
-
-    test "member can read a private group's locations" do
-      owner = generate(user(role: :user))
-      member = generate(user(role: :user))
-      group = generate(group(owner_id: owner.id, is_public: false, actor: owner))
-      generate(group_member(group_id: group.id, user_id: member.id, role: :member, actor: owner))
-      generate(group_location(group_id: group.id, name: "Members Only", actor: owner))
-
-      {:ok, locations} =
-        GroupLocation
-        |> Ash.Query.for_read(:by_group, %{group_id: group.id})
-        |> Ash.read(actor: member)
-
-      assert length(locations) == 1
-      assert hd(locations).name == "Members Only"
-    end
-
-    test "owner can read their private group's locations" do
-      owner = generate(user(role: :user))
-      group = generate(group(owner_id: owner.id, is_public: false, actor: owner))
       generate(group_location(group_id: group.id, name: "HQ", actor: owner))
 
-      {:ok, locations} =
-        GroupLocation
-        |> Ash.Query.for_read(:by_group, %{group_id: group.id})
-        |> Ash.read(actor: owner)
+      assert [%{name: "HQ"}] = Communities.list_group_locations!(group.id, actor: organizer)
+    end
 
-      assert length(locations) == 1
+    for is_public <- [true, false] do
+      test "nobody but the people who run a group reads its address book (public: #{is_public})" do
+        owner = generate(user(role: :user))
+        member = generate(user(role: :user))
+        outsider = generate(user(role: :user))
+
+        {group, _memberships} =
+          generate_group_with_members(
+            owner: owner,
+            group: [is_public: unquote(is_public)],
+            members: [%{user: member, role: :member}]
+          )
+
+        location = generate(group_location(group_id: group.id, name: "HQ", actor: owner))
+
+        for actor <- [member, outsider, nil] do
+          assert Communities.list_group_locations!(group.id, actor: actor) == []
+
+          assert {:ok, nil} =
+                   Communities.get_group_location(location.id,
+                     actor: actor,
+                     not_found_error?: false
+                   )
+        end
+      end
+    end
+
+    test "a huddl names its place to people who cannot read the address book" do
+      owner = generate(user(role: :user))
+      group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
+      location = generate(group_location(group_id: group.id, name: "Town Hall", actor: owner))
+
+      huddl =
+        generate(huddl(group_id: group.id, actor: owner, group_location_id: location.id))
+
+      assert %{location_name: "Town Hall"} =
+               Communities.get_huddl!(huddl.id, load: [:location_name], actor: nil)
     end
   end
 

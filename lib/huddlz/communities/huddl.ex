@@ -133,7 +133,7 @@ defmodule Huddlz.Communities.Huddl do
 
     field_policy :cancellation_reason do
       authorize_if expr(
-                     creator_id == ^actor(:id) or group.owner_id == ^actor(:id) or
+                     group.owner_id == ^actor(:id) or
                        exists(group.group_members, user_id == ^actor(:id) and role == :organizer) or
                        exists(attendees, user_id == ^actor(:id))
                    )
@@ -1393,6 +1393,16 @@ defmodule Huddlz.Communities.Huddl do
       description "Returns the thumbnail path of the huddl's current image"
       sort inserted_at: :desc
       filter expr(is_nil(deleted_at))
+    end
+
+    # The address book is readable only by the people who run the group. A
+    # huddl still names its own place to everyone who can see the huddl.
+    # Only a location of the huddl's own group is ever named, whatever id an
+    # older row may carry.
+    first :location_name, :group_location, :name do
+      description "The name of the address book location this huddl meets at"
+      authorize? false
+      filter expr(group_id == parent(group_id))
     end
   end
 end

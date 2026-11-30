@@ -290,8 +290,11 @@ defmodule HuddlzWeb.GroupLive.Locations do
 
   @impl true
   def handle_event("confirm_delete_location", %{"id" => id}, socket) do
-    with location when not is_nil(location) <-
-           Enum.find(socket.assigns.locations, &(&1.id == id)),
+    # The list on the page may be older than the person's role, so the
+    # location is read again as them before anything about its use is looked up.
+    locations = load_group_locations(socket.assigns.group.id, socket.assigns.current_user)
+
+    with location when not is_nil(location) <- Enum.find(locations, &(&1.id == id)),
          {:ok, references} <- DeletionImpact.active_references(location) do
       {:noreply,
        socket
