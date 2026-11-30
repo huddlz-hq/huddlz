@@ -52,8 +52,11 @@ defmodule Huddlz.Social.Slack do
   defp place(_body), do: {:error, :no_webhook}
 
   @impl true
-  def post(webhook_url, text, req_options) do
-    payload = %{"text" => escape_text(text), "mrkdwn" => false}
+  def post(webhook_url, body, link, req_options) do
+    # Slack wants its three control characters escaped everywhere, links
+    # included, and reads the link back as it was.
+    text = [body, link] |> Enum.reject(&is_nil/1) |> Enum.map_join("\n", &escape_text/1)
+    payload = %{"text" => text, "mrkdwn" => false}
 
     case Req.post(webhook_url, [json: payload, retry: false, redirect: false] ++ req_options) do
       {:ok, %{status: status}} when status in 200..299 -> :ok

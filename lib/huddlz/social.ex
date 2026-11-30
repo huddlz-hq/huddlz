@@ -42,17 +42,18 @@ defmodule Huddlz.Social do
   end
 
   @doc """
-  Send one message through a connection. `{:error, :revoked}` means the
+  Send one message through a connection: the words people wrote, and the
+  huddl's link when the post carries one. `{:error, :revoked}` means the
   platform no longer accepts the webhook, so the connection needs
   reconnecting; any other error may pass.
   """
-  @spec post(Huddlz.Communities.SocialConnection.t(), String.t()) ::
+  @spec post(Huddlz.Communities.SocialConnection.t(), String.t(), String.t() | nil) ::
           :ok | {:error, :revoked | term()}
-  def post(%{kind: kind, webhook_url: secret}, text) when is_binary(text) do
+  def post(%{kind: kind, webhook_url: secret}, body, link \\ nil) when is_binary(body) do
     url = EncryptedString.reveal(secret)
 
     if Webhook.valid?(kind, url) do
-      provider(kind).post(url, text, req_options())
+      provider(kind).post(url, body, link, req_options())
     else
       {:error, :invalid_destination}
     end

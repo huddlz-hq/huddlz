@@ -3,6 +3,7 @@ defmodule Huddlz.Social.WebhookPostTest do
 
   alias Huddlz.Communities.SocialPost
   alias Huddlz.Social
+  alias Huddlz.Social.Discord
 
   test "Slack posts literal huddl details and a clickable huddl link" do
     {payload, link} =
@@ -36,7 +37,46 @@ defmodule Huddlz.Social.WebhookPostTest do
     assert String.ends_with?(text, "\n" <> link)
   end
 
-  defp publish_to(place, title, address) do
+  test "Discord receives the huddl link exactly as it is, whatever the group's address" do
+    {payload, link} =
+      publish_to(
+        [kind: :discord, webhook_url: "https://discord.com/api/webhooks/123/test"],
+        "Book night",
+        "12 Main St",
+        slug: "book_club"
+      )
+
+    assert link =~ "/groups/book_club/"
+    assert String.ends_with?(payload["content"], "\n" <> link)
+  end
+
+  test "a Discord post stays within the platform's limit and keeps its whole link" do
+    test = self()
+
+    Req.Test.stub(Social, fn conn ->
+      send(test, {:posted, conn.body_params})
+      Req.Test.json(conn, %{})
+    end)
+
+    link = "https://huddlz.example/groups/book_club/huddlz/3f6c0a52-9a0e-4d0e-a1a9-0f2f8f4f6e11"
+    body = String.duplicate("*_~ ", 400)
+
+    assert :ok =
+             Discord.post(
+               "https://discord.com/api/webhooks/123/test",
+               body,
+               link,
+               plug: {Req.Test, Social}
+             )
+
+    assert_received {:posted, %{"content" => content}}
+    assert String.length(content) <= 2000
+    assert String.ends_with?(content, "…\n" <> link)
+    # Nothing is cut in the middle of an escape.
+    refute content =~ "\\…"
+  end
+
+  defp publish_to(place, title, address, extra \\ []) do
     test = self()
 
     Req.Test.stub(Social, fn conn ->
@@ -45,13 +85,13 @@ defmodule Huddlz.Social.WebhookPostTest do
     end)
 
     owner = generate(user(role: :user))
-    group = generate(group(actor: owner, is_public: true))
+    slug = Keyword.get_lazy(extra, :slug, fn -> "club-#{System.unique_integer([:positive])}" end)
+    group = generate(group(actor: owner, is_public: true, slug: slug))
     opts = [group_id: group.id, actor: owner]
+    opening_line = Keyword.get(extra, :opening_line, "*This week* & more")
 
     generate(
-      social_connection(
-        opts ++ place ++ [moments: [:when_published], opening_line: "*This week* & more"]
-      )
+      social_connection(opts ++ place ++ [moments: [:when_published], opening_line: opening_line])
     )
 
     location = generate(group_location([address: address] ++ opts))

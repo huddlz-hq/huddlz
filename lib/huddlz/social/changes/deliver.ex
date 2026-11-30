@@ -66,7 +66,9 @@ defmodule Huddlz.Social.Changes.Deliver do
     do: Schedule.postable?(huddl) and DateTime.after?(huddl.starts_at, now)
 
   defp send_post(changeset, post, connection, huddl, now) do
-    case Social.post(connection, text(post, connection, huddl)) do
+    {body, link} = parts(post, connection, huddl)
+
+    case Social.post(connection, body, link) do
       :ok ->
         changeset
         |> Ash.Changeset.force_change_attribute(:state, :sent)
@@ -110,8 +112,8 @@ defmodule Huddlz.Social.Changes.Deliver do
     :ok
   end
 
-  defp text(post, connection, huddl) do
-    Post.text(huddl,
+  defp parts(post, connection, huddl) do
+    Post.parts(huddl,
       moment: post.occasion,
       opening_line: connection.opening_line,
       link: Social.huddl_link(huddl),
