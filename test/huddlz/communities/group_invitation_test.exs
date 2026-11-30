@@ -438,6 +438,18 @@ defmodule Huddlz.Communities.GroupInvitationTest do
                Communities.invite_to_group(group.id, unconfirmed.id, :member, actor: owner)
     end
 
+    test "is still refused an invitation to a group it already belongs to", context do
+      %{owner: owner, group: group, unconfirmed: unconfirmed} = context
+      generate(group_member(group_id: group.id, user_id: unconfirmed.id, actor: owner))
+
+      assert {:error, %Ash.Error.Invalid{} = error} =
+               Communities.invite_to_group_by_email(group.id, unconfirmed.email, :member,
+                 actor: owner
+               )
+
+      assert Exception.message(error) =~ "is already a member of this group"
+    end
+
     test "cannot read an invitation bound to it until it confirms", context do
       %{owner: owner, invitee: invitee, group: group} = context
       invitation = Communities.invite_to_group!(group.id, invitee.id, :member, actor: owner)

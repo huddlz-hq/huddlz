@@ -95,6 +95,15 @@ Feature: Private group invitations
     Then I should see "Could not send that invitation. They may already be a member"
     And I should see "No invitations yet."
 
+  Scenario: An organizer is told when the person is a member who has not confirmed their address
+    Given "invitee+private-group-invitations@example.com" is a member of "Quiet Makers"
+    And "invitee+private-group-invitations@example.com" has not confirmed their address
+    And I am signed in as "owner+private-group-invitations@example.com"
+    When I open the member workspace for "Quiet Makers"
+    And I submit a member invitation for "invitee+private-group-invitations@example.com"
+    Then I should see "Could not send that invitation. They may already be a member"
+    And I should see "No invitations yet."
+
   Scenario: An organizer is told what is wrong with the email they entered
     Given I am signed in as "owner+private-group-invitations@example.com"
     When I open the member workspace for "Quiet Makers"
