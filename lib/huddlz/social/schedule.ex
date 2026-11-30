@@ -86,9 +86,12 @@ defmodule Huddlz.Social.Schedule do
 
   # The connections a series has already been announced on: a drafted
   # series is published a date at a time, and only the first announces it.
-  defp announced_series(%{huddl_template_id: template_id}, :series) do
+  defp announced_series(%{huddl_template_id: template_id, group_id: group_id}, :series) do
     SocialPost
-    |> Ash.Query.filter(occasion == :series and huddl.huddl_template_id == ^template_id)
+    |> Ash.Query.filter(
+      occasion == :series and huddl.huddl_template_id == ^template_id and
+        huddl.group_id == ^group_id
+    )
     |> Ash.Query.select([:social_connection_id])
     |> Ash.read!(authorize?: false)
     |> Enum.map(& &1.social_connection_id)

@@ -141,16 +141,31 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
         ends_at: source.starts_at
       })
 
-    Communities.update_huddl!(
-      stray,
-      %{
-        title: "Renamed from another group",
-        edit_type: "all",
-        frequency: "weekly",
-        repeat_until: DateTime.to_date(stray.starts_at)
-      },
-      actor: other_owner
-    )
+    assert {:error, error} =
+             Communities.update_huddl(
+               stray,
+               %{
+                 title: "Renamed from another group",
+                 edit_type: "all",
+                 frequency: "every_two_weeks",
+                 repeat_until: DateTime.to_date(stray.starts_at)
+               },
+               actor: other_owner
+             )
+
+    assert Exception.message(error) =~ "can't be edited as a whole"
+
+    # The series' own schedule is as it was, and so is the stray huddl.
+    schedule = [:repeat_until, :interval, :unit, :starts_at_local, :ends_at_local, :time_zone]
+
+    assert HuddlTemplate
+           |> Ash.get!(template.id, authorize?: false)
+           |> Map.take(schedule) == Map.take(template, schedule)
+
+    assert Communities.get_huddl!(stray.id, actor: other_owner).title == stray.title
+
+    # Nor does the stray huddl's group see any of the series' dates.
+    assert RecurrenceHelper.future_instances(stray) == []
 
     series_after =
       [Communities.get_huddl!(source.id, actor: other_owner) | future_instances(source)]

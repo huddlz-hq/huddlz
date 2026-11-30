@@ -173,6 +173,23 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     |> Ash.read!(authorize?: false)
   end
 
+  @doc """
+  Whether the source's series lies wholly within the source's group.
+
+  A series has no group of its own: it is the group of the huddlz that carry
+  it. If any of them sits in another group the series is not this group's
+  alone to change, so whole-series work must not touch its schedule.
+  """
+  def series_within_group?(%Huddl{huddl_template_id: template_id, group_id: group_id})
+      when not is_nil(template_id) do
+    not (Huddl
+         |> Ash.Query.for_read(:strays_in_series, %{
+           huddl_template_id: template_id,
+           group_id: group_id
+         })
+         |> Ash.exists?(authorize?: false))
+  end
+
   # The start/end times the series should have, from the source forward, capped
   # at @max_instances. Times shift with the source, so editing the time moves
   # every future occurrence.
