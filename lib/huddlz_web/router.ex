@@ -13,6 +13,7 @@ defmodule HuddlzWeb.Router do
   @graphql_max_complexity 100
 
   pipeline :graphql do
+    plug :forget_session_user
     plug :load_from_bearer
     plug :set_actor, :user
     plug HuddlzWeb.ApiAuth, resource: Huddlz.Accounts.User, required?: false
@@ -44,6 +45,7 @@ defmodule HuddlzWeb.Router do
   # MCP takes the same bearer credentials as the JSON API (an API key, or a
   # JWT from the API sign-in), but every call needs a signed-in person.
   pipeline :mcp do
+    plug :forget_session_user
     plug :load_from_bearer
     plug :set_actor, :user
 
@@ -60,6 +62,7 @@ defmodule HuddlzWeb.Router do
 
   pipeline :api do
     plug :accepts, ["json"]
+    plug :forget_session_user
     plug :load_from_bearer
     plug :set_actor, :user
     plug HuddlzWeb.ApiAuth, resource: Huddlz.Accounts.User, required?: false
@@ -288,6 +291,11 @@ defmodule HuddlzWeb.Router do
     do: conn
 
   defp load_from_session_unless_loaded(conn, _opts), do: load_from_session(conn, [])
+
+  # The JSON API, GraphQL and MCP act for whoever the Authorization header
+  # names. `load_from_bearer` keeps a person an earlier plug assigned when the
+  # request has no bearer, so a browser sign-in must not reach these pipelines.
+  defp forget_session_user(conn, _opts), do: Plug.Conn.assign(conn, :current_user, nil)
 
   defp put_mcp_cache_control(conn, _opts),
     do: Plug.Conn.put_resp_header(conn, "cache-control", "no-store")
