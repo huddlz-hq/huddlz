@@ -161,7 +161,10 @@ defmodule HuddlzWeb.Router do
           do: [HuddlzWeb.Hooks.AllowEctoSandbox],
           else: []
         ),
-      on_mount: {HuddlzWeb.LiveUserAuth, :load_user_details} do
+      on_mount: [
+        {HuddlzWeb.LiveUserAuth, :browser_identity},
+        {HuddlzWeb.LiveUserAuth, :load_user_details}
+      ] do
       # in each liveview, add one of the following at the top of the module:
       #
       # If an authenticated user must be present:
@@ -227,7 +230,7 @@ defmodule HuddlzWeb.Router do
     auth_routes AuthController, Huddlz.Accounts.User, path: "/auth"
 
     sign_out_route AuthController, "/sign-out",
-      on_mount: [{HuddlzWeb.LiveUserAuth, :app}],
+      on_mount: [{HuddlzWeb.LiveUserAuth, :browser_identity}, {HuddlzWeb.LiveUserAuth, :app}],
       layout: {HuddlzWeb.Layouts, :impersonation_layout}
 
     # An administrator viewing huddlz as someone else, and stopping.
@@ -241,13 +244,19 @@ defmodule HuddlzWeb.Router do
     # The confirmation email's page; registration signs people in before
     # they confirm, so it takes a signed-in visitor too.
     ash_authentication_live_session :confirm_routes,
-      on_mount: [{HuddlzWeb.LiveUserAuth, :live_user_optional}] do
+      on_mount: [
+        {HuddlzWeb.LiveUserAuth, :browser_identity},
+        {HuddlzWeb.LiveUserAuth, :live_user_optional}
+      ] do
       live "/confirm_new_user/:token", AuthLive.ConfirmEmail, :confirm
     end
 
     # Custom authentication pages
     ash_authentication_live_session :custom_auth_routes,
-      on_mount: [{HuddlzWeb.LiveUserAuth, :live_no_user}] do
+      on_mount: [
+        {HuddlzWeb.LiveUserAuth, :browser_identity},
+        {HuddlzWeb.LiveUserAuth, :live_no_user}
+      ] do
       # Custom sign-in page overrides the default
       live "/sign-in", AuthLive.SignIn, :index
       # Custom registration page

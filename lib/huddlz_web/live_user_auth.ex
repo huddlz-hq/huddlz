@@ -20,8 +20,12 @@ defmodule HuddlzWeb.LiveUserAuth do
   # To use, place the following at the top of that liveview:
   # on_mount {HuddlzWeb.LiveUserAuth, :current_user}
   def on_mount(:current_user, _params, session, socket) do
-    socket = LiveSession.assign_new_resources(socket, session)
+    socket = socket |> LiveSession.assign_new_resources(session) |> assign_impersonation(session)
     reject_suspended(socket, fn -> {:cont, maybe_load_user_details(socket)} end)
+  end
+
+  def on_mount(:browser_identity, _params, session, socket) do
+    {:cont, assign_impersonation(socket, session)}
   end
 
   def on_mount(:live_user_optional, _params, _session, socket) do
@@ -124,7 +128,6 @@ defmodule HuddlzWeb.LiveUserAuth do
     socket =
       socket
       |> maybe_load_user_details()
-      |> assign_impersonation(session)
       |> note_hidden_reminder(session)
       |> mark_active()
       |> assign(:body_class, body_class)
@@ -222,8 +225,7 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   # The signed browser session supplies attribution for both activity and PaperTrail.
   defp assign_impersonation(socket, session) do
-    {user, record} =
-      HuddlzWeb.BrowserSession.resolve(socket.assigns[:current_user], session["impersonation_id"])
+    {user, record} = HuddlzWeb.BrowserSession.resolve(socket.assigns[:current_user], session)
 
     socket
     |> assign(:current_user, user)
