@@ -3,6 +3,9 @@ defmodule Huddlz.ImageProcessing do
   Image processing utilities for resizing and optimizing uploads.
   """
 
+  alias Vix.Vips.Image, as: VipsImage
+  alias Vix.Vips.Operation
+
   @thumbnail_size 256
   @banner_width 1280
   @banner_height 720
@@ -32,8 +35,8 @@ defmodule Huddlz.ImageProcessing do
   end
 
   defp normalize_color(image) do
-    case Vix.Vips.Image.header_value(image, "icc-profile-data") do
-      {:ok, _profile} -> Vix.Vips.Operation.icc_transform(image, "srgb", embedded: true)
+    case VipsImage.header_value(image, "icc-profile-data") do
+      {:ok, _profile} -> Operation.icc_transform(image, "srgb", embedded: true)
       {:error, _} -> {:ok, image}
     end
   end

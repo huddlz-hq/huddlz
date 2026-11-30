@@ -2,14 +2,15 @@ defmodule Huddlz.ImageProcessingTest do
   use ExUnit.Case, async: true
 
   alias Huddlz.ImageProcessing
+  alias Vix.Vips.Image, as: VipsImage
 
   test "full-size WebP keeps both frames, timing, loop count and transparency" do
     binary = File.read!("test/fixtures/animated_transparent.webp")
     assert {:ok, original} = ImageProcessing.create_original(binary, "image/webp")
     assert {:ok, image} = Image.from_binary(original, pages: :all)
     assert Image.pages(image) == 2
-    assert {:ok, [110, 230]} = Vix.Vips.Image.header_value(image, "delay")
-    assert {:ok, 3} = Vix.Vips.Image.header_value(image, "loop")
+    assert {:ok, [110, 230]} = VipsImage.header_value(image, "delay")
+    assert {:ok, 3} = VipsImage.header_value(image, "loop")
     assert {:ok, [first, second]} = Image.extract_pages(image)
     assert [_, _, _, 0] = Image.get_pixel!(first, 12, 2)
     assert [_, _, blue, 255] = Image.get_pixel!(second, 12, 2)

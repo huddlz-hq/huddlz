@@ -9,6 +9,7 @@ defmodule Huddlz.ImageUploadTest do
   alias Huddlz.ImageProcessing
   alias Huddlz.Storage
   alias Huddlz.Storage.{GroupImages, HuddlCoverImages, HuddlPhotos, ImageUpload, ProfilePictures}
+  alias Vix.Vips.Image, as: VipsImage
 
   for {storage, action} <- [
         {ProfilePictures, :store},
@@ -53,7 +54,7 @@ defmodule Huddlz.ImageUploadTest do
   end
 
   defp assert_upright_and_private(image) do
-    assert {:ok, fields} = Vix.Vips.Image.header_field_names(image)
+    assert {:ok, fields} = VipsImage.header_field_names(image)
     assert Enum.filter(fields, &String.starts_with?(&1, ~w(exif orientation xmp iptc icc))) == []
 
     {width, height, _} = Image.shape(image)
