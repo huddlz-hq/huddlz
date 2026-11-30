@@ -162,6 +162,7 @@ defmodule Huddlz.Communities do
       define :dismiss_join_suggestion, action: :dismiss, args: [:group_id]
       define :close_drop_in_reminder, action: :close
       define :mark_join_suggestion_emailed, action: :mark_emailed
+      define :release_join_suggestion, action: :release_claim
       define :get_drop_in_reminder, action: :for_group, args: [:group_id], get?: true
     end
 

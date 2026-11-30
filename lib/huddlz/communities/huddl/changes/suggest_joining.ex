@@ -14,6 +14,8 @@ defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
   "Once per group" is kept by `DropInReminder.:mark_emailed`, an upsert
   that wins only for a row never emailed before. Whoever loses that race,
   or was emailed after an earlier huddl, is skipped.
+  A claim whose suggestion turns out not to be raised, because the person
+  can no longer open the huddl, is released again.
   Enqueue failures roll back the claim and huddl stamp so a later run can retry.
   """
 
@@ -70,8 +72,10 @@ defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
            %{group_id: huddl.group_id, user_id: user.id},
            authorize?: false
          ) do
-      {:ok, _reminder} ->
-        Notifications.deliver(user, :group_join_suggestion, payload(huddl))
+      {:ok, reminder} ->
+        user
+        |> Notifications.deliver(:group_join_suggestion, payload(huddl))
+        |> keep_or_release(reminder, user, huddl)
 
       {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} ->
         {:ok, :already_suggested}
@@ -80,6 +84,21 @@ defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
         {:error, reason}
     end
   end
+
+  # Access can close between the check in `suggestible?/2` and the claim. The
+  # delivery then raises nothing, so the claim is handed back and a later
+  # huddl the person can open still produces their suggestion. A delivery
+  # skipped for any other reason keeps the claim, as it always has.
+  defp keep_or_release({:ok, :skipped} = skipped, reminder, user, huddl) do
+    if HuddlAccess.readable?(payload(huddl), user) do
+      skipped
+    else
+      with {:ok, _reminder} <- Communities.release_join_suggestion(reminder, authorize?: false),
+           do: skipped
+    end
+  end
+
+  defp keep_or_release(result, _reminder, _user, _huddl), do: result
 
   defp payload(huddl) do
     %{
