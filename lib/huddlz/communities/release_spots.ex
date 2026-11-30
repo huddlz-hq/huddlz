@@ -13,6 +13,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
+  alias Huddlz.Communities.Group
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Communities.HuddlAttendee
@@ -50,18 +51,34 @@ defmodule Huddlz.Communities.ReleaseSpots do
   """
   @spec release_members_only_in_group(User.t(), Ecto.UUID.t(), keyword()) :: [HuddlAttendee.t()]
   def release_members_only_in_group(%User{id: user_id} = user, group_id, opts) do
-    Huddl
-    |> Ash.Query.for_read(:read_for_group_lifecycle)
-    |> Ash.Query.filter(
-      group_id == ^group_id and ends_at > now() and not cancelled and
-        exists(attendees, user_id == ^user_id) and
-        not (is_private == false and group.is_public == true)
-    )
-    |> Ash.Query.select(:id)
-    |> Ash.read!(authorize?: false)
-    |> Enum.flat_map(fn huddl ->
-      release_for_huddl(huddl.id, user, opts, &fetch_members_only/1)
-    end)
+    # The group's own visibility is read once, on its locked row, so every
+    # spot is judged by the same answer even if the group is being opened or
+    # closed at the same moment.
+    case locked_group(group_id) do
+      nil ->
+        []
+
+      %Group{is_public: group_public?} ->
+        Huddl
+        |> Ash.Query.for_read(:read_for_group_lifecycle)
+        |> Ash.Query.filter(
+          group_id == ^group_id and ends_at > now() and not cancelled and
+            exists(attendees, user_id == ^user_id)
+        )
+        |> Ash.Query.select(:id)
+        |> Ash.read!(authorize?: false)
+        |> Enum.flat_map(fn huddl ->
+          release_for_huddl(huddl.id, user, opts, &fetch_members_only(&1, group_public?))
+        end)
+    end
+  end
+
+  defp locked_group(group_id) do
+    Group
+    |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
+    |> Ash.Query.filter(id == ^group_id)
+    |> Ash.Query.lock("FOR UPDATE")
+    |> Ash.read_one!()
   end
 
   # The huddlz were chosen before their rows were locked, and a cancellation
@@ -74,9 +91,11 @@ defmodule Huddlz.Communities.ReleaseSpots do
     end
   end
 
-  defp fetch_members_only(huddl_id) do
-    with {:ok, %Huddl{} = huddl} <- LockedHuddl.fetch(huddl_id, group: [:is_public]) do
-      if upcoming?(huddl) and members_only?(huddl), do: {:ok, huddl}, else: {:ok, nil}
+  defp fetch_members_only(huddl_id, group_public?) do
+    with {:ok, %Huddl{} = huddl} <- LockedHuddl.fetch(huddl_id) do
+      if upcoming?(huddl) and members_only?(huddl, group_public?),
+        do: {:ok, huddl},
+        else: {:ok, nil}
     end
   end
 
@@ -85,8 +104,8 @@ defmodule Huddlz.Communities.ReleaseSpots do
 
   defp upcoming?(_huddl), do: false
 
-  defp members_only?(%Huddl{is_private: false, group: %{is_public: true}}), do: false
-  defp members_only?(_huddl), do: true
+  defp members_only?(%Huddl{is_private: false}, true), do: false
+  defp members_only?(_huddl, _group_public?), do: true
 
   defp release_for_huddl(huddl_id, user, opts, fetch) do
     case fetch.(huddl_id) do
