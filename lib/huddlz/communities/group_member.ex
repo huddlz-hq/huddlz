@@ -23,8 +23,8 @@ defmodule Huddlz.Communities.GroupMember do
       create :join_group, :join_group
       destroy :leave_group, :leave_group
       create :add_member, :add_member
-      destroy :remove_member, :remove_member
-      update :change_member_role, :change_role
+      destroy :remove_member, :remove_member, read_action: :read_roster
+      update :change_member_role, :change_role, read_action: :read_roster
     end
   end
 
@@ -58,7 +58,6 @@ defmodule Huddlz.Communities.GroupMember do
     mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
-  alias Huddlz.Communities.GroupMember.Checks.GroupMember
   alias Huddlz.Communities.GroupMember.Checks.GroupOrganizer
   alias Huddlz.Communities.GroupMember.Checks.GroupOwner
   alias Huddlz.Communities.GroupMember.Checks.PublicGroup
@@ -159,6 +158,7 @@ defmodule Huddlz.Communities.GroupMember do
 
     destroy :remove_member do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change Huddlz.Communities.GroupMember.Changes.DecideUnderGroupLock
       description "Remove a user from a group"
       require_atomic? false
 
@@ -199,6 +199,7 @@ defmodule Huddlz.Communities.GroupMember do
 
     update :change_role do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change Huddlz.Communities.GroupMember.Changes.DecideUnderGroupLock
 
       description "Change a member's role within a group (owner only). Cannot promote to :owner — use Group.:transfer_ownership."
 
@@ -258,6 +259,11 @@ defmodule Huddlz.Communities.GroupMember do
       change Huddlz.Communities.GroupMember.Changes.ReleaseMembersOnlySpots
     end
 
+    read :read_roster do
+      description "Look up a visible roster entry for membership management."
+      filter expr(is_nil(user.suspended_at))
+    end
+
     read :get_by_group do
       description "Get all members of a group"
 
@@ -314,10 +320,14 @@ defmodule Huddlz.Communities.GroupMember do
     # Owners may remove organizers or members, but never the owner. Organizers
     # may remove regular members only.
     policy action(:remove_member) do
+      forbid_unless expr(group_id == ^arg(:group_id) and user_id == ^arg(:user_id))
       forbid_if expr(role == :owner)
-      authorize_if GroupOwner
+      authorize_if expr(group.owner_id == ^actor(:id))
       forbid_if expr(role != :member)
-      authorize_if GroupOrganizer
+
+      authorize_if expr(
+                     exists(group.group_members, user_id == ^actor(:id) and role == :organizer)
+                   )
     end
 
     # Group owners can change a member's role, but never their own.
@@ -357,13 +367,9 @@ defmodule Huddlz.Communities.GroupMember do
       authorize_if relates_to_actor_via(:user)
     end
 
-    policy action(:get_by_group) do
-      authorize_if GroupOwner
-      authorize_if GroupOrganizer
-      authorize_if GroupMember
-
-      # Explicitly forbid everyone else (non-members cannot see member lists)
-      forbid_if always()
+    policy action([:get_by_group, :read_roster]) do
+      authorize_if expr(group.owner_id == ^actor(:id))
+      authorize_if expr(exists(group.group_members, user_id == ^actor(:id)))
     end
 
     policy action(:get_by_user) do

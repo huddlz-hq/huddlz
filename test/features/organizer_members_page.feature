@@ -41,3 +41,10 @@ Feature: Organizer members page
     And I choose "Promote to organizer" from the menu for "Member Maya"
     And I confirm with "Promote to organizer"
     Then "Member Maya" is listed under "Organizers"
+
+  Scenario: Removing a member through GraphQL updates the organizer roster
+    Given I am signed in as "owner552@example.com"
+    When I remove "member552@example.com" from "Roster Redesign" through GraphQL
+    And I open the organizer roster for "Roster Redesign"
+    Then I should see "2 people"
+    And I should not see "Member Maya"
