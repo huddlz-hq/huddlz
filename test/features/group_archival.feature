@@ -302,7 +302,7 @@ Feature: Group archival
     When I open the archived huddl "Cancelled outing"
     Then I should see "This group is archived"
 
-  Scenario Outline: Archived addresses are available only to members
+  Scenario Outline: Archived addresses are available only to the people who ran the group
     Given the following users exist:
       | email                             | role | display_name |
       | owner+group-archival@example.com  | user | Owner        |
@@ -321,9 +321,11 @@ Feature: Group archival
 
     Examples:
       | actor                             | api      | visibility |
-      | member+group-archival@example.com | GraphQL  | visible    |
+      | owner+group-archival@example.com  | GraphQL  | visible    |
+      | member+group-archival@example.com | GraphQL  | hidden     |
       | other@example.com                 | GraphQL  | hidden     |
-      | member+group-archival@example.com | JSON:API | visible    |
+      | owner+group-archival@example.com  | JSON:API | visible    |
+      | member+group-archival@example.com | JSON:API | hidden     |
       | other@example.com                 | JSON:API | hidden     |
 
   @archived_overview
