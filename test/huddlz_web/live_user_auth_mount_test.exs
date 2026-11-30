@@ -41,6 +41,21 @@ defmodule HuddlzWeb.LiveUserAuthMountTest do
              )
   end
 
+  test "an account suspended as the page connected is sent round again" do
+    user = generate(user())
+    admin = generate(user(role: :admin))
+    session = session_for(user)
+    Accounts.suspend_user!(user, "testing", actor: admin)
+
+    assert {:halt, %{redirected: {:redirect, %{to: "/profile"}}}} =
+             LiveUserAuth.on_mount(
+               :app,
+               %{},
+               session,
+               connecting(user, HuddlzWeb.ProfileLive, :index)
+             )
+  end
+
   test "an administrator demoted as the page connected is sent round again" do
     admin = generate(user(role: :admin))
     other_admin = generate(user(role: :admin))

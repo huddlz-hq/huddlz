@@ -178,6 +178,20 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       assert {:ok, _view, _html} = build_conn() |> login(ctx.organizer) |> live(path)
     end
 
+    test "keeps the person on the page of results they were on", ctx do
+      for _ <- 1..21 do
+        group = generate(group(is_public: true, owner_id: ctx.owner.id, actor: ctx.owner))
+        generate(group_member(group_id: group.id, user_id: ctx.organizer.id, actor: ctx.owner))
+      end
+
+      path = "/groups?page=2"
+      view = open(ctx.organizer, path)
+
+      Communities.change_member_role!(ctx.membership, :member, actor: ctx.owner)
+
+      assert_revisits(view, path)
+    end
+
     test "reaches both people when ownership moves", ctx do
       path = "/groups/#{ctx.group.slug}"
       new_owner_view = open(ctx.organizer, path)

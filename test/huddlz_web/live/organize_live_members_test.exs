@@ -308,15 +308,16 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     group: group,
     organizer_membership: organizer_membership
   } do
-    {:ok, view, _html} =
-      conn
-      |> login(organizer)
-      |> live(~p"/organize/#{group.slug}/members")
+    path = ~p"/organize/#{group.slug}/members"
+    conn = login(conn, organizer)
+    {:ok, view, _html} = live(conn, path)
 
     assert {:ok, _} =
              Communities.change_member_role(organizer_membership, :member, actor: owner)
 
-    assert_redirect(view, ~p"/organize")
+    # The page visits itself again, and the fresh visit is turned away.
+    assert_redirect(view, path)
+    assert {:error, {_kind, %{to: "/organize"}}} = live(conn, path)
   end
 
   test "an already-mounted organizer picker shows newly granted access", %{

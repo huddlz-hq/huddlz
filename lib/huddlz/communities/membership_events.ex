@@ -81,12 +81,14 @@ defmodule Huddlz.Communities.MembershipEvents do
   the affected people have open decides again whether they may see it.
   """
   def broadcast_access_change(group_id, affected_user_ids) when is_binary(group_id) do
-    broadcast(group_id, affected_user_ids)
-
+    # The affected people hear this first: their pages visit themselves again
+    # at the address they are on, before any in-place refresh can move them.
     affected_user_ids
     |> List.wrap()
     |> Enum.uniq()
     |> Enum.each(&AccessEvents.changed/1)
+
+    broadcast(group_id, affected_user_ids)
   end
 
   defp topic(group_id), do: "group-membership:#{group_id}"

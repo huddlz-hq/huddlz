@@ -173,8 +173,6 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp watch_for_suspension(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
     if Phoenix.LiveView.connected?(socket) do
-      :ok = SuspensionEvents.subscribe(user_id)
-
       Phoenix.LiveView.attach_hook(socket, :account_suspended, :handle_info, fn
         {:account_suspended, ^user_id}, socket ->
           {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/account-suspended?signed_out=1")}
@@ -194,7 +192,12 @@ defmodule HuddlzWeb.LiveUserAuth do
   # reloads the account and lets the page's own rules decide. Someone still
   # allowed stays where they were; anyone else lands where a new visit would.
   defp watch_for_access_change(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
-    if Phoenix.LiveView.connected?(socket), do: :ok = AccessEvents.subscribe(user_id)
+    if Phoenix.LiveView.connected?(socket) do
+      :ok = AccessEvents.subscribe(user_id)
+      # A suspension is heard the same way, and checked the same way after.
+      :ok = SuspensionEvents.subscribe(user_id)
+    end
+
     socket
   end
 
@@ -234,14 +237,20 @@ defmodule HuddlzWeb.LiveUserAuth do
   defp verify(token) when is_binary(token), do: AshAuthentication.Jwt.verify(token, User)
   defp verify(_token), do: :error
 
+  # Only an open page can outlive the role it mounted with; the first render
+  # has just read the account.
   defp guard_admin(socket) do
-    socket
-    |> Phoenix.LiveView.attach_hook(:admin_guard, :handle_event, fn _event, _params, socket ->
-      require_current_admin(socket)
-    end)
-    |> Phoenix.LiveView.attach_hook(:admin_guard, :handle_params, fn _params, _uri, socket ->
-      require_current_admin(socket)
-    end)
+    if Phoenix.LiveView.connected?(socket) do
+      socket
+      |> Phoenix.LiveView.attach_hook(:admin_guard, :handle_event, fn _event, _params, socket ->
+        require_current_admin(socket)
+      end)
+      |> Phoenix.LiveView.attach_hook(:admin_guard, :handle_params, fn _params, _uri, socket ->
+        require_current_admin(socket)
+      end)
+    else
+      socket
+    end
   end
 
   defp require_current_admin(%{assigns: %{current_user: %User{id: id}}} = socket) do
