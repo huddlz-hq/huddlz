@@ -74,12 +74,14 @@ defmodule CopyHuddlSteps do
   end
 
   # The role goes between the page reading the huddl and the form being
-  # checked: right after the first time the huddl is read.
+  # validated: right after the first time the huddl is read.
   step "I lose my organizer role just as I open a copy of that huddl", context do
     path = "/groups/#{context.group.slug}/huddlz/new?copy=#{context.source.id}"
 
     page =
-      after_first_huddl_read(
+      after_huddl_read(
+        self(),
+        1,
         fn -> demote(context) end,
         fn ->
           context.conn
@@ -90,6 +92,30 @@ defmodule CopyHuddlSteps do
 
     assert %{role: :member} = Ash.reload!(context.membership, authorize?: false)
     Map.put(context, :page, page)
+  end
+
+  # Saving checks the copy twice, as the form is validated and again as the
+  # huddl is created. The role goes after the second, before the create
+  # itself is authorized.
+  step "I lose my organizer role just as I schedule the huddl", context do
+    session =
+      after_huddl_read(
+        context.session.view.pid,
+        2,
+        fn -> demote(context) end,
+        fn -> click_button(context.session, "Schedule huddl") end
+      )
+
+    assert %{role: :member} = Ash.reload!(context.membership, authorize?: false)
+    Map.put(context, :session, session)
+  end
+
+  step "I am told I cannot create huddlz for the group", context do
+    assert_has(context.session, "*",
+      text: "You don't have permission to create huddlz for this group"
+    )
+
+    context
   end
 
   step "I change the copy's title", context do
@@ -475,19 +501,19 @@ defmodule CopyHuddlSteps do
     Communities.change_member_role!(context.membership, :member, actor: context.owner)
   end
 
-  # Runs `change` once, in this process, right after `fun` first reads a huddl.
-  defp after_first_huddl_read(change, fun) do
-    test_pid = self()
-    pending = :atomics.new(1, [])
+  # Runs `change` once, in `pid`, right after the `nth` time `fun` has it read
+  # a huddl.
+  defp after_huddl_read(pid, nth, change, fun) do
+    reads = :atomics.new(1, [])
     handler = "copy-huddl-role-change-#{System.unique_integer([:positive])}"
 
     :telemetry.attach(
       handler,
       [:huddlz, :repo, :query],
       fn _event, _measurements, metadata, _config ->
-        if self() == test_pid and is_binary(metadata[:query]) and
+        if self() == pid and is_binary(metadata[:query]) and
              metadata.query =~ ~s(FROM "huddlz") and
-             :atomics.compare_exchange(pending, 1, 0, 1) == :ok do
+             :atomics.add_get(reads, 1, 1) == nth do
           change.()
         end
       end,

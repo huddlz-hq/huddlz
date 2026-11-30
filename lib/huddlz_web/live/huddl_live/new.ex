@@ -38,12 +38,15 @@ defmodule HuddlzWeb.HuddlLive.New do
          )}
 
       {:error, :not_authorized} ->
-        {:ok,
-         handle_error(socket, :not_authorized,
-           message: "You don't have permission to create huddlz for this group",
-           resource_path: ~p"/groups/#{group_slug}"
-         )}
+        {:ok, refuse_create(socket, group_slug)}
     end
+  end
+
+  defp refuse_create(socket, group_slug) do
+    handle_error(socket, :not_authorized,
+      message: "You don't have permission to create huddlz for this group",
+      resource_path: ~p"/groups/#{group_slug}"
+    )
   end
 
   defp init_create_form_socket(socket, group, user) do
@@ -385,17 +388,26 @@ defmodule HuddlzWeb.HuddlLive.New do
          |> redirect(to: path)}
 
       {:error, form} ->
-        socket =
-          case AshPhoenix.Form.errors(form, format: :simple)[:pending_image_id] do
-            nil -> socket
-            message -> put_flash(socket, :error, message)
-          end
+        {:noreply, save_failed(socket, form)}
+    end
+  end
 
-        {:noreply,
-         socket
-         |> assign(:form, to_form(form))
-         |> settle_copy()
-         |> FormFocus.first_error("huddl-form")}
+  # Someone who stopped organizing the group while the form was open leaves
+  # it the way they would have been kept out of it.
+  defp save_failed(socket, form) do
+    if Enum.any?(AshPhoenix.Form.raw_errors(form), &match?(%{class: :forbidden}, &1)) do
+      refuse_create(socket, socket.assigns.group.slug)
+    else
+      socket =
+        case AshPhoenix.Form.errors(form, format: :simple)[:pending_image_id] do
+          nil -> socket
+          message -> put_flash(socket, :error, message)
+        end
+
+      socket
+      |> assign(:form, to_form(form))
+      |> settle_copy()
+      |> FormFocus.first_error("huddl-form")
     end
   end
 

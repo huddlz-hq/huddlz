@@ -128,6 +128,13 @@ Feature: Copy a huddl
     Then nothing from that huddl appears in the form
     And the group has no new huddl
 
+  Scenario: Losing the organizer role as a copy is saved sends me back to the group
+    Given a group I help organize has an upcoming online huddl "Remote pairing hour"
+    When I visit that huddl and choose to copy it
+    And I lose my organizer role just as I schedule the huddl
+    Then I am told I cannot create huddlz for the group
+    And the group has no new huddl
+
   Scenario: Copying a huddl with a 45-minute duration
     Given I organize a group with a 45-minute huddl
     When I visit that huddl and choose to copy it
