@@ -735,7 +735,7 @@ defmodule Huddlz.Accounts.User do
         message "Enter a valid email address."
       end
 
-      # mints a reset link and mails it; see Huddlz.Accounts.PasswordReset
+      # queues the reset mail; see Huddlz.Accounts.PasswordReset
       run Huddlz.Accounts.User.Actions.RequestPasswordReset
     end
 

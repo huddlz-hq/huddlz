@@ -196,6 +196,7 @@ defmodule Huddlz.Accounts.PasswordFunctionalityTest do
       |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: "test@example.com"})
       |> Ash.run_action!()
 
+      Oban.drain_queue(queue: :notifications)
       assert_receive {:email, %Swoosh.Email{subject: "Reset your password"} = email}
       [_, token] = Regex.run(~r{/reset/([^\s"'<>]+)}, email.html_body)
       token

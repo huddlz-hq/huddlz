@@ -24,6 +24,8 @@ defmodule PendingEmailChangeSteps do
     |> within("#reset-password-form", &fill_in(&1, "Email", with: recipient))
     |> click_button("Send reset instructions")
 
+    Oban.drain_queue(queue: :notifications)
+
     email =
       receive do
         {:email, %Swoosh.Email{subject: "Reset your password", to: [{"", ^recipient}]} = email} ->

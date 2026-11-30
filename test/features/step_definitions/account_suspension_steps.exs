@@ -225,17 +225,13 @@ defmodule AccountSuspensionSteps do
       s |> fill_in("Email", with: email) |> click_button("Send reset instructions")
     end)
 
-    reset_link =
-      Swoosh.TestAssertions.assert_email_sent(fn sent ->
-        if sent.to == [{"", email}] and sent.subject == "Reset your password" do
-          case Regex.run(~r{(https?://[^/]+/reset/[^\s"'<>]+)}, sent.html_body) do
-            [_, url] -> url
-            _ -> false
-          end
-        else
-          false
-        end
-      end)
+    Oban.drain_queue(queue: :notifications)
+
+    # The queue also holds the suspension notice; pick out the reset mail.
+    assert_received {:email,
+                     %Swoosh.Email{subject: "Reset your password", to: [{"", ^email}]} = sent}
+
+    [_, reset_link] = Regex.run(~r{(https?://[^/]+/reset/[^\s"'<>]+)}, sent.html_body)
 
     session =
       build_conn()

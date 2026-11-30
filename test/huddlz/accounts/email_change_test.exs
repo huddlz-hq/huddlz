@@ -241,10 +241,13 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     |> Ash.read_one()
   end
 
+  # Asks for a reset link and lets the queue mail it.
   defp request_reset(email) do
     User
     |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: email})
     |> Ash.run_action!()
+
+    Oban.drain_queue(queue: :notifications)
   end
 
   defp session(user) do

@@ -104,6 +104,22 @@ defmodule HuddlzWeb.AuthControllerTest do
     assert URI.parse(redirected_to(old)).path == "/sign-in"
   end
 
+  test "the strategy's own reset request route queues the mail like the reset page does", %{
+    conn: conn
+  } do
+    member = generate(user_with_password())
+    address = to_string(member.email)
+
+    conn = post(conn, "/auth/user/password/reset_request", %{"user" => %{"email" => address}})
+
+    assert conn.status in 200..399
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+
+    Oban.drain_queue(queue: :notifications)
+
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password", to: [{"", ^address}]}}
+  end
+
   defp create_test_user do
     user =
       User

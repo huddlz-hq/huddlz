@@ -37,7 +37,9 @@ defmodule HuddlzWeb.BasicPasswordResetTest do
       # Should show success message
       assert_has(session, "*", text: "If an account exists for that email")
 
-      # Should have sent reset email
+      # The reset email goes out through the queue
+      Oban.drain_queue(queue: :notifications)
+
       assert_email_sent(fn email ->
         email.to == [{"", "test+password-reset@example.com"}] &&
           email.subject == "Reset your password" &&
@@ -69,6 +71,8 @@ defmodule HuddlzWeb.BasicPasswordResetTest do
       |> visit("/reset")
       |> fill_in("Email", with: "form.test@example.com")
       |> click_button("Send reset instructions")
+
+      Oban.drain_queue(queue: :notifications)
 
       # Get reset link
       reset_link =
