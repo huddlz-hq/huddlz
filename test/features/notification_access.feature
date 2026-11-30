@@ -65,6 +65,14 @@ Feature: News about a huddl reaches only the people who can open it
     And the owner renames the whole "Weekly Run" series to "Private Weekly Run"
     Then "maya730@example.com" is not told about any update to a huddl
 
+  Scenario: A cancelled date does not bring someone who lost access back into a whole-series edit
+    Given a weekly series "Weekly Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to the second date of "Weekly Run"
+    And the owner makes the second date of "Weekly Run" members-only
+    And the owner cancels the second date of "Weekly Run"
+    When the owner renames the whole "Weekly Run" series to "Weekly Long Run"
+    Then "maya730@example.com" is not told about any update to a huddl
+
   Scenario: A member is told about a whole-series edit
     Given a weekly series "Weekly Run" exists in "Notification Access Runners"
     And "maya730@example.com" is a member of "Notification Access Runners"

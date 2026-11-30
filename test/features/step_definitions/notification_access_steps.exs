@@ -85,6 +85,23 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "{string} RSVPs to the second date of {string}", %{args: [email, title]} = context do
+    Communities.rsvp_huddl!(second_date(title), actor: find_user(email))
+    context
+  end
+
+  step "the owner makes the second date of {string} members-only", %{args: [title]} = context do
+    huddl = second_date(title)
+    Communities.update_huddl!(huddl, %{is_private: true}, actor: owner_of(huddl))
+    context
+  end
+
+  step "the owner cancels the second date of {string}", %{args: [title]} = context do
+    huddl = second_date(title)
+    Communities.cancel_huddl!(huddl, nil, actor: owner_of(huddl))
+    context
+  end
+
   step "the owner renames the whole {string} series to {string}",
        %{args: [title, new_title]} = context do
     huddl = find_huddl(title)
@@ -370,6 +387,11 @@ defmodule NotificationAccessSteps do
     |> Ash.Query.sort(starts_at: :asc)
     |> Ash.Query.limit(1)
     |> Ash.read_one!(authorize?: false)
+  end
+
+  defp second_date(title) do
+    [_first, second | _later] = series(title, find_huddl(title).group_id)
+    second
   end
 
   defp series(title, group_id) do

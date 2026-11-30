@@ -59,8 +59,8 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
 
   Choosing targets per recipient keeps a whole-series summary useful for
   people who attend different dates and ensures the link points to a huddl
-  they can still access after reconciliation. Only dates the person can open
-  count: someone who can open none of theirs gets no target.
+  they can still access after reconciliation. Only dates that are still on and
+  that the person can open count: someone left with none gets no target.
   """
   @spec series_rsvp_targets(Huddl.t(), keyword()) :: [SeriesRsvpTarget.t()]
   def series_rsvp_targets(%Huddl{} = source, opts \\ []) do
@@ -73,6 +73,7 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
       huddl_ids
       |> Communities.list_huddl_notification_recipients!(authorize?: false)
       |> Enum.reject(&(&1.user_id == actor_id))
+      |> live_attendances(huddlz_by_id)
       |> Enum.group_by(& &1.user_id)
 
     for user <- users(Map.keys(attendances_by_user)),
@@ -106,6 +107,13 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   defp readable_attendances(attendances, user) do
     readable = HuddlAccess.readable_ids(Enum.map(attendances, & &1.huddl_id), user)
     Enum.filter(attendances, &MapSet.member?(readable, &1.huddl_id))
+  end
+
+  # A cancelled date has had its own notice and is not part of what the series
+  # now is. It is also readable again through RSVP history by someone who had
+  # lost access to it, so it must not be what puts them on the list.
+  defp live_attendances(attendances, huddlz_by_id) do
+    Enum.reject(attendances, &Huddl.cancelled?(Map.fetch!(huddlz_by_id, &1.huddl_id)))
   end
 
   @doc """
