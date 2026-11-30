@@ -12,7 +12,11 @@ defmodule Huddlz.Communities.Group do
     domain: Huddlz.Communities,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    notifiers: [Ash.Notifier.PubSub, Huddlz.Communities.MembershipEvents],
+    # In this order: a permanent deletion tells each member's open pages to
+    # visit themselves again before it tells the pages that follow the group
+    # that the group changed. A page that hears the second first acts on a
+    # group that is gone, and says so in its own words instead of a visit's.
+    notifiers: [Huddlz.Communities.MembershipEvents, Ash.Notifier.PubSub],
     extensions: [
       AshPaperTrail.Resource,
       AshJsonApi.Resource,

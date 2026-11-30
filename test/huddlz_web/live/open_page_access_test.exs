@@ -282,6 +282,35 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       assert {:error, {_kind, _to}} = build_conn() |> login(ctx.organizer) |> live(path)
     end
 
+    # The Social page also follows the group itself, and a group that is gone
+    # would move it on with a note about access. Each page visits its own
+    # address first, so the note is the one a new visit gets.
+    test "lets each open page of a permanently deleted group answer for itself", ctx do
+      workspace = ["/organize/#{ctx.group.slug}/social", "/organize/#{ctx.group.slug}"]
+      group_page = "/groups/#{ctx.group.slug}"
+
+      views =
+        for person <- [ctx.organizer, ctx.owner], path <- [group_page | workspace] do
+          {person, path, open(person, path)}
+        end
+
+      Communities.destroy_group!(ctx.group, actor: ctx.owner)
+
+      for {person, path, view} <- views do
+        assert assert_revisits(view, path) == %{}
+        visit = fn -> build_conn() |> login(person) |> live(path) end
+
+        if path in workspace do
+          assert {:error, {:live_redirect, %{to: "/organize", flash: %{"error" => note}}}} =
+                   visit.()
+
+          assert note == "That group doesn't exist, or you don't organize it."
+        else
+          assert_raise HuddlzWeb.NotFoundError, visit
+        end
+      end
+    end
+
     test "leaves open pages alone when the change is rolled back", ctx do
       member = generate(user())
       generate(group_member(group_id: ctx.group.id, user_id: member.id, actor: ctx.owner))
