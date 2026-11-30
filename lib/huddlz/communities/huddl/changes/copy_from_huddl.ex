@@ -15,9 +15,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
 
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts.Checks.ConfirmedActor
   alias Huddlz.Communities
-  alias Huddlz.Communities.GroupRoles
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.CopyDefaults
   alias Huddlz.Communities.Huddl.CoverCopy
@@ -50,12 +48,12 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   end
 
   # Only a confirmed owner or organizer of the source's active group can copy
-  # it, and that is settled here in one authorized database query before any
-  # of its values reach the changeset: a changeset is shown back to its caller
-  # (a form, an error) whether or not the create is later authorized. Reading
-  # the source row, its group role, confirmation status and field policies in a
-  # single SQL snapshot guarantees role or link changes cannot interleave. Any
-  # other huddl counts as missing.
+  # it. One authorized query answers that and reads the source, field
+  # policies included, so the values copied are the ones the actor could read
+  # at the moment the copy was allowed. It runs before any of them reach the
+  # changeset: a changeset is shown back to its caller (a form, an error)
+  # whether or not the create is later authorized. Any other huddl counts as
+  # missing.
   defp fetch_source(source_id, %{id: actor_id} = actor) when not is_nil(actor_id) do
     case Communities.get_copy_source(source_id, actor: actor) do
       {:ok, %Huddl{} = source} -> {:ok, source}
@@ -66,12 +64,11 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   defp fetch_source(_source_id, _actor), do: :error
 
   @doc """
-  Whether `actor` may copy huddlz of the group: the same two things the create
-  policy asks, a confirmed address and owning or organizing the group.
+  The id of the huddl `changeset` copies, or nil when it copies none: no
+  source was named, or the actor may not copy the one that was.
   """
-  def may_copy_from?(actor, group_id) do
-    ConfirmedActor.match?(actor, %{}, []) and GroupRoles.owns_or_organizes?(actor, group_id)
-  end
+  def source_id(%Ash.Changeset{context: context}),
+    do: get_in(context, [:paper_trail_metadata, :copied_from_id])
 
   defp put_group(changeset, source) do
     if supplied?(changeset, :group_id) and

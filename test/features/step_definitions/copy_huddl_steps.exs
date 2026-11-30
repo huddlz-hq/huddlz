@@ -34,6 +34,77 @@ defmodule CopyHuddlSteps do
     })
   end
 
+  step "a group I help organize has an upcoming online huddl {string}",
+       %{args: [title]} = context do
+    owner = generate(user())
+    group = generate(group(actor: owner, owner_id: owner.id, is_public: true))
+    organizer = generate(user())
+
+    membership =
+      generate(
+        group_member(group_id: group.id, user_id: organizer.id, role: "organizer", actor: owner)
+      )
+
+    source =
+      generate(
+        huddl(
+          title: title,
+          description: "Bring whatever you are stuck on and pair with someone on it.",
+          group_id: group.id,
+          actor: owner,
+          event_type: :virtual,
+          virtual_link: "https://meet.example.com/remote-pairing",
+          max_attendees: 30,
+          date: Date.add(eastern_today(), 5)
+        )
+      )
+
+    Map.merge(context, %{
+      owner: owner,
+      group: group,
+      source: source,
+      membership: membership,
+      conn: login(context.conn, organizer)
+    })
+  end
+
+  step "I lose my organizer role", context do
+    demote(context)
+    context
+  end
+
+  # The role goes between the page reading the huddl and the form being
+  # checked: right after the first time the huddl is read.
+  step "I lose my organizer role just as I open a copy of that huddl", context do
+    path = "/groups/#{context.group.slug}/huddlz/new?copy=#{context.source.id}"
+
+    page =
+      after_first_huddl_read(
+        fn -> demote(context) end,
+        fn ->
+          context.conn
+          |> Phoenix.ConnTest.dispatch(HuddlzWeb.Endpoint, :get, path)
+          |> Phoenix.ConnTest.html_response(200)
+        end
+      )
+
+    assert %{role: :member} = Ash.reload!(context.membership, authorize?: false)
+    Map.put(context, :page, page)
+  end
+
+  step "I change the copy's title", context do
+    Map.update!(context, :session, &fill_in(&1, "Title", with: "Pairing, round two"))
+  end
+
+  step "nothing from that huddl appears on the page", context do
+    refute_shows_source(context.page, context)
+  end
+
+  step "I am told that huddl can no longer be copied", context do
+    assert_has(context.session, "*", text: "That huddl can no longer be copied")
+    context
+  end
+
   step "I organize a group with a 45-minute huddl", context do
     owner = generate(user())
     group = generate(group(actor: owner, owner_id: owner.id, is_public: true))
@@ -121,17 +192,7 @@ defmodule CopyHuddlSteps do
   end
 
   step "nothing from that huddl appears in the form", context do
-    source = Ash.get!(Huddl, context.source.id, authorize?: false)
-    page = Phoenix.LiveViewTest.render(context.session.view)
-
-    for field <- [:virtual_link, :title, :description] do
-      shown =
-        source |> Map.fetch!(field) |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
-
-      refute page =~ shown, "the form shows that huddl's #{field}"
-    end
-
-    context
+    refute_shows_source(Phoenix.LiveViewTest.render(context.session.view), context)
   end
 
   step "I see the new huddl form filled in from {string}", %{args: [title]} = context do
@@ -395,6 +456,49 @@ defmodule CopyHuddlSteps do
     |> refute_has("input", label: "Title", value: context.source.title)
 
     context
+  end
+
+  defp refute_shows_source(page, context) do
+    source = Ash.get!(Huddl, context.source.id, authorize?: false)
+
+    for field <- [:virtual_link, :title, :description] do
+      shown =
+        source |> Map.fetch!(field) |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
+
+      refute page =~ shown, "the form shows that huddl's #{field}"
+    end
+
+    context
+  end
+
+  defp demote(context) do
+    Communities.change_member_role!(context.membership, :member, actor: context.owner)
+  end
+
+  # Runs `change` once, in this process, right after `fun` first reads a huddl.
+  defp after_first_huddl_read(change, fun) do
+    test_pid = self()
+    pending = :atomics.new(1, [])
+    handler = "copy-huddl-role-change-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      handler,
+      [:huddlz, :repo, :query],
+      fn _event, _measurements, metadata, _config ->
+        if self() == test_pid and is_binary(metadata[:query]) and
+             metadata.query =~ ~s(FROM "huddlz") and
+             :atomics.compare_exchange(pending, 1, 0, 1) == :ok do
+          change.()
+        end
+      end,
+      nil
+    )
+
+    try do
+      fun.()
+    after
+      :telemetry.detach(handler)
+    end
   end
 
   defp ask_form_to_copy(context, group) do

@@ -100,8 +100,9 @@ defmodule HuddlzWeb.HuddlLive.New do
 
     with %{"copy" => id} when is_binary(id) <- params,
          {:ok, source} <-
-           fetch_copy_source(id, socket.assigns.group, socket.assigns.current_user) do
-      {:noreply, assign_copy(socket, source)}
+           fetch_copy_source(id, socket.assigns.group, socket.assigns.current_user),
+         {:ok, socket} <- open_copy(socket, source) do
+      {:noreply, socket}
     else
       _no_copy -> {:noreply, socket}
     end
@@ -109,19 +110,24 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   def handle_params(_params, _uri, socket), do: {:noreply, socket}
 
+  # The same read the copy itself makes, so the form asks for nothing the
+  # copy would not be given.
   defp fetch_copy_source(id, %{id: group_id}, user) do
-    # The form is filled only from a huddl the copy itself would accept.
     with {:ok, _uuid} <- Ecto.UUID.cast(id),
-         true <- CopyFromHuddl.may_copy_from?(user, group_id),
          {:ok, %Huddl{group_id: ^group_id} = source} <-
-           Communities.get_huddl(id, actor: user, load: [:current_image_url, :huddl_template]) do
+           Communities.get_copy_source(id,
+             actor: user,
+             load: [:current_image_url, :huddl_template]
+           ) do
       {:ok, source}
     else
       _not_copyable -> :error
     end
   end
 
-  defp assign_copy(socket, source) do
+  # The form's own validation has the last word: a source it refuses is never
+  # put on the socket, whatever the read above returned a moment earlier.
+  defp open_copy(socket, source) do
     date = CopySuggestion.date(source)
     start_time = CopyDefaults.local_start_time(source)
     duration = CopyDefaults.duration_minutes(source)
@@ -145,13 +151,39 @@ defmodule HuddlzWeb.HuddlLive.New do
     # Validating right away shows a removed location's error as the form opens.
     form = AshPhoenix.Form.validate(socket.assigns.form.source, params)
 
-    socket
-    |> assign(:copy_source, source)
-    |> assign(:copy_cover?, not is_nil(source.current_image_url))
-    |> assign(:selected_location, location)
-    |> assign(:form, to_form(form))
-    |> update_event_type_visibility(params)
+    if copies?(form, source) do
+      {:ok,
+       socket
+       |> assign(:copy_source, source)
+       |> assign(:copy_cover?, not is_nil(source.current_image_url))
+       |> assign(:selected_location, location)
+       |> assign(:form, to_form(form))
+       |> update_event_type_visibility(params)}
+    else
+      :error
+    end
   end
+
+  # A form opened as a copy stays one only while its latest validation still
+  # accepts the copy. Once the huddl is gone or the organizer can no longer
+  # copy it, nothing of it is kept: the form starts over empty.
+  defp settle_copy(%{assigns: %{copy_source: nil}} = socket), do: socket
+
+  defp settle_copy(%{assigns: %{copy_source: source, form: form}} = socket) do
+    if copies?(form.source, source) do
+      socket
+    else
+      socket
+      |> assign_create_form(socket.assigns.group, socket.assigns.current_user)
+      |> assign(:copy_source, nil)
+      |> assign(:copy_cover?, false)
+      |> assign(:selected_location, nil)
+      |> put_flash(:error, "That huddl can no longer be copied.")
+    end
+  end
+
+  defp copies?(%AshPhoenix.Form{source: changeset}, %Huddl{id: id}),
+    do: CopyFromHuddl.source_id(changeset) == id
 
   @impl true
   def handle_async(:prepare_cover, result, socket) do
@@ -313,6 +345,7 @@ defmodule HuddlzWeb.HuddlLive.New do
     {:noreply,
      socket
      |> assign(:form, to_form(form))
+     |> settle_copy()
      |> CoverUpload.drop_invalid_entries()}
   end
 
@@ -358,7 +391,11 @@ defmodule HuddlzWeb.HuddlLive.New do
             message -> put_flash(socket, :error, message)
           end
 
-        {:noreply, socket |> assign(:form, to_form(form)) |> FormFocus.first_error("huddl-form")}
+        {:noreply,
+         socket
+         |> assign(:form, to_form(form))
+         |> settle_copy()
+         |> FormFocus.first_error("huddl-form")}
     end
   end
 
@@ -370,6 +407,7 @@ defmodule HuddlzWeb.HuddlLive.New do
      socket
      |> assign(:group_locations, group_locations)
      |> apply_saved_location_to_form(location)
+     |> settle_copy()
      |> push_patch(to: new_huddl_path(socket))}
   end
 
@@ -379,12 +417,12 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   @impl true
   def handle_info({:saved_location_selected, "saved-location-picker", location}, socket) do
-    {:noreply, apply_saved_location_to_form(socket, location)}
+    {:noreply, socket |> apply_saved_location_to_form(location) |> settle_copy()}
   end
 
   @impl true
   def handle_info({:saved_location_cleared, "saved-location-picker"}, socket) do
-    {:noreply, clear_saved_location(socket)}
+    {:noreply, socket |> clear_saved_location() |> settle_copy()}
   end
 
   # Which huddl is being copied was settled when the form opened. The browser

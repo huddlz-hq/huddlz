@@ -106,6 +106,28 @@ Feature: Copy a huddl
     And the open form's address is changed to copy that huddl
     Then nothing from that huddl appears in the form
 
+  Scenario: Losing the organizer role as a copy opens leaves an empty form
+    Given a group I help organize has an upcoming online huddl "Remote pairing hour"
+    When I lose my organizer role just as I open a copy of that huddl
+    Then nothing from that huddl appears on the page
+
+  Scenario: Losing the organizer role empties an open copy
+    Given a group I help organize has an upcoming online huddl "Remote pairing hour"
+    When I visit that huddl and choose to copy it
+    Then I see the new huddl form filled in from "Remote pairing hour"
+    When I lose my organizer role
+    And I change the copy's title
+    Then nothing from that huddl appears in the form
+    And I am told that huddl can no longer be copied
+
+  Scenario: A copy cannot be scheduled after losing the organizer role
+    Given a group I help organize has an upcoming online huddl "Remote pairing hour"
+    When I visit that huddl and choose to copy it
+    And I lose my organizer role
+    And I schedule the huddl
+    Then nothing from that huddl appears in the form
+    And the group has no new huddl
+
   Scenario: Copying a huddl with a 45-minute duration
     Given I organize a group with a 45-minute huddl
     When I visit that huddl and choose to copy it
