@@ -7,14 +7,16 @@ defmodule Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker do
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
   alias Huddlz.Communities.GroupInvitation
+  alias Huddlz.Communities.GroupInvitation.Changes.NotifyInvitee
   alias Huddlz.Communities.GroupInvitation.EmailToken
+  alias Huddlz.Notifications.Notification
 
   @impl true
   def perform(%Oban.Job{args: %{"user_id" => id, "email" => email}}) do
     case Ash.get(User, id, authorize?: false, not_found_error?: false) do
       {:ok, %User{confirmed_at: %DateTime{}} = user} ->
         if Ash.CiString.compare(user.email, email) == :eq,
-          do: claim_invitations(user, email),
+          do: receive_invitations(user, email),
           else: :ok
 
       {:ok, _unconfirmed_or_missing} ->
@@ -22,6 +24,12 @@ defmodule Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker do
 
       {:error, reason} ->
         {:error, reason}
+    end
+  end
+
+  defp receive_invitations(user, email) do
+    with :ok <- claim_invitations(user, email) do
+      announce_opened_invitations(user)
     end
   end
 
@@ -66,6 +74,34 @@ defmodule Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker do
       {:ok, _invitation} -> :ok
       {:error, %Ash.Error.Invalid{}} -> :ok
       {:error, %Ash.Error.Forbidden{}} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # An account that opened an emailed invitation before confirming was told
+  # nothing in the app. Tell it now, once: an invitation already in its inbox
+  # is skipped, so a retry or a later password reset announces nothing twice.
+  defp announce_opened_invitations(user) do
+    with {:ok, invitations} <- pending_invitations(user),
+         {:ok, announced} <- announced_invitation_ids(user) do
+      invitations
+      |> Enum.reject(&MapSet.member?(announced, &1.id))
+      |> Enum.each(&NotifyInvitee.notify(&1, %{"opened_from_email" => true}))
+    end
+  end
+
+  defp pending_invitations(user) do
+    GroupInvitation
+    |> Ash.Query.filter(invitee_id == ^user.id and status == :pending and expires_at > now())
+    |> Ash.read(authorize?: false)
+  end
+
+  defp announced_invitation_ids(user) do
+    Notification
+    |> Ash.Query.filter(user_id == ^user.id and trigger == "group_invitation")
+    |> Ash.read(authorize?: false)
+    |> case do
+      {:ok, notifications} -> {:ok, MapSet.new(notifications, & &1.payload["invitation_id"])}
       {:error, reason} -> {:error, reason}
     end
   end

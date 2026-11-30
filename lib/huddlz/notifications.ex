@@ -177,6 +177,9 @@ defmodule Huddlz.Notifications do
   end
 
   defp eligible_for_payload?(_user, :group_join_suggestion, _payload), do: false
+
+  # The address already holds the invitation email this was opened from.
+  defp eligible_for_payload?(_user, :group_invitation, %{"opened_from_email" => true}), do: false
   defp eligible_for_payload?(_user, _trigger, _payload), do: true
 
   # Raises when the lookup itself fails, so the delivery is retried instead

@@ -248,3 +248,22 @@ Feature: Private group invitations
     When I click "Open"
     And I click "Accept invitation"
     Then I should see "Welcome to Quiet Makers."
+
+  Scenario: An invitation opened from its email reaches the inbox once the address is confirmed
+    Given I am signed in as "owner+private-group-invitations@example.com"
+    When I open the member workspace for "Quiet Makers"
+    And I submit a member invitation for "new-maker@example.com"
+    Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
+    When I follow that invitation email while signed out
+    And I click "Sign up"
+    And I complete registration as "new-maker@example.com"
+    Then I should see "Group invitation"
+    And I should see "Quiet Makers"
+    When I visit "/notifications"
+    Then I should see "Inbox 0 unread"
+    And I should not see "Quiet Makers"
+    When I confirm the registration email sent to "new-maker@example.com"
+    And I visit "/notifications"
+    Then I should see "Inbox 1 unread"
+    And I should see "Invitation to Quiet Makers"
+    And no invitation email should be sent to "new-maker@example.com"
