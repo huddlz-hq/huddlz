@@ -22,16 +22,21 @@ defmodule Huddlz.Communities.HuddlAttendee.Checks.OpenToActor do
   end
 
   @impl true
-  def match?(%{id: actor_id}, %{query: %{arguments: %{huddl_id: huddl_id}}}, _opts) do
+  def match?(%{id: actor_id}, %{query: %{arguments: %{huddl_id: huddl_id}}}, _opts),
+    do: open_to?(huddl_id, actor_id)
+
+  def match?(_actor, _context, _opts), do: false
+
+  @doc "Whether the person could hold a spot on the huddl as things stand now."
+  @spec open_to?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
+  def open_to?(huddl_id, user_id) do
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(
       id == ^huddl_id and
         ((is_private == false and group.is_public == true) or
-           exists(group.members, id == ^actor_id))
+           exists(group.members, id == ^user_id))
     )
     |> Ash.exists?(authorize?: false)
   end
-
-  def match?(_actor, _context, _opts), do: false
 end

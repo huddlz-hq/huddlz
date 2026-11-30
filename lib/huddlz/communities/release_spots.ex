@@ -31,12 +31,15 @@ defmodule Huddlz.Communities.ReleaseSpots do
     # Read the huddlz themselves, without the visibility filter: a query that
     # reaches them through the attendee rows would only find public ones. A
     # cancelled huddl has no seat to hand on, so its spots stay as history.
+    # These huddlz span groups and are locked without their groups' locks, so
+    # they are taken in id order: two releases never wait on each other.
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(
       ends_at > now() and not cancelled and exists(attendees, user_id == ^user_id)
     )
     |> Ash.Query.select(:id)
+    |> Ash.Query.sort(id: :asc)
     |> Ash.read!(authorize?: false)
     |> Enum.flat_map(fn huddl ->
       release_for_huddl(huddl.id, user, opts, &fetch_upcoming/1)
@@ -51,11 +54,11 @@ defmodule Huddlz.Communities.ReleaseSpots do
   """
   @spec release_members_only_in_group(User.t(), Ecto.UUID.t(), keyword()) :: [HuddlAttendee.t()]
   def release_members_only_in_group(%User{id: user_id} = user, group_id, opts) do
-    # The group's own visibility is read once, so every spot is judged by the
-    # same answer even if the group is being opened or closed at the same
-    # moment. The group's row is deliberately left unlocked: leaving, role
-    # changes and RSVPs all reach the group and its huddlz in their own
-    # order, and a lock here would set them against each other.
+    # The action ending the membership took the group's row lock before it
+    # touched the membership (`LockGroup`, `RequireActiveGroup`). Nothing is
+    # locked here that comes ahead of it: the group cannot be opened or closed
+    # while its spots are judged, and no RSVP can land in it until this
+    # transaction ends. An RSVP that was waiting then finds the membership gone.
     case group_visibility(group_id) do
       nil ->
         []
@@ -68,6 +71,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
             exists(attendees, user_id == ^user_id)
         )
         |> Ash.Query.select(:id)
+        |> Ash.Query.sort(id: :asc)
         |> Ash.read!(authorize?: false)
         |> Enum.flat_map(fn huddl ->
           release_for_huddl(huddl.id, user, opts, &fetch_members_only(&1, group_public?))

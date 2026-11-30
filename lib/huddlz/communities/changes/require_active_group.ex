@@ -10,6 +10,24 @@ defmodule Huddlz.Communities.Changes.RequireActiveGroup do
     Ash.Changeset.before_action(changeset, &require_active/1, prepend?: true)
   end
 
+  @doc """
+  Locks the group's row until the transaction ends and returns it as it now
+  stands, archived or not; `nil` when the group is gone.
+
+  This is the one lock every change to a group's members and huddlz takes,
+  and takes before any membership or huddl row. Two such changes in the same
+  group therefore run one after the other, and the later one reads what the
+  earlier one committed.
+  """
+  @spec lock(Ecto.UUID.t()) :: Group.t() | nil
+  def lock(group_id) do
+    Group
+    |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
+    |> Ash.Query.filter(id == ^group_id)
+    |> Ash.Query.lock("FOR UPDATE")
+    |> Ash.read_one!()
+  end
+
   defp parent_group_id(%{resource: Group, data: %{id: id}}), do: {:ok, id}
 
   defp parent_group_id(changeset) do
@@ -46,14 +64,7 @@ defmodule Huddlz.Communities.Changes.RequireActiveGroup do
   defp require_active_group(changeset, nil), do: changeset
 
   defp require_active_group(changeset, id) do
-    group =
-      Group
-      |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
-      |> Ash.Query.filter(id == ^id)
-      |> Ash.Query.lock("FOR UPDATE")
-      |> Ash.read_one!()
-
-    if Group.active?(group) do
+    if Group.active?(lock(id)) do
       changeset
     else
       Ash.Changeset.add_error(changeset,

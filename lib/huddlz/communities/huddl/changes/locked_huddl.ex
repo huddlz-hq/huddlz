@@ -7,6 +7,7 @@ defmodule Huddlz.Communities.Huddl.Changes.LockedHuddl do
   """
 
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.HuddlAttendee.Checks.OpenToActor
 
   @spec fetch(Ecto.UUID.t(), term()) ::
           {:ok, Huddl.t() | nil} | {:error, Ash.Error.t()}
@@ -33,6 +34,21 @@ defmodule Huddlz.Communities.Huddl.Changes.LockedHuddl do
   def fetch_open(huddl_id, load \\ []) do
     with {:ok, %Huddl{} = huddl} <- fetch(huddl_id, load) do
       if open?(huddl), do: {:ok, huddl}, else: {:ok, nil}
+    end
+  end
+
+  @doc """
+  Like `fetch_open/2`, for taking a spot. The policy that found the huddl open
+  to this person also ran before the locks were held, and their membership
+  may have ended since. The action already holds the group's row lock, which
+  every end of a membership takes first, so what is read here is settled:
+  no membership can end between this check and the spot being committed.
+  """
+  @spec fetch_open_to(Ecto.UUID.t(), Ecto.UUID.t(), term()) ::
+          {:ok, Huddl.t() | nil} | {:error, Ash.Error.t()}
+  def fetch_open_to(huddl_id, user_id, load \\ []) do
+    with {:ok, %Huddl{} = huddl} <- fetch_open(huddl_id, load) do
+      if OpenToActor.open_to?(huddl_id, user_id), do: {:ok, huddl}, else: {:ok, nil}
     end
   end
 

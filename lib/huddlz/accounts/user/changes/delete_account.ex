@@ -22,6 +22,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   use Ash.Resource.Change
 
   alias Huddlz.Accounts.{ApiKey, ProfilePicture, Token, User}
+  alias Huddlz.Communities.Changes.RequireActiveGroup
   alias Huddlz.Communities.{Group, GroupInvitation, GroupMember, Huddl, ReleaseSpots}
   alias Huddlz.Notifications.Notification
 
@@ -65,8 +66,10 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     # Owned groups close first: their huddlz are cancelled, so no one is
     # given a seat at a huddl that is cancelled in the same breath.
     archive_owned_groups(user, opts)
-    ReleaseSpots.release_upcoming(user, opts)
+    # Leaving takes each group's lock ahead of its huddlz, as every change in
+    # a group does, so it comes before the remaining spots lock theirs.
     leave_groups(user, opts)
+    ReleaseSpots.release_upcoming(user, opts)
     {:ok, user}
   end
 
@@ -136,8 +139,13 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     Group
     |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
     |> Ash.Query.filter(owner_id == ^user.id)
+    |> Ash.Query.select(:id)
+    |> Ash.Query.sort(id: :asc)
     |> Ash.read!(authorize?: false)
-    |> Enum.each(fn group ->
+    |> Enum.each(fn %{id: group_id} ->
+      # The group's lock comes before its drafts and huddlz, so closing it
+      # waits for, or holds back, anyone leaving it or changing its huddlz.
+      group = RequireActiveGroup.lock(group_id)
       destroy_draft_huddlz(group, opts)
 
       if is_nil(group.archived_at) do
@@ -177,6 +185,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   defp leave_groups(user, opts) do
     GroupMember
     |> Ash.Query.filter(user_id == ^user.id and role != :owner)
+    |> Ash.Query.sort(group_id: :asc)
     |> Ash.read!(authorize?: false)
     |> Enum.each(fn membership ->
       membership

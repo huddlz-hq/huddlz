@@ -116,6 +116,365 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     end
   end
 
+  describe "a spot taken as the membership ends" do
+    for ending <- [:leaving, :removal], spot <- [:rsvp, :waitlist] do
+      @ending ending
+      @spot spot
+
+      test "#{ending} that commits first refuses the #{spot}" do
+        Sandbox.unboxed_run(Repo, fn ->
+          ctx = members_only_huddl(@spot)
+
+          # The spot was allowed while the membership still stood, then waited.
+          assert {:error, error} =
+                   commit_while_waiting(
+                     fn -> :ok = end_membership(@ending, ctx) end,
+                     fn -> take_spot(@spot, ctx) end
+                   )
+
+          assert Exception.message(error) =~ "no longer available"
+          assert_membership_and_spot_gone(ctx)
+        end)
+      end
+
+      test "#{ending} releases a #{spot} that commits first" do
+        Sandbox.unboxed_run(Repo, fn ->
+          ctx = members_only_huddl(@spot)
+
+          assert :ok =
+                   commit_while_waiting(
+                     fn -> {:ok, _huddl} = take_spot(@spot, ctx) end,
+                     fn -> end_membership(@ending, ctx) end
+                   )
+
+          assert_membership_and_spot_gone(ctx)
+        end)
+      end
+
+      test "#{ending} and a #{spot} sent together never leave a spot" do
+        Sandbox.unboxed_run(Repo, fn ->
+          for _round <- 1..5 do
+            ctx = members_only_huddl(@spot)
+
+            assert [:ok, spot_result] =
+                     run_simultaneously([
+                       fn -> end_membership(@ending, ctx) end,
+                       fn -> take_spot(@spot, ctx) end
+                     ])
+
+            refute_deadlock(spot_result)
+            assert_membership_and_spot_gone(ctx)
+          end
+        end)
+      end
+    end
+
+    test "a spot on a huddl open to everyone is still given" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp, group: [is_public: true], huddl: [is_private: false])
+
+        assert {:ok, _huddl} =
+                 commit_while_waiting(
+                   fn -> :ok = end_membership(:leaving, ctx) end,
+                   fn -> take_spot(:rsvp, ctx) end
+                 )
+
+        assert [%{waitlisted_at: nil}] =
+                 Communities.check_user_rsvp!(ctx.huddl.id, actor: ctx.member)
+      end)
+    end
+  end
+
+  describe "membership changes sent together finish without a deadlock" do
+    test "two members leaving" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for _round <- 1..5 do
+          owner = generate(user())
+          members = [generate(user()), generate(user())]
+          cleanup_on_exit([owner | members])
+
+          {group, memberships} =
+            generate_group_with_members(
+              owner: owner,
+              group: [is_public: false],
+              members: Enum.map(members, &%{user: &1, role: :member})
+            )
+
+          huddlz =
+            for _ <- 1..2,
+                do: generate(huddl(group_id: group.id, creator_id: owner.id, actor: owner))
+
+          for huddl <- huddlz,
+              member <- members,
+              do: Communities.rsvp_huddl!(huddl, actor: member)
+
+          leaving =
+            for {membership, member} <- Enum.zip(memberships, members) do
+              fn -> Communities.leave_group(membership, actor: member) end
+            end
+
+          assert [:ok, :ok] = run_simultaneously(leaving)
+
+          for huddl <- huddlz, member <- members do
+            assert [] = Communities.check_user_rsvp!(huddl.id, actor: member)
+          end
+        end
+      end)
+    end
+
+    test "leaving while the owner changes that member's role" do
+      Sandbox.unboxed_run(Repo, fn ->
+        # The role change is held behind the leave, the order that once
+        # closed a cycle between the membership row and the group row.
+        ctx = members_only_huddl(:rsvp)
+        Communities.rsvp_huddl!(ctx.huddl, actor: ctx.member)
+
+        role_change =
+          commit_while_waiting(
+            fn -> :ok = end_membership(:leaving, ctx) end,
+            fn -> Communities.change_member_role(ctx.membership, :organizer, actor: ctx.owner) end
+          )
+
+        refute_deadlock(role_change)
+        assert_membership_and_spot_gone(ctx)
+
+        for _round <- 1..5 do
+          ctx = members_only_huddl(:rsvp)
+          Communities.rsvp_huddl!(ctx.huddl, actor: ctx.member)
+
+          assert [:ok, role_change] =
+                   run_simultaneously([
+                     fn -> end_membership(:leaving, ctx) end,
+                     fn ->
+                       Communities.change_member_role(ctx.membership, :organizer,
+                         actor: ctx.owner
+                       )
+                     end
+                   ])
+
+          refute_deadlock(role_change)
+          assert_membership_and_spot_gone(ctx)
+        end
+      end)
+    end
+
+    for {action, label} <- [
+          cancel_rsvp: "someone else gives up their seat",
+          update: "an organizer edits the huddl",
+          cancel: "an organizer cancels the huddl"
+        ] do
+      @action action
+
+      test "leaving while #{label}" do
+        Sandbox.unboxed_run(Repo, fn ->
+          for _round <- 1..5 do
+            # A full huddl: its creator and the member hold the two seats and
+            # a second member waits, so both sides may hand a seat on.
+            ctx = members_only_huddl(:rsvp, huddl: [max_attendees: 2])
+            Communities.rsvp_huddl!(ctx.huddl, actor: ctx.member)
+            Communities.join_waitlist_huddl!(ctx.huddl, actor: ctx.other_member)
+
+            assert [:ok, {:ok, _huddl}] =
+                     run_simultaneously([
+                       fn -> end_membership(:leaving, ctx) end,
+                       fn -> carry_on(@action, ctx) end
+                     ])
+
+            assert_membership_and_spot_gone(ctx)
+
+            if @action != :cancel do
+              assert [%{waitlisted_at: nil}] =
+                       Communities.check_user_rsvp!(ctx.huddl.id, actor: ctx.other_member)
+            end
+          end
+        end)
+      end
+    end
+
+    test "a member deleting their account while someone else RSVPs" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for _round <- 1..5 do
+          owner = generate(user())
+          deleting = generate(user(hashed_password: Bcrypt.hash_pwd_salt("Password123!")))
+          other = generate(user())
+          cleanup_on_exit([owner, deleting, other])
+
+          {group, _memberships} =
+            generate_group_with_members(
+              owner: owner,
+              group: [is_public: false],
+              members: [%{user: deleting, role: :member}, %{user: other, role: :member}]
+            )
+
+          huddl = generate(huddl(group_id: group.id, creator_id: owner.id, actor: owner))
+          Communities.rsvp_huddl!(huddl, actor: deleting)
+
+          assert [{:ok, %{deleted_at: %DateTime{}}}, {:ok, _huddl}] =
+                   run_simultaneously([
+                     fn -> Accounts.delete_account(deleting, "Password123!", actor: deleting) end,
+                     fn -> Communities.rsvp_huddl(huddl, actor: other) end
+                   ])
+
+          assert [] = Communities.check_user_rsvp!(huddl.id, actor: deleting, authorize?: false)
+          assert [_spot] = Communities.check_user_rsvp!(huddl.id, actor: other)
+        end
+      end)
+    end
+
+    test "an owner deleting their account while an organizer leaves" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for _round <- 1..5 do
+          owner = generate(user(hashed_password: Bcrypt.hash_pwd_salt("Password123!")))
+          organizer = generate(user())
+          cleanup_on_exit([owner, organizer])
+
+          {group, [membership]} =
+            generate_group_with_members(
+              owner: owner,
+              group: [is_public: false],
+              members: [%{user: organizer, role: :organizer}]
+            )
+
+          # The organizer holds a spot on a draft the deletion destroys and
+          # on a huddl it cancels.
+          generate(
+            huddl(group_id: group.id, creator_id: organizer.id, actor: organizer, draft: true)
+          )
+
+          upcoming = generate(huddl(group_id: group.id, creator_id: owner.id, actor: owner))
+          Communities.rsvp_huddl!(upcoming, actor: organizer)
+
+          assert [{:ok, %{deleted_at: %DateTime{}}}, :ok] =
+                   run_simultaneously([
+                     fn -> Accounts.delete_account(owner, "Password123!", actor: owner) end,
+                     fn -> Communities.leave_group(membership, actor: organizer) end
+                   ])
+        end
+      end)
+    end
+  end
+
+  # A members-only huddl and two members who hold no spot yet; the tests
+  # follow the first. For a waitlist place the huddl is already full: its
+  # creator has the only seat.
+  defp members_only_huddl(spot, opts \\ []) do
+    owner = generate(user())
+    member = generate(user())
+    other_member = generate(user())
+    cleanup_on_exit([owner, member, other_member])
+
+    {group, [membership, _other]} =
+      generate_group_with_members(
+        owner: owner,
+        group: Keyword.get(opts, :group, is_public: false),
+        members: [%{user: member, role: :member}, %{user: other_member, role: :member}]
+      )
+
+    capacity = if spot == :waitlist, do: [max_attendees: 1], else: []
+
+    huddl =
+      [group_id: group.id, creator_id: owner.id, actor: owner]
+      |> Keyword.merge(capacity)
+      |> Keyword.merge(Keyword.get(opts, :huddl, []))
+      |> huddl()
+      |> generate()
+
+    %{
+      owner: owner,
+      member: member,
+      other_member: other_member,
+      group: group,
+      membership: membership,
+      huddl: huddl
+    }
+  end
+
+  defp take_spot(:rsvp, ctx), do: Communities.rsvp_huddl(ctx.huddl, actor: ctx.member)
+
+  defp take_spot(:waitlist, ctx),
+    do: Communities.join_waitlist_huddl(ctx.huddl, actor: ctx.member)
+
+  defp end_membership(:leaving, ctx),
+    do: Communities.leave_group(ctx.membership, actor: ctx.member)
+
+  defp end_membership(:removal, ctx) do
+    Communities.remove_member(ctx.membership, ctx.group.id, ctx.member.id, actor: ctx.owner)
+  end
+
+  defp carry_on(:cancel_rsvp, ctx), do: Communities.cancel_rsvp_huddl(ctx.huddl, actor: ctx.owner)
+
+  defp carry_on(:update, ctx),
+    do: Communities.update_huddl(ctx.huddl, %{title: "Moved upstairs"}, actor: ctx.owner)
+
+  defp carry_on(:cancel, ctx),
+    do: Communities.cancel_huddl(ctx.huddl, "Called off", actor: ctx.owner)
+
+  defp assert_membership_and_spot_gone(ctx) do
+    assert [] = Communities.check_user_rsvp!(ctx.huddl.id, actor: ctx.member, authorize?: false)
+
+    assert {:ok, nil} =
+             Communities.get_membership_in_group(ctx.group.id,
+               actor: ctx.member,
+               not_found_error?: false
+             )
+  end
+
+  # Runs `first` and keeps its transaction open until `second`, on its own
+  # connection, is waiting on a lock that transaction holds. Then commits and
+  # returns what `second` returned.
+  defp commit_while_waiting(first, second) do
+    parent = self()
+
+    {:ok, waiting} =
+      Repo.transact(fn ->
+        first.()
+        task = Task.async(fn -> on_own_connection(parent, second) end)
+        assert_receive {:connected, _task, pid}, 5_000
+        send(task.pid, :go)
+        wait_for_lock(pid, System.monotonic_time(:millisecond) + 5_000)
+        {:ok, task}
+      end)
+
+    Task.await(waiting, 10_000)
+  end
+
+  defp run_simultaneously(funs) do
+    parent = self()
+    tasks = Enum.map(funs, fn fun -> Task.async(fn -> on_own_connection(parent, fun) end) end)
+
+    connection_ids =
+      Enum.map(tasks, fn task ->
+        pid = task.pid
+        assert_receive {:connected, ^pid, connection_id}, 5_000
+        connection_id
+      end)
+
+    assert length(Enum.uniq(connection_ids)) == length(funs)
+    Enum.each(tasks, &send(&1.pid, :go))
+    Task.await_many(tasks, 15_000)
+  end
+
+  # Outside the shared sandbox, so the caller contends for real row locks.
+  defp on_own_connection(parent, fun) do
+    Sandbox.unboxed_run(Repo, fn ->
+      %{rows: [[connection_id]]} = Repo.query!("SELECT pg_backend_pid()")
+      send(parent, {:connected, self(), connection_id})
+
+      receive do
+        :go -> fun.()
+      after
+        5_000 -> flunk("start signal was not received")
+      end
+    end)
+  end
+
+  defp refute_deadlock({:error, error}) do
+    refute Exception.message(error) =~ "deadlock",
+           "unexpected PostgreSQL deadlock: #{Exception.message(error)}"
+  end
+
+  defp refute_deadlock(_result), do: :ok
+
   defp suspend_during_cancellation(ctx, cancelling) do
     parent = self()
 
@@ -148,7 +507,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
     unless blocked? do
       assert System.monotonic_time(:millisecond) < deadline,
-             "suspension did not wait for cancellation"
+             "the second transaction did not wait for the first"
 
       Process.sleep(10)
       wait_for_lock(pid, deadline)

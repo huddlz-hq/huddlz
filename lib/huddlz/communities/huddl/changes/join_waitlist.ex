@@ -21,7 +21,7 @@ defmodule Huddlz.Communities.Huddl.Changes.JoinWaitlist do
   end
 
   defp queue_spot(cs, user_id) do
-    case LockedHuddl.fetch_open(cs.data.id, :at_capacity) do
+    case LockedHuddl.fetch_open_to(cs.data.id, user_id, :at_capacity) do
       {:ok, %Huddl{} = huddl} -> queue_spot(cs, huddl, user_id)
       error -> LockedHuddl.add_read_error(cs, error)
     end
