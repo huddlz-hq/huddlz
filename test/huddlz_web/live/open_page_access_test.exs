@@ -220,6 +220,40 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       assert_revisits(view, path)
     end
 
+    test "turns an organizer away from an open page when the group is permanently deleted",
+         ctx do
+      path = "/groups/#{ctx.group.slug}/locations"
+      view = open(ctx.organizer, path)
+
+      # A group with upcoming huddlz can't be closed.
+      Communities.destroy_huddl!(ctx.huddl, authorize?: false)
+      Communities.destroy_group!(ctx.group, actor: ctx.owner)
+
+      assert_revisits(view, path)
+      assert {:error, {_kind, _to}} = build_conn() |> login(ctx.organizer) |> live(path)
+    end
+
+    test "leaves open pages alone when the change is rolled back", ctx do
+      member = generate(user())
+      generate(group_member(group_id: ctx.group.id, user_id: member.id, actor: ctx.owner))
+      member_view = open(member, "/groups/#{ctx.group.slug}")
+      organizer_view = open(ctx.organizer, "/groups/#{ctx.group.slug}/locations")
+
+      membership = Communities.get_group_member!(ctx.group.id, member.id, authorize?: false)
+      Communities.destroy_huddl!(ctx.huddl, authorize?: false)
+
+      assert {:error, _rolled_back} =
+               Ash.transact([Communities.GroupMember, Communities.Group], fn ->
+                 Communities.change_member_role!(ctx.membership, :member, actor: ctx.owner)
+                 Communities.remove_member!(membership, ctx.group.id, member.id, actor: ctx.owner)
+                 Communities.destroy_group!(ctx.group, actor: ctx.owner)
+                 {:error, :rolled_back}
+               end)
+
+      refute_redirected(member_view)
+      refute_redirected(organizer_view)
+    end
+
     test "leaves a newly added member's pages alone", ctx do
       newcomer = generate(user())
       view = open(newcomer, "/groups/#{ctx.group.slug}")

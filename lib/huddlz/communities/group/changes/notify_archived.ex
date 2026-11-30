@@ -40,7 +40,9 @@ defmodule Huddlz.Communities.Group.Changes.NotifyArchived do
 
     recipients = Enum.reject(user_ids, &(&1 == actor_id))
 
-    Ash.Changeset.put_context(cs, :group_archived_recipients, recipients)
+    cs
+    |> Ash.Changeset.put_context(:group_archived_recipients, recipients)
+    |> Ash.Changeset.put_context(:group_member_ids, user_ids)
   end
 
   defp notify(cs, group) do

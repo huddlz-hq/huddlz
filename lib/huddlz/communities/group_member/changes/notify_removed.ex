@@ -10,7 +10,6 @@ defmodule Huddlz.Communities.GroupMember.Changes.NotifyRemoved do
   use Ash.Resource.Change
 
   alias Huddlz.Communities.Group
-  alias Huddlz.Communities.MembershipEvents
   alias Huddlz.Notifications
 
   @impl true
@@ -24,14 +23,6 @@ defmodule Huddlz.Communities.GroupMember.Changes.NotifyRemoved do
       end
 
       {:ok, member}
-    end)
-    |> Ash.Changeset.after_transaction(fn
-      _changeset, {:ok, member} = result ->
-        MembershipEvents.broadcast_access_change(member.group_id, member.user_id)
-        result
-
-      _changeset, result ->
-        result
     end)
   end
 

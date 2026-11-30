@@ -12,7 +12,7 @@ defmodule Huddlz.Communities.Group do
     domain: Huddlz.Communities,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    notifiers: [Ash.Notifier.PubSub],
+    notifiers: [Ash.Notifier.PubSub, Huddlz.Communities.MembershipEvents],
     extensions: [
       AshPaperTrail.Resource,
       AshJsonApi.Resource,

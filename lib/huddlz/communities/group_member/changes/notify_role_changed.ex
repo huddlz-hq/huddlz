@@ -9,7 +9,6 @@ defmodule Huddlz.Communities.GroupMember.Changes.NotifyRoleChanged do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Communities.Group
-  alias Huddlz.Communities.MembershipEvents
   alias Huddlz.Notifications
 
   @impl true
@@ -23,14 +22,6 @@ defmodule Huddlz.Communities.GroupMember.Changes.NotifyRoleChanged do
       end
 
       {:ok, member}
-    end)
-    |> Ash.Changeset.after_transaction(fn
-      _changeset, {:ok, member} = result when previous_role != member.role ->
-        MembershipEvents.broadcast_access_change(member.group_id, member.user_id)
-        result
-
-      _changeset, result ->
-        result
     end)
   end
 

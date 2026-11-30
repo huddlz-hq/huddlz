@@ -4,6 +4,9 @@ defmodule Huddlz.Communities.MembershipEvents do
 
   Domain actions remain the source of truth. The messages only prompt
   connected views to re-read through those authorized actions.
+
+  A notifier, so a message goes out only once the change has committed: a
+  change rolled back by a surrounding transaction says nothing.
   """
 
   alias Huddlz.Accounts.AccessEvents
@@ -22,8 +25,30 @@ defmodule Huddlz.Communities.MembershipEvents do
   end
 
   def notify(%Ash.Notifier.Notification{action: %{name: name}, data: member})
-      when name in [:leave_group, :set_role] do
+      when name in [:leave_group, :set_role, :remove_member] do
     broadcast_access_change(member.group_id, member.user_id)
+  end
+
+  def notify(%Ash.Notifier.Notification{
+        action: %{name: :change_role},
+        changeset: %Ash.Changeset{data: %{role: previous_role}},
+        data: %{role: role} = member
+      })
+      when previous_role != role do
+    broadcast_access_change(member.group_id, member.user_id)
+  end
+
+  # A group that is permanently deleted takes its memberships with it.
+  # `NotifyArchived` reads who the members were before the rows go. Only
+  # their own pages are told: there is no roster left for anyone to re-read.
+  # An archived group keeps its memberships, and open pages already follow
+  # the archive itself.
+  def notify(%Ash.Notifier.Notification{
+        resource: Huddlz.Communities.Group,
+        action: %{name: :destroy},
+        changeset: %Ash.Changeset{context: %{group_member_ids: user_ids}}
+      }) do
+    Enum.each(user_ids, &AccessEvents.changed/1)
   end
 
   def notify(_notification), do: :ok
