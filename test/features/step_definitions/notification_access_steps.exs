@@ -1,6 +1,7 @@
 defmodule NotificationAccessSteps do
   use Cucumber.StepDefinition
 
+  import Ecto.Query, only: [from: 2]
   import ExUnit.Assertions
   import Huddlz.Generator
 
@@ -8,7 +9,8 @@ defmodule NotificationAccessSteps do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
-  alias Huddlz.Communities.{Group, Huddl, HuddlAttendee}
+  alias Huddlz.Communities.{Group, GroupMember, Huddl, HuddlAttendee}
+  alias Huddlz.Communities.Workers.RegenerateRecurringSeries
   alias Huddlz.Notifications
 
   @update_triggers ["huddl_updated", "huddl_series_updated"]
@@ -125,6 +127,39 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "{string} scheduled a weekly series {string} in {string} whose dates cannot be generated",
+       %{args: [email, title, group_name]} = context do
+    source = weekly_series(title, find_group(group_name), find_user(email))
+
+    # A series whose first huddl has lost what its later dates must copy.
+    Huddlz.Repo.update_all(
+      from(h in "huddlz", where: h.id == type(^source.id, Ecto.UUID)),
+      set: [virtual_link: nil]
+    )
+
+    context
+  end
+
+  step "the owner makes {string} a member again in {string}",
+       %{args: [email, group_name]} = context do
+    group = find_group(group_name)
+    user = find_user(email)
+
+    GroupMember
+    |> Ash.Query.filter(group_id == ^group.id and user_id == ^user.id)
+    |> Ash.read_one!(authorize?: false)
+    |> Communities.change_member_role!(:member, actor: group.owner)
+
+    context
+  end
+
+  step "the last attempt to generate the dates of {string} fails", %{args: [title]} = context do
+    job = %Oban.Job{args: %{"huddl_id" => find_huddl(title).id}, attempt: 3, max_attempts: 3}
+
+    assert_raise Ash.Error.Invalid, fn -> RegenerateRecurringSeries.perform(job) end
+    context
+  end
+
   # ===== Outcomes =====
 
   step "{string} is not told about any update to a huddl", %{args: [email]} = context do
@@ -217,6 +252,27 @@ defmodule NotificationAccessSteps do
     context = deliver_queued(context)
 
     assert "You're in: #{title}" in subjects(context, email)
+    context
+  end
+
+  step "{string} is told that the dates of {string} need attention",
+       %{args: [email, title]} = context do
+    context = deliver_queued(context)
+
+    assert "Recurring dates need attention: #{title}" in titles(email, [
+             "recurring_huddl_generation_failed"
+           ])
+
+    assert "Recurring dates need attention: #{title}" in subjects(context, email)
+    context
+  end
+
+  step "{string} is not told that any huddl's dates need attention",
+       %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert notifications(email, ["recurring_huddl_generation_failed"]) == []
+    assert emails(context, email, ["Recurring dates need attention: "]) == []
     context
   end
 

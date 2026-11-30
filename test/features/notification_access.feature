@@ -122,3 +122,26 @@ Feature: News about a huddl reaches only the people who can open it
     And "maya730@example.com" is on the waitlist for "Long Run"
     When "owner730@example.com" gives up their spot on "Long Run"
     Then "maya730@example.com" is emailed that they got a spot at "Long Run"
+
+  Scenario: A failed series generation is reported to the organizer who scheduled it
+    Given "omar730@example.com" is an organizer of "Notification Access Runners"
+    And "omar730@example.com" scheduled a weekly series "Weekly Run" in "Notification Access Runners" whose dates cannot be generated
+    When the last attempt to generate the dates of "Weekly Run" fails
+    Then "omar730@example.com" is told that the dates of "Weekly Run" need attention
+    And "owner730@example.com" is not told that any huddl's dates need attention
+
+  Scenario: A failed series generation is reported to the owner once its creator no longer organizes the group
+    Given "omar730@example.com" is an organizer of "Notification Access Runners"
+    And "omar730@example.com" scheduled a weekly series "Weekly Run" in "Notification Access Runners" whose dates cannot be generated
+    And the owner makes "omar730@example.com" a member again in "Notification Access Runners"
+    When the last attempt to generate the dates of "Weekly Run" fails
+    Then "owner730@example.com" is told that the dates of "Weekly Run" need attention
+    And "omar730@example.com" is not told that any huddl's dates need attention
+
+  Scenario: A failed series generation is reported to the owner once its creator has left the group
+    Given "omar730@example.com" is an organizer of "Notification Access Runners"
+    And "omar730@example.com" scheduled a weekly series "Weekly Run" in "Notification Access Runners" whose dates cannot be generated
+    And the owner removes "omar730@example.com" from "Notification Access Runners"
+    When the last attempt to generate the dates of "Weekly Run" fails
+    Then "owner730@example.com" is told that the dates of "Weekly Run" need attention
+    And "omar730@example.com" is not told that any huddl's dates need attention
