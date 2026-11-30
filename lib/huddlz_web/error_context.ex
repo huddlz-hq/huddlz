@@ -29,6 +29,9 @@ defmodule HuddlzWeb.ErrorContext do
       |> fetch_session()
       |> HuddlzWeb.RejectSuspended.remember_session_token()
       |> AuthenticationPlug.load_from_session([])
+      # A viewing credential names nobody outside its own viewing, here as on
+      # every routed page.
+      |> HuddlzWeb.BrowserSession.call([])
     else
       conn
     end

@@ -2,29 +2,64 @@ defmodule HuddlzWeb.BrowserSession do
   @moduledoc "Browser identity metadata and LiveView session topics."
   import Plug.Conn
 
+  alias AshAuthentication.Jwt
   alias AshAuthentication.TokenResource.Actions, as: Tokens
+  alias Huddlz.Accounts
   alias Huddlz.Accounts.{Token, User}
   alias Huddlz.Admin
   alias Huddlz.Admin.Impersonation
 
+  @viewing_purpose "impersonation"
+
   def init(opts), do: opts
 
   def call(conn, _opts) do
-    {user, _record} = resolve(conn.assigns[:current_user], get_session(conn, :impersonation_id))
+    {user, _record} = resolve(conn.assigns[:current_user], get_session(conn))
     assign(conn, :current_user, user)
   end
 
-  def resolve(%User{} = user, id) when is_binary(id) do
+  def viewing_token(user, %Impersonation{id: id}) do
+    # Session loaders require a stored user token. Its signed purpose excludes
+    # bearer authentication, and the record ID binds it to this viewing.
+    claims = %{"purpose" => @viewing_purpose, "impersonation_id" => id}
+    Jwt.token_for_user(user, claims, domain: Accounts)
+  end
+
+  def resolve(%User{} = user, %{"user_token" => token} = session) do
+    id = session["impersonation_id"]
+
+    # AshAuthentication already verified this session token and loaded its user.
+    # A viewing credential also requires its own active troubleshooting record.
+    case Jwt.peek(token) do
+      {:ok, %{"purpose" => @viewing_purpose, "impersonation_id" => ^id}} when is_binary(id) ->
+        active_viewing(user, id)
+
+      {:ok, %{"purpose" => @viewing_purpose}} ->
+        {nil, nil}
+
+      {:ok, _claims} when is_binary(id) ->
+        # Browser sessions started before viewing credentials were purpose-scoped.
+        active_viewing(user, id)
+
+      {:ok, _claims} ->
+        {user, nil}
+
+      _ ->
+        {nil, nil}
+    end
+  end
+
+  def resolve(user, _session), do: {user, nil}
+
+  defp active_viewing(user, id) do
     case Admin.resolve_impersonation_session(id, actor: user) do
       {:ok, %Impersonation{} = record} ->
         {Ash.Resource.put_metadata(user, :impersonation, record), record}
 
       _ ->
-        {Ash.Resource.put_metadata(user, :impersonation, nil), nil}
+        {nil, nil}
     end
   end
-
-  def resolve(user, _id), do: {user, nil}
 
   @doc "End impersonation and discard both saved identities before sign-out or reauthentication."
   def finalize_impersonation(conn) do

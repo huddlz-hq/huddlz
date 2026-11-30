@@ -9,6 +9,10 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
 
   Runs as a single `after_action` hook so it lands inside the same Ash
   transaction as the owner_id update.
+
+  The two role changes announce themselves: each goes through
+  `GroupMember.:set_role`, whose notifier tells both people's open pages
+  and refreshes the roster once the outermost transaction has committed.
   """
 
   use Ash.Resource.Change
@@ -17,7 +21,6 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Communities.GroupMember
-  alias Huddlz.Communities.MembershipEvents
   alias Huddlz.Notifications
 
   @impl true
@@ -33,14 +36,6 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
         notify(group, previous_owner_id, new_owner_id)
         {:ok, group}
       end
-    end)
-    |> Ash.Changeset.after_transaction(fn
-      _changeset, {:ok, group} = result ->
-        MembershipEvents.broadcast(group.id, [previous_owner_id, new_owner_id])
-        result
-
-      _changeset, result ->
-        result
     end)
   end
 

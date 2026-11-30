@@ -192,6 +192,42 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       assert_revisits(view, path)
     end
 
+    test "keeps both people on their page of results when ownership moves", ctx do
+      for _ <- 1..21 do
+        group = generate(group(is_public: true, owner_id: ctx.owner.id, actor: ctx.owner))
+        generate(group_member(group_id: group.id, user_id: ctx.organizer.id, actor: ctx.owner))
+      end
+
+      path = "/groups?page=2"
+      former_owner_view = open(ctx.owner, path)
+      new_owner_view = open(ctx.organizer, path)
+
+      Communities.transfer_group_ownership!(ctx.group, ctx.organizer.id, actor: ctx.owner)
+
+      assert_revisits(new_owner_view, path)
+      assert_revisits(former_owner_view, path)
+    end
+
+    test "leaves both people's pages alone when a handover is rolled back", ctx do
+      former_owner_view = open(ctx.owner, "/groups")
+      new_owner_view = open(ctx.organizer, "/groups/#{ctx.group.slug}")
+      :ok = Huddlz.Communities.MembershipEvents.subscribe(ctx.group.id)
+
+      assert {:error, _rolled_back} =
+               Ash.transact([Communities.Group, Communities.GroupMember], fn ->
+                 Communities.transfer_group_ownership!(ctx.group, ctx.organizer.id,
+                   actor: ctx.owner
+                 )
+
+                 {:error, :rolled_back}
+               end)
+
+      refute_redirected(former_owner_view)
+      refute_redirected(new_owner_view)
+      # Nothing asked the pages to refresh in place either.
+      refute_received {:group_membership_changed, _}
+    end
+
     test "reaches both people when ownership moves", ctx do
       path = "/groups/#{ctx.group.slug}"
       new_owner_view = open(ctx.organizer, path)
