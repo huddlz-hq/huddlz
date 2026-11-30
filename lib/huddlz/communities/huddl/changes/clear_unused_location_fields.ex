@@ -4,9 +4,11 @@ defmodule Huddlz.Communities.Huddl.Changes.ClearUnusedLocationFields do
   virtual huddlz carry no physical_location, in-person huddlz carry no
   virtual_link. Hybrid huddlz keep both.
 
-  Only acts on create or when event_type is being set — an unrelated update
-  (e.g. a title edit) must not touch stored location data, re-trigger
-  geocoding, or notify attendees of a location change.
+  Only acts on create, when event_type is being set, or when an address book
+  location is being set — an unrelated update (e.g. a title edit) must not
+  touch stored location data, re-trigger geocoding, or notify attendees of a
+  location change. An online huddl never keeps an address book location, so
+  one named on it is dropped rather than stored unchecked.
 
   Runs before geocoding so a cleared physical_location is never geocoded.
   """
@@ -14,7 +16,8 @@ defmodule Huddlz.Communities.Huddl.Changes.ClearUnusedLocationFields do
 
   def change(changeset, _opts, _context) do
     if changeset.action_type == :create or
-         Ash.Changeset.changing_attribute?(changeset, :event_type) do
+         Ash.Changeset.changing_attribute?(changeset, :event_type) or
+         Ash.Changeset.changing_attribute?(changeset, :group_location_id) do
       clear_unused_field(changeset)
     else
       changeset

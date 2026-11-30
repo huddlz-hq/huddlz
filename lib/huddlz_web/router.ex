@@ -35,6 +35,7 @@ defmodule HuddlzWeb.Router do
     plug HuddlzWeb.RejectSuspended, :browser
     plug HuddlzWeb.MarkActive
     plug :prevent_authenticated_page_caching
+    plug :apply_assigned_robots_header
   end
 
   pipeline :noindex do
@@ -292,6 +293,19 @@ defmodule HuddlzWeb.Router do
   # An HTTP header also avoids carrying noindex into a public LiveView's head.
   defp put_noindex_header(conn, _opts),
     do: Plug.Conn.put_resp_header(conn, "x-robots-tag", "noindex")
+
+  # Lets LiveViews opt an initial 200 HTTP response out of indexing without
+  # putting a sticky robots meta tag in the shared root layout head.
+  defp apply_assigned_robots_header(conn, _opts) do
+    Plug.Conn.register_before_send(conn, fn conn ->
+      if conn.status == 200 and conn.assigns[:noindex?] == true and
+           Plug.Conn.get_resp_header(conn, "x-robots-tag") == [] do
+        Plug.Conn.put_resp_header(conn, "x-robots-tag", "noindex")
+      else
+        conn
+      end
+    end)
+  end
 
   defp load_from_session_unless_loaded(%{assigns: %{current_user: _current_user}} = conn, _opts),
     do: conn
