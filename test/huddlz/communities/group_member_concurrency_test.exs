@@ -1,0 +1,130 @@
+defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
+  @moduledoc """
+  A removal or a role change is decided on the membership and the roles as
+  they stand once the group is locked. The other change may commit after the
+  caller was authorized and before the caller's own write.
+  """
+  use ExUnit.Case, async: false
+
+  import Ecto.Query
+  import Huddlz.Generator
+
+  alias Ecto.Adapters.SQL.Sandbox
+  alias Huddlz.{Audit, Communities, Repo}
+  alias Huddlz.Communities.GroupMember
+
+  require Ash.Query
+
+  test "an organizer's removal that overlaps the member's promotion removes nobody" do
+    Sandbox.unboxed_run(Repo, fn ->
+      ctx = roster()
+      as_loaded = membership(ctx.group, ctx.member)
+
+      promotion =
+        held_open(self(), :promoted, fn ->
+          Communities.change_member_role!(as_loaded, :organizer, actor: ctx.owner)
+        end)
+
+      assert_receive :promoted, 5_000
+
+      removal =
+        on_its_own_connection(fn ->
+          Communities.remove_member(as_loaded, ctx.group.id, ctx.member.id, actor: ctx.organizer)
+        end)
+
+      # Long enough for the removal to be authorized and reach the group's lock.
+      refute Task.yield(removal, 500)
+      send(promotion.pid, :commit)
+      assert {:ok, _} = Task.await(promotion, 10_000)
+
+      assert {:error, _} = Task.await(removal, 10_000)
+      assert %GroupMember{role: :organizer} = membership(ctx.group, ctx.member)
+    end)
+  end
+
+  test "a role change that overlaps the owner handing the group over changes nothing" do
+    Sandbox.unboxed_run(Repo, fn ->
+      ctx = roster()
+      as_loaded = membership(ctx.group, ctx.member)
+
+      handover =
+        held_open(self(), :handed_over, fn ->
+          Communities.transfer_group_ownership!(ctx.group, ctx.organizer.id, actor: ctx.owner)
+        end)
+
+      assert_receive :handed_over, 5_000
+
+      change =
+        on_its_own_connection(fn ->
+          Communities.change_member_role(as_loaded, :organizer, actor: ctx.owner)
+        end)
+
+      refute Task.yield(change, 500)
+      send(handover.pid, :commit)
+      assert {:ok, _} = Task.await(handover, 10_000)
+
+      assert {:error, _} = Task.await(change, 10_000)
+      assert %GroupMember{role: :member} = membership(ctx.group, ctx.member)
+    end)
+  end
+
+  defp roster do
+    owner = generate(user(role: :user))
+    organizer = generate(user(role: :user))
+    member = generate(user(role: :user))
+    cleanup_on_exit([owner, organizer, member])
+
+    {group, _memberships} =
+      generate_group_with_members(
+        owner: owner,
+        group: [is_public: true],
+        members: [%{user: organizer, role: :organizer}, %{user: member, role: :member}]
+      )
+
+    %{owner: owner, organizer: organizer, member: member, group: group}
+  end
+
+  defp membership(group, user) do
+    GroupMember
+    |> Ash.Query.for_read(:read_roster, %{}, authorize?: false)
+    |> Ash.Query.filter(group_id == ^group.id and user_id == ^user.id)
+    |> Ash.read_one!()
+  end
+
+  defp on_its_own_connection(fun) do
+    Task.async(fn -> Sandbox.unboxed_run(Repo, fun) end)
+  end
+
+  # Runs `fun` on its own connection inside a transaction that stays open
+  # until the task is told to commit.
+  defp held_open(parent, done, fun) do
+    on_its_own_connection(fn ->
+      Repo.transaction(fn ->
+        result = fun.()
+        send(parent, done)
+
+        receive do
+          :commit -> result
+        after
+          5_000 -> flunk("Commit signal was not received")
+        end
+      end)
+    end)
+  end
+
+  defp cleanup_on_exit(users) do
+    ids = Enum.map(users, & &1.id)
+    on_exit(fn -> Sandbox.unboxed_run(Repo, fn -> delete_fixtures(ids) end) end)
+  end
+
+  defp delete_fixtures(ids) do
+    for resource <- Audit.version_resources() do
+      Repo.delete_all(from version in resource, where: version.actor_id in ^ids)
+    end
+
+    Repo.query!("DELETE FROM oban_jobs WHERE args->>'user_id' = ANY($1)", [ids])
+    uuids = Enum.map(ids, &Ecto.UUID.dump!/1)
+    Repo.query!("DELETE FROM groups WHERE owner_id = ANY($1::uuid[])", [uuids])
+    Repo.query!("DELETE FROM users WHERE id = ANY($1::uuid[])", [uuids])
+  end
+end

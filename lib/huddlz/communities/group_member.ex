@@ -158,6 +158,7 @@ defmodule Huddlz.Communities.GroupMember do
 
     destroy :remove_member do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change Huddlz.Communities.GroupMember.Changes.DecideUnderGroupLock
       description "Remove a user from a group"
       require_atomic? false
 
@@ -197,6 +198,7 @@ defmodule Huddlz.Communities.GroupMember do
 
     update :change_role do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change Huddlz.Communities.GroupMember.Changes.DecideUnderGroupLock
 
       description "Change a member's role within a group (owner only). Cannot promote to :owner — use Group.:transfer_ownership."
 
