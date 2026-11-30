@@ -27,12 +27,18 @@ defmodule Huddlz.Communities.ReleaseSpots do
   """
   @spec release_upcoming(User.t(), keyword()) :: [HuddlAttendee.t()]
   def release_upcoming(%User{id: user_id} = user, opts) do
-    HuddlAttendee
-    |> Ash.Query.filter(user_id == ^user_id and huddl.ends_at > now())
-    |> Ash.Query.select(:huddl_id)
+    # Read the huddlz themselves, without the visibility filter: a query that
+    # reaches them through the attendee rows would only find public ones. A
+    # cancelled huddl has no seat to hand on, so its spots stay as history.
+    Huddl
+    |> Ash.Query.for_read(:read_for_group_lifecycle)
+    |> Ash.Query.filter(
+      ends_at > now() and not cancelled and exists(attendees, user_id == ^user_id)
+    )
+    |> Ash.Query.select(:id)
     |> Ash.read!(authorize?: false)
-    |> Enum.flat_map(fn spot ->
-      release_for_huddl(spot.huddl_id, user, opts, &LockedHuddl.fetch/1)
+    |> Enum.flat_map(fn huddl ->
+      release_for_huddl(huddl.id, user, opts, &LockedHuddl.fetch/1)
     end)
   end
 
@@ -44,8 +50,6 @@ defmodule Huddlz.Communities.ReleaseSpots do
   """
   @spec release_members_only_in_group(User.t(), Ecto.UUID.t(), keyword()) :: [HuddlAttendee.t()]
   def release_members_only_in_group(%User{id: user_id} = user, group_id, opts) do
-    # Read the huddlz themselves, without the visibility filter: a query that
-    # reaches them through the attendee rows would only find public ones.
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(
