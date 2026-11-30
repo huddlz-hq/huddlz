@@ -45,9 +45,9 @@ defmodule Huddlz.Communities.GroupInvitation do
   end
 
   alias Huddlz.Communities.GroupInvitation.Changes.Accept
+  alias Huddlz.Communities.GroupInvitation.Changes.Announce
   alias Huddlz.Communities.GroupInvitation.Changes.ExpirePrevious
   alias Huddlz.Communities.GroupInvitation.Changes.LockPending
-  alias Huddlz.Communities.GroupInvitation.Changes.NotifyInvitee
   alias Huddlz.Communities.GroupInvitation.Changes.SetExpiration
   alias Huddlz.Communities.GroupInvitation.Checks.InviteeIsNotMember
   alias Huddlz.Communities.GroupInvitation.Preparations.LoadPendingDetails
@@ -111,7 +111,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       validate GroupIsPrivate, only_when_valid?: true
       validate InviteeIsNotMember, only_when_valid?: true
       change Huddlz.Communities.GroupInvitation.Changes.QueueEmail
-      change NotifyInvitee
+      change Announce
     end
 
     action :open_email_invitation, :struct do
@@ -129,7 +129,21 @@ defmodule Huddlz.Communities.GroupInvitation do
       validate PendingAndCurrent
       change {LockPending, expiration: :future}
       change Huddlz.Communities.GroupInvitation.Changes.Claim
-      change NotifyInvitee
+      change Announce
+    end
+
+    update :deliver_to_account do
+      description """
+      Bring a pending invitation to the actor's account once the actor has
+      confirmed the address it was sent to: bind it if it is not bound, and
+      tell the account about it if it has not been told. An invitation that
+      cannot reach the actor is left as it is.
+      """
+
+      accept []
+      require_atomic? false
+      change Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount
+      change Announce
     end
 
     read :mine do
@@ -248,7 +262,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       forbid_if always()
     end
 
-    policy action([:accept, :decline, :invite, :revoke]) do
+    policy action([:accept, :decline, :deliver_to_account, :invite, :revoke]) do
       authorize_if Huddlz.Accounts.Checks.ConfirmedActor
     end
 
@@ -352,6 +366,14 @@ defmodule Huddlz.Communities.GroupInvitation do
     attribute :responded_at, :utc_datetime_usec do
       allow_nil? true
       public? true
+    end
+
+    attribute :announced_at, :utc_datetime_usec do
+      description "When the bound account was told about the invitation in the app."
+    end
+
+    attribute :link_opened_at, :utc_datetime_usec do
+      description "When an account opened the link emailed to the invited address."
     end
 
     create_timestamp :inserted_at

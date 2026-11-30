@@ -66,7 +66,7 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
     |> Ash.read_one(authorize?: false)
     |> case do
       {:ok, %User{confirmed_at: %DateTime{}} = user} ->
-        ConfirmedRecipientWorker.claim(invitation, user)
+        ConfirmedRecipientWorker.deliver(invitation, user)
 
       {:ok, _unconfirmed_or_missing} ->
         deliver(invitation)
