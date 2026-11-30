@@ -1061,6 +1061,7 @@ defmodule Huddlz.Communities.Huddl do
     attribute :virtual_link, :string do
       allow_nil? true
       sensitive? true
+      sortable? false
       constraints max_length: 2048
     end
 
@@ -1097,6 +1098,7 @@ defmodule Huddlz.Communities.Huddl do
     attribute :cancellation_reason, :string do
       allow_nil? true
       public? true
+      sortable? false
       constraints max_length: 1000
     end
 
@@ -1115,6 +1117,7 @@ defmodule Huddlz.Communities.Huddl do
     attribute :turnout_in_room, :integer do
       allow_nil? true
       public? true
+      sortable? false
       constraints min: 0
       description "Organizer's count of people in the room. See ADR 0003."
     end
@@ -1122,6 +1125,7 @@ defmodule Huddlz.Communities.Huddl do
     attribute :turnout_on_call, :integer do
       allow_nil? true
       public? true
+      sortable? false
       constraints min: 0
       description "Organizer's count of people on the call. See ADR 0003."
     end
@@ -1129,12 +1133,14 @@ defmodule Huddlz.Communities.Huddl do
     attribute :turnout_recorded_at, :utc_datetime_usec do
       allow_nil? true
       public? true
+      sortable? false
       description "When turnout was last recorded; nil until an organizer records it."
     end
 
     attribute :turnout_skipped_at, :utc_datetime_usec do
       allow_nil? true
       public? true
+      sortable? false
       description "When an organizer dismissed the turnout prompt without recording."
     end
 
@@ -1313,6 +1319,7 @@ defmodule Huddlz.Communities.Huddl do
       """
 
       public? true
+      sortable? false
 
       calculation expr(
                     if live and
@@ -1341,12 +1348,14 @@ defmodule Huddlz.Communities.Huddl do
 
     calculate :turnout_total, :integer do
       public? true
+      sortable? false
       description "People in the room plus people on the call; nil until turnout is recorded"
       calculation {Huddlz.Communities.Huddl.Calculations.Turnout, field: :total}
     end
 
     calculate :show_rate, :integer do
       public? true
+      sortable? false
 
       description "Turnout as a whole-number percentage of RSVPs (waitlist excluded); can exceed 100"
 
@@ -1360,6 +1369,7 @@ defmodule Huddlz.Communities.Huddl do
 
     calculate :image_url, :string do
       public? true
+      sortable? false
 
       description "Absolute artwork URL using the huddl image, then group image; null without artwork"
 
