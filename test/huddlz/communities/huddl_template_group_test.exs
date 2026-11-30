@@ -352,16 +352,22 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
       assert Ash.get!(HuddlTemplate, template.id, authorize?: false).group_id == group.id
     end
 
-    test "is removed when none of its own huddlz is left" do
-      %{first: first, template: template} = weekly_series()
+    test "stays with the group that started it when none of its own huddlz is left" do
+      %{group: group, first: first, template: template} = weekly_series()
+      %{huddl: huddl} = huddl_naming(template)
+      delete_series_huddlz(first)
+      started_without_a_group(template)
+
+      assert Ash.load!(huddl, :huddl_template, authorize?: false).huddl_template == nil
+      assert Ash.get!(HuddlTemplate, template.id, authorize?: false).group_id == group.id
+    end
+
+    test "is removed when the group that started it is gone" do
+      %{group: group, template: template} = weekly_series()
       %{huddl: huddl} = huddl_naming(template)
       %{template: another} = weekly_series()
-
-      Enum.each([first | RecurrenceHelper.future_instances(first)], fn own ->
-        Huddlz.Repo.query!("DELETE FROM huddlz WHERE id = $1", [Ecto.UUID.dump!(own.id)])
-      end)
-
       started_without_a_group(template)
+      Huddlz.Repo.query!("DELETE FROM groups WHERE id = $1", [Ecto.UUID.dump!(group.id)])
 
       # Reading any series settles every series.
       assert %HuddlTemplate{} = Ash.get!(HuddlTemplate, another.id, authorize?: false)
@@ -452,6 +458,12 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
       |> Ash.Seed.update!(%{huddl_template_id: template.id})
 
     Map.put(owned, :huddl, huddl)
+  end
+
+  defp delete_series_huddlz(first) do
+    Enum.each([first | RecurrenceHelper.future_instances(first)], fn huddl ->
+      Huddlz.Repo.query!("DELETE FROM huddlz WHERE id = $1", [Ecto.UUID.dump!(huddl.id)])
+    end)
   end
 
   defp started_without_a_group(%{id: template_id}) do

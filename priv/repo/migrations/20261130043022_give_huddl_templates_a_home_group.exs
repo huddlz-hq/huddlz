@@ -20,44 +20,59 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
 
     # A series' home is the group of the huddl that started it.
     #
-    # Its first huddl is the earliest added of the huddlz carrying it. A huddl
-    # whose own creation record shows it was created outside the series joined
-    # it afterwards and is left out, here and in the count below.
+    # The audit history records each huddl being created, and with which
+    # series. The earliest such record for a series is the huddl that started
+    # it, provided no huddl carrying the series without a record of its own was
+    # added before then: the record of a later huddl proves nothing about
+    # huddlz that were there first. When it is the start, its group is the
+    # home, however many huddlz carry the series elsewhere; if that group is
+    # gone the series has no home.
     #
-    # When the audit history holds the first huddl's creation with the series,
-    # that settles it: its group is the home, however many huddlz carry the
-    # series elsewhere. A creation record of any later huddl proves nothing
-    # about the huddlz that were there before it, so when the first huddl has
-    # none (it predates the history, or the record has expired) the home is the
-    # group holding most of the series' huddlz. Groups holding as many as each
-    # other: the one whose huddl was added first, then the lower group id.
+    # Otherwise (the series' first huddlz predate the history, or their records
+    # have expired) the home is the group holding most of the series' huddlz.
+    # Groups holding as many as each other: the one whose huddl was added
+    # first, then the lower group id.
+    #
+    # Either way a huddl whose own creation record shows it was created
+    # outside the series joined it afterwards, and does not count.
     execute """
-    WITH created AS (
+    WITH homeless AS (
+      SELECT id FROM huddl_templates WHERE group_id IS NULL
+    ),
+    carrier AS (
+      SELECT h.id, h.huddl_template_id AS template_id, h.group_id, h.inserted_at
+      FROM huddlz AS h
+      JOIN homeless ON homeless.id = h.huddl_template_id
+    ),
+    created AS (
       SELECT DISTINCT ON (v.version_source_id)
         v.version_source_id AS huddl_id,
-        v.changes->>'huddl_template_id' AS template_id
+        v.changes->>'huddl_template_id' AS template_id,
+        v.changes->>'group_id' AS group_id,
+        v.version_inserted_at AS recorded_at
       FROM huddlz_versions AS v
       WHERE v.version_action_type = 'create'
         AND v.changes ? 'huddl_template_id'
       ORDER BY v.version_source_id, v.version_inserted_at ASC, v.id ASC
     ),
-    member AS (
-      SELECT
-        h.id,
-        h.huddl_template_id AS template_id,
-        h.group_id,
-        h.inserted_at,
-        c.huddl_id IS NOT NULL AS created_with_series
-      FROM huddlz AS h
-      JOIN huddl_templates AS t ON t.id = h.huddl_template_id
-      LEFT JOIN created AS c ON c.huddl_id = h.id
-      WHERE t.group_id IS NULL
-        AND (c.huddl_id IS NULL OR c.template_id = h.huddl_template_id::text)
+    started AS (
+      SELECT DISTINCT ON (c.template_id) c.template_id, c.group_id, c.recorded_at
+      FROM created AS c
+      WHERE c.template_id IS NOT NULL
+        AND c.group_id IS NOT NULL
+      ORDER BY c.template_id, c.recorded_at ASC, c.huddl_id ASC
     ),
-    first_huddl AS (
-      SELECT DISTINCT ON (template_id) template_id, group_id, created_with_series
+    member AS (
+      SELECT carrier.*, c.huddl_id IS NOT NULL AS recorded
+      FROM carrier
+      LEFT JOIN created AS c ON c.huddl_id = carrier.id
+      WHERE c.huddl_id IS NULL OR c.template_id = carrier.template_id::text
+    ),
+    unrecorded AS (
+      SELECT template_id, min(inserted_at) AS first_added
       FROM member
-      ORDER BY template_id, inserted_at ASC, id ASC
+      WHERE NOT recorded
+      GROUP BY template_id
     ),
     largest_group AS (
       SELECT DISTINCT ON (template_id) template_id, group_id
@@ -67,21 +82,31 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
         GROUP BY template_id, group_id
       ) AS held
       ORDER BY template_id, huddlz DESC, first_added ASC, group_id ASC
+    ),
+    home AS (
+      SELECT
+        homeless.id AS template_id,
+        CASE
+          WHEN started.template_id IS NOT NULL
+            AND (unrecorded.first_added IS NULL OR unrecorded.first_added > started.recorded_at)
+          THEN (SELECT g.id FROM groups AS g WHERE g.id = started.group_id::uuid)
+          ELSE largest_group.group_id
+        END AS group_id
+      FROM homeless
+      LEFT JOIN started ON started.template_id = homeless.id::text
+      LEFT JOIN unrecorded ON unrecorded.template_id = homeless.id
+      LEFT JOIN largest_group ON largest_group.template_id = homeless.id
     )
     UPDATE huddl_templates AS t
-    SET group_id =
-      CASE
-        WHEN first_huddl.created_with_series THEN first_huddl.group_id
-        ELSE largest_group.group_id
-      END
-    FROM first_huddl
-    JOIN largest_group USING (template_id)
-    WHERE t.id = first_huddl.template_id
+    SET group_id = home.group_id
+    FROM home
+    WHERE t.id = home.template_id
+      AND home.group_id IS NOT NULL
       AND t.group_id IS NULL
     """
 
     # A huddl in any other group becomes a one-off. So does a huddl carrying a
-    # series left without a home: none of its huddlz was created with it.
+    # series left without a home.
     execute """
     UPDATE huddlz AS h
     SET huddl_template_id = NULL

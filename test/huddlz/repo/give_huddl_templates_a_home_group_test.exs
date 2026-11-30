@@ -179,6 +179,37 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     assert home_group(pairing.template_id) == pairing.group.id
   end
 
+  test "a series whose group is gone does not pass to a group whose huddl was created into it",
+       %{walks: walks, others: others} do
+    later = one_off(others)
+    before_the_migration()
+    created_into_series(later, walks.template_id)
+    Repo.query!("DELETE FROM groups WHERE id = $1", [Ecto.UUID.dump!(walks.group.id)])
+
+    migrate(:up)
+
+    assert home_group(walks.template_id) == :no_series
+    assert series_of(later) == nil
+  end
+
+  test "a series none of whose huddlz is left stays with the group that started it", %{
+    walks: walks,
+    others: others
+  } do
+    later = one_off(others)
+    before_the_migration()
+    created_into_series(later, walks.template_id)
+
+    Enum.each(walks.huddlz, fn huddl ->
+      Repo.query!("DELETE FROM huddlz WHERE id = $1", [Ecto.UUID.dump!(huddl.id)])
+    end)
+
+    migrate(:up)
+
+    assert home_group(walks.template_id) == walks.group.id
+    assert series_of(later) == nil
+  end
+
   test "running it again changes nothing", %{
     pairing: pairing,
     book_club: book_club,
