@@ -68,6 +68,86 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
     end)
   end
 
+  test "a role asked for while another change lands is applied to the membership as it then stands" do
+    Sandbox.unboxed_run(Repo, fn ->
+      ctx = roster()
+      as_loaded = membership(ctx.group, ctx.member)
+
+      promotion =
+        held_open(self(), :promoted, fn ->
+          Communities.change_member_role!(as_loaded, :organizer, actor: ctx.owner)
+        end)
+
+      assert_receive :promoted, 5_000
+
+      # Asked of a member, to stay a member: no change when it was asked.
+      kept =
+        on_its_own_connection(fn ->
+          Communities.change_member_role(as_loaded, :member, actor: ctx.owner)
+        end)
+
+      refute Task.yield(kept, 500)
+      send(promotion.pid, :commit)
+      assert {:ok, _} = Task.await(promotion, 10_000)
+
+      assert {:ok, %GroupMember{role: :member}} = Task.await(kept, 10_000)
+      assert %GroupMember{role: :member} = membership(ctx.group, ctx.member)
+
+      assert [%{"previous_role" => "organizer", "new_role" => "member"} | _] =
+               role_notices(ctx.member)
+    end)
+  end
+
+  test "leaving while one's role is being changed never ends in a deadlock" do
+    for _round <- 1..8 do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = roster()
+        as_loaded = membership(ctx.group, ctx.member)
+        parent = self()
+
+        tasks =
+          for fun <- [
+                fn -> Communities.leave_group(as_loaded, actor: ctx.member) end,
+                fn -> Communities.change_member_role(as_loaded, :member, actor: ctx.owner) end
+              ] do
+            Task.async(fn ->
+              Sandbox.unboxed_run(Repo, fn ->
+                send(parent, {:ready, self()})
+
+                receive do
+                  :go -> fun.()
+                after
+                  5_000 -> flunk("Start signal was not received")
+                end
+              end)
+            end)
+          end
+
+        for task <- tasks do
+          pid = task.pid
+          assert_receive {:ready, ^pid}, 5_000
+        end
+
+        Enum.each(tasks, &send(&1.pid, :go))
+        results = Task.await_many(tasks, 10_000)
+
+        refute Enum.any?(results, &(inspect(&1) =~ "deadlock"))
+        assert is_nil(membership(ctx.group, ctx.member))
+      end)
+    end
+  end
+
+  # Newest first.
+  defp role_notices(user) do
+    uuid = Ecto.UUID.dump!(user.id)
+
+    Repo.query!(
+      "SELECT payload FROM notifications WHERE user_id = $1 AND trigger = 'group_role_changed' ORDER BY inserted_at DESC",
+      [uuid]
+    ).rows
+    |> Enum.map(fn [payload] -> payload end)
+  end
+
   defp roster do
     owner = generate(user(role: :user))
     organizer = generate(user(role: :user))

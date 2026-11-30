@@ -43,9 +43,27 @@ defmodule Huddlz.Communities.GroupMember.Changes.DecideUnderGroupLock do
 
   defp decide(changeset, current, actor) do
     if Ash.can?({current, changeset.action.name, changeset.params}, actor) do
-      %{changeset | data: current}
+      onto(changeset, current)
     else
       Ash.Changeset.add_error(changeset, Forbidden.exception([]))
     end
+  end
+
+  # What the caller asked for is applied to the membership as it stands now.
+  # A value that matched the row the caller loaded was dropped as no change
+  # when the changeset was built, and may be a change against this one.
+  defp onto(changeset, current) do
+    asked =
+      for attribute <- changeset.action.accept || [],
+          asked_for?(changeset.params, attribute),
+          do: {attribute, Ash.Changeset.get_attribute(changeset, attribute)}
+
+    Enum.reduce(asked, %{changeset | data: current}, fn {attribute, value}, changeset ->
+      Ash.Changeset.force_change_attribute(changeset, attribute, value)
+    end)
+  end
+
+  defp asked_for?(params, attribute) do
+    Map.has_key?(params, attribute) or Map.has_key?(params, to_string(attribute))
   end
 end
