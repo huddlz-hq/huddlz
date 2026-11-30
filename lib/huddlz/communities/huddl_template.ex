@@ -1,7 +1,16 @@
 defmodule Huddlz.Communities.HuddlTemplate do
   @moduledoc """
-  A recurring series: the schedule its huddlz repeat on. It belongs to the
-  group of the huddl that started it and never holds another group's huddl.
+  A recurring series: the schedule its huddlz repeat on.
+
+  A series belongs to one group, its home: the group of the earliest-created
+  huddl that carries it. The huddl that starts a series is created with it and
+  its later dates are created after it in the same group, so that is the group
+  the series started in.
+
+  The home is stored in `group_id` when the series starts. `home_group_id`
+  reads it, and works it out by the rule for a series written without one (by
+  a server of the release before `group_id`, while a release rolls out).
+  Everything that asks whose a series is asks `home_group_id`.
   """
 
   use Ash.Resource,
@@ -9,10 +18,7 @@ defmodule Huddlz.Communities.HuddlTemplate do
     domain: Huddlz.Communities,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    extensions: [AshPaperTrail.Resource],
-    # The primary read settles series written without a group, on purpose:
-    # it is the read a huddl's series is loaded through.
-    primary_read_warning?: false
+    extensions: [AshPaperTrail.Resource]
 
   postgres do
     table "huddl_templates"
@@ -44,7 +50,6 @@ defmodule Huddlz.Communities.HuddlTemplate do
   actions do
     read :read do
       primary? true
-      prepare Huddlz.Communities.HuddlTemplate.Preparations.SettleHomes
     end
 
     create :create do
@@ -100,11 +105,11 @@ defmodule Huddlz.Communities.HuddlTemplate do
       forbid_if always()
     end
 
-    # A series is read through the one group it belongs to, by the people who
-    # can read that group. Carrying its id on a huddl elsewhere opens nothing.
+    # A series is read through its home group, by the people who can read
+    # that group. Carrying its id on a huddl elsewhere opens nothing.
     policy action_type(:read) do
-      authorize_if expr(group.is_public == true and is_nil(group.archived_at))
-      authorize_if relates_to_actor_via([:group, :members])
+      authorize_if expr(home_group.is_public == true and is_nil(home_group.archived_at))
+      authorize_if relates_to_actor_via([:home_group, :members])
     end
   end
 
@@ -152,10 +157,40 @@ defmodule Huddlz.Communities.HuddlTemplate do
       allow_nil? true
     end
 
-    # Only huddlz of the series' own group; see Huddl's :huddl_template.
+    has_one :home_group, Huddlz.Communities.Group do
+      read_action :read_with_archived
+      no_attributes? true
+      filter expr(id == parent(home_group_id))
+    end
+
+    # Only huddlz of the series' home group; see Huddl's :huddl_template.
     has_many :huddlz, Huddlz.Communities.Huddl do
       destination_attribute :huddl_template_id
-      filter expr(group_id == parent(group_id))
+      filter expr(group_id == parent(home_group_id))
+    end
+  end
+
+  calculations do
+    calculate :home_group_id, :uuid do
+      description "The group the series belongs to."
+
+      # COALESCE stops at the stored group, so the search for the earliest
+      # huddl runs only for a series written without one.
+      calculation expr(
+                    fragment(
+                      """
+                      COALESCE(?, (
+                        SELECT h.group_id
+                        FROM huddlz AS h
+                        WHERE h.huddl_template_id = ?
+                        ORDER BY h.inserted_at ASC, h.id ASC
+                        LIMIT 1
+                      ))
+                      """,
+                      group_id,
+                      id
+                    )
+                  )
     end
   end
 

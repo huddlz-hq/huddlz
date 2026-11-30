@@ -3,6 +3,7 @@ defmodule HuddlzWeb.SitemapControllerTest do
   # the sandbox transaction ends, so a concurrent refresh would skip generation.
   use HuddlzWeb.ConnCase, async: false
   @moduletag :sitemap
+  alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Sitemaps
 
   test "robots advertises the configured sitemap and the scheduler refreshes it" do
@@ -86,6 +87,38 @@ defmodule HuddlzWeb.SitemapControllerTest do
 
     refute Map.has_key?(entries, huddl_url(group, later))
     assert Map.has_key?(entries, huddl_url(other_group, naming_the_series))
+  end
+
+  test "a series stored without a group keeps the recurring horizon" do
+    host = generate(user())
+    group = generate(group(actor: host, is_public: true))
+
+    near =
+      generate(
+        huddl(
+          group_id: group.id,
+          actor: host,
+          date: Date.add(eastern_today(), 89),
+          is_recurring: true,
+          frequency: :weekly,
+          repeat_until: Date.add(eastern_today(), 104)
+        )
+      )
+
+    Oban.drain_queue(queue: :default)
+
+    [later | _] = RecurrenceHelper.future_instances(near)
+
+    # As a server of the release before series had a group would write it.
+    Huddlz.Repo.query!("UPDATE huddl_templates SET group_id = NULL WHERE id = $1", [
+      Ecto.UUID.dump!(near.huddl_template_id)
+    ])
+
+    assert {:ok, :ok} = Sitemaps.refresh()
+    entries = sitemap_entries()
+
+    assert Map.has_key?(entries, huddl_url(group, near))
+    refute Map.has_key?(entries, huddl_url(group, later))
   end
 
   test "lastmod changes for content edits but not reminder delivery" do

@@ -61,7 +61,7 @@ defmodule Huddlz.Communities.Huddl.Changes.DefaultTimeZoneFromGroup do
 
     query =
       HuddlTemplate
-      |> Ash.Query.filter(id == ^template_id and group_id == ^group_id)
+      |> Ash.Query.filter(id == ^template_id and home_group_id == ^group_id)
 
     case Ash.read_one(query, authorize?: false) do
       {:ok, %{time_zone: time_zone}} when is_binary(time_zone) ->

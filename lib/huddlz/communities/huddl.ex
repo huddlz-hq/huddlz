@@ -180,6 +180,11 @@ defmodule Huddlz.Communities.Huddl do
         name: "huddlz_location_gist_index",
         using: "GIST",
         where: "latitude IS NOT NULL AND longitude IS NOT NULL"
+
+      # A series' huddlz in the order they were created: its later dates, and
+      # the earliest of them, which decides the home of a series stored
+      # without one.
+      index [:huddl_template_id, :inserted_at, :id]
     end
   end
 
@@ -1216,12 +1221,13 @@ defmodule Huddlz.Communities.Huddl do
 
     # A huddl's series is a series of its own group. Every action that links
     # the two keeps them in one group, and nothing in the database does, so
-    # the series is also read by group: a row naming any other has none.
+    # the series is also read by its home group: a row naming a series of any
+    # other group has none.
     belongs_to :huddl_template, Huddlz.Communities.HuddlTemplate do
       attribute_type :uuid
       allow_nil? true
       primary_key? false
-      filter expr(group_id == parent(group_id))
+      filter expr(home_group_id == parent(group_id))
     end
 
     has_many :attendees, Huddlz.Communities.HuddlAttendee do

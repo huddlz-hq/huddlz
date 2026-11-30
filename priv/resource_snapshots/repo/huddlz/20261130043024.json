@@ -594,11 +594,44 @@
       "unique": false,
       "using": "GIST",
       "where": "latitude IS NOT NULL AND longitude IS NOT NULL"
+    },
+    {
+      "all_tenants?": false,
+      "concurrently": false,
+      "error_fields": [
+        "huddl_template_id",
+        "inserted_at",
+        "id"
+      ],
+      "fields": [
+        {
+          "type": "atom",
+          "value": "huddl_template_id"
+        },
+        {
+          "type": "atom",
+          "value": "inserted_at"
+        },
+        {
+          "type": "atom",
+          "value": "id"
+        }
+      ],
+      "include": null,
+      "include_base_filter?": true,
+      "message": null,
+      "name": null,
+      "nulls_distinct": true,
+      "prefix": null,
+      "table": null,
+      "unique": false,
+      "using": null,
+      "where": null
     }
   ],
   "custom_statements": [],
   "has_create_action": true,
-  "hash": "AF184A2AAE99DF3AFA66303D81B089E86400BE71BA311EE52A6E970D8FE2A5BF",
+  "hash": "F8002292A722515AE1D24AEA765F7FE2C19622D72923174BD7997D00016A3E5C",
   "identities": [],
   "multitenancy": {
     "attribute": null,

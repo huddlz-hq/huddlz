@@ -118,6 +118,35 @@ defmodule HuddlzWeb.HuddlLive.AnotherGroupsSeriesTest do
     |> refute_has("#delete-huddl-modal", text: "series")
   end
 
+  # A server of the release before series had a group writes a series
+  # without one. It is still its group's series on every page.
+  test "a series stored without a group is shown as the series it is", %{
+    conn: conn,
+    series_owner: series_owner,
+    series_group: series_group,
+    in_series: in_series
+  } do
+    Huddlz.Repo.query!("UPDATE huddl_templates SET group_id = NULL WHERE id = $1", [
+      Ecto.UUID.dump!(in_series.huddl_template_id)
+    ])
+
+    session = login(conn, series_owner)
+
+    session
+    |> visit(~p"/organize/#{series_group.slug}/huddlz")
+    |> assert_has("#organize-huddl-#{in_series.id}", text: "Weekly")
+    |> assert_has("#organize-huddl-#{in_series.id} a", text: "Edit series")
+
+    session
+    |> visit(~p"/groups/#{series_group.slug}/huddlz/#{in_series.id}/edit?edit_type=all")
+    |> assert_has("*", text: "Editing every upcoming date")
+    |> assert_has("label", text: "Frequency")
+
+    session
+    |> visit(~p"/groups/#{series_group.slug}/huddlz/new?#{[copy: in_series.id]}")
+    |> assert_has("*", text: "was part of a weekly series")
+  end
+
   test "copying it says nothing of a series", %{
     conn: conn,
     owner: owner,
