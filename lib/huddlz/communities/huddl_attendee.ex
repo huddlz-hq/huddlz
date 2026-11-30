@@ -227,8 +227,11 @@ defmodule Huddlz.Communities.HuddlAttendee do
 
     # You see who's going only if you're going: an RSVP or a waitlist spot on
     # this huddl. Organizers get no exception here; the organize workspace has
-    # its own record of what people did.
+    # its own record of what people did. A spot can outlive the membership or
+    # the public huddl it was made under, so the huddl must still be open to
+    # its holder.
     policy action(:by_huddl) do
+      forbid_unless Huddlz.Communities.HuddlAttendee.Checks.OpenToActor
       authorize_if Huddlz.Communities.HuddlAttendee.Checks.IsAttendee
       forbid_if always()
     end

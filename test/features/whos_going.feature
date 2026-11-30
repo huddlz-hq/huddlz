@@ -112,3 +112,15 @@ Feature: Who's going
       | api      |
       | JSON:API |
       | GraphQL  |
+
+  Scenario Outline: The API names nobody to someone who can no longer open the huddl
+    Given "Elixir hack night" becomes members-only
+    When "owner14@example.com" reads who is going to "Elixir hack night" through "<api>"
+    Then the API names "Maya Chen" among the people going
+    When "maya14@example.com" reads who is going to "Elixir hack night" through "<api>"
+    Then the API names nobody
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |
