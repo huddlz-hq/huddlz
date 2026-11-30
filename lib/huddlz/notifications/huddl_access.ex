@@ -1,10 +1,45 @@
 defmodule Huddlz.Notifications.HuddlAccess do
   @moduledoc """
-  Resolves private virtual access for the recipient when an email is built.
+  What a notification's recipient may see of the huddl it is about.
+
+  Holding an RSVP or waitlist row says who signed up, not who can still open
+  the huddl: a membership ends, a role changes, a huddl becomes members-only.
+  Everything here reads the huddl as the recipient, through the same actor-scoped
+  read the huddl page uses, so a notification never says more than the page would.
   Queued payloads are never trusted as a source of meeting links.
   """
 
+  require Ash.Query
+
+  alias Huddlz.Accounts.User
   alias Huddlz.Communities
+  alias Huddlz.Communities.Huddl
+
+  @doc """
+  Whether `user` can open every huddl the payload names: its own `"huddl_id"`
+  and each calendar entry of a series summary. A payload naming no huddl is
+  not about one, so there is nothing to check.
+
+  Raises when the lookup itself fails, so a queued delivery is retried rather
+  than counted as skipped.
+  """
+  @spec readable?(map(), User.t()) :: boolean()
+  def readable?(payload, %User{} = user) do
+    ids = named_huddl_ids(payload)
+    MapSet.subset?(MapSet.new(ids), readable_ids(ids, user))
+  end
+
+  @doc "The subset of `ids` that `user` can open."
+  @spec readable_ids([Ecto.UUID.t()], User.t()) :: MapSet.t(Ecto.UUID.t())
+  def readable_ids([], _user), do: MapSet.new()
+
+  def readable_ids(ids, %User{} = user) do
+    Huddl
+    |> Ash.Query.filter(id in ^ids)
+    |> Ash.Query.select([:id])
+    |> Ash.read!(actor: user)
+    |> MapSet.new(& &1.id)
+  end
 
   @doc """
   The huddl as its recipient sees it, for the emails that are rebuilt from the
@@ -29,4 +64,12 @@ defmodule Huddlz.Notifications.HuddlAccess do
   end
 
   def virtual_link(_id, _user), do: nil
+
+  defp named_huddl_ids(payload) do
+    calendar_ids = for %{"huddl_id" => id} <- List.wrap(payload["calendar_huddlz"]), do: id
+
+    [payload["huddl_id"] | calendar_ids]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
 end

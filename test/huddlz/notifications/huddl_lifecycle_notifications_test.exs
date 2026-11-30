@@ -186,6 +186,11 @@ defmodule Huddlz.Notifications.HuddlLifecycleNotificationsTest do
           )
         )
 
+      # Only a member can still open the huddl once it is members-only.
+      generate(
+        group_member(group_id: group.id, user_id: attendee.id, role: :member, actor: owner)
+      )
+
       huddl
       |> Ash.Changeset.for_update(:rsvp, %{}, actor: attendee)
       |> Ash.update!()

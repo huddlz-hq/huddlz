@@ -55,13 +55,29 @@ defmodule HuddlzWeb.NotificationsLiveTest do
     {group, huddl}
   end
 
+  # Stored directly: a row outlives the access it was raised with, and
+  # `deliver/3` raises nothing about a huddl its recipient cannot open.
   defp huddl_notification(user, group, huddl) do
-    seed_notification(user, :rsvp_confirmation, %{
+    payload = %{
       "huddl_id" => huddl.id,
       "huddl_title" => huddl.title,
       "group_slug" => group.slug,
       "starts_at_iso" => DateTime.to_iso8601(huddl.starts_at)
-    })
+    }
+
+    summary = Notifications.Summary.summarize(:rsvp_confirmation, payload)
+
+    Notifications.create_notification!(
+      %{
+        user_id: user.id,
+        trigger: "rsvp_confirmation",
+        payload: payload,
+        title: summary.title,
+        description: summary.description,
+        source_url: summary.source_url
+      },
+      authorize?: false
+    )
   end
 
   defp invite_group_invitation(invitee, opts \\ []) do

@@ -101,6 +101,7 @@ Apply to every trigger:
 3. **Dynamic RSVP set** — for huddl emails (C2, C3, D1, D2), recipients are the RSVPs *at send time*, not at huddl creation time.
 4. **Skip unconfirmed users** — don't email until `confirmed_at` is set (except A1).
 5. **Skip soft-deleted users**.
+6. **Only people who can open the huddl** — a notification whose payload names a huddl (`huddl_id`, and each `calendar_huddlz` entry of C4) reaches only a person who can read that huddl as themselves, by the same rule as the huddl page. An RSVP or waitlist row is not enough: a membership ends, a role changes, a huddl becomes members-only. `Huddlz.Notifications.deliver/3` checks before the in-app row and the job are written, and `deliver_now/3` checks again when the email is sent, so every trigger is covered and triggers do not check for themselves. Someone who cannot open the huddl hears nothing, including about the change that closed it to them. C3 is the one trigger that also checks earlier: a cancelled huddl is readable by everyone with RSVP history, so its recipients are narrowed to the people who could open it just before it was cancelled.
 
 ## Decisions
 

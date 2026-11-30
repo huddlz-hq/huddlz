@@ -12,6 +12,12 @@ defmodule Huddlz.Notifications do
   Email preferences gate email delivery only — every triggered notification
   is recorded in the in-app feed regardless of pref state.
 
+  A notification about a huddl reaches only a person who can open that huddl:
+  `deliver/3` checks before anything is recorded or queued, and the queued
+  email is checked again when it is sent. Every trigger passes through both,
+  so callers resolve who signed up and leave who can still see it to this
+  module. See `Huddlz.Notifications.HuddlAccess`.
+
   See `docs/notifications.md` for the system spec and `Huddlz.Notifications.Triggers`
   for the registry of trigger codes.
   """
@@ -34,6 +40,7 @@ defmodule Huddlz.Notifications do
   alias Huddlz.Accounts.User
   alias Huddlz.Mailer
   alias Huddlz.Notifications.Attribution
+  alias Huddlz.Notifications.HuddlAccess
   alias Huddlz.Notifications.Notification
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
@@ -78,7 +85,7 @@ defmodule Huddlz.Notifications do
     _ = Triggers.fetch!(trigger)
     payload = Map.delete(payload, "virtual_link")
 
-    if reachable?(user, trigger) do
+    if reachable?(user, trigger) and HuddlAccess.readable?(payload, user) do
       enqueue(user_id, trigger, payload)
     else
       {:ok, :skipped}
@@ -166,18 +173,24 @@ defmodule Huddlz.Notifications do
     end
   end
 
-  # Queued suggestions can outlive membership or reminder changes, and a
+  # A queued notification can outlive the access it was raised with: a
+  # membership ends, a role changes, a huddl becomes members-only. Recheck on
+  # every attempt, including retries after a mail provider failure.
+  defp eligible_for_payload?(user, trigger, payload) do
+    HuddlAccess.readable?(payload, user) and still_relevant?(user, trigger, payload)
+  end
+
+  # Queued suggestions can also outlive membership or reminder changes, and a
   # delivery held up for long enough is about a huddl too old to mention.
-  # Recheck on every attempt, including retries after a mail provider failure.
-  defp eligible_for_payload?(user, :group_join_suggestion, %{
+  defp still_relevant?(user, :group_join_suggestion, %{
          "group_id" => group_id,
          "huddl_id" => huddl_id
        }) do
     join_suggestion_timely?(huddl_id) and Huddlz.Communities.drop_in?(group_id, actor: user)
   end
 
-  defp eligible_for_payload?(_user, :group_join_suggestion, _payload), do: false
-  defp eligible_for_payload?(_user, _trigger, _payload), do: true
+  defp still_relevant?(_user, :group_join_suggestion, _payload), do: false
+  defp still_relevant?(_user, _trigger, _payload), do: true
 
   # Raises when the lookup itself fails, so the delivery is retried instead
   # of being counted as skipped: the person's one suggestion is already claimed.

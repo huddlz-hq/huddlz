@@ -7,10 +7,13 @@ defmodule Huddlz.Notifications.NotificationTest do
   describe "deliver/3 persists an in-app Notification" do
     test "creates a row with summary fields populated from the trigger payload" do
       user = generate(user(confirmed_at: DateTime.utc_now()))
+      owner = generate(user())
+      group = generate(group(owner_id: owner.id, actor: owner, is_public: true))
+      huddl = generate(huddl(group_id: group.id, actor: owner))
 
       {:ok, _job} =
         Notifications.deliver(user, :rsvp_confirmation, %{
-          "huddl_id" => "00000000-0000-0000-0000-000000000000",
+          "huddl_id" => huddl.id,
           "huddl_title" => "Boat Drinks",
           "group_slug" => "phoenix-elixir-meetup",
           "starts_at_iso" => "2026-05-09T18:00:00Z"
@@ -22,8 +25,7 @@ defmodule Huddlz.Notifications.NotificationTest do
       assert notification.title == "RSVP confirmed: Boat Drinks"
       assert notification.description == "Starts May 09, 2026"
 
-      assert notification.source_url ==
-               "/groups/phoenix-elixir-meetup/huddlz/00000000-0000-0000-0000-000000000000"
+      assert notification.source_url == "/groups/phoenix-elixir-meetup/huddlz/#{huddl.id}"
 
       assert is_nil(notification.read_at)
     end

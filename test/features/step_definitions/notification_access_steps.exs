@@ -2,12 +2,17 @@ defmodule NotificationAccessSteps do
   use Cucumber.StepDefinition
 
   import ExUnit.Assertions
+  import Huddlz.Generator
 
   require Ash.Query
 
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
-  alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.{Group, Huddl, HuddlAttendee}
+  alias Huddlz.Notifications
+
+  @update_triggers ["huddl_updated", "huddl_series_updated"]
+  @reminder_triggers ["huddl_reminder_24h", "huddl_reminder_1h"]
 
   # ===== Arranging and acting =====
 
@@ -17,8 +22,89 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "the owner renames {string} to {string}", %{args: [title, new_title]} = context do
+    huddl = find_huddl(title)
+    Communities.update_huddl!(huddl, %{title: new_title}, actor: owner_of(huddl))
+    context
+  end
+
+  step "the owner makes {string} private", %{args: [group_name]} = context do
+    group = find_group(group_name)
+
+    group
+    |> Ash.Changeset.for_update(:update_details, %{is_public: false}, actor: group.owner)
+    |> Ash.update!()
+
+    context
+  end
+
   step "{string} RSVPs to {string}", %{args: [email, title]} = context do
     Communities.rsvp_huddl!(find_huddl(title), actor: find_user(email))
+    context
+  end
+
+  step "{string} still holds a spot on {string}", %{args: [email, title]} = context do
+    user = find_user(email)
+    huddl = find_huddl(title)
+
+    # A spot kept from before memberships released them on leaving.
+    if attendances(huddl, user) == [] do
+      Ash.Seed.seed!(HuddlAttendee, %{huddl_id: huddl.id, user_id: user.id})
+    end
+
+    context
+  end
+
+  step "a weekly series {string} exists in {string}", %{args: [title, group_name]} = context do
+    group = find_group(group_name)
+    weekly_series(title, group, group.owner)
+    Oban.drain_queue(queue: :default)
+    context
+  end
+
+  step "{string} drafted a huddl {string} in {string}",
+       %{args: [email, title, group_name]} = context do
+    generate(
+      huddl(
+        title: title,
+        group_id: find_group(group_name).id,
+        actor: find_user(email),
+        event_type: :virtual,
+        virtual_link: "https://meet.example.com/#{System.unique_integer([:positive])}",
+        draft: true
+      )
+    )
+
+    context
+  end
+
+  step "{string} RSVPs to the next date of {string}", %{args: [email, title]} = context do
+    Communities.rsvp_huddl!(find_huddl(title), actor: find_user(email))
+    context
+  end
+
+  step "the owner renames the whole {string} series to {string}",
+       %{args: [title, new_title]} = context do
+    huddl = find_huddl(title)
+    last = title |> series(huddl.group_id) |> List.last()
+
+    Communities.update_huddl!(
+      huddl,
+      %{
+        title: new_title,
+        edit_type: "all",
+        frequency: "weekly",
+        repeat_until: last.starts_at |> DateTime.shift_zone!(last.time_zone) |> DateTime.to_date()
+      },
+      actor: owner_of(huddl)
+    )
+
+    context
+  end
+
+  step "the owner cancels {string} because {string}", %{args: [title, reason]} = context do
+    huddl = find_huddl(title)
+    Communities.cancel_huddl!(huddl, reason, actor: owner_of(huddl))
     context
   end
 
@@ -40,6 +126,67 @@ defmodule NotificationAccessSteps do
   end
 
   # ===== Outcomes =====
+
+  step "{string} is not told about any update to a huddl", %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert notifications(email, @update_triggers) == []
+    assert emails(context, email, ["Updated: ", "Recurring series updated: "]) == []
+    context
+  end
+
+  step "{string} is not emailed about any update to a huddl", %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert emails(context, email, ["Updated: ", "Recurring series updated: "]) == []
+    context
+  end
+
+  step "{string} is told that {string} was updated", %{args: [email, title]} = context do
+    context = deliver_queued(context)
+
+    assert "Updated: #{title}" in titles(email, @update_triggers)
+    assert "Updated: #{title}" in subjects(context, email)
+    context
+  end
+
+  step "{string} is told that the {string} series was updated",
+       %{args: [email, title]} = context do
+    context = deliver_queued(context)
+
+    assert "Series updated: #{title}" in titles(email, @update_triggers)
+    assert "Recurring series updated: #{title}" in subjects(context, email)
+    context
+  end
+
+  step "{string} is not told about any cancelled huddl", %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert notifications(email, ["huddl_cancelled"]) == []
+    assert emails(context, email, ["Cancelled: "]) == []
+    context
+  end
+
+  step "{string} is told that {string} was cancelled because {string}",
+       %{args: [email, title, reason]} = context do
+    context = deliver_queued(context)
+
+    assert [notification] = notifications(email, ["huddl_cancelled"])
+    assert notification.title == "Cancelled: #{title}"
+    assert notification.description == reason
+
+    assert [sent] = emails(context, email, ["Cancelled: #{title}"])
+    assert sent.text_body =~ reason
+    context
+  end
+
+  step "{string} gets no reminder about any huddl", %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert notifications(email, @reminder_triggers) == []
+    assert emails(context, email, ["Tomorrow: ", "Starting soon: "]) == []
+    context
+  end
 
   step "{string} is emailed a confirmation of their RSVP to {string}",
        %{args: [email, title]} = context do
@@ -75,6 +222,25 @@ defmodule NotificationAccessSteps do
 
   # ===== Helpers =====
 
+  defp weekly_series(title, group, creator) do
+    generate(
+      huddl(
+        title: title,
+        group_id: group.id,
+        actor: creator,
+        is_private: false,
+        event_type: :virtual,
+        virtual_link: "https://meet.example.com/#{System.unique_integer([:positive])}",
+        date: Date.add(eastern_today(), 2),
+        start_time: ~T[18:00:00],
+        duration_minutes: 60,
+        is_recurring: true,
+        frequency: "weekly",
+        repeat_until: Date.add(eastern_today(), 16)
+      )
+    )
+  end
+
   defp starts_in(title, minutes) do
     starts_at = DateTime.add(DateTime.utc_now(), minutes, :minute)
 
@@ -109,12 +275,34 @@ defmodule NotificationAccessSteps do
 
   defp subjects(context, email), do: context |> emails(email, [""]) |> Enum.map(& &1.subject)
 
+  defp notifications(email, triggers) do
+    [actor: find_user(email), page: [limit: 100]]
+    |> Notifications.list_for_user!()
+    |> Map.fetch!(:results)
+    |> Enum.filter(&(&1.trigger in triggers))
+  end
+
+  defp titles(email, triggers), do: email |> notifications(triggers) |> Enum.map(& &1.title)
+
+  defp attendances(huddl, user) do
+    HuddlAttendee
+    |> Ash.Query.filter(huddl_id == ^huddl.id and user_id == ^user.id)
+    |> Ash.read!(authorize?: false)
+  end
+
   defp owner_of(huddl) do
     Ash.load!(huddl, [group: :owner], authorize?: false).group.owner
   end
 
   defp find_user(email) do
     User |> Ash.Query.filter(email == ^email) |> Ash.read_one!(authorize?: false)
+  end
+
+  defp find_group(name) do
+    Group
+    |> Ash.Query.filter(name == ^name)
+    |> Ash.Query.load(:owner)
+    |> Ash.read_one!(authorize?: false)
   end
 
   # The next date when the title names a series. Members-only huddlz and
@@ -126,5 +314,13 @@ defmodule NotificationAccessSteps do
     |> Ash.Query.sort(starts_at: :asc)
     |> Ash.Query.limit(1)
     |> Ash.read_one!(authorize?: false)
+  end
+
+  defp series(title, group_id) do
+    Huddl
+    |> Ash.Query.for_read(:read_for_group_lifecycle)
+    |> Ash.Query.filter(title == ^title and group_id == ^group_id)
+    |> Ash.Query.sort(starts_at: :asc)
+    |> Ash.read!(authorize?: false)
   end
 end

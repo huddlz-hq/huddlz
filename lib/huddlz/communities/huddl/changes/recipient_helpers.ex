@@ -14,12 +14,17 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   alias Huddlz.Communities.Huddl.Changes.SeriesRsvpTarget
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.HuddlAccess
 
   @doc """
   Returns the user_ids of every RSVP on the given huddl, optionally
   excluding the actor. Reads with `authorize?: false` because callers
   are running inside an Ash action and the candidate set is system-
   determined, not actor-determined.
+
+  Holding a row is not the same as being able to open the huddl.
+  `Huddlz.Notifications.deliver/3` drops anyone who cannot, so callers
+  need not check, with one exception: see `readers/2`.
   """
   @spec rsvp_user_ids(Ecto.UUID.t(), keyword()) :: [Ecto.UUID.t()]
   def rsvp_user_ids(huddl_id, opts \\ []) do
@@ -33,13 +38,29 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   end
 
   @doc """
+  Narrows `user_ids` to the people who can open the huddl as it stands now.
+
+  For a notification about a change that itself widens who can read the huddl:
+  a cancelled huddl stays readable by everyone with RSVP history, so who could
+  see it has to be settled before it is cancelled.
+  """
+  @spec readers([Ecto.UUID.t()], Ecto.UUID.t()) :: [Ecto.UUID.t()]
+  def readers(user_ids, huddl_id) do
+    user_ids
+    |> users()
+    |> Enum.filter(&MapSet.member?(HuddlAccess.readable_ids([huddl_id], &1), huddl_id))
+    |> Enum.map(& &1.id)
+  end
+
+  @doc """
   Returns the next summary target and upcoming calendar huddlz for each person
   with an RSVP or waitlist entry on the source
   occurrence or any later occurrence in its recurring series.
 
   Choosing targets per recipient keeps a whole-series summary useful for
   people who attend different dates and ensures the link points to a huddl
-  they can still access after reconciliation.
+  they can still access after reconciliation. Only dates the person can open
+  count: someone who can open none of theirs gets no target.
   """
   @spec series_rsvp_targets(Huddl.t(), keyword()) :: [SeriesRsvpTarget.t()]
   def series_rsvp_targets(%Huddl{} = source, opts \\ []) do
@@ -48,11 +69,15 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
     huddlz_by_id = Map.new(huddlz, &{&1.id, &1})
     huddl_ids = Map.keys(huddlz_by_id)
 
-    huddl_ids
-    |> Communities.list_huddl_notification_recipients!(authorize?: false)
-    |> Enum.reject(&(&1.user_id == actor_id))
-    |> Enum.group_by(& &1.user_id)
-    |> Enum.map(fn {user_id, attendances} ->
+    attendances_by_user =
+      huddl_ids
+      |> Communities.list_huddl_notification_recipients!(authorize?: false)
+      |> Enum.reject(&(&1.user_id == actor_id))
+      |> Enum.group_by(& &1.user_id)
+
+    for user <- users(Map.keys(attendances_by_user)),
+        attendances = readable_attendances(Map.fetch!(attendances_by_user, user.id), user),
+        attendances != [] do
       targets =
         attendances
         |> Enum.map(&Map.fetch!(huddlz_by_id, &1.huddl_id))
@@ -71,11 +96,16 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
         |> Enum.sort_by(& &1.starts_at, DateTime)
 
       %SeriesRsvpTarget{
-        user_id: user_id,
+        user_id: user.id,
         next_huddl: hd(targets),
         calendar_huddlz: calendar_huddlz
       }
-    end)
+    end
+  end
+
+  defp readable_attendances(attendances, user) do
+    readable = HuddlAccess.readable_ids(Enum.map(attendances, & &1.huddl_id), user)
+    Enum.filter(attendances, &MapSet.member?(readable, &1.huddl_id))
   end
 
   @doc """
@@ -126,14 +156,21 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   def deliver_each([], _trigger, _payload), do: :ok
 
   def deliver_each(user_ids, trigger, payload) do
-    User
-    |> Ash.Query.filter(id in ^user_ids)
-    |> Ash.read!(authorize?: false)
+    user_ids
+    |> users()
     |> Enum.reduce_while(:ok, fn user, :ok ->
       case Notifications.deliver(user, trigger, payload) do
         {:ok, _job} -> {:cont, :ok}
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
+  end
+
+  defp users([]), do: []
+
+  defp users(user_ids) do
+    User
+    |> Ash.Query.filter(id in ^user_ids)
+    |> Ash.read!(authorize?: false)
   end
 end

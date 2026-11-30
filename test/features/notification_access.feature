@@ -13,6 +13,92 @@ Feature: News about a huddl reaches only the people who can open it
     And a public group "Notification Access Runners" exists with owner "owner730@example.com"
     And a private group "Notification Access Insiders" exists with owner "owner730@example.com"
 
+  Scenario: A non-member hears nothing once a huddl becomes members-only
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner makes "Long Run" members-only
+    And the owner renames "Long Run" to "Members Long Run"
+    Then "maya730@example.com" is not told about any update to a huddl
+
+  Scenario: A non-member hears nothing once the group becomes private
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner makes "Notification Access Runners" private
+    And the owner renames "Long Run" to "Private Long Run"
+    Then "maya730@example.com" is not told about any update to a huddl
+
+  Scenario: A member is told about an update to a members-only huddl
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" is a member of "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner makes "Long Run" members-only
+    And the owner renames "Long Run" to "Members Long Run"
+    Then "maya730@example.com" is told that "Members Long Run" was updated
+
+  Scenario: An organizer is told about an edit to a draft they hold a spot on
+    Given "omar730@example.com" is an organizer of "Notification Access Runners"
+    And "omar730@example.com" drafted a huddl "Spring Plan" in "Notification Access Runners"
+    When the owner renames "Spring Plan" to "Spring Relay Plan"
+    Then "omar730@example.com" is told that "Spring Relay Plan" was updated
+
+  Scenario: A former member is not told about a huddl they still hold a spot on
+    Given an upcoming huddl "Insider Run" exists in "Notification Access Insiders"
+    And "maya730@example.com" is a member of "Notification Access Insiders"
+    And "maya730@example.com" RSVPs to "Insider Run"
+    And the owner removes "maya730@example.com" from "Notification Access Insiders"
+    And "maya730@example.com" still holds a spot on "Insider Run"
+    When the owner renames "Insider Run" to "Insider Night Run"
+    Then "maya730@example.com" is not told about any update to a huddl
+
+  Scenario: A queued update is not emailed to someone who loses access while it waits
+    Given an upcoming huddl "Insider Run" exists in "Notification Access Insiders"
+    And "maya730@example.com" is a member of "Notification Access Insiders"
+    And "maya730@example.com" RSVPs to "Insider Run"
+    When the owner renames "Insider Run" to "Insider Night Run"
+    And the owner removes "maya730@example.com" from "Notification Access Insiders"
+    Then "maya730@example.com" is not emailed about any update to a huddl
+
+  Scenario: A non-member who lost access is not told about a whole-series edit
+    Given a weekly series "Weekly Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to the next date of "Weekly Run"
+    When the owner makes "Notification Access Runners" private
+    And the owner renames the whole "Weekly Run" series to "Private Weekly Run"
+    Then "maya730@example.com" is not told about any update to a huddl
+
+  Scenario: A member is told about a whole-series edit
+    Given a weekly series "Weekly Run" exists in "Notification Access Runners"
+    And "maya730@example.com" is a member of "Notification Access Runners"
+    And "maya730@example.com" RSVPs to the next date of "Weekly Run"
+    When the owner renames the whole "Weekly Run" series to "Weekly Long Run"
+    Then "maya730@example.com" is told that the "Weekly Long Run" series was updated
+
+  Scenario: Someone who lost access is not told when the huddl is cancelled
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    And the owner makes "Long Run" members-only
+    When the owner cancels "Long Run" because "The trail is flooded"
+    Then "maya730@example.com" is not told about any cancelled huddl
+
+  Scenario: A non-member with a spot on a public huddl is told when it is cancelled
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner cancels "Long Run" because "The trail is flooded"
+    Then "maya730@example.com" is told that "Long Run" was cancelled because "The trail is flooded"
+
+  Scenario: A member with a spot on a members-only huddl is told when it is cancelled
+    Given an upcoming huddl "Insider Run" exists in "Notification Access Insiders"
+    And "maya730@example.com" is a member of "Notification Access Insiders"
+    And "maya730@example.com" RSVPs to "Insider Run"
+    When the owner cancels "Insider Run" because "The trail is flooded"
+    Then "maya730@example.com" is told that "Insider Run" was cancelled because "The trail is flooded"
+
+  Scenario: A reminder does not reach someone who can no longer see the huddl
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    And the owner makes "Long Run" members-only
+    When "Long Run" is a day away and reminders go out
+    Then "maya730@example.com" gets no reminder about any huddl
+
   Scenario: A member's RSVP to a members-only huddl is confirmed by email
     Given an upcoming huddl "Insider Run" exists in "Notification Access Insiders"
     And "maya730@example.com" is a member of "Notification Access Insiders"
