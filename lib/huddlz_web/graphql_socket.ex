@@ -49,18 +49,26 @@ defmodule HuddlzWeb.GraphqlSocket do
   # HTTP endpoint (`:load_from_bearer` in the router), so the socket takes a
   # stored, unrevoked sign-in token and nothing minted for another purpose.
   defp signed_in(token) do
+    with true <- names_a_subject?(token),
+         %User{suspended_at: nil} = user <- bearer_user(token) do
+      user
+    else
+      _ -> nil
+    end
+  end
+
+  defp bearer_user(token) do
     conn =
       %Plug.Conn{}
       |> Plug.Conn.put_req_header("authorization", "Bearer " <> token)
       |> BearerAuth.retrieve_from_bearer(:huddlz)
 
-    case conn.assigns[:current_user] do
-      %User{suspended_at: nil} = user -> user
-      _ -> nil
-    end
-  rescue
-    # The library reads a token's subject before verifying it, and raises on
-    # one that is not a string. A token like that signs nobody in.
-    FunctionClauseError -> nil
+    conn.assigns[:current_user]
+  end
+
+  # The library reads a token's subject before verifying it, and raises on one
+  # that is not a string. A token like that signs nobody in.
+  defp names_a_subject?(token) do
+    match?({:ok, %{"sub" => subject}} when is_binary(subject), AshAuthentication.Jwt.peek(token))
   end
 end
