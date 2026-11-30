@@ -1,8 +1,14 @@
 defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
   @moduledoc """
-  Gives every recurring series (`huddl_templates`) one home group (`group_id`)
-  and detaches any huddl that points at another group's series so it becomes a
-  one-off. Safe on a populated table and re-runnable.
+  Gives every recurring series (`huddl_templates`) the one group it belongs to
+  (`group_id`), and makes a one-off of any huddl that carries a series of a
+  group other than its own.
+
+  A detached huddl keeps everything but its place in the series: its RSVPs,
+  waitlist, cover and schedule are untouched.
+
+  Safe to run again: each step only touches rows the step before left
+  unsettled, and the constraints are dropped before they are added.
   """
 
   use Ecto.Migration
@@ -12,9 +18,31 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
       add_if_not_exists :group_id, :uuid
     end
 
-    # Backfill each series's home group from the huddlz that carry it,
-    # preferring the group with the most occurrences and breaking ties by the
-    # earliest inserted occurrence.
+    # A series is started by creating its first huddl, and the audit history
+    # records that huddl being created with the series. Its group is the
+    # series' home. Huddlz that joined the series later, however many, never
+    # decide it.
+    execute """
+    UPDATE huddl_templates AS t
+    SET group_id = started.group_id
+    FROM (
+      SELECT DISTINCT ON (v.changes->>'huddl_template_id')
+        (v.changes->>'huddl_template_id')::uuid AS template_id,
+        (v.changes->>'group_id')::uuid AS group_id
+      FROM huddlz_versions AS v
+      WHERE v.version_action_type = 'create'
+        AND v.changes->>'huddl_template_id' IS NOT NULL
+        AND v.changes->>'group_id' IS NOT NULL
+      ORDER BY v.changes->>'huddl_template_id', v.version_inserted_at ASC, v.id ASC
+    ) AS started
+    JOIN groups AS g ON g.id = started.group_id
+    WHERE t.id = started.template_id
+      AND t.group_id IS NULL
+    """
+
+    # A series with no such record (its history has expired, or it was never
+    # written through the application) takes the group holding most of its
+    # huddlz; a tie goes to the group whose huddl was added first.
     execute """
     UPDATE huddl_templates AS t
     SET group_id = (
@@ -26,26 +54,28 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
       LIMIT 1
     )
     WHERE t.group_id IS NULL
+      AND NOT EXISTS (
+        SELECT 1
+        FROM huddlz_versions AS v
+        WHERE v.version_action_type = 'create'
+          AND v.changes->>'huddl_template_id' = t.id::text
+      )
     """
 
-    # Detach any huddl carrying a series that belongs to another group so it
-    # becomes a one-off.
+    # A huddl in any other group becomes a one-off. So does every huddl of a
+    # series left without a home: the group that started it is gone.
     execute """
     UPDATE huddlz AS h
     SET huddl_template_id = NULL
     FROM huddl_templates AS t
     WHERE h.huddl_template_id = t.id
-      AND h.group_id <> t.group_id
+      AND h.group_id IS DISTINCT FROM t.group_id
     """
 
-    # Remove orphaned templates with no huddlz referencing them so group_id can
-    # be made required without failing on stale empty templates.
+    # What is left without a home is a series no huddl belongs to.
     execute """
-    DELETE FROM huddl_templates AS t
-    WHERE t.group_id IS NULL
-      AND NOT EXISTS (
-        SELECT 1 FROM huddlz AS h WHERE h.huddl_template_id = t.id
-      )
+    DELETE FROM huddl_templates
+    WHERE group_id IS NULL
     """
 
     drop_if_exists constraint(:huddl_templates, "huddl_templates_group_id_fkey")
@@ -64,6 +94,8 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
 
     create_if_not_exists index(:huddl_templates, [:group_id])
 
+    # A series now goes when its group does. Its huddlz go with the same group,
+    # and the reference no longer holds either deletion up.
     drop_if_exists constraint(:huddlz, "huddlz_huddl_template_id_fkey")
 
     alter table(:huddlz) do
@@ -78,6 +110,8 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
     end
   end
 
+  # The huddlz detached on the way up stay one-offs: nothing records which
+  # series they carried.
   def down do
     drop_if_exists constraint(:huddlz, "huddlz_huddl_template_id_fkey")
 
