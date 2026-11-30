@@ -91,13 +91,11 @@ defmodule CopyHuddlSteps do
   # A browser can send the form any field, so these go straight to the form
   # rather than through its controls.
   step "my new huddl form is asked to copy that huddl", context do
-    session = visit(context.conn, "/groups/#{context.group.slug}/huddlz/new")
+    ask_form_to_copy(context, context.group)
+  end
 
-    Phoenix.LiveViewTest.render_change(session.view, "validate", %{
-      "form" => copy_request(context)
-    })
-
-    Map.put(context, :session, session)
+  step "the new huddl form for the other group is asked to copy that huddl", context do
+    ask_form_to_copy(context, context.other_group)
   end
 
   step "that form is submitted as a copy of that huddl", context do
@@ -384,6 +382,16 @@ defmodule CopyHuddlSteps do
     |> refute_has("input", label: "Title", value: context.source.title)
 
     context
+  end
+
+  defp ask_form_to_copy(context, group) do
+    session = visit(context.conn, "/groups/#{group.slug}/huddlz/new")
+
+    Phoenix.LiveViewTest.render_change(session.view, "validate", %{
+      "form" => copy_request(context)
+    })
+
+    Map.put(context, :session, session)
   end
 
   defp copy_request(context) do

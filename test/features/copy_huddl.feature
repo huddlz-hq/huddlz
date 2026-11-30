@@ -94,6 +94,12 @@ Feature: Copy a huddl
     Then nothing from that huddl appears in the form
     And the group has no new huddl
 
+  Scenario: A form opened without a copy never becomes one
+    Given I organize a group with a past huddl "Hands-on with Ash Framework"
+    And I organize another group
+    When the new huddl form for the other group is asked to copy that huddl
+    Then nothing from that huddl appears in the form
+
   Scenario: Copying a huddl with a 45-minute duration
     Given I organize a group with a 45-minute huddl
     When I visit that huddl and choose to copy it

@@ -173,8 +173,6 @@ defmodule HuddlzWeb.HuddlLive.New do
       <.copy_notice :if={@copy_source} source={@copy_source} />
 
       <.form for={@form} id="huddl-form" phx-change="validate" phx-submit="save">
-        <.input :if={@copy_source} field={@form[:copied_from_id]} type="hidden" />
-
         <.cover_image_panel
           id="huddl-cover-upload"
           upload={@uploads.huddl_cover_image}
@@ -296,6 +294,7 @@ defmodule HuddlzWeb.HuddlLive.New do
     params =
       params
       |> Map.put("group_id", socket.assigns.group.id)
+      |> put_copy_source(socket.assigns)
       |> inject_saved_location_params(socket.assigns.selected_location, socket.assigns.form)
 
     socket = update_event_type_visibility(socket, params)
@@ -316,6 +315,7 @@ defmodule HuddlzWeb.HuddlLive.New do
       params
       |> Map.put("group_id", socket.assigns.group.id)
       |> Map.put("draft", draft?)
+      |> put_copy_source(socket.assigns)
       |> put_copy_params(socket.assigns)
       |> inject_saved_location_params(
         socket.assigns[:selected_location],
@@ -376,6 +376,18 @@ defmodule HuddlzWeb.HuddlLive.New do
   @impl true
   def handle_info({:saved_location_cleared, "saved-location-picker"}, socket) do
     {:noreply, clear_saved_location(socket)}
+  end
+
+  # Which huddl is being copied was settled when the form opened. The browser
+  # has no say in it, so whatever it sends for the copy is dropped.
+  @copy_inputs ~w(copied_from_id copy_cover)
+
+  defp put_copy_source(params, %{copy_source: nil}), do: Map.drop(params, @copy_inputs)
+
+  defp put_copy_source(params, %{copy_source: source}) do
+    params
+    |> Map.drop(@copy_inputs)
+    |> Map.put("copied_from_id", source.id)
   end
 
   # The form is the whole copy: a field the organizer cleared or hid stays
