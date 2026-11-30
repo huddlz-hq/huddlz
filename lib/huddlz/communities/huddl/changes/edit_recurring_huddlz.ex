@@ -9,7 +9,6 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
   """
   use Ash.Resource.Change
 
-  alias Ash.Error.Changes.InvalidArgument
   alias Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Communities.Huddl.Changes.SeriesRsvpTarget
@@ -32,23 +31,17 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
   defp reconcile_series(changeset, huddl, actor, changed_fields) do
     # The update result doesn't carry loaded relationships, and API/GraphQL
     # callers may not have preloaded the template, so load it here.
+    # The :huddl_template relationship is scoped to the huddl's own group,
+    # so another group's template is never loaded.
     huddl = Ash.load!(huddl, :huddl_template, authorize?: false)
 
     case huddl.huddl_template do
       nil ->
-        # Not part of a series; nothing to reconcile.
+        # Not part of a series belonging to this group; nothing to reconcile.
         {:ok, huddl}
 
       huddl_template ->
-        if RecurrenceHelper.series_within_group?(huddl) do
-          update_series(changeset, huddl, huddl_template, actor, changed_fields)
-        else
-          {:error,
-           InvalidArgument.exception(
-             field: :edit_type,
-             message: "this series can't be edited as a whole; edit this huddl on its own"
-           )}
-        end
+        update_series(changeset, huddl, huddl_template, actor, changed_fields)
     end
   end
 

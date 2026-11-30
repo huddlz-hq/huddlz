@@ -6,7 +6,10 @@ defmodule Huddlz.Communities.Huddl.Changes.DefaultTimeZoneFromGroup do
 
   use Ash.Resource.Change
 
+  require Ash.Query
+
   alias Huddlz.Communities.Group
+  alias Huddlz.Communities.HuddlTemplate
 
   @impl true
   def change(changeset, _opts, _context) do
@@ -54,9 +57,18 @@ defmodule Huddlz.Communities.Huddl.Changes.DefaultTimeZoneFromGroup do
   end
 
   defp put_template_time_zone(changeset, template_id) do
-    case Ash.get(Huddlz.Communities.HuddlTemplate, template_id, authorize?: false) do
+    group_id = Ash.Changeset.get_attribute(changeset, :group_id)
+
+    query =
+      HuddlTemplate
+      |> Ash.Query.filter(id == ^template_id and group_id == ^group_id)
+
+    case Ash.read_one(query, authorize?: false) do
       {:ok, %{time_zone: time_zone}} when is_binary(time_zone) ->
         Ash.Changeset.force_change_attribute(changeset, :time_zone, time_zone)
+
+      {:ok, nil} ->
+        put_group_time_zone(changeset)
 
       _error ->
         Ash.Changeset.add_error(changeset,

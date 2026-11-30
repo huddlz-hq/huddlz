@@ -551,6 +551,7 @@ defmodule Huddlz.Communities.GroupLocationTest do
       template =
         HuddlTemplate
         |> Ash.Changeset.for_create(:create, %{
+          group_id: group.id,
           interval: 1,
           unit: :week,
           repeat_until: DateTime.add(DateTime.utc_now(), 10, :day),

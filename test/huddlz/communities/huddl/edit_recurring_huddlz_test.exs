@@ -48,7 +48,11 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
       |> Ash.Changeset.for_create(
         :create,
         HuddlTemplate.wall_clock_schedule(source)
-        |> Map.merge(%{frequency: opts[:frequency] || :weekly, repeat_until: repeat_until})
+        |> Map.merge(%{
+          group_id: group.id,
+          frequency: opts[:frequency] || :weekly,
+          repeat_until: repeat_until
+        })
       )
       |> Ash.create!(authorize?: false)
 
@@ -141,7 +145,9 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
         ends_at: source.starts_at
       })
 
-    assert {:error, error} =
+    # Editing a stray huddl with edit_type: "all" behaves as a one-off: only
+    # the stray huddl itself changes, never the other group's series.
+    assert {:ok, updated_stray} =
              Communities.update_huddl(
                stray,
                %{
@@ -153,16 +159,17 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
                actor: other_owner
              )
 
-    assert Exception.message(error) =~ "can't be edited as a whole"
+    assert updated_stray.title == "Renamed from another group"
 
-    # The series' own schedule is as it was, and so is the stray huddl.
+    # The series' own schedule is as it was.
     schedule = [:repeat_until, :interval, :unit, :starts_at_local, :ends_at_local, :time_zone]
 
     assert HuddlTemplate
            |> Ash.get!(template.id, authorize?: false)
            |> Map.take(schedule) == Map.take(template, schedule)
 
-    assert Communities.get_huddl!(stray.id, actor: other_owner).title == stray.title
+    assert Communities.get_huddl!(stray.id, actor: other_owner).title ==
+             "Renamed from another group"
 
     # Nor does the stray huddl's group see any of the series' dates.
     assert RecurrenceHelper.future_instances(stray) == []

@@ -166,6 +166,7 @@ defmodule Huddlz.Communities.Huddl do
     references do
       reference :group, on_delete: :delete
       reference :group_location, on_delete: :nilify
+      reference :huddl_template, on_delete: :nilify
       reference :published_by, on_delete: :nilify
       reference :cancelled_by, on_delete: :nilify
     end
@@ -321,6 +322,7 @@ defmodule Huddlz.Communities.Huddl do
         message "is required for recurring huddlz"
       end
 
+      validate Huddlz.Communities.Huddl.Validations.SeriesTemplateMatchesGroup
       change set_attribute(:huddl_template_id, arg(:series_template_id), set_when_nil?: false)
       change Huddlz.Communities.Huddl.Changes.SetCreatorToActor
       change Huddlz.Communities.Huddl.Changes.AddCreatorAsAttendee
@@ -650,23 +652,6 @@ defmodule Huddlz.Communities.Huddl do
              )
     end
 
-    read :strays_in_series do
-      description """
-      Huddlz that carry a series but sit in another group than the given one.
-      A series belongs to one group, so this is empty unless a row is wrong,
-      and whole-series work refuses to run until it is. Invoke only with
-      `authorize?: false`.
-      """
-
-      argument :huddl_template_id, :uuid, allow_nil?: false
-      argument :group_id, :uuid, allow_nil?: false
-
-      filter expr(
-               huddl_template_id == ^arg(:huddl_template_id) and
-                 group_id != ^arg(:group_id)
-             )
-    end
-
     read :get_for_recurrence do
       description """
       Internal, visibility-free fetch of a single huddl by id for the
@@ -879,7 +864,6 @@ defmodule Huddlz.Communities.Huddl do
 
     policy action([
              :siblings_in_series,
-             :strays_in_series,
              :archive_blockers,
              :read_for_group_lifecycle,
              :location_deletion_blockers,
@@ -1232,6 +1216,7 @@ defmodule Huddlz.Communities.Huddl do
       attribute_type :uuid
       allow_nil? true
       primary_key? false
+      filter expr(group_id == parent(group_id))
     end
 
     has_many :attendees, Huddlz.Communities.HuddlAttendee do

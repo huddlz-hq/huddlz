@@ -29,7 +29,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
           :ok
 
         %Huddl{huddl_template: %HuddlTemplate{} = template} ->
-          regenerate(huddl, template)
+          RecurrenceHelper.regenerate_series(huddl, template)
 
         _ ->
           # The huddl was deleted before the job ran, or it isn't part of a
@@ -49,16 +49,6 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
     exception ->
       notify_organizer_after_final_failure(job, huddl_id)
       reraise exception, __STACKTRACE__
-  end
-
-  # A series shared with another group is not this huddl's to generate from.
-  defp regenerate(huddl, template) do
-    if RecurrenceHelper.series_within_group?(huddl) do
-      RecurrenceHelper.regenerate_series(huddl, template)
-    else
-      Logger.error("Series #{template.id} spans more than one group; not generating from it")
-      :ok
-    end
   end
 
   defp notify_organizer_after_final_failure(
