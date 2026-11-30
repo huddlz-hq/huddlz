@@ -2,6 +2,7 @@ defmodule Huddlz.Communities.ConfirmedRecipientWorkerTest do
   use Huddlz.DataCase, async: true
 
   alias Huddlz.Communities
+  alias Huddlz.Communities.Group
   alias Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker
   alias Huddlz.Notifications
 
@@ -77,6 +78,23 @@ defmodule Huddlz.Communities.ConfirmedRecipientWorkerTest do
 
     assert %{invitee_id: nil} =
              Communities.get_group_invitation!(context.invitation.id, authorize?: false)
+  end
+
+  test "an archived group's invitation does not hold back another group's", context do
+    active_group = generate(group(actor: context.owner, is_public: false))
+
+    active_invitation =
+      Communities.invite_to_group_by_email!(active_group.id, "confirmed@example.com", :member,
+        actor: context.owner
+      )
+
+    archived_group = Ash.get!(Group, context.invitation.group_id, authorize?: false)
+    Communities.archive_group!(archived_group, actor: context.owner)
+
+    assert :ok = ConfirmedRecipientWorker.perform(context.job)
+
+    assert [invitation] = Communities.group_invitations_for_actor!(actor: context.recipient)
+    assert invitation.id == active_invitation.id
   end
 
   test "confirmation proof for another email cannot claim the recipient's invitation", context do
