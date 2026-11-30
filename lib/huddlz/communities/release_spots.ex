@@ -1,9 +1,10 @@
 defmodule Huddlz.Communities.ReleaseSpots do
   @moduledoc """
-  Releases a person's upcoming RSVP and waitlist spots on suspension or
-  account deletion. The ordinary `:cancel_rsvp` action records who released
-  each spot and when. When a confirmed seat opens, the next person on the
-  waitlist gets the seat and a notification.
+  Releases a person's upcoming RSVP and waitlist spots: all of them on
+  suspension or account deletion, and the ones on a group's members-only
+  huddlz when their membership of it ends. The ordinary `:cancel_rsvp` action
+  records who released each spot and when. When a confirmed seat opens, the
+  next person on the waitlist gets the seat and a notification.
 
   Runs inside the caller's transaction, one huddl at a time under the same
   row lock `:rsvp` and `:cancel_rsvp` take, so concurrent RSVP attempts
@@ -30,11 +31,36 @@ defmodule Huddlz.Communities.ReleaseSpots do
     |> Ash.Query.filter(user_id == ^user_id and huddl.ends_at > now())
     |> Ash.Query.select(:huddl_id)
     |> Ash.read!(authorize?: false)
-    |> Enum.flat_map(&release_for_huddl(&1.huddl_id, user, opts))
+    |> Enum.flat_map(fn spot ->
+      release_for_huddl(spot.huddl_id, user, opts, &LockedHuddl.fetch/1)
+    end)
   end
 
-  defp release_for_huddl(huddl_id, user, opts) do
-    case LockedHuddl.fetch(huddl_id) do
+  @doc """
+  Release the spots `user` holds on the group's huddlz that are still open to
+  attendance and that only members can go to. Call it once their membership
+  is gone. A spot on a huddl open to everyone stays: an RSVP there never
+  needed the membership. Returns the released rows.
+  """
+  @spec release_members_only_in_group(User.t(), Ecto.UUID.t(), keyword()) :: [HuddlAttendee.t()]
+  def release_members_only_in_group(%User{id: user_id} = user, group_id, opts) do
+    # Read the huddlz themselves, without the visibility filter: a query that
+    # reaches them through the attendee rows would only find public ones.
+    Huddl
+    |> Ash.Query.for_read(:read_for_group_lifecycle)
+    |> Ash.Query.filter(
+      group_id == ^group_id and live and exists(attendees, user_id == ^user_id) and
+        not (is_private == false and group.is_public == true)
+    )
+    |> Ash.Query.select(:id)
+    |> Ash.read!(authorize?: false)
+    |> Enum.flat_map(fn huddl ->
+      release_for_huddl(huddl.id, user, opts, &LockedHuddl.fetch_open/1)
+    end)
+  end
+
+  defp release_for_huddl(huddl_id, user, opts, fetch) do
+    case fetch.(huddl_id) do
       {:ok, %Huddl{}} ->
         # A cancellation may have promoted or removed this person's spot
         # since enumeration. Decide what to release under the huddl lock.

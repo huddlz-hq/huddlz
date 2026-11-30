@@ -179,6 +179,7 @@ defmodule Huddlz.Communities.GroupMember do
 
       change Huddlz.Communities.GroupMember.Changes.NotifyRemoved
       change Huddlz.Communities.GroupMember.Changes.CloseDropInReminder
+      change Huddlz.Communities.GroupMember.Changes.ReleaseMembersOnlySpots
     end
 
     action :remove_member_by_ids, :struct do
@@ -253,6 +254,7 @@ defmodule Huddlz.Communities.GroupMember do
       end
 
       change Huddlz.Communities.GroupMember.Changes.CloseDropInReminder
+      change Huddlz.Communities.GroupMember.Changes.ReleaseMembersOnlySpots
     end
 
     read :get_by_group do
