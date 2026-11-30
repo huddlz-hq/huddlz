@@ -61,10 +61,24 @@ defmodule Huddlz.Notifications.HuddlAccessTest do
     test "cannot be raised under atom keys either", ctx do
       assert_raise ArgumentError, ~r/huddl_id/, fn ->
         Notifications.deliver(ctx.attendee, :social_connection_stopped, %{
-          group_name: ctx.group.name,
-          huddl_id: ctx.open.id,
+          group_name: to_string(ctx.group.name),
           huddl_title: "Open Date"
         })
+      end
+    end
+
+    test "is checked the same under atom keys, each listed date included", ctx do
+      nameless = ctx.closed |> entry(ctx.group) |> Map.delete("huddl_id")
+      listed = [entry(ctx.open, ctx.group), nameless]
+
+      assert_raise ArgumentError, ~r/huddl_id/, fn ->
+        payload = ctx |> summary() |> Map.delete("calendar_huddlz")
+
+        Notifications.deliver(
+          ctx.attendee,
+          :huddl_series_updated,
+          Map.put(payload, :calendar_huddlz, listed)
+        )
       end
     end
 

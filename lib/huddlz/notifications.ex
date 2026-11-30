@@ -82,15 +82,33 @@ defmodule Huddlz.Notifications do
   """
   @spec deliver(User.t(), atom(), map()) ::
           {:ok, Oban.Job.t() | :skipped} | {:error, term()}
-  def deliver(%User{id: user_id} = user, trigger, payload \\ %{}) when is_atom(trigger) do
+  def deliver(%User{} = user, trigger, payload \\ %{}) when is_atom(trigger) do
+    with {:skipped, _reason} <- deliver_or_reason(user, trigger, payload) do
+      {:ok, :skipped}
+    end
+  end
+
+  @doc """
+  `deliver/3`, saying why nothing was raised: `:unreachable` when the account
+  takes no notifications of this kind, `:unreadable` when it cannot open a
+  huddl the payload names. For callers that hold something on the delivery's
+  behalf and must know whether to keep it.
+  """
+  @spec deliver_or_reason(User.t(), atom(), map()) ::
+          {:ok, Oban.Job.t()} | {:skipped, :unreachable | :unreadable} | {:error, term()}
+  def deliver_or_reason(%User{id: user_id} = user, trigger, payload \\ %{})
+      when is_atom(trigger) do
     _ = Triggers.fetch!(trigger)
+    # The payload is checked in the shape it is stored and sent in: string
+    # keys all the way down, whatever the caller built it with.
+    payload = payload |> Jason.encode!() |> Jason.decode!()
     :ok = HuddlAccess.require_huddl_id!(payload, trigger)
     payload = Map.delete(payload, "virtual_link")
 
-    if reachable?(user, trigger) and HuddlAccess.readable?(payload, user) do
-      enqueue(user_id, trigger, payload)
-    else
-      {:ok, :skipped}
+    cond do
+      not reachable?(user, trigger) -> {:skipped, :unreachable}
+      not HuddlAccess.readable?(payload, user) -> {:skipped, :unreadable}
+      true -> enqueue(user_id, trigger, payload)
     end
   end
 

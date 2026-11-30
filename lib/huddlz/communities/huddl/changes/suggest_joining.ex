@@ -74,8 +74,8 @@ defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
          ) do
       {:ok, reminder} ->
         user
-        |> Notifications.deliver(:group_join_suggestion, payload(huddl))
-        |> keep_or_release(reminder, user, huddl)
+        |> Notifications.deliver_or_reason(:group_join_suggestion, payload(huddl))
+        |> keep_or_release(reminder)
 
       {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} ->
         {:ok, :already_suggested}
@@ -86,19 +86,17 @@ defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
   end
 
   # Access can close between the check in `suggestible?/2` and the claim. The
-  # delivery then raises nothing, so the claim is handed back and a later
-  # huddl the person can open still produces their suggestion. A delivery
-  # skipped for any other reason keeps the claim, as it always has.
-  defp keep_or_release({:ok, :skipped} = skipped, reminder, user, huddl) do
-    if HuddlAccess.readable?(payload(huddl), user) do
-      skipped
-    else
-      with {:ok, _reminder} <- Communities.release_join_suggestion(reminder, authorize?: false),
-           do: skipped
-    end
+  # delivery then raises nothing and says so, and the claim is handed back: a
+  # later huddl the person can open still produces their suggestion. A
+  # delivery skipped because the account takes no notifications keeps the
+  # claim, as it always has.
+  defp keep_or_release({:skipped, :unreadable}, reminder) do
+    with {:ok, _reminder} <- Communities.release_join_suggestion(reminder, authorize?: false),
+         do: {:ok, :skipped}
   end
 
-  defp keep_or_release(result, _reminder, _user, _huddl), do: result
+  defp keep_or_release({:skipped, _reason}, _reminder), do: {:ok, :skipped}
+  defp keep_or_release(result, _reminder), do: result
 
   defp payload(huddl) do
     %{
