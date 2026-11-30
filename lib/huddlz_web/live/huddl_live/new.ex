@@ -10,6 +10,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.Huddl.Changes.CopyFromHuddl
   alias Huddlz.Communities.Huddl.CopyDefaults
   alias Huddlz.Communities.Huddl.CopySuggestion
   alias Huddlz.Storage.HuddlCoverImages
@@ -109,7 +110,9 @@ defmodule HuddlzWeb.HuddlLive.New do
   def handle_params(_params, _uri, socket), do: {:noreply, socket}
 
   defp fetch_copy_source(id, %{id: group_id}, user) do
+    # The form is filled only from a huddl the copy itself would accept.
     with {:ok, _uuid} <- Ecto.UUID.cast(id),
+         true <- CopyFromHuddl.may_copy_from?(user, group_id),
          {:ok, %Huddl{group_id: ^group_id} = source} <-
            Communities.get_huddl(id, actor: user, load: [:current_image_url, :huddl_template]) do
       {:ok, source}

@@ -59,16 +59,18 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   defp fetch_source(source_id, actor) do
     with {:ok, %Huddl{} = source} <-
            Ash.get(Huddl, source_id, actor: actor, authorize?: false),
-         true <- may_organize?(actor, source.group_id) do
+         true <- may_copy_from?(actor, source.group_id) do
       {:ok, source}
     else
       _missing -> :error
     end
   end
 
-  # The same two things the create policy asks of the actor: a confirmed
-  # address, and owning or organizing the group.
-  defp may_organize?(actor, group_id) do
+  @doc """
+  Whether `actor` may copy huddlz of the group: the same two things the create
+  policy asks, a confirmed address and owning or organizing the group.
+  """
+  def may_copy_from?(actor, group_id) do
     ConfirmedActor.match?(actor, %{}, []) and GroupRoles.owns_or_organizes?(actor, group_id)
   end
 
