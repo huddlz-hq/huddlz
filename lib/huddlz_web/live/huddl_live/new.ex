@@ -68,7 +68,7 @@ defmodule HuddlzWeb.HuddlLive.New do
     CoverUpload.allow(socket, socket.assigns.group.id)
   end
 
-  defp assign_create_form(socket, group, user) do
+  defp assign_create_form(socket, group, user, id \\ "form") do
     tomorrow = Date.utc_today() |> Date.add(1)
     default_time = ~T[14:00:00]
 
@@ -76,6 +76,7 @@ defmodule HuddlzWeb.HuddlLive.New do
       AshPhoenix.Form.for_create(Huddl, :create,
         domain: Huddlz.Communities,
         actor: user,
+        id: id,
         params: %{
           "group_id" => group.id,
           "date" => Date.to_iso8601(tomorrow),
@@ -170,20 +171,40 @@ defmodule HuddlzWeb.HuddlLive.New do
   # A form opened as a copy stays one only while its latest validation still
   # accepts the copy. Once the huddl is gone or the organizer can no longer
   # copy it, nothing of it is kept: the form starts over empty.
-  defp settle_copy(%{assigns: %{copy_source: nil}} = socket), do: socket
+  #
+  # A browser keeps what is in the field being typed in through a re-render,
+  # so the empty form's fields get ids of their own: the browser replaces
+  # every field instead of patching it. That drops keyboard focus with the
+  # old field, so it is put back in the field named by `target`.
+  defp settle_copy(socket, target \\ nil)
 
-  defp settle_copy(%{assigns: %{copy_source: source, form: form}} = socket) do
+  defp settle_copy(%{assigns: %{copy_source: nil}} = socket, _target), do: socket
+
+  defp settle_copy(%{assigns: %{copy_source: source, form: form}} = socket, target) do
     if copies?(form.source, source) do
       socket
     else
+      %{group: group, current_user: user} = socket.assigns
+
       socket
-      |> assign_create_form(socket.assigns.group, socket.assigns.current_user)
+      |> assign_create_form(group, user, "form-#{System.unique_integer([:positive])}")
       |> assign(:copy_source, nil)
       |> assign(:copy_cover?, false)
       |> assign(:selected_location, nil)
       |> put_flash(:error, "That huddl can no longer be copied.")
+      |> refocus(target)
     end
   end
+
+  defp refocus(socket, ["form", field]) when is_binary(field) do
+    FormFocus.field(
+      socket,
+      "huddl-form",
+      Phoenix.HTML.Form.input_name(socket.assigns.form, field)
+    )
+  end
+
+  defp refocus(socket, _target), do: socket
 
   defp copies?(%AshPhoenix.Form{source: changeset}, %Huddl{id: id}),
     do: CopyFromHuddl.source_id(changeset) == id
@@ -334,7 +355,7 @@ defmodule HuddlzWeb.HuddlLive.New do
   end
 
   @impl true
-  def handle_event("validate", %{"form" => params}, socket) do
+  def handle_event("validate", %{"form" => params} = event_params, socket) do
     params =
       params
       |> Map.put("group_id", socket.assigns.group.id)
@@ -348,7 +369,7 @@ defmodule HuddlzWeb.HuddlLive.New do
     {:noreply,
      socket
      |> assign(:form, to_form(form))
-     |> settle_copy()
+     |> settle_copy(event_params["_target"])
      |> CoverUpload.drop_invalid_entries()}
   end
 
