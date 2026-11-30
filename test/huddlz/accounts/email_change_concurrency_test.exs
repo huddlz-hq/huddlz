@@ -122,6 +122,38 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
     end)
   end
 
+  test "a reset link redeemed while the final approval is uncommitted sets no password" do
+    Sandbox.unboxed_run(Repo, fn ->
+      {user, original, replacement, final_approval} = change_awaiting_final_approval("redeemed")
+      request_reset(original)
+
+      assert_received {:email,
+                       %Swoosh.Email{subject: "Reset your password", to: [{"", ^original}]} =
+                         email}
+
+      link = link_token(email, "Reset password")
+      parent = self()
+
+      approval =
+        held_open(parent, :approved, fn -> EmailChange.approve(final_approval) end)
+
+      assert_receive :approved, 5_000
+
+      redemption =
+        Task.async(fn -> Sandbox.unboxed_run(Repo, fn -> reset_password(link) end) end)
+
+      # Long enough for a redemption that does not wait for the approval to finish.
+      redeemed = Task.yield(redemption, 500)
+      send(approval.pid, :commit)
+      assert {:ok, {:ok, _}} = Task.await(approval, 10_000)
+      assert {:ok, {:error, _}} = redeemed || {:ok, Task.await(redemption, 10_000)}
+
+      assert to_string(Accounts.get_user!(user.id).email) == replacement
+      assert {:ok, %User{}} = sign_in(replacement, "Password123!")
+      assert {:error, _} = sign_in(replacement, "Replaced123!")
+    end)
+  end
+
   defp change_awaiting_final_approval(label) do
     user = generate(user_with_password(password: "Password123!"))
     original = to_string(user.email)
@@ -156,6 +188,12 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
     User
     |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: email})
     |> Ash.run_action!()
+  end
+
+  defp sign_in(email, password) do
+    User
+    |> Ash.Query.for_read(:sign_in_with_password, %{email: email, password: password})
+    |> Ash.read_one()
   end
 
   defp reset_password(token) do
