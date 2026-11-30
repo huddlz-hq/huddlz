@@ -76,6 +76,27 @@ defmodule Huddlz.Social.WebhookPostTest do
     refute content =~ "\\…"
   end
 
+  test "a link too long for Discord to carry is left out, and the words still arrive" do
+    test = self()
+
+    Req.Test.stub(Social, fn conn ->
+      send(test, {:posted, conn.body_params})
+      Req.Test.json(conn, %{})
+    end)
+
+    link = "https://huddlz.example/groups/" <> String.duplicate("a", 2000) <> "/huddlz/1"
+
+    assert :ok =
+             Discord.post(
+               "https://discord.com/api/webhooks/123/test",
+               "Book night\nToday at 6:00 PM",
+               link,
+               plug: {Req.Test, Social}
+             )
+
+    assert_received {:posted, %{"content" => "Book night\nToday at 6:00 PM"}}
+  end
+
   defp publish_to(place, title, address, extra \\ []) do
     test = self()
 

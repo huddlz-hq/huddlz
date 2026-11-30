@@ -75,7 +75,16 @@ defmodule Huddlz.Social.Discord do
   # are escaped, and when escaping makes them too long for the limit it is
   # those words that are shortened, never the link.
   defp content(body, nil), do: fit(body, @limit)
-  defp content(body, link), do: fit(body, @limit - units(link) - 1) <> "\n" <> link
+
+  defp content(body, link) do
+    room = @limit - units(link) - 1
+
+    # A link that leaves no room for a single word cannot be sent with one.
+    # No address huddlz accepts for a group is that long; the words still go.
+    if room > units(@ellipsis),
+      do: fit(body, room) <> "\n" <> link,
+      else: fit(body, @limit)
+  end
 
   defp fit(body, room) do
     escaped = escape_markdown(body)
