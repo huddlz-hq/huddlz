@@ -105,3 +105,11 @@ Feature: Administrators troubleshoot as a user instead of editing as one
     When I visit "/profile/api-keys"
     Then I should see "Keys can't be created while viewing as someone else"
     And I am not offered to create an API key
+
+  Scenario: A viewing that ended elsewhere leaves nobody signed in
+    Given I am viewing huddlz as "member554@example.com"
+    When that viewing is ended without my browser
+    And I visit "/profile/api-keys"
+    Then I am asked to sign in
+    When I visit "/agenda"
+    Then I am asked to sign in

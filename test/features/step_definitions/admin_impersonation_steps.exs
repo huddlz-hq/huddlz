@@ -117,6 +117,20 @@ defmodule AdminImpersonationSteps do
     Map.merge(context, %{conn: session, session: session})
   end
 
+  step "that viewing is ended without my browser", context do
+    Huddlz.Admin.Impersonation
+    |> Ash.Query.filter(is_nil(ended_at))
+    |> Ash.read_one!(authorize?: false)
+    |> Huddlz.Admin.stop_impersonation!(actor: context.current_user)
+
+    context
+  end
+
+  step "I am asked to sign in", %{session: session} = context do
+    assert_path(session, "/sign-in")
+    context
+  end
+
   step "I am not offered to create an API key", %{session: session} = context do
     refute_has(session, "button", text: "Create key")
     context

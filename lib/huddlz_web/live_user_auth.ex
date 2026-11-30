@@ -118,13 +118,32 @@ defmodule HuddlzWeb.LiveUserAuth do
     Phoenix.LiveView.redirect(socket, to: AuthReturnTo.path(~p"/sign-in", return_to))
   end
 
+  # The signed browser session supplies attribution for both activity and
+  # PaperTrail. A session whose impersonation no longer resolves is nobody's
+  # sign-in: the page is sent to sign in, and that request ends the session.
   defp mount_app(session, socket) do
+    socket = maybe_load_user_details(socket)
+
+    case HuddlzWeb.BrowserSession.resolve(
+           socket.assigns[:current_user],
+           session["impersonation_id"]
+         ) do
+      {user, record} ->
+        socket
+        |> assign(:current_user, user)
+        |> assign(:impersonation, record)
+        |> mount_app_for_session(session)
+
+      :stale ->
+        {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/sign-in")}
+    end
+  end
+
+  defp mount_app_for_session(socket, session) do
     body_class = if socket.assigns[:current_user], do: "", else: "is-signed-out"
 
     socket =
       socket
-      |> maybe_load_user_details()
-      |> assign_impersonation(session)
       |> note_hidden_reminder(session)
       |> mark_active()
       |> assign(:body_class, body_class)
@@ -219,16 +238,6 @@ defmodule HuddlzWeb.LiveUserAuth do
     do: ~p"/groups/#{slug}"
 
   defp participation_destination(_socket), do: nil
-
-  # The signed browser session supplies attribution for both activity and PaperTrail.
-  defp assign_impersonation(socket, session) do
-    {user, record} =
-      HuddlzWeb.BrowserSession.resolve(socket.assigns[:current_user], session["impersonation_id"])
-
-    socket
-    |> assign(:current_user, user)
-    |> assign(:impersonation, record)
-  end
 
   # The confirmation reminder's X sets a session flag; the layout reads it
   # off the user, like the impersonation, so no LiveView passes it along.

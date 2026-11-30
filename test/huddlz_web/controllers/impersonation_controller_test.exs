@@ -2,6 +2,8 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
   use HuddlzWeb.ConnCase, async: false
   @moduletag :impersonation_controller
 
+  import Phoenix.LiveViewTest, only: [live: 2, live_redirect: 2]
+
   alias AshAuthentication.TokenResource.Actions, as: Tokens
   alias Huddlz.Accounts.Token
   alias Huddlz.Admin.Impersonation
@@ -41,6 +43,46 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
     refute get_session(conn, :impersonator_token)
     refute get_session(conn, :impersonation_id)
     assert Ash.get!(Impersonation, id, authorize?: false).ended_at
+  end
+
+  describe "a session whose impersonation no longer resolves" do
+    setup ctx do
+      conn = build_conn() |> login(ctx.admin) |> post(~p"/admin/impersonations/#{ctx.target.id}")
+      %{conn: conn, id: get_session(conn, :impersonation_id)}
+    end
+
+    test "is nobody's sign-in on the next request", ctx do
+      target_token = get_session(ctx.conn, :user_token)
+      admin_token = get_session(ctx.conn, :impersonator_token)
+      end_elsewhere(ctx)
+
+      conn = ctx.conn |> recycle() |> get(~p"/help")
+      refute conn.assigns[:current_user]
+      refute get_session(conn, :user_token)
+      refute get_session(conn, :impersonator_token)
+      refute get_session(conn, :impersonation_id)
+
+      for token <- [target_token, admin_token] do
+        assert Tokens.token_revoked?(Token, token)
+      end
+
+      conn = conn |> recycle() |> get(~p"/profile/api-keys")
+      assert redirected_to(conn) =~ "/sign-in"
+    end
+
+    test "sends an open page to sign in when it moves on", ctx do
+      {:ok, view, _html} = ctx.conn |> recycle() |> live(~p"/help")
+      end_elsewhere(ctx)
+
+      assert {:error, {:redirect, %{to: "/sign-in"}}} =
+               live_redirect(view, to: ~p"/profile/api-keys")
+    end
+
+    defp end_elsewhere(ctx) do
+      Impersonation
+      |> Ash.get!(ctx.id, authorize?: false)
+      |> Huddlz.Admin.stop_impersonation!(actor: ctx.admin)
+    end
   end
 
   test "signing out clears both identities and stops impersonation", ctx do

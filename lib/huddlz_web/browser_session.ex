@@ -10,20 +10,37 @@ defmodule HuddlzWeb.BrowserSession do
   def init(opts), do: opts
 
   def call(conn, _opts) do
-    {user, _record} = resolve(conn.assigns[:current_user], get_session(conn, :impersonation_id))
-    assign(conn, :current_user, user)
+    case resolve(conn.assigns[:current_user], get_session(conn, :impersonation_id)) do
+      {user, _record} ->
+        assign(conn, :current_user, user)
+
+      :stale ->
+        conn
+        |> disconnect_live_views()
+        |> finalize_impersonation()
+        |> assign(:current_user, nil)
+    end
   end
 
+  @doc """
+  The session's person, marked with the impersonation the session carries.
+
+  A session that names an impersonation which no longer resolves is `:stale`.
+  Its token still identifies the person who was viewed, but the administrator
+  holds it, so it is nobody's sign-in: callers end the session rather than
+  treat it as that person's own.
+  """
   def resolve(%User{} = user, id) when is_binary(id) do
     case Admin.resolve_impersonation_session(id, actor: user) do
       {:ok, %Impersonation{} = record} ->
         {Ash.Resource.put_metadata(user, :impersonation, record), record}
 
       _ ->
-        {Ash.Resource.put_metadata(user, :impersonation, nil), nil}
+        :stale
     end
   end
 
+  def resolve(_user, id) when is_binary(id), do: :stale
   def resolve(user, _id), do: {user, nil}
 
   @doc "End impersonation and discard both saved identities before sign-out or reauthentication."
