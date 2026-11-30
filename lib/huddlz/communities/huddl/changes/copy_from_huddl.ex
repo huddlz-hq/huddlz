@@ -1,6 +1,7 @@
 defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   @moduledoc """
-  Fills a new huddl from the huddl named by `copied_from_id`.
+  Fills a new huddl from the huddl named by `copied_from_id`, which the actor
+  must be able to organize.
 
   Anything the caller leaves out comes from the source: its details, location,
   capacity, visibility, local start time and duration, and a copy of its cover.
@@ -14,6 +15,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
 
   use Ash.Resource.Change
 
+  alias Huddlz.Communities.GroupRoles
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.CopyDefaults
   alias Huddlz.Communities.Huddl.CoverCopy
@@ -45,13 +47,20 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
     end
   end
 
+  # Only someone who may organize huddlz in the source's group can copy it,
+  # and that is settled here, before any of its values reach the changeset:
+  # a changeset is shown back to its caller (a form, an error) whether or not
+  # the create is later authorized. Any other huddl counts as missing.
+  #
   # The read's visibility filter runs with the actor, so organizers can copy
   # drafts and private huddlz. Authorization stays off so field policies
-  # don't mask values such as the online link; the copy's own create policy
-  # decides whether the actor may organize huddlz in the source's group.
+  # don't mask values such as the online link.
   defp fetch_source(source_id, actor) do
-    case Ash.get(Huddl, source_id, actor: actor, authorize?: false) do
-      {:ok, %Huddl{} = source} -> {:ok, source}
+    with {:ok, %Huddl{} = source} <-
+           Ash.get(Huddl, source_id, actor: actor, authorize?: false),
+         true <- GroupRoles.owns_or_organizes?(actor, source.group_id) do
+      {:ok, source}
+    else
       _missing -> :error
     end
   end

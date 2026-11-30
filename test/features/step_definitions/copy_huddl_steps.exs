@@ -88,6 +88,41 @@ defmodule CopyHuddlSteps do
     Map.put(context, :session, visit(context.conn, path))
   end
 
+  # A browser can send the form any field, so these go straight to the form
+  # rather than through its controls.
+  step "my new huddl form is asked to copy that huddl", context do
+    session = visit(context.conn, "/groups/#{context.group.slug}/huddlz/new")
+
+    Phoenix.LiveViewTest.render_change(session.view, "validate", %{
+      "form" => copy_request(context)
+    })
+
+    Map.put(context, :session, session)
+  end
+
+  step "that form is submitted as a copy of that huddl", context do
+    Phoenix.LiveViewTest.render_submit(context.session.view, "save", %{
+      "form" => copy_request(context),
+      "intent" => "publish"
+    })
+
+    context
+  end
+
+  step "nothing from that huddl appears in the form", context do
+    source = Ash.get!(Huddl, context.source.id, authorize?: false)
+    page = Phoenix.LiveViewTest.render(context.session.view)
+
+    for field <- [:virtual_link, :title, :description] do
+      shown =
+        source |> Map.fetch!(field) |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
+
+      refute page =~ shown, "the form shows that huddl's #{field}"
+    end
+
+    context
+  end
+
   step "I see the new huddl form filled in from {string}", %{args: [title]} = context do
     source = context.source
 
@@ -349,6 +384,17 @@ defmodule CopyHuddlSteps do
     |> refute_has("input", label: "Title", value: context.source.title)
 
     context
+  end
+
+  defp copy_request(context) do
+    %{
+      "copied_from_id" => context.source.id,
+      "copy_cover" => "true",
+      "event_type" => "virtual",
+      "date" => Date.to_iso8601(Date.add(eastern_today(), 12)),
+      "start_time" => "18:30",
+      "duration_minutes" => "60"
+    }
   end
 
   defp huddl_path(context), do: "/groups/#{context.group.slug}/huddlz/#{context.source.id}"

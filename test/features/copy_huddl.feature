@@ -85,6 +85,15 @@ Feature: Copy a huddl
     When I open the new huddl form for the other group copying that huddl
     Then the new huddl form is empty
 
+  Scenario: The form copies only the huddl it was opened for
+    Given another group has an upcoming online huddl "Remote pairing hour"
+    And I organize a group of my own
+    When my new huddl form is asked to copy that huddl
+    Then nothing from that huddl appears in the form
+    When that form is submitted as a copy of that huddl
+    Then nothing from that huddl appears in the form
+    And the group has no new huddl
+
   Scenario: Copying a huddl with a 45-minute duration
     Given I organize a group with a 45-minute huddl
     When I visit that huddl and choose to copy it
