@@ -972,4 +972,27 @@ defmodule Huddlz.Communities.GroupTest do
       assert Communities.get_joined_groups!(actor: lonely) == []
     end
   end
+
+  test "a group named for the page that creates groups takes the next address" do
+    owner = generate(user())
+
+    group =
+      Huddlz.Communities.Group
+      |> Ash.Changeset.for_create(
+        :create_group,
+        %{
+          name: "New",
+          description: "A group with an awkward name",
+          location: "Tucson",
+          latitude: 32.2226,
+          longitude: -110.9747,
+          time_zone: "America/Phoenix",
+          is_public: true
+        },
+        actor: owner
+      )
+      |> Ash.create!()
+
+    assert group.slug == "new-group"
+  end
 end

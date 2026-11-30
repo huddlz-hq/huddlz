@@ -1,7 +1,9 @@
 defmodule Huddlz.Repo.RepairGroupSlugsTest do
-  use Huddlz.DataCase, async: true
+  # Not async: the repair makes other writers to groups wait while it runs.
+  use Huddlz.DataCase, async: false
 
   alias Huddlz.Communities.Group
+  alias Huddlz.Communities.Group.SlugRepair
   alias Huddlz.Repo
 
   alias Huddlz.Repo.Migrations.RepairGroupSlugs
@@ -65,6 +67,35 @@ defmodule Huddlz.Repo.RepairGroupSlugsTest do
     assert slug(taken) == "readers"
     assert slug(first) == "readers-" <> String.slice(first.id, 0, 8)
     assert slug(second) == "readers-" <> String.slice(second.id, 0, 8)
+  end
+
+  test "keeps looking until a slug is free", %{owner: owner} do
+    broken = group_with_slug(owner, "CLUB")
+    group_with_slug(owner, "club")
+    group_with_slug(owner, "club-" <> String.slice(broken.id, 0, 8))
+    group_with_slug(owner, "club-" <> broken.id)
+
+    repair()
+
+    assert slug(broken) == "club-" <> broken.id <> "-3"
+  end
+
+  test "never hands out the address of the page that creates a group", %{owner: owner} do
+    shadowed = group_with_slug(owner, "new")
+    shouting = group_with_slug(owner, "NEW")
+
+    repair()
+
+    assert slug(shadowed) == "new-" <> String.slice(shadowed.id, 0, 8)
+    assert slug(shouting) == "new-" <> String.slice(shouting.id, 0, 8)
+  end
+
+  test "the scheduled repair runs the same statement", %{owner: owner} do
+    assert SlugRepair.sql() == RepairGroupSlugs.repair_sql()
+
+    group = group_with_slug(owner, "Written_By An Old Server")
+    assert :ok = SlugRepair.perform(%Oban.Job{})
+    assert slug(group) == "written-by-an-old-server"
   end
 
   test "running it again changes nothing", %{owner: owner} do

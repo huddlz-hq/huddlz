@@ -310,7 +310,10 @@ defmodule HuddlzWeb.Api.Json.GroupTest do
         {"Under_Score", "Use only lowercase letters, numbers, and hyphens"},
         {"has space", "Use only lowercase letters, numbers, and hyphens"},
         {"a/b", "Use only lowercase letters, numbers, and hyphens"},
-        {String.duplicate("a", 256), "Must be at most 255 characters"}
+        {String.duplicate("a", 256), "Must be at most 255 characters"},
+        {"trailing-newline\n", "Use only lowercase letters, numbers, and hyphens"},
+        {" leading-space", "Use only lowercase letters, numbers, and hyphens"},
+        {"new", "That address is taken by huddlz"}
       ]
 
       for {slug, message} <- refused do

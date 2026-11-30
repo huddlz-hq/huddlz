@@ -60,5 +60,11 @@ defmodule Huddlz.Communities.Group.Changes.GenerateSlug do
     |> String.replace(~r/[^a-z0-9]+/, "-")
     |> String.slice(0, Group.slug_max_length())
     |> String.trim("-")
+    |> clear_of_reserved()
   end
+
+  # /groups/new is the page that creates a group, so a group named "New"
+  # takes the next best address.
+  defp clear_of_reserved("new"), do: "new-group"
+  defp clear_of_reserved(slug), do: slug
 end

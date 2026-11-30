@@ -217,7 +217,8 @@ defmodule Huddlz.Communities.Group do
 
       validate present(:description), message: "is required"
 
-      argument :slug, :string, allow_nil?: true
+      # Not trimmed: a slug is judged exactly as it was given.
+      argument :slug, :string, allow_nil?: true, constraints: [trim?: false]
       argument :provided_latitude, :float, allow_nil?: true, public?: false
       argument :provided_longitude, :float, allow_nil?: true, public?: false
 
@@ -475,6 +476,12 @@ defmodule Huddlz.Communities.Group do
       message "Must be at most #{@slug_max_length} characters"
     end
 
+    # /groups/new is the page that creates a group.
+    validate attribute_does_not_equal(:slug, "new") do
+      where changing(:slug)
+      message "That address is taken by huddlz"
+    end
+
     validate Huddlz.TimeZone.Validation do
       where action_is([:create_group, :update_details])
     end
@@ -529,6 +536,8 @@ defmodule Huddlz.Communities.Group do
     attribute :slug, :string do
       allow_nil? false
       public? true
+      # Not trimmed: a slug is judged exactly as it was given.
+      constraints trim?: false
     end
 
     attribute :latitude, :float do
