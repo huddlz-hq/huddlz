@@ -137,7 +137,7 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
     end
   end
 
-  test "leaving does not wait behind a change that holds the group" do
+  test "leaving takes its turn behind a change that holds the group" do
     Sandbox.unboxed_run(Repo, fn ->
       ctx = roster()
       organizer_row = membership(ctx.group, ctx.organizer)
@@ -156,9 +156,12 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
       leave =
         on_its_own_connection(fn -> Communities.leave_group(member_row, actor: ctx.member) end)
 
-      assert {:ok, :ok} = Task.yield(leave, 2_000)
+      # Leaving is ordered with every other change in its group: that is what
+      # settles it against the person's own RSVP. It waits, then goes through.
+      assert is_nil(Task.yield(leave, 500))
       send(removal.pid, :commit)
       assert {:ok, _} = Task.await(removal, 10_000)
+      assert :ok = Task.await(leave, 10_000)
       assert is_nil(membership(ctx.group, ctx.member))
     end)
   end
