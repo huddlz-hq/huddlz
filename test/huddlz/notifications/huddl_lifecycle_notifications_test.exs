@@ -23,6 +23,7 @@ defmodule Huddlz.Notifications.HuddlLifecycleNotificationsTest do
     Huddl
     |> Ash.Query.for_read(:siblings_in_series, %{
       huddl_template_id: source.huddl_template_id,
+      group_id: source.group_id,
       starting_after: source.starts_at
     })
     |> Ash.read!(authorize?: false)

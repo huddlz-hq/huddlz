@@ -967,10 +967,10 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
             virtual_link: "https://example.com/weekly-workshop",
             is_private: false,
             group_id: group.id,
-            huddl_template_id: template.id,
             draft: true
           },
-          actor: owner
+          actor: owner,
+          private_arguments: %{series_template_id: template.id}
         )
         |> Ash.create!()
 

@@ -52,10 +52,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
       )
       |> Ash.create!(authorize?: false)
 
-    source =
-      source
-      |> Ash.Changeset.for_update(:update, %{huddl_template_id: template.id}, actor: owner)
-      |> Ash.update!()
+    source = Ash.Seed.update!(source, %{huddl_template_id: template.id})
 
     RecurrenceHelper.generate_huddlz_from_template(template, source)
 
@@ -65,11 +62,12 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
   # Counts via the visibility-free read so private instances are included —
   # the primary :read would hide them from this actor-less query, masking the
   # very duplication the test checks for.
-  defp future_instances(template_id, after_dt) do
+  defp future_instances(huddl) do
     Huddl
     |> Ash.Query.for_read(:siblings_in_series, %{
-      huddl_template_id: template_id,
-      starting_after: after_dt
+      huddl_template_id: huddl.huddl_template_id,
+      group_id: huddl.group_id,
+      starting_after: huddl.starts_at
     })
     |> Ash.read!(authorize?: false)
   end
@@ -104,28 +102,75 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
   end
 
   test "edit-all on a private series regenerates instances without duplicating them" do
-    %{owner: owner, source: source, template: template, repeat_until: repeat_until} =
+    %{owner: owner, source: source, repeat_until: repeat_until} =
       build_series(false)
 
-    assert length(future_instances(template.id, source.starts_at)) == 2
+    assert length(future_instances(source)) == 2
 
     edit_all(source, owner, repeat_until)
 
     # With the visibility-free :siblings_in_series read, the 2 private future
     # instances are found and deleted before regeneration, so the count holds at
     # 2. The old actor-less read found 0 and regenerated on top, doubling to 4.
-    assert length(future_instances(template.id, source.starts_at)) == 2
+    assert length(future_instances(source)) == 2
+  end
+
+  test "a whole-series edit stays inside the edited huddl's group" do
+    %{source: source, template: template} = build_series(true)
+    series_before = [source | future_instances(source)] |> Enum.sort_by(& &1.starts_at, DateTime)
+
+    other_owner = Generator.generate(Generator.user())
+
+    other_group =
+      Generator.generate(Generator.group(owner_id: other_owner.id, actor: other_owner))
+
+    # No action can put a huddl in another group's series. This row stands for
+    # one that carries the wrong series anyway.
+    stray =
+      Generator.generate(
+        Generator.huddl(
+          group_id: other_group.id,
+          actor: other_owner,
+          event_type: :virtual,
+          virtual_link: "https://meet.example.com/stray"
+        )
+      )
+      |> Ash.Seed.update!(%{
+        huddl_template_id: template.id,
+        starts_at: DateTime.add(source.starts_at, -1, :hour),
+        ends_at: source.starts_at
+      })
+
+    Communities.update_huddl!(
+      stray,
+      %{
+        title: "Renamed from another group",
+        edit_type: "all",
+        frequency: "weekly",
+        repeat_until: DateTime.to_date(stray.starts_at)
+      },
+      actor: other_owner
+    )
+
+    series_after =
+      [Communities.get_huddl!(source.id, actor: other_owner) | future_instances(source)]
+      |> Enum.sort_by(& &1.starts_at, DateTime)
+
+    fields = [:id, :title, :starts_at, :ends_at, :cancelled_at]
+
+    assert Enum.map(series_after, &Map.take(&1, fields)) ==
+             Enum.map(series_before, &Map.take(&1, fields))
   end
 
   test "edit-all on a public series regenerates without duplicating" do
-    %{owner: owner, source: source, template: template, repeat_until: repeat_until} =
+    %{owner: owner, source: source, repeat_until: repeat_until} =
       build_series(true)
 
-    assert length(future_instances(template.id, source.starts_at)) == 2
+    assert length(future_instances(source)) == 2
 
     edit_all(source, owner, repeat_until)
 
-    assert length(future_instances(template.id, source.starts_at)) == 2
+    assert length(future_instances(source)) == 2
   end
 
   test "reconciliation fills a beginning gap without moving a later RSVP" do
@@ -135,7 +180,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
       build_series(true, repeat_until: repeat_until)
 
     [first, subscribed | _] =
-      future_instances(template.id, source.starts_at)
+      future_instances(source)
       |> Enum.sort_by(& &1.starts_at, DateTime)
 
     attendee = Generator.generate(Generator.user())
@@ -150,7 +195,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     assert :ok = RecurrenceHelper.reconcile_future_instances(source, template, owner)
 
     reconciled =
-      future_instances(template.id, source.starts_at)
+      future_instances(source)
       |> Enum.sort_by(& &1.starts_at, DateTime)
 
     occurrence = instance_on(reconciled, subscribed_date)
@@ -166,7 +211,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
       build_series(true, repeat_until: repeat_until, max_attendees: 2)
 
     [_first, gap, subscribed | _] =
-      future_instances(template.id, source.starts_at)
+      future_instances(source)
       |> Enum.sort_by(& &1.starts_at, DateTime)
 
     attendee = Generator.generate(Generator.user())
@@ -187,7 +232,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     assert :ok = RecurrenceHelper.reconcile_future_instances(source, template, owner)
 
     reconciled =
-      future_instances(template.id, source.starts_at)
+      future_instances(source)
       |> Enum.sort_by(& &1.starts_at, DateTime)
 
     occurrence = instance_on(reconciled, subscribed_date)
@@ -208,7 +253,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
   test "edit-all preserves monthly cadence and RSVPs across short months" do
     repeat_until = ~D[2028-05-01]
 
-    %{owner: owner, source: source, template: template} =
+    %{owner: owner, source: source} =
       build_series(true,
         starts_at: ~U[2028-01-31 18:30:00Z],
         repeat_until: repeat_until,
@@ -216,7 +261,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
       )
 
     instances =
-      future_instances(template.id, source.starts_at)
+      future_instances(source)
       |> Enum.sort_by(& &1.starts_at, DateTime)
 
     assert Enum.map(instances, &DateTime.to_date(&1.starts_at)) == [
@@ -235,7 +280,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     edit_all(source, owner, repeat_until, "monthly")
 
     reconciled =
-      future_instances(template.id, source.starts_at)
+      future_instances(source)
       |> Enum.sort_by(& &1.starts_at, DateTime)
 
     assert Enum.map(reconciled, &DateTime.to_date(&1.starts_at)) == [
@@ -250,14 +295,14 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
   end
 
   test "editing the time from February retains month ends and occurrence identity" do
-    %{owner: owner, source: source, template: template} =
+    %{owner: owner, source: source} =
       build_series(true,
         starts_at: ~U[2028-01-31 18:30:00Z],
         repeat_until: ~D[2028-05-01],
         frequency: :monthly
       )
 
-    instances = future_instances(template.id, source.starts_at)
+    instances = future_instances(source)
     february = instance_on(instances, ~D[2028-02-29])
 
     Communities.update_huddl!(
@@ -272,7 +317,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
       actor: owner
     )
 
-    reconciled = future_instances(template.id, source.starts_at)
+    reconciled = future_instances(source)
     assert Enum.sort(Enum.map(reconciled, & &1.id)) == Enum.sort(Enum.map(instances, & &1.id))
 
     assert Enum.sort(Enum.map(reconciled, & &1.starts_at), DateTime) == [
@@ -285,14 +330,14 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
   end
 
   test "a later monthly time edit does not validate earlier daylight-saving gaps" do
-    %{owner: owner, source: source, template: template} =
+    %{owner: owner, source: source} =
       build_series(true,
         starts_at: ~U[2028-01-12 18:30:00Z],
         repeat_until: ~D[2028-06-01],
         frequency: :monthly
       )
 
-    april = instance_on(future_instances(template.id, source.starts_at), ~D[2028-04-12])
+    april = instance_on(future_instances(source), ~D[2028-04-12])
 
     Communities.update_huddl!(
       april,
@@ -306,19 +351,19 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
       actor: owner
     )
 
-    [may] = future_instances(template.id, april.starts_at)
+    [may] = future_instances(april)
     assert may.starts_at == ~U[2028-05-12 06:30:00Z]
   end
 
   test "explicitly moving February to a new date selects a new monthly day" do
-    %{owner: owner, source: source, template: template} =
+    %{owner: owner, source: source} =
       build_series(true,
         starts_at: ~U[2028-01-31 18:30:00Z],
         repeat_until: ~D[2028-05-01],
         frequency: :monthly
       )
 
-    february = instance_on(future_instances(template.id, source.starts_at), ~D[2028-02-29])
+    february = instance_on(future_instances(source), ~D[2028-02-29])
 
     Communities.update_huddl!(
       february,
@@ -332,8 +377,8 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
       actor: owner
     )
 
-    assert template.id
-           |> future_instances(source.starts_at)
+    assert source
+           |> future_instances()
            |> Enum.map(&DateTime.to_date(&1.starts_at))
            |> Enum.sort(Date) == [~D[2028-02-20], ~D[2028-03-20], ~D[2028-04-20]]
   end
@@ -341,12 +386,12 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
   test "extending a shortened series creates a new active occurrence for a cancelled date" do
     original_repeat_until = Date.add(Huddlz.Generator.eastern_today(), 36)
 
-    %{owner: owner, source: source, template: template} =
+    %{owner: owner, source: source} =
       build_series(true, repeat_until: original_repeat_until)
 
     dropped =
-      template.id
-      |> future_instances(source.starts_at)
+      source
+      |> future_instances()
       |> Enum.max_by(& &1.starts_at, DateTime)
 
     shortened_source = edit_all(source, owner, Date.add(Huddlz.Generator.eastern_today(), 16))
@@ -358,8 +403,8 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     restored_date = DateTime.to_date(dropped.starts_at)
 
     restored =
-      template.id
-      |> future_instances(source.starts_at)
+      source
+      |> future_instances()
       |> Enum.filter(&(DateTime.to_date(&1.starts_at) == restored_date))
 
     assert Enum.any?(restored, &(&1.id == dropped.id and Huddl.cancelled?(&1)))

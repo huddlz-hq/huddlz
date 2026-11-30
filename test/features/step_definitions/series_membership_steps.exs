@@ -1,0 +1,214 @@
+defmodule SeriesMembershipSteps do
+  use Cucumber.StepDefinition
+
+  import ExUnit.Assertions
+  import Huddlz.Generator
+  import HuddlzWeb.ApiCase
+  import Phoenix.ConnTest
+
+  require Ash.Query
+
+  alias Huddlz.Communities
+  alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.Huddl.RecurrenceHelper
+  alias Huddlz.Communities.HuddlTemplate
+
+  step "a group has a weekly series that people are going to", context do
+    owner = generate(user())
+    group = generate(group(actor: owner, owner_id: owner.id, is_public: true))
+    today = eastern_today()
+
+    first =
+      generate(
+        huddl(
+          title: "Thursday pairing",
+          group_id: group.id,
+          actor: owner,
+          event_type: :virtual,
+          virtual_link: "https://meet.example.com/pairing",
+          date: Date.add(today, 7),
+          is_recurring: true,
+          frequency: "weekly",
+          repeat_until: Date.add(today, 28)
+        )
+      )
+
+    Oban.drain_queue(queue: :default)
+
+    series = [first | RecurrenceHelper.future_instances(first)]
+    assert length(series) == 4
+
+    attendee = generate(user())
+    Enum.each(series, &Communities.rsvp_huddl!(&1, actor: attendee))
+    Oban.drain_queue(queue: :notifications)
+    flush_emails()
+
+    Map.merge(context, %{
+      series_owner: owner,
+      series_template_id: first.huddl_template_id,
+      series_before: series_snapshot(first.huddl_template_id)
+    })
+  end
+
+  step "I organize a different group with a huddl of my own", context do
+    me = generate(user())
+    my_group = generate(group(actor: me, owner_id: me.id, is_public: true))
+
+    my_huddl =
+      generate(
+        huddl(
+          title: "Lunchtime check-in",
+          group_id: my_group.id,
+          actor: me,
+          event_type: :virtual,
+          virtual_link: "https://meet.example.com/lunch",
+          date: Date.add(eastern_today(), 2)
+        )
+      )
+
+    Map.merge(context, %{
+      me: me,
+      my_group: my_group,
+      my_huddl: my_huddl,
+      conn: authenticated_conn(context.conn, me)
+    })
+  end
+
+  step "I edit my huddl and its whole series through {string}, naming the other group's series",
+       %{args: [api]} = context do
+    update(context.conn, api, context.my_huddl.id, %{
+      "title" => "Renamed by another group",
+      "huddl_template_id" => context.series_template_id,
+      "edit_type" => "all",
+      "frequency" => "weekly",
+      "repeat_until" => Date.to_iso8601(Date.add(eastern_today(), 2))
+    })
+
+    context
+  end
+
+  step "I schedule a huddl through {string}, naming the other group's series",
+       %{args: [api]} = context do
+    starts_at = DateTime.utc_now() |> DateTime.add(3, :day) |> DateTime.truncate(:second)
+
+    create(context.conn, api, %{
+      "title" => "Another lunchtime check-in",
+      "group_id" => context.my_group.id,
+      "event_type" => "virtual",
+      "virtual_link" => "https://meet.example.com/lunch",
+      "starts_at" => DateTime.to_iso8601(starts_at),
+      "ends_at" => DateTime.to_iso8601(DateTime.add(starts_at, 1, :hour)),
+      "huddl_template_id" => context.series_template_id
+    })
+
+    context
+  end
+
+  step "the other group's series is exactly as it was", context do
+    assert series_snapshot(context.series_template_id) == context.series_before
+    context
+  end
+
+  step "nobody going to the other group's series is told it changed", context do
+    Oban.drain_queue(queue: :notifications)
+    assert flush_emails() == []
+    context
+  end
+
+  step "none of my group's huddlz is part of the other group's series", context do
+    mine =
+      Huddl
+      |> Ash.Query.filter(group_id == ^context.my_group.id)
+      |> Ash.read!(actor: context.me)
+
+    assert mine != []
+    refute Enum.any?(mine, &(&1.huddl_template_id == context.series_template_id))
+    context
+  end
+
+  # The series as the people going to it see it: its schedule, and each of
+  # its huddlz with its title, times and whether it is still on.
+  defp series_snapshot(template_id) do
+    template = Ash.get!(HuddlTemplate, template_id, authorize?: false)
+
+    huddlz =
+      Huddl
+      |> Ash.Query.filter(huddl_template_id == ^template_id)
+      |> Ash.Query.sort(starts_at: :asc)
+      |> Ash.read!(authorize?: false)
+      |> Enum.map(&Map.take(&1, [:id, :group_id, :title, :starts_at, :ends_at, :cancelled_at]))
+
+    %{
+      schedule:
+        Map.take(template, [:repeat_until, :interval, :unit, :starts_at_local, :ends_at_local]),
+      huddlz: huddlz
+    }
+  end
+
+  defp update(conn, "JSON:API", id, attributes) do
+    conn
+    |> json_api_headers()
+    |> dispatch(HuddlzWeb.Endpoint, :patch, "/api/json/huddlz/#{id}", %{
+      "data" => %{"type" => "huddl", "id" => id, "attributes" => attributes}
+    })
+  end
+
+  defp update(conn, "GraphQL", id, attributes) do
+    gql_post(
+      conn,
+      """
+      mutation EditHuddl($id: ID!, $input: UpdateHuddlInput!) {
+        updateHuddl(id: $id, input: $input) {
+          result { id }
+          errors { message fields }
+        }
+      }
+      """,
+      %{"id" => id, "input" => camelize_keys(attributes)}
+    )
+  end
+
+  defp create(conn, "JSON:API", attributes) do
+    conn
+    |> json_api_headers()
+    |> dispatch(HuddlzWeb.Endpoint, :post, "/api/json/huddlz", %{
+      "data" => %{"type" => "huddl", "attributes" => attributes}
+    })
+  end
+
+  defp create(conn, "GraphQL", attributes) do
+    gql_post(
+      conn,
+      """
+      mutation ScheduleHuddl($input: CreateHuddlInput!) {
+        createHuddl(input: $input) {
+          result { id }
+          errors { message fields }
+        }
+      }
+      """,
+      %{"input" => camelize_keys(attributes)}
+    )
+  end
+
+  defp json_api_headers(conn) do
+    conn
+    |> Plug.Conn.put_req_header("content-type", "application/vnd.api+json")
+    |> Plug.Conn.put_req_header("accept", "application/vnd.api+json")
+  end
+
+  defp camelize_keys(attributes) do
+    Map.new(attributes, fn {key, value} ->
+      [first | rest] = String.split(key, "_")
+      {Enum.join([first | Enum.map(rest, &String.capitalize/1)]), value}
+    end)
+  end
+
+  defp flush_emails(acc \\ []) do
+    receive do
+      {:email, email} -> flush_emails([email | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
+  end
+end

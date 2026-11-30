@@ -161,11 +161,13 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   @doc false
   # Later instances in the series, read through the dedicated visibility-free
-  # action so a private series is reached in full regardless of actor.
+  # action so a private series is reached in full regardless of actor. Only
+  # the source's own group is read.
   def future_instances(source) do
     Huddl
     |> Ash.Query.for_read(:siblings_in_series, %{
       huddl_template_id: source.huddl_template_id,
+      group_id: source.group_id,
       starting_after: source.starts_at
     })
     |> Ash.read!(authorize?: false)
@@ -213,14 +215,19 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
     # Instances follow the series wherever it lands, including into the past
     # when an organizer edits an earlier huddl, so they skip FutureStart.
-    create_opts = Keyword.put(opts, :context, Map.put(context, :allow_past_start?, true))
+    # Which series a huddl belongs to is not an input callers can supply, so
+    # it travels as a private argument.
+    create_opts =
+      opts
+      |> Keyword.put(:context, Map.put(context, :allow_past_start?, true))
+      |> Keyword.put(:private_arguments, %{series_template_id: template.id})
 
     instance =
       Huddl
       |> Ash.Changeset.new()
       |> Ash.Changeset.for_create(
         :create,
-        instance_attrs(source, starts_at, ends_at, template),
+        new_instance_attrs(source, starts_at, ends_at),
         create_opts
       )
       |> Ash.Changeset.set_context(%{paper_trail_metadata: metadata})
@@ -294,20 +301,16 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     |> Ash.update!(authorize?: false)
   end
 
-  defp instance_attrs(source, starts_at, ends_at, template \\ nil) do
-    base =
-      @copied_attrs
-      |> Map.new(fn attr -> {attr, Map.fetch!(source, attr)} end)
-      |> Map.merge(%{starts_at: starts_at, ends_at: ends_at})
+  defp instance_attrs(source, starts_at, ends_at) do
+    @copied_attrs
+    |> Map.new(fn attr -> {attr, Map.fetch!(source, attr)} end)
+    |> Map.merge(%{starts_at: starts_at, ends_at: ends_at})
+  end
 
-    if template do
-      base
-      |> Map.put(:group_id, source.group_id)
-      |> Map.put(:huddl_template_id, template.id)
-      |> Map.put(:draft, Huddl.draft?(source))
-    else
-      base
-    end
+  defp new_instance_attrs(source, starts_at, ends_at) do
+    source
+    |> instance_attrs(starts_at, ends_at)
+    |> Map.merge(%{group_id: source.group_id, draft: Huddl.draft?(source)})
   end
 
   defp occurrence_datetime(datetime, %{interval: interval, unit: :week}, index) do

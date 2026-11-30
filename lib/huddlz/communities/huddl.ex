@@ -271,8 +271,7 @@ defmodule Huddlz.Communities.Huddl do
         :thumbnail_url,
         :max_attendees,
         :group_id,
-        :group_location_id,
-        :huddl_template_id
+        :group_location_id
       ]
 
       argument :draft, :boolean do
@@ -294,6 +293,11 @@ defmodule Huddlz.Communities.Huddl do
       argument :frequency, :string, allow_nil?: true
 
       argument :pending_image_id, :uuid, allow_nil?: true, public?: false
+
+      # Which series a huddl belongs to is never a caller's choice. The series
+      # code names it here for the dates it generates; AddHuddlTemplate starts
+      # a new one.
+      argument :series_template_id, :uuid, allow_nil?: true, public?: false
 
       argument :copied_from_id, :uuid do
         allow_nil? true
@@ -317,6 +321,7 @@ defmodule Huddlz.Communities.Huddl do
         message "is required for recurring huddlz"
       end
 
+      change set_attribute(:huddl_template_id, arg(:series_template_id), set_when_nil?: false)
       change Huddlz.Communities.Huddl.Changes.SetCreatorToActor
       change Huddlz.Communities.Huddl.Changes.AddCreatorAsAttendee
       change Huddlz.Communities.Huddl.Changes.DefaultTimeZoneFromGroup
@@ -409,8 +414,7 @@ defmodule Huddlz.Communities.Huddl do
         :is_private,
         :thumbnail_url,
         :max_attendees,
-        :group_location_id,
-        :huddl_template_id
+        :group_location_id
       ]
 
       argument :pending_image_id, :uuid, public?: false
@@ -629,13 +633,19 @@ defmodule Huddlz.Communities.Huddl do
       FilterByVisibility preparation: series regeneration must find every
       instance, including future private occurrences. Invoke only with
       `authorize?: false` after authorizing the series edit.
+
+      A series belongs to one group, so the read is held to the group of the
+      huddl being edited: whatever its series is, the edit never reaches
+      another group's huddlz.
       """
 
       argument :huddl_template_id, :uuid, allow_nil?: false
+      argument :group_id, :uuid, allow_nil?: false
       argument :starting_after, :utc_datetime, allow_nil?: false
 
       filter expr(
                huddl_template_id == ^arg(:huddl_template_id) and
+                 group_id == ^arg(:group_id) and
                  starts_at > ^arg(:starting_after)
              )
     end

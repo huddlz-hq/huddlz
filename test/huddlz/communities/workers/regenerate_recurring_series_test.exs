@@ -44,6 +44,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
     Huddl
     |> Ash.Query.for_read(:siblings_in_series, %{
       huddl_template_id: huddl.huddl_template_id,
+      group_id: huddl.group_id,
       starting_after: huddl.starts_at
     })
     |> Ash.read!(authorize?: false)
