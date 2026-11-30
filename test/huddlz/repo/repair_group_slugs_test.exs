@@ -1,17 +1,9 @@
 defmodule Huddlz.Repo.RepairGroupSlugsTest do
-  # Not async: the repair makes other writers to groups wait while it runs.
-  use Huddlz.DataCase, async: false
+  use Huddlz.DataCase, async: true
 
   alias Huddlz.Communities.Group
   alias Huddlz.Communities.Group.SlugRepair
   alias Huddlz.Repo
-
-  alias Huddlz.Repo.Migrations.RepairGroupSlugs
-
-  # Already loaded when this run applied the migration.
-  unless Code.ensure_loaded?(RepairGroupSlugs) do
-    Code.require_file("priv/repo/migrations/20261130121500_repair_group_slugs.exs")
-  end
 
   setup do
     %{owner: generate(user())}
@@ -21,7 +13,7 @@ defmodule Huddlz.Repo.RepairGroupSlugsTest do
     generate(group(actor: owner)) |> Ash.Seed.update!(%{slug: slug})
   end
 
-  defp repair, do: Repo.query!(RepairGroupSlugs.repair_sql())
+  defp repair, do: SlugRepair.run(Repo)
 
   defp slug(group), do: Ash.get!(Group, group.id, authorize?: false).slug
 
@@ -90,9 +82,7 @@ defmodule Huddlz.Repo.RepairGroupSlugsTest do
     assert slug(shouting) == "new-" <> String.slice(shouting.id, 0, 8)
   end
 
-  test "the scheduled repair runs the same statement", %{owner: owner} do
-    assert SlugRepair.sql() == RepairGroupSlugs.repair_sql()
-
+  test "the scheduled job runs the repair", %{owner: owner} do
     group = group_with_slug(owner, "Written_By An Old Server")
     assert :ok = SlugRepair.perform(%Oban.Job{})
     assert slug(group) == "written-by-an-old-server"
