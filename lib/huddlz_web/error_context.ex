@@ -3,15 +3,19 @@ defmodule HuddlzWeb.ErrorContext do
   Captures the small amount of safe browser context needed by static error pages.
 
   This plug runs before the router so an unknown route can still distinguish an
-  authenticated browser session from a signed-out request. API and GraphQL
-  requests keep their existing bearer-token authentication paths.
+  authenticated browser session from a signed-out request. The JSON API,
+  GraphQL and MCP authenticate from the Authorization header alone, so their
+  paths never have the session loaded here.
+
+  The path is judged as the router will match it: on `path_info`, which has no
+  empty segments, with each segment decoded.
   """
 
   import Plug.Conn
 
   alias AshAuthentication.Phoenix.Plug, as: AuthenticationPlug
 
-  @non_browser_prefixes ~w(/api /gql /ws)
+  @non_browser_roots ~w(api gql mcp ws)
 
   @spec init(keyword()) :: keyword()
   def init(opts), do: opts
@@ -25,22 +29,21 @@ defmodule HuddlzWeb.ErrorContext do
       |> fetch_session()
       |> HuddlzWeb.RejectSuspended.remember_session_token()
       |> AuthenticationPlug.load_from_session([])
+      # A viewing credential names nobody outside its own viewing, here as on
+      # every routed page.
+      |> HuddlzWeb.BrowserSession.call([])
     else
       conn
     end
   end
 
   defp browser_request?(conn) do
-    browser_path?(conn.request_path) and accepts_html?(get_req_header(conn, "accept"))
+    browser_path?(conn.path_info) and accepts_html?(get_req_header(conn, "accept"))
   end
 
-  defp browser_path?("/healthz"), do: false
-
-  defp browser_path?(path) do
-    Enum.all?(@non_browser_prefixes, fn prefix ->
-      path != prefix and not String.starts_with?(path, prefix <> "/")
-    end)
-  end
+  defp browser_path?([segment]), do: URI.decode(segment) not in ["healthz" | @non_browser_roots]
+  defp browser_path?([root | _rest]), do: URI.decode(root) not in @non_browser_roots
+  defp browser_path?([]), do: true
 
   defp accepts_html?([]), do: true
 
