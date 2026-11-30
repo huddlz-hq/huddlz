@@ -38,30 +38,55 @@ defmodule Huddlz.Communities.ReleaseSpots do
     |> Ash.Query.select(:id)
     |> Ash.read!(authorize?: false)
     |> Enum.flat_map(fn huddl ->
-      release_for_huddl(huddl.id, user, opts, &LockedHuddl.fetch/1)
+      release_for_huddl(huddl.id, user, opts, &fetch_upcoming/1)
     end)
   end
 
   @doc """
-  Release the spots `user` holds on the group's huddlz that are still open to
-  attendance and that only members can go to. Call it once their membership
-  is gone. A spot on a huddl open to everyone stays: an RSVP there never
-  needed the membership. Returns the released rows.
+  Release the spots `user` holds on the group's upcoming huddlz that only
+  members can go to, drafts included. Call it once their membership is gone.
+  A spot on a huddl open to everyone stays: an RSVP there never needed the
+  membership. Returns the released rows.
   """
   @spec release_members_only_in_group(User.t(), Ecto.UUID.t(), keyword()) :: [HuddlAttendee.t()]
   def release_members_only_in_group(%User{id: user_id} = user, group_id, opts) do
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(
-      group_id == ^group_id and live and exists(attendees, user_id == ^user_id) and
+      group_id == ^group_id and ends_at > now() and not cancelled and
+        exists(attendees, user_id == ^user_id) and
         not (is_private == false and group.is_public == true)
     )
     |> Ash.Query.select(:id)
     |> Ash.read!(authorize?: false)
     |> Enum.flat_map(fn huddl ->
-      release_for_huddl(huddl.id, user, opts, &LockedHuddl.fetch_open/1)
+      release_for_huddl(huddl.id, user, opts, &fetch_members_only/1)
     end)
   end
+
+  # The huddlz were chosen before their rows were locked, and a cancellation
+  # or an edit may have committed in between. What was chosen is checked again
+  # on the locked row: a cancelled or ended huddl has no seat to hand on, and
+  # a huddl since opened to everyone no longer needs the membership.
+  defp fetch_upcoming(huddl_id) do
+    with {:ok, %Huddl{} = huddl} <- LockedHuddl.fetch(huddl_id) do
+      if upcoming?(huddl), do: {:ok, huddl}, else: {:ok, nil}
+    end
+  end
+
+  defp fetch_members_only(huddl_id) do
+    with {:ok, %Huddl{} = huddl} <- LockedHuddl.fetch(huddl_id, group: [:is_public]) do
+      if upcoming?(huddl) and members_only?(huddl), do: {:ok, huddl}, else: {:ok, nil}
+    end
+  end
+
+  defp upcoming?(%Huddl{cancelled_at: nil, ends_at: ends_at}),
+    do: DateTime.after?(ends_at, DateTime.utc_now())
+
+  defp upcoming?(_huddl), do: false
+
+  defp members_only?(%Huddl{is_private: false, group: %{is_public: true}}), do: false
+  defp members_only?(_huddl), do: true
 
   defp release_for_huddl(huddl_id, user, opts, fetch) do
     case fetch.(huddl_id) do

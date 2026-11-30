@@ -62,8 +62,10 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     remove_profile_pictures(user, opts)
     destroy_notifications(user)
     destroy_invitations(user, changeset.data.email, opts)
-    ReleaseSpots.release_upcoming(user, opts)
+    # Owned groups close first: their huddlz are cancelled, so no one is
+    # given a seat at a huddl that is cancelled in the same breath.
     archive_owned_groups(user, opts)
+    ReleaseSpots.release_upcoming(user, opts)
     leave_groups(user, opts)
     {:ok, user}
   end
