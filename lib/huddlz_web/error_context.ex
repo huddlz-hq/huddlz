@@ -22,7 +22,10 @@ defmodule HuddlzWeb.ErrorContext do
 
   @spec call(Plug.Conn.t(), keyword()) :: Plug.Conn.t()
   def call(conn, _opts) do
-    conn = assign(conn, :error_request_path, conn.request_path)
+    retry_path =
+      if HuddlzWeb.RequestPath.token_route(conn), do: :current_url, else: conn.request_path
+
+    conn = assign(conn, :error_request_path, retry_path)
 
     if browser_request?(conn) do
       conn
