@@ -22,7 +22,9 @@ defmodule Huddlz.Notifications.JobMail do
     query =
       from j in Job,
         where: j.id == ^id,
-        update: [set: [meta: fragment("? || '{\"mail_handoff\":\"sent\"}'::jsonb", j.meta)]]
+        update: [
+          set: [meta: fragment("jsonb_set(?, '{mail_handoff}', to_jsonb('sent'::text))", j.meta)]
+        ]
 
     {1, _} = Repo.update_all(query, [])
     :ok

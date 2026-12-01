@@ -89,14 +89,28 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
       refute_received {:reset_link, _, _, _}
     end
 
-    test "mails through the sender the password strategy is configured with", %{
+    test "rescue after the send was recorded keeps the link even if the ticket is still open", %{
+      address: address
+    } do
+      request_reset(address)
+      [job] = all_enqueued(worker: PasswordResetDelivery)
+
+      rescued =
+        Repo.update!(Ecto.Changeset.change(job, attempt: 2, meta: %{"mail_handoff" => "sent"}))
+
+      assert ["password_reset_request", _] = stored(job.args["ticket"])
+      assert :ok = PasswordResetDelivery.deliver(rescued, probed(self()))
+      refute_received {:reset_link, _, _, _}
+    end
+
+    test "rescue before minting mails through the configured sender", %{
       user: user,
       address: address
     } do
       request_reset(address)
       [job] = all_enqueued(worker: PasswordResetDelivery)
 
-      job = %{job | args: Map.put(job.args, "tenant", "a-tenant")}
+      job = %{job | attempt: 2, args: Map.put(job.args, "tenant", "a-tenant")}
 
       assert :ok = PasswordResetDelivery.deliver(job, probed(self(), from: :settings))
 
