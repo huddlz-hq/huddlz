@@ -8,6 +8,11 @@ defmodule Huddlz.Accounts.ApiKey do
   the name its owner gave it and records when it was last used, at most
   once a minute so busy clients don't write on every request. Audit history
   keeps each key's lifecycle but not its name, hash or last use.
+
+  Keys are managed with a sign-in only. A request signed in with a key can't
+  create, list or revoke keys, so a key that leaks can't outlive its expiry
+  by issuing a successor. An administrator viewing as someone can't create
+  a key for them either, since the key would outlast that session.
   """
 
   use Ash.Resource,
@@ -82,8 +87,16 @@ defmodule Huddlz.Accounts.ApiKey do
       authorize_if always()
     end
 
+    policy AshAuthentication.Checks.UsingApiKey do
+      description "A key records its own use and nothing else; managing keys takes a sign-in"
+      # Refuse a read outright, so a key is told why instead of seeing no keys.
+      access_type :strict
+      authorize_if action(:mark_used)
+    end
+
     policy action(:create) do
-      description "Confirmed users can create API keys for themselves"
+      description "Confirmed users can create API keys for themselves; an administrator viewing as them cannot"
+      forbid_if Huddlz.Accounts.Checks.ImpersonatedActor
       authorize_if Huddlz.Accounts.Checks.ConfirmedActor
     end
 
@@ -93,8 +106,8 @@ defmodule Huddlz.Accounts.ApiKey do
     end
 
     policy action(:mark_used) do
-      description "A key's use is recorded for its owner"
-      authorize_if expr(user_id == ^actor(:id))
+      description "A key's use is recorded by the request it authenticated, not by its owner or a sibling key"
+      authorize_if expr(id == ^actor([:__metadata__, :api_key, :id]))
     end
 
     policy action(:destroy) do

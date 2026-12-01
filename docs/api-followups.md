@@ -97,7 +97,9 @@ there's a second consumer is premature.
   on the `ApiKey` resource as an array of atoms; check via a custom
   policy.
 - Rotation: a `rotate_api_key` mutation that creates a new key and
-  marks the old one for deletion in N days.
+  marks the old one for deletion in N days. It needs a sign-in like the
+  rest of key management: a key can't create, list or revoke keys, so a
+  leaked key can't issue its own successor.
 - Audit log: record every API-key authentication event so a
   compromised key can be traced.
 
@@ -191,15 +193,16 @@ delete-account flow today, so this isn't blocking.
 (it calls `TokenResource.Actions.revoke/2`). An actor authenticated
 via an API key gets the same generic
 `{"error": "Authentication required"}` 401 as an unauthenticated
-caller, with no hint that the real revoke endpoint is
-`DELETE /api/auth/api_keys/:id`.
+caller, with no hint that keys are revoked by their owner signed in
+(`DELETE /api/auth/api_keys/:id` with a JWT, or the API keys page).
 **To do (when there's a real API-key consumer):**
 
 - Detect the auth method on the conn and either
-  (a) return a 400 with a pointer to `/api/auth/api_keys/:id`, or
+  (a) return a 400 saying a key is revoked by its owner signed in, or
   (b) destroy the active API key when sign_out is called with one.
   (a) is simpler and probably better — sign_out and key revocation
-  are conceptually different.
+  are conceptually different, and (b) would be the one exception to
+  "a key can't manage keys".
 
 ## Cucumber `.feature` for the happy path
 
