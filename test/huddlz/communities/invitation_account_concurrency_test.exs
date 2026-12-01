@@ -17,7 +17,9 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
         Communities.invite_to_group_by_email!(
           group.id,
           address,
-          Map.get(context, :invitation_role, :member), actor: owner)
+          Map.get(context, :invitation_role, :member),
+          actor: owner
+        )
 
       user =
         generate(user_with_password(email: address))
@@ -184,7 +186,9 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
       assert :ok = Task.await(waiter, 10_000)
       assert :ok = EmailWorker.perform(%Oban.Job{args: %{"invitation_id" => ctx.invitation.id}})
 
-      assert %{status: :already_member, invitee_id: nil, announced_at: nil} =
+      user_id = ctx.user.id
+
+      assert %{status: :already_member, invitee_id: ^user_id, announced_at: nil} =
                Communities.get_group_invitation!(ctx.invitation.id, actor: ctx.owner)
 
       assert [original] = Notifications.list_for_user!(actor: ctx.user)

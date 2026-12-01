@@ -301,6 +301,7 @@ defmodule HuddlzWeb.GroupInvitationLive do
   defp invitation_status_label(:already_member), do: "Already a group member"
   defp invitation_status_label(:revoked), do: "Revoked"
   defp invitation_status_label(:expired), do: "Expired"
+  defp invitation_status_label(:superseded), do: "Combined with your other invitation"
 
   defp invitation_status_description(:pending, true),
     do: "You’re already a member. Accept this invitation to become an organizer."
@@ -331,10 +332,15 @@ defmodule HuddlzWeb.GroupInvitationLive do
     "This invitation expired before it was accepted."
   end
 
+  defp invitation_status_description(:superseded, _) do
+    "This invitation was combined with your other invitation to this group. Answer that one from Invites."
+  end
+
   defp invitation_status_class(:accepted), do: "cyan"
 
-  defp invitation_status_class(status) when status in [:revoked, :expired, :already_member],
-    do: "muted"
+  defp invitation_status_class(status)
+       when status in [:revoked, :expired, :already_member, :superseded],
+       do: "muted"
 
   defp invitation_status_class(_), do: "warn"
 end

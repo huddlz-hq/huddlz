@@ -313,6 +313,8 @@ Feature: Private group invitations
     When I visit "/notifications"
     Then I should not see "Invitation to Quiet Makers"
     And no invitation email should be sent to "new-maker@example.com"
+    When I reopen the invitation email
+    Then I should see "Already a group member"
     Given I am signed in as "owner+private-group-invitations@example.com"
     When I open the member workspace for "Quiet Makers"
     Then I should see "Already a group member"

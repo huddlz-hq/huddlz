@@ -23,8 +23,12 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.BindRecipient do
       {:ok, %{role: :member}} when changeset.data.role == :organizer ->
         bind_or_announce(changeset, account)
 
+      # Bound, like a combined invitation, so the person's own email link
+      # still finds it and explains why there is nothing to accept.
       {:ok, _membership} ->
-        retire(changeset, :already_member)
+        changeset
+        |> Ash.Changeset.force_change_attribute(:invitee_id, account.id)
+        |> retire(:already_member)
 
       {:error, error} ->
         Ash.Changeset.add_error(changeset, error)
