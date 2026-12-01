@@ -16,6 +16,7 @@ defmodule Huddlz.Accounts.PasswordReset do
   """
 
   alias AshAuthentication.{Info, Jwt, Utils}
+  alias AshAuthentication.TokenResource.Actions, as: Tokens
   alias Huddlz.Accounts.{PasswordResetDelivery, Token, User}
 
   require Ash.Query
@@ -51,8 +52,16 @@ defmodule Huddlz.Accounts.PasswordReset do
   end
 
   defp job_args(user, email, opts) do
-    args = %{user_id: user.id, email: to_string(email)}
+    args = %{user_id: user.id, email: to_string(email), credential: credential(user)}
     if tenant = opts[:tenant], do: Map.put(args, :tenant, tenant), else: args
+  end
+
+  # Which password the account had when the reset was asked for, without
+  # saying anything about it: a short digest of the stored hash. A request
+  # is for the password of that moment, so once the password has changed
+  # (by the person, or by another reset) a link is no longer owed.
+  defp credential(%User{hashed_password: hashed}) do
+    :sha256 |> :crypto.hash(hashed || "") |> Base.encode16(case: :lower) |> binary_part(0, 16)
   end
 
   @doc """
@@ -65,10 +74,17 @@ defmodule Huddlz.Accounts.PasswordReset do
   and the account is no longer found at the address it left, or waits and
   revokes this link with the rest.
 
-  `replace_earlier?: true` revokes the account's outstanding links first,
-  under the same lock. A delivery that is being retried asks for it: the
-  attempt before it stored a link and may or may not have got it mailed,
-  and nothing of that link was kept to pick it out by.
+  Options, all checked or done under that lock:
+
+    * `credential:` the password the request was made for, as recorded on
+      the job. If the account's password has changed since, nothing is
+      minted: `{:ok, nil}`.
+    * `previous_link:` the id of the link an earlier attempt of the same
+      delivery stored. It is revoked, and only it: that attempt's mail may
+      or may not have got through, and links other requests delivered are
+      theirs.
+    * `on_mint:` called with the new link's id before the commit, so the
+      delivery can remember it for its next attempt.
 
   Only `Huddlz.Accounts.PasswordResetDelivery` calls this. The link must be
   committed before it is mailed, and a queued job is where that holds:
@@ -77,24 +93,39 @@ defmodule Huddlz.Accounts.PasswordReset do
   def issue(user_id, email, opts \\ []) do
     Ash.transaction(User, fn ->
       with {:ok, %User{} = user} <- locked_account(user_id, email, opts[:tenant]),
-           :ok <- revoke_earlier(user, opts[:replace_earlier?]),
-           {:ok, token} <- mint(user) do
+           true <- credential(user) == opts[:credential],
+           :ok <- revoke_link(user, opts[:previous_link]),
+           {:ok, token} <- mint(user),
+           :ok <- note(token, opts[:on_mint]) do
         {user, token}
       else
         {:ok, nil} -> nil
+        false -> nil
         {:error, error} -> Ash.DataLayer.rollback(User, error)
         :error -> Ash.DataLayer.rollback(User, :token_not_minted)
       end
     end)
   end
 
-  defp revoke_earlier(%User{} = user, true), do: revoke_links(user)
-  defp revoke_earlier(_user, _keep), do: :ok
+  defp note(_token, nil), do: :ok
+
+  defp note(token, on_mint) do
+    with {:ok, %{"jti" => jti}} <- Jwt.peek(token) do
+      on_mint.(jti)
+      :ok
+    end
+  end
+
+  defp revoke_link(%User{} = user, jti) when is_binary(jti) do
+    Tokens.revoke_jti(Token, jti, AshAuthentication.user_to_subject(user))
+  end
+
+  defp revoke_link(_user, _none), do: :ok
 
   defp account(email, tenant) do
     email
     |> at_address(tenant)
-    |> Ash.Query.select([:id])
+    |> Ash.Query.select([:id, :hashed_password])
     |> Ash.read_one()
   end
 
@@ -102,7 +133,9 @@ defmodule Huddlz.Accounts.PasswordReset do
     email
     |> at_address(tenant)
     |> Ash.Query.filter(id == ^user_id)
-    |> Ash.Query.ensure_selected(Info.authentication_select_for_senders!(User))
+    |> Ash.Query.ensure_selected([
+      :hashed_password | Info.authentication_select_for_senders!(User)
+    ])
     |> Ash.Query.lock(:for_update)
     |> Ash.read_one()
   end

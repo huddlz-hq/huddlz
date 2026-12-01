@@ -15,6 +15,112 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
     end
   end
 
+  defmodule LeakingMailer do
+    @moduledoc false
+    use Swoosh.Adapter
+
+    # A provider error that quotes the message it was given.
+    @impl true
+    def deliver(email, config) do
+      send(config[:probe], {:refused, email})
+      {:error, {:rejected, email.html_body}}
+    end
+  end
+
+  defmodule RaisingMailer do
+    @moduledoc false
+    use Swoosh.Adapter
+
+    @impl true
+    def deliver(email, config) do
+      send(config[:probe], {:refused, email})
+      raise "could not deliver: " <> email.html_body
+    end
+  end
+
+  for mailer <- [LeakingMailer, RaisingMailer] do
+    test "a failed send through #{inspect(mailer)} leaves the link out of the job and the log" do
+      user = generate(user_with_password(password: "Password123!"))
+      address = to_string(user.email)
+      configured = Application.get_env(:huddlz, Huddlz.Mailer)
+      on_exit(fn -> Application.put_env(:huddlz, Huddlz.Mailer, configured) end)
+      request_reset(address)
+
+      Application.put_env(:huddlz, Huddlz.Mailer, adapter: unquote(mailer), probe: self())
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert %{failure: 1, success: 0} = Oban.drain_queue(queue: :notifications)
+        end)
+
+      assert_received {:refused, refused}
+      token = link_token(refused)
+
+      %{rows: rows} =
+        Huddlz.Repo.query!("SELECT args::text, meta::text, errors::text FROM oban_jobs")
+
+      refute Enum.any?(List.flatten(rows), &(&1 =~ token))
+      refute log =~ token
+      assert log =~ "A password reset email was not sent"
+    end
+  end
+
+  test "a retry ends its own earlier link and leaves another request's link working" do
+    user = generate(user_with_password(password: "Password123!"))
+    address = to_string(user.email)
+    configured = Application.get_env(:huddlz, Huddlz.Mailer)
+    on_exit(fn -> Application.put_env(:huddlz, Huddlz.Mailer, configured) end)
+
+    # One request is delivered.
+    request_reset(address)
+    assert %{success: 1} = Oban.drain_queue(queue: :notifications)
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = delivered}
+
+    # A second fails once, then gets through.
+    request_reset(address)
+    Application.put_env(:huddlz, Huddlz.Mailer, adapter: RefusingMailer, probe: self())
+    assert %{failure: 1, success: 0} = Oban.drain_queue(queue: :notifications)
+    assert_received {:refused, refused}
+
+    Application.put_env(:huddlz, Huddlz.Mailer, configured)
+    assert %{success: 1} = Oban.drain_queue(queue: :notifications, with_scheduled: true)
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = retried}
+
+    assert {:error, _} = reset_password(link_token(refused))
+    # Either working link resets the password; using one ends the other.
+    assert valid_link?(link_token(delivered))
+    assert valid_link?(link_token(retried))
+  end
+
+  test "a retry mails nothing once the password has changed" do
+    user = generate(user_with_password(password: "Password123!"))
+    address = to_string(user.email)
+    configured = Application.get_env(:huddlz, Huddlz.Mailer)
+    on_exit(fn -> Application.put_env(:huddlz, Huddlz.Mailer, configured) end)
+
+    request_reset(address)
+    Application.put_env(:huddlz, Huddlz.Mailer, adapter: RefusingMailer, probe: self())
+    assert %{failure: 1, success: 0} = Oban.drain_queue(queue: :notifications)
+    assert_received {:refused, _refused}
+
+    user
+    |> Ash.Changeset.for_update(
+      :change_password,
+      %{
+        current_password: "Password123!",
+        password: "Another456!",
+        password_confirmation: "Another456!"
+      },
+      actor: user
+    )
+    |> Ash.update!()
+
+    Application.put_env(:huddlz, Huddlz.Mailer, configured)
+    # The password change queues a notice of its own.
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications, with_scheduled: true)
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+  end
+
   test "a send that fails is tried again, and only the link that gets mailed works" do
     user = generate(user_with_password(password: "Password123!"))
     address = to_string(user.email)
@@ -37,6 +143,17 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
 
     assert {:error, _} = reset_password(link_token(refused))
     assert {:ok, _} = reset_password(link_token(mailed))
+  end
+
+  defp request_reset(address) do
+    User
+    |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: address})
+    |> Ash.run_action!()
+  end
+
+  # Still verifies and is still stored: what redeeming it would check first.
+  defp valid_link?(token) do
+    match?({:ok, _claims, _resource}, AshAuthentication.Jwt.verify(token, User))
   end
 
   defp reset_password(token) do

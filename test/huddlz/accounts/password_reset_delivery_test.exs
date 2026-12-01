@@ -38,7 +38,12 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
       request_reset(address)
 
       assert [%Oban.Job{args: args} = job] = all_enqueued(worker: PasswordResetDelivery)
-      assert args == %{"user_id" => user.id, "email" => address}
+      assert %{"user_id" => id, "email" => ^address, "credential" => credential} = args
+      assert id == user.id
+      # A short digest that says which password the request was for, not what it is.
+      assert credential =~ ~r/\A[0-9a-f]{16}\z/
+      refute user.hashed_password =~ credential
+      assert map_size(args) == 3
 
       assert :ok = PasswordResetDelivery.deliver(job, probed(self()))
       assert_received {:reset_link, _user, token, _opts}
@@ -88,6 +93,20 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
       assert stored_links(user) == 0
     end
 
+    test "mails nothing once the password has changed since the request", %{
+      user: user,
+      address: address
+    } do
+      request_reset(address)
+      change_password!(user)
+
+      # The password change queues a notice of its own.
+      assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
+
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+      assert stored_links(user) == 0
+    end
+
     test "mails nothing for an account that is gone" do
       assert :ok =
                perform_job(PasswordResetDelivery, %{
@@ -97,6 +116,20 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
 
       refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
     end
+  end
+
+  defp change_password!(user) do
+    user
+    |> Ash.Changeset.for_update(
+      :change_password,
+      %{
+        current_password: "Password123!",
+        password: "Another456!",
+        password_confirmation: "Another456!"
+      },
+      actor: user
+    )
+    |> Ash.update!()
   end
 
   defp probed(probe, extra \\ []) do
