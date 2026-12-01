@@ -92,3 +92,22 @@ Feature: Spots are released when a membership ends
       | api      |
       | JSON:API |
       | GraphQL  |
+
+  Scenario Outline: Only current members can read attendance after a public group archives
+    Given a public group "Open Readers" exists with owner "owner-spots@example.com"
+    And "fran-spots@example.com" is a member of "Open Readers"
+    And "wren-spots@example.com" is a member of "Open Readers"
+    And the past huddl "First Reading" exists in group "Open Readers" hosted by "owner-spots@example.com"
+    And "fran-spots@example.com" attended "First Reading"
+    And "wren-spots@example.com" attended "First Reading"
+    And "fran-spots@example.com" leaves "Open Readers"
+    And "owner-spots@example.com" archived the group "Open Readers"
+    When "wren-spots@example.com" reads who is going to "First Reading" through "<api>"
+    Then the API names "Former Fran" among the people going
+    When "fran-spots@example.com" reads who is going to "First Reading" through "<api>"
+    Then the API names nobody
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |
