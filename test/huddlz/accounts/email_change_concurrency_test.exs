@@ -4,7 +4,34 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias Huddlz.Accounts
   alias Huddlz.Accounts.EmailChange
+  alias Huddlz.Accounts.User
   alias Huddlz.Repo
+
+  defmodule RecordProbe do
+    @moduledoc """
+    A mailer that looks a reset link up on a connection of its own as the
+    mail is handed over, so it sees only what has been committed.
+    """
+    use Swoosh.Adapter
+
+    @impl true
+    def deliver(email, config) do
+      [_, link] = Regex.run(~r{/reset/([^\s"'<>]+)}, email.html_body)
+      {:ok, %{"jti" => jti}} = AshAuthentication.Jwt.peek(link)
+
+      rows =
+        fn -> Sandbox.unboxed_run(Repo, fn -> on_record(jti) end) end
+        |> Task.async()
+        |> Task.await()
+
+      send(config[:probe], {:on_record_when_mailed, email, rows})
+      {:ok, %{}}
+    end
+
+    defp on_record(jti) do
+      Repo.query!("SELECT purpose, subject, pg_backend_pid() FROM tokens WHERE jti = $1", [jti]).rows
+    end
+  end
 
   test "simultaneous inbox approvals complete the change exactly once" do
     Sandbox.unboxed_run(Repo, fn ->
@@ -72,6 +99,269 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
     end)
   end
 
+  test "a reset asked for at the original address mails no link once the final approval lands first" do
+    Sandbox.unboxed_run(Repo, fn ->
+      {user, original, replacement, final_approval} = change_awaiting_final_approval("in-flight")
+      request_reset(original)
+
+      assert %{failure: 0} =
+               run_while_locked(
+                 fn -> EmailChange.approve(final_approval) end,
+                 &deliver_reset_mail/0
+               )
+
+      assert to_string(Accounts.get_user!(user.id).email) == replacement
+      assert ["completed"] = delivery_outcomes(user)
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    end)
+  end
+
+  test "a reset mailed as the final approval lands never leaves a working link at the original address" do
+    # Whichever takes the account's lock first, the other waits for it: either
+    # no link is mailed, or the mailed link is revoked by the approval.
+    for round <- 1..6 do
+      Sandbox.unboxed_run(Repo, fn ->
+        {user, original, replacement, final_approval} =
+          change_awaiting_final_approval("racing-#{round}")
+
+        request_reset(original)
+
+        [delivered, approved] =
+          race([&deliver_reset_mail/0, fn -> EmailChange.approve(final_approval) end])
+
+        assert %{failure: 0} = delivered
+        assert ["completed"] = delivery_outcomes(user)
+        assert {:ok, _} = approved
+        assert to_string(Accounts.get_user!(user.id).email) == replacement
+
+        receive do
+          {:email, %Swoosh.Email{subject: "Reset your password", to: [{"", ^original}]} = email} ->
+            assert {:error, _} = reset_password(link_token(email, "Reset password"))
+        after
+          0 -> :ok
+        end
+      end)
+    end
+  end
+
+  test "a reset link mailed before the final approval is revoked by it" do
+    Sandbox.unboxed_run(Repo, fn ->
+      {_user, original, _replacement, final_approval} = change_awaiting_final_approval("mailed")
+      request_reset(original)
+      assert %{success: 1, failure: 0} = deliver_reset_mail()
+
+      assert_received {:email,
+                       %Swoosh.Email{subject: "Reset your password", to: [{"", ^original}]} =
+                         email}
+
+      assert {:ok, _} = EmailChange.approve(final_approval)
+      assert {:error, _} = reset_password(link_token(email, "Reset password"))
+    end)
+  end
+
+  test "a reset asked for while the final approval is uncommitted waits, and records nothing" do
+    Sandbox.unboxed_run(Repo, fn ->
+      {user, original, replacement, final_approval} = change_awaiting_final_approval("asked")
+
+      assert :ok =
+               run_while_locked(fn -> EmailChange.approve(final_approval) end, fn ->
+                 request_reset(original)
+               end)
+
+      assert to_string(Accounts.get_user!(user.id).email) == replacement
+      assert [] = delivery_outcomes(user)
+      assert %{failure: 0} = deliver_reset_mail()
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    end)
+  end
+
+  test "a reset asked for before a suspension mails no link once the suspension lands first" do
+    Sandbox.unboxed_run(Repo, fn ->
+      user = generate(user_with_password(password: "Password123!"))
+      admin = generate(user(role: :admin))
+      cleanup([user, admin], [])
+      request_reset(to_string(user.email))
+
+      assert %{failure: 0} =
+               run_while_locked(
+                 fn -> Accounts.suspend_user(user, "Spam", actor: admin) end,
+                 &deliver_reset_mail/0
+               )
+
+      assert ["completed"] = delivery_outcomes(user)
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    end)
+  end
+
+  test "a reset mailed as a suspension lands never leaves a working link" do
+    for _round <- 1..4 do
+      Sandbox.unboxed_run(Repo, fn ->
+        user = generate(user_with_password(password: "Password123!"))
+        admin = generate(user(role: :admin))
+        cleanup([user, admin], [])
+        address = to_string(user.email)
+        request_reset(address)
+
+        [delivered, suspended] =
+          race([
+            &deliver_reset_mail/0,
+            fn -> Accounts.suspend_user(user, "Spam", actor: admin) end
+          ])
+
+        assert %{failure: 0} = delivered
+        assert {:ok, _} = suspended
+        assert ["completed"] = delivery_outcomes(user)
+
+        receive do
+          {:email, %Swoosh.Email{subject: "Reset your password", to: [{"", ^address}]} = email} ->
+            assert {:error, _} = reset_password(link_token(email, "Reset password"))
+        after
+          0 -> :ok
+        end
+      end)
+    end
+  end
+
+  test "a reset link is on record, committed, by the time it is mailed" do
+    Sandbox.unboxed_run(Repo, fn ->
+      user = generate(user_with_password(password: "Password123!"))
+      cleanup([user], [])
+      address = to_string(user.email)
+      mailer = Application.get_env(:huddlz, Huddlz.Mailer)
+      on_exit(fn -> Application.put_env(:huddlz, Huddlz.Mailer, mailer) end)
+      Application.put_env(:huddlz, Huddlz.Mailer, adapter: RecordProbe, probe: self())
+
+      request_reset(address)
+      assert %{success: 1, failure: 0} = deliver_reset_mail()
+
+      assert_received {:on_record_when_mailed,
+                       %Swoosh.Email{subject: "Reset your password", to: [{"", ^address}]},
+                       [["password_reset", subject, probe_connection]]}
+
+      assert subject == "user?id=" <> user.id
+      assert %{rows: [[mailing_connection]]} = Repo.query!("SELECT pg_backend_pid()")
+      assert probe_connection != mailing_connection
+    end)
+  end
+
+  test "a reset asked for in work that is rolled back mails nothing and leaves no job" do
+    Sandbox.unboxed_run(Repo, fn ->
+      user = generate(user_with_password(password: "Password123!"))
+      cleanup([user], [])
+
+      assert {:error, :undone} =
+               Repo.transaction(fn ->
+                 request_reset(to_string(user.email))
+                 Repo.rollback(:undone)
+               end)
+
+      assert %{rows: [[0]]} =
+               Repo.query!("SELECT count(*) FROM oban_jobs WHERE args->>'user_id' = $1", [user.id])
+
+      assert %{success: 0, failure: 0} = deliver_reset_mail()
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    end)
+  end
+
+  test "a reset link redeemed while the final approval is uncommitted sets no password" do
+    Sandbox.unboxed_run(Repo, fn ->
+      {user, original, replacement, final_approval} = change_awaiting_final_approval("redeemed")
+      request_reset(original)
+      assert %{success: 1, failure: 0} = deliver_reset_mail()
+
+      assert_received {:email,
+                       %Swoosh.Email{subject: "Reset your password", to: [{"", ^original}]} =
+                         email}
+
+      link = link_token(email, "Reset password")
+
+      assert {:error, _} =
+               run_while_locked(fn -> EmailChange.approve(final_approval) end, fn ->
+                 reset_password(link)
+               end)
+
+      assert to_string(Accounts.get_user!(user.id).email) == replacement
+      assert {:ok, %User{}} = sign_in(replacement, "Password123!")
+      assert {:error, _} = sign_in(replacement, "Replaced123!")
+    end)
+  end
+
+  defp change_awaiting_final_approval(label) do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    replacement = "reset-#{label}-#{user.id}@example.com"
+    cleanup([user], [replacement])
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    Oban.drain_queue(queue: :notifications)
+    assert {:ok, _} = EmailChange.approve(token(original))
+    {user, original, replacement, token(replacement)}
+  end
+
+  # Commit the first action only after PostgreSQL sees the other connection
+  # waiting on this transaction. Then return the waiting action's result.
+  defp run_while_locked(first, second) do
+    parent = self()
+
+    {:ok, task} =
+      Repo.transaction(fn ->
+        assert {:ok, _} = first.()
+
+        task = Task.async(fn -> run_when_ready(parent, second) end)
+        task_pid = task.pid
+        assert_receive {:ready, ^task_pid, pid}, 5_000
+        send(task_pid, :go)
+        wait_for_lock(pid, System.monotonic_time(:millisecond) + 5_000)
+        task
+      end)
+
+    Task.await(task, 10_000)
+  end
+
+  defp wait_for_lock(pid, deadline) do
+    %{rows: [[blocked?]]} =
+      Repo.query!("SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", [pid])
+
+    unless blocked? do
+      assert System.monotonic_time(:millisecond) < deadline,
+             "expected the second action to wait for the account lock"
+
+      wait_for_lock(pid, deadline)
+    end
+  end
+
+  defp request_reset(email) do
+    User
+    |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: email})
+    |> Ash.run_action!()
+  end
+
+  # What the queue does with a recorded request: mint the link, then mail it.
+  defp deliver_reset_mail, do: Oban.drain_queue(queue: :notifications)
+
+  defp delivery_outcomes(user) do
+    Repo.query!(
+      "SELECT state FROM oban_jobs WHERE worker = $1 AND args->>'user_id' = $2 ORDER BY id",
+      [inspect(Huddlz.Accounts.PasswordResetDelivery), user.id]
+    ).rows
+    |> List.flatten()
+  end
+
+  defp sign_in(email, password) do
+    User
+    |> Ash.Query.for_read(:sign_in_with_password, %{email: email, password: password})
+    |> Ash.read_one()
+  end
+
+  defp reset_password(token) do
+    {:ok, strategy} = AshAuthentication.Info.strategy(User, :password)
+
+    AshAuthentication.Strategy.action(strategy, :reset, %{
+      "reset_token" => token,
+      "password" => "Replaced123!",
+      "password_confirmation" => "Replaced123!"
+    })
+  end
+
   defp token(recipient) do
     assert_receive {:email,
                     %Swoosh.Email{
@@ -79,11 +369,15 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
                       to: [{"", ^recipient}]
                     } = email}
 
+    link_token(email, "Review email change")
+  end
+
+  defp link_token(email, label) do
     [url] =
       email.html_body
       |> Floki.parse_document!()
       |> Floki.find("a")
-      |> Enum.filter(&(Floki.text(&1) == "Review email change"))
+      |> Enum.filter(&(Floki.text(&1) == label))
       |> Floki.attribute("href")
 
     url |> URI.parse() |> Map.fetch!(:path) |> String.split("/") |> List.last()
