@@ -4,12 +4,6 @@ defmodule BrowserHooks do
   alias PhoenixTest.Playwright.Case, as: BrowserCase
 
   before_scenario context do
-    # Serial suite: HTTP and LiveView processes share these Mox stubs.
-    Mox.set_mox_global()
-    Mox.stub_with(Huddlz.MockGeocoding, Huddlz.GeocodingStub)
-    Mox.stub_with(Huddlz.MockPlaces, Huddlz.PlacesStub)
-    Mox.stub_with(Huddlz.MockStorage, Huddlz.Storage.Local)
-
     context =
       cond do
         Map.get(context, :clipboard_browser) ->
@@ -42,16 +36,6 @@ defmodule BrowserHooks do
     context = Map.merge(context, Map.new(BrowserCase.do_setup(driver_context)))
     answer_external_requests_locally(context.conn)
     context
-  end
-
-  # A completed upload can still have a gallery refresh in flight. Shut down
-  # its connection while the scenario still owns its storage and SQL fixtures.
-  after_scenario "@photo_browser", %{conn: conn} do
-    {:ok, _} =
-      PlaywrightEx.Frame.evaluate(conn.frame_id,
-        expression: "() => new Promise(resolve => window.liveSocket.disconnect(resolve))",
-        timeout: 5_000
-      )
   end
 
   @inter_url "https://fonts.gstatic.com/s/inter/v20/inter-latin.woff2"

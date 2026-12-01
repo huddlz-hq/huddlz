@@ -3,7 +3,6 @@ defmodule BrowserKeyboardFocusSteps do
 
   import Huddlz.Generator
   import Huddlz.Test.BrowserHelpers
-  import Huddlz.Test.MoxHelpers
   import PhoenixTest
   import PhoenixTest.Playwright, only: [press: 3]
 
@@ -228,8 +227,6 @@ defmodule BrowserKeyboardFocusSteps do
 
   defp open_form(context, "new address") do
     {owner, group} = owned_group()
-    stub_places_autocomplete(%{"saint" => [:saint_augustine]})
-    stub_place_details(:defaults)
 
     context =
       signed_in_form(context, owner, "/groups/#{group.slug}/locations/new", "#new-location-form")
