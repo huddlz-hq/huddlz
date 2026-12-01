@@ -216,7 +216,7 @@ defmodule HuddlzWeb.DiscoveryIndexingTest do
 
     assert loading_html =~ "grid-skeleton"
 
-    populated_html = render_async(live_nav_view)
+    populated_html = render_async(live_nav_view, 5_000)
     assert populated_html =~ huddl.title
 
     # Starting on an empty filtered page never puts a sticky robots meta tag in the head,

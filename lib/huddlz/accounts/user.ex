@@ -7,6 +7,7 @@ defmodule Huddlz.Accounts.User do
 
   alias Huddlz.Accounts.Checks.ImpersonatedActor
   alias Huddlz.Accounts.DisplayName
+  alias Huddlz.Accounts.User.Changes.LimitResends
   alias Huddlz.RateLimit.Keys
 
   @email_pattern ~r/^[^\s]+@[^\s]+$/
@@ -77,6 +78,7 @@ defmodule Huddlz.Accounts.User do
       :confirmed_at,
       :pending_email_change,
       :email_change_resends,
+      :confirmation_resends,
       :home_location,
       :home_latitude,
       :home_longitude,
@@ -223,8 +225,21 @@ defmodule Huddlz.Accounts.User do
         message "this address is already confirmed"
       end
 
-      change Huddlz.Accounts.User.Changes.LimitResends
+      change LimitResends
       change Huddlz.Accounts.User.Changes.ResendConfirmation
+    end
+
+    update :record_confirmation_resend do
+      accept []
+      require_atomic? false
+      change get_and_lock(:for_update)
+
+      change fn changeset, _context ->
+        Ash.Changeset.before_action(
+          changeset,
+          &LimitResends.record/1
+        )
+      end
     end
 
     read :read_for_others do
@@ -946,7 +961,11 @@ defmodule Huddlz.Accounts.User do
       authorize_if expr(id == ^actor(:id))
     end
 
-    policy action([:resend_confirmation, :remember_confirmation_destination]) do
+    policy action([
+             :resend_confirmation,
+             :record_confirmation_resend,
+             :remember_confirmation_destination
+           ]) do
       description "People can ask for their own confirmation email again"
       authorize_if expr(id == ^actor(:id))
     end
@@ -992,6 +1011,12 @@ defmodule Huddlz.Accounts.User do
     attribute :email, :ci_string do
       allow_nil? false
       public? true
+    end
+
+    attribute :confirmation_resends, {:array, :integer} do
+      allow_nil? false
+      default []
+      sensitive? true
     end
 
     attribute :email_change_resends, {:array, :integer} do
