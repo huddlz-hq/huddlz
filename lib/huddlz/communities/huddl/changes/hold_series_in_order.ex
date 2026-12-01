@@ -20,17 +20,35 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.before_action(changeset, fn changeset ->
-      if Ash.Changeset.get_argument(changeset, :edit_type) == "all", do: hold(changeset.data)
+      if Ash.Changeset.get_argument(changeset, :edit_type) == "all", do: hold(changeset)
       changeset
     end)
   end
 
-  defp hold(%Huddl{huddl_template_id: nil}), do: :ok
+  defp hold(%{data: %{id: id}} = changeset) do
+    series =
+      case Ash.Changeset.fetch_change(changeset, :huddl_template_id) do
+        {:ok, template_id} -> List.wrap(template_id)
+        :error -> current_series(id)
+      end
 
-  defp hold(%Huddl{id: id, huddl_template_id: template_id}) do
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
-    |> Ash.Query.filter(id == ^id or huddl_template_id == ^template_id)
+    |> Ash.Query.filter(id == ^id or huddl_template_id in ^series)
     |> LockedHuddl.hold_in_order()
+  end
+
+  # An earlier edit may have committed since the caller loaded the huddl.
+  # RequireActiveGroup serializes changes to its series from this read onward.
+  defp current_series(id) do
+    Huddl
+    |> Ash.Query.for_read(:read_for_group_lifecycle)
+    |> Ash.Query.filter(id == ^id)
+    |> Ash.Query.select(:huddl_template_id)
+    |> Ash.read_one!(authorize?: false)
+    |> case do
+      nil -> []
+      huddl -> List.wrap(huddl.huddl_template_id)
+    end
   end
 end

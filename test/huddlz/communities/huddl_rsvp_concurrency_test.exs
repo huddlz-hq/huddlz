@@ -241,6 +241,36 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end
     end
 
+    test "attaching a standalone huddl with edit all holds the destination series" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = series_with_spots()
+        first = ctx.huddl
+        later = Date.add(DateTime.to_date(first.starts_at), 1)
+        standalone = generate(huddl(group_id: ctx.group.id, actor: ctx.owner, date: later))
+
+        assert {:ok, _} =
+                 commit_while_waiting(
+                   fn ->
+                     Communities.update_huddl!(
+                       standalone,
+                       %{
+                         huddl_template_id: first.huddl_template_id,
+                         edit_type: "all",
+                         frequency: "weekly",
+                         repeat_until: ctx.repeat_until
+                       }, actor: ctx.owner)
+                   end,
+                   fn ->
+                     Ash.get(Communities.Huddl, first.id,
+                       action: :read_for_group_lifecycle,
+                       authorize?: false,
+                       lock: :for_update
+                     )
+                   end
+                 )
+      end)
+    end
+
     # A returning member: leaving for the first time writes the person's
     # reminder for the group after the membership is deleted, and that write
     # waits for the group's row while the deletion waits for the membership.
