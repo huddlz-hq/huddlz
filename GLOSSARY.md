@@ -48,7 +48,7 @@ An administrator's manual reversal of a suspension judged mistaken. It lets the 
 _Avoid_: Unban, reactivation
 
 **API key**:
-A secret a person creates, names and gives an expiry so software can act as them through the huddlz APIs, including the agent tools. It is shown once; revoking it, or suspending its owner, ends it immediately, and only a person with a confirmed address can create one.
+A secret a person creates, names and gives an expiry so software can act as them through the huddlz APIs, including the agent tools. It is shown once; revoking it, or suspending its owner, ends it immediately, and only a person with a confirmed address can create one. Keys are created, listed and revoked by their owner signed in, never by software holding a key.
 _Avoid_: Token, access token, personal access token
 
 **Agent**:
@@ -117,6 +117,9 @@ The local scheduling context of a huddl. It comes from the huddl location for an
 
 **Huddl schedule**:
 The huddl's date and wall-clock time in its time zone. A recurring huddl retains its local wall-clock time across daylight-saving changes.
+
+**Recurring series**:
+The huddlz of one group that repeat weekly, every two weeks or monthly until an end date, all generated from the huddl that started the series. A series belongs to that huddl's group: only that group's huddlz are part of it, and its schedule is read, posted and changed for that group alone.
 
 **Search location**:
 The place that anchors a geographic huddl search, including its distance radius and local date boundaries. Without a search location, the viewer's browser time zone supplies those boundaries.

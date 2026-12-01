@@ -34,6 +34,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   @huddl_loads [
     :status,
+    :in_series,
     :rsvp_count,
     :waitlist_count,
     :at_capacity,
@@ -710,7 +711,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
               <strong>{@huddl.title}</strong> will be permanently deleted. All RSVPs will be
               canceled, and everyone who RSVP'd will be notified.
             </p>
-            <p :if={@huddl.huddl_template_id} class="delete-confirm-series-note">
+            <p :if={@huddl.in_series} class="delete-confirm-series-note">
               This deletes only the selected occurrence. Other occurrences in the recurring
               series will remain.
             </p>

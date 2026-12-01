@@ -1,11 +1,15 @@
 defmodule HuddlzWeb.Api.AuthController do
   use HuddlzWeb, :controller
 
+  alias AshAuthentication.Checks.UsingApiKey
   alias AshAuthentication.Errors.AuthenticationFailed
   alias AshAuthentication.TokenResource
   alias AshRateLimiter.LimitExceeded
   alias Huddlz.Accounts
   alias Huddlz.Accounts.{ApiKey, Token, User}
+
+  plug :require_sign_in_to_manage_keys
+       when action in [:create_api_key, :list_api_keys, :delete_api_key]
 
   def register(conn, params) do
     User
@@ -161,6 +165,22 @@ defmodule HuddlzWeb.Api.AuthController do
 
       _ ->
         send_resp(conn, :no_content, "")
+    end
+  end
+
+  # The ApiKey policies refuse key management to a request that authenticated
+  # with an API key. Answer before the request is read, so the refusal is the
+  # same whatever it sent.
+  defp require_sign_in_to_manage_keys(conn, _opts) do
+    if UsingApiKey.match?(conn.assigns[:current_user], %{}, []) do
+      conn
+      |> put_status(:forbidden)
+      |> json(%{
+        error: "Sign in to manage API keys. An API key can't create, list or revoke keys."
+      })
+      |> halt()
+    else
+      conn
     end
   end
 

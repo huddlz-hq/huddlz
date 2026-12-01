@@ -3,6 +3,7 @@ defmodule HuddlzWeb.SitemapControllerTest do
   # the sandbox transaction ends, so a concurrent refresh would skip generation.
   use HuddlzWeb.ConnCase, async: false
   @moduletag :sitemap
+  alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Sitemaps
 
   test "robots advertises the configured sitemap and the scheduler refreshes it" do
@@ -65,6 +66,17 @@ defmodule HuddlzWeb.SitemapControllerTest do
         )
       )
 
+    # A one-off of another group whose row names that series is a one-off
+    # here too: only a series of a huddl's own group makes it a recurring date.
+    other_host = generate(user())
+    other_group = generate(group(actor: other_host, is_public: true))
+
+    naming_the_series =
+      generate(
+        huddl(group_id: other_group.id, actor: other_host, date: Date.add(eastern_today(), 365))
+      )
+      |> Ash.Seed.update!(%{huddl_template_id: near.huddl_template_id})
+
     assert {:ok, :ok} = Sitemaps.refresh()
     entries = sitemap_entries()
     assert Map.has_key?(entries, "#{HuddlzWeb.Endpoint.url()}/groups/#{group.slug}")
@@ -74,6 +86,44 @@ defmodule HuddlzWeb.SitemapControllerTest do
     end
 
     refute Map.has_key?(entries, huddl_url(group, later))
+    assert Map.has_key?(entries, huddl_url(other_group, naming_the_series))
+  end
+
+  test "a date with no stored series home is listed beyond the recurring horizon" do
+    host = generate(user())
+    group = generate(group(actor: host, is_public: true))
+
+    near =
+      generate(
+        huddl(
+          group_id: group.id,
+          actor: host,
+          date: Date.add(eastern_today(), 89),
+          is_recurring: true,
+          frequency: :weekly,
+          repeat_until: Date.add(eastern_today(), 104)
+        )
+      )
+
+    Oban.drain_queue(queue: :default)
+
+    [later | _] = RecurrenceHelper.future_instances(near)
+
+    Huddlz.Repo.query!("UPDATE huddl_templates SET group_id = NULL WHERE id = $1", [
+      Ecto.UUID.dump!(near.huddl_template_id)
+    ])
+
+    assert {:ok, :ok} = Sitemaps.refresh()
+    entries = sitemap_entries()
+
+    assert Map.has_key?(entries, huddl_url(group, near))
+    assert Map.has_key?(entries, huddl_url(group, later))
+
+    # Listing it stored nothing on the series.
+    assert %{rows: [[nil]]} =
+             Huddlz.Repo.query!("SELECT group_id FROM huddl_templates WHERE id = $1", [
+               Ecto.UUID.dump!(near.huddl_template_id)
+             ])
   end
 
   test "lastmod changes for content edits but not reminder delivery" do

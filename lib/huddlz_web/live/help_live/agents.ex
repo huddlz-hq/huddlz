@@ -141,6 +141,17 @@ defmodule HuddlzWeb.HelpLive.Agents do
 
   attr :current_user, :any, required: true
 
+  # A key made while an administrator views as someone would outlast the
+  # viewing, so the API keys page refuses it and this guide doesn't offer it.
+  defp key_action(
+         %{current_user: %{__metadata__: %{impersonation: %Huddlz.Admin.Impersonation{}}}} =
+           assigns
+       ) do
+    ~H"""
+    <p class="muted">Keys can't be created while viewing as someone else.</p>
+    """
+  end
+
   defp key_action(%{current_user: %{confirmed_at: %DateTime{}}} = assigns) do
     ~H"""
     <div><.link class="btn-secondary" navigate={~p"/profile/api-keys"}>Create a key</.link></div>
