@@ -1,6 +1,7 @@
 defmodule HuddlzWeb.AuthControllerTest do
   use HuddlzWeb.ConnCase, async: true
 
+  alias Huddlz.Accounts.PasswordReset
   alias Huddlz.Accounts.User
   alias HuddlzWeb.AuthController
 
@@ -81,7 +82,7 @@ defmodule HuddlzWeb.AuthControllerTest do
 
     earlier = login(build_conn(), member)
 
-    :ok = Huddlz.Accounts.PasswordReset.request(to_string(member.email))
+    :ok = PasswordReset.request(to_string(member.email))
     assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
     assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = mail}
     [_, reset_token] = Regex.run(~r{/reset/([^\s"'<>]+)}, mail.html_body)

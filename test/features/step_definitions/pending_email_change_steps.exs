@@ -3,6 +3,9 @@ defmodule PendingEmailChangeSteps do
   import ExUnit.Assertions
   import PhoenixTest
 
+  alias AshAuthentication.Strategy.Password
+  alias Huddlz.Accounts.PasswordReset
+
   step "I approve the email change from {string}", %{args: [recipient]} = context do
     context = open_link(context, recipient)
     session = click_button(context.session, "Approve email change")
@@ -53,12 +56,12 @@ defmodule PendingEmailChangeSteps do
        %{args: [address]} = context do
     user = Huddlz.Accounts.get_by_email!(address, authorize?: false)
     strategy = AshAuthentication.Info.strategy!(Huddlz.Accounts.User, :password)
-    {:ok, link} = AshAuthentication.Strategy.Password.reset_token_for(strategy, user)
+    {:ok, link} = Password.reset_token_for(strategy, user)
     Map.put(context, :legacy_reset_path, "/reset/" <> link)
   end
 
   step "another reset request is waiting for {string}", %{args: [address]} = context do
-    :ok = Huddlz.Accounts.PasswordReset.request(address)
+    :ok = PasswordReset.request(address)
     context
   end
 

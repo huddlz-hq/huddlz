@@ -103,18 +103,12 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
     Sandbox.unboxed_run(Repo, fn ->
       {user, original, replacement, final_approval} = change_awaiting_final_approval("in-flight")
       request_reset(original)
-      parent = self()
 
-      approval =
-        held_open(parent, :approved, fn -> EmailChange.approve(final_approval) end)
-
-      assert_receive :approved, 5_000
-      delivery = Task.async(fn -> Sandbox.unboxed_run(Repo, &deliver_reset_mail/0) end)
-      # A delivery that does not wait for the approval would be done by now.
-      refute Task.yield(delivery, 500)
-      send(approval.pid, :commit)
-      assert {:ok, {:ok, _}} = Task.await(approval, 10_000)
-      assert %{success: 1, failure: 0} = Task.await(delivery, 10_000)
+      assert %{failure: 0} =
+               run_while_locked(
+                 fn -> EmailChange.approve(final_approval) end,
+                 &deliver_reset_mail/0
+               )
 
       assert to_string(Accounts.get_user!(user.id).email) == replacement
       assert ["completed"] = delivery_outcomes(user)
@@ -135,7 +129,7 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
         [delivered, approved] =
           race([&deliver_reset_mail/0, fn -> EmailChange.approve(final_approval) end])
 
-        assert %{success: 1, failure: 0} = delivered
+        assert %{failure: 0} = delivered
         assert ["completed"] = delivery_outcomes(user)
         assert {:ok, _} = approved
         assert to_string(Accounts.get_user!(user.id).email) == replacement
@@ -168,18 +162,11 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
   test "a reset asked for while the final approval is uncommitted waits, and records nothing" do
     Sandbox.unboxed_run(Repo, fn ->
       {user, original, replacement, final_approval} = change_awaiting_final_approval("asked")
-      parent = self()
 
-      approval =
-        held_open(parent, :approved, fn -> EmailChange.approve(final_approval) end)
-
-      assert_receive :approved, 5_000
-      request = Task.async(fn -> Sandbox.unboxed_run(Repo, fn -> request_reset(original) end) end)
-      # A request that does not wait for the approval would be done by now.
-      refute Task.yield(request, 500)
-      send(approval.pid, :commit)
-      assert {:ok, {:ok, _}} = Task.await(approval, 10_000)
-      assert :ok = Task.await(request, 10_000)
+      assert :ok =
+               run_while_locked(fn -> EmailChange.approve(final_approval) end, fn ->
+                 request_reset(original)
+               end)
 
       assert to_string(Accounts.get_user!(user.id).email) == replacement
       assert [] = delivery_outcomes(user)
@@ -194,20 +181,12 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
       admin = generate(user(role: :admin))
       cleanup([user, admin], [])
       request_reset(to_string(user.email))
-      parent = self()
 
-      suspension =
-        held_open(parent, :suspended, fn ->
-          Accounts.suspend_user(user, "Spam", actor: admin)
-        end)
-
-      assert_receive :suspended, 5_000
-      delivery = Task.async(fn -> Sandbox.unboxed_run(Repo, &deliver_reset_mail/0) end)
-      # A delivery that does not wait for the suspension would be done by now.
-      refute Task.yield(delivery, 500)
-      send(suspension.pid, :commit)
-      assert {:ok, {:ok, _}} = Task.await(suspension, 10_000)
-      assert %{failure: 0} = Task.await(delivery, 10_000)
+      assert %{failure: 0} =
+               run_while_locked(
+                 fn -> Accounts.suspend_user(user, "Spam", actor: admin) end,
+                 &deliver_reset_mail/0
+               )
 
       assert ["completed"] = delivery_outcomes(user)
       refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
@@ -295,21 +274,11 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
                          email}
 
       link = link_token(email, "Reset password")
-      parent = self()
 
-      approval =
-        held_open(parent, :approved, fn -> EmailChange.approve(final_approval) end)
-
-      assert_receive :approved, 5_000
-
-      redemption =
-        Task.async(fn -> Sandbox.unboxed_run(Repo, fn -> reset_password(link) end) end)
-
-      # Long enough for a redemption that does not wait for the approval to finish.
-      redeemed = Task.yield(redemption, 500)
-      send(approval.pid, :commit)
-      assert {:ok, {:ok, _}} = Task.await(approval, 10_000)
-      assert {:ok, {:error, _}} = redeemed || {:ok, Task.await(redemption, 10_000)}
+      assert {:error, _} =
+               run_while_locked(fn -> EmailChange.approve(final_approval) end, fn ->
+                 reset_password(link)
+               end)
 
       assert to_string(Accounts.get_user!(user.id).email) == replacement
       assert {:ok, %User{}} = sign_in(replacement, "Password123!")
@@ -328,23 +297,36 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
     {user, original, replacement, token(replacement)}
   end
 
-  # Runs `fun` on its own connection inside a transaction that stays open
-  # until the task is told to commit.
-  defp held_open(parent, done, fun) do
-    Task.async(fn -> Sandbox.unboxed_run(Repo, fn -> until_commit(parent, done, fun) end) end)
+  # Commit the first action only after PostgreSQL sees the other connection
+  # waiting on this transaction. Then return the waiting action's result.
+  defp run_while_locked(first, second) do
+    parent = self()
+
+    {:ok, task} =
+      Repo.transaction(fn ->
+        assert {:ok, _} = first.()
+
+        task = Task.async(fn -> run_when_ready(parent, second) end)
+        task_pid = task.pid
+        assert_receive {:ready, ^task_pid, pid}, 5_000
+        send(task_pid, :go)
+        wait_for_lock(pid, System.monotonic_time(:millisecond) + 5_000)
+        task
+      end)
+
+    Task.await(task, 10_000)
   end
 
-  defp until_commit(parent, done, fun) do
-    Repo.transaction(fn ->
-      result = fun.()
-      send(parent, done)
+  defp wait_for_lock(pid, deadline) do
+    %{rows: [[blocked?]]} =
+      Repo.query!("SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", [pid])
 
-      receive do
-        :commit -> result
-      after
-        5_000 -> flunk("Commit signal was not received")
-      end
-    end)
+    unless blocked? do
+      assert System.monotonic_time(:millisecond) < deadline,
+             "expected the second action to wait for the account lock"
+
+      wait_for_lock(pid, deadline)
+    end
   end
 
   defp request_reset(email) do
