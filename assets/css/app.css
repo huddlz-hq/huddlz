@@ -7981,7 +7981,7 @@ body .photo-delete-preview figcaption { overflow-wrap: anywhere; }
 }
 
 @media (max-width: 640px) {
-  body #huddl-form:has(> .huddl-create-actions) {
+  body form:has(> .huddl-create-actions) {
     padding-bottom: calc(132px + env(safe-area-inset-bottom));
   }
 

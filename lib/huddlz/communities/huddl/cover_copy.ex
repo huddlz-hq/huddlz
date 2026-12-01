@@ -22,6 +22,21 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
     end
   end
 
+  @doc """
+  Copies the cover image `image_id` onto `huddl_id`, whether or not it is
+  still its huddl's current cover. No image, or one that no longer exists,
+  copies nothing.
+  """
+  def copy(nil, _huddl_id, _opts), do: :ok
+
+  def copy(image_id, huddl_id, opts) do
+    case Ash.get(HuddlCoverImage, image_id, authorize?: false, not_found_error?: false) do
+      {:ok, nil} -> :ok
+      {:ok, image} -> copy_image(image, huddl_id, opts)
+      {:error, error} -> {:error, error}
+    end
+  end
+
   defp copy_image(image, huddl_id, opts) do
     with {:ok, attrs} <- HuddlCoverImages.duplicate(image, huddl_id) do
       HuddlCoverImage

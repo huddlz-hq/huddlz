@@ -144,6 +144,30 @@ defmodule CopyHuddlApiSteps do
     |> Map.merge(%{member: member, conn: signed_in_conn(context.conn, member)})
   end
 
+  step "another group has an upcoming online huddl {string}", %{args: [title]} = context do
+    {source_owner, source_group} = organized_group()
+
+    source =
+      generate(
+        huddl(
+          title: title,
+          description: @description,
+          group_id: source_group.id,
+          actor: source_owner,
+          event_type: :virtual,
+          virtual_link: @virtual_link,
+          max_attendees: 30
+        )
+      )
+
+    Map.put(context, :source, source)
+  end
+
+  step "I organize a group of my own", context do
+    {owner, group} = organized_group()
+    Map.merge(context, %{owner: owner, group: group, conn: signed_in_conn(context.conn, owner)})
+  end
+
   step "people RSVPd to that huddl, shared a photo and a turnout was recorded", context do
     %{source: source, owner: owner} = context
 
@@ -283,6 +307,14 @@ defmodule CopyHuddlApiSteps do
     copy(context, api, %{
       "date" => Date.to_iso8601(future_date()),
       "group_id" => context.other_group.id
+    })
+  end
+
+  step "I copy it into my group through {string}", %{args: [api]} = context do
+    copy(context, api, %{
+      "date" => Date.to_iso8601(future_date()),
+      "group_id" => context.group.id,
+      "event_type" => "virtual"
     })
   end
 
@@ -446,13 +478,27 @@ defmodule CopyHuddlApiSteps do
     refute_copied(context)
   end
 
-  step "the copy is forbidden", context do
-    case context.copy_api do
-      "JSON:API" -> assert json_response(context.copy_response, 403)
-      "GraphQL" -> assert refusal_errors(context) != []
+  step "the copy is refused as if that huddl did not exist", context do
+    %{copy_api: api, copy_attributes: attributes} = context
+    errors = refusal_errors(context)
+
+    missing =
+      request_copy(context.conn, api, Map.put(attributes, "copied_from_id", Ash.UUID.generate()))
+
+    assert Enum.any?(errors, &(&1.message =~ "could not be found")), inspect(errors)
+    assert context.copy_response.status == missing.status
+    assert errors == refusal_errors(%{copy_api: api, copy_response: missing})
+    refute_copied(context)
+  end
+
+  step "the refusal reveals nothing from that huddl", context do
+    body = context.copy_response.resp_body
+
+    for value <- [context.source.title, @description, @virtual_link] do
+      refute body =~ value
     end
 
-    refute_copied(context)
+    context
   end
 
   step "the copy's history records that it was copied from the original", context do
@@ -498,9 +544,10 @@ defmodule CopyHuddlApiSteps do
   defp reload(huddl, actor), do: Ash.get!(Huddl, huddl.id, actor: actor, authorize?: false)
 
   defp copy(context, api, attributes) do
-    attributes = Map.put(attributes, "copied_from_id", context.source.id)
-    response = request_copy(context.conn, api, attributes)
-    Map.merge(context, %{copy_response: response, copy_api: api})
+    response =
+      request_copy(context.conn, api, Map.put(attributes, "copied_from_id", context.source.id))
+
+    Map.merge(context, %{copy_response: response, copy_api: api, copy_attributes: attributes})
   end
 
   defp request_copy(conn, "JSON:API", attributes) do
