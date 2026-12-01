@@ -13,6 +13,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
   alias Huddlz.Notifications
   alias Huddlz.Repo
   import Ecto.Query, only: [from: 2]
+  require Ash.Query
   require Logger
 
   @impl Oban.Worker
@@ -57,27 +58,28 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
   end
 
   defp generate(huddl_id) do
-    huddl =
+    eligible =
       Huddl
       |> Ash.Query.for_read(:get_for_recurrence, %{id: huddl_id})
+      |> Ash.Query.filter(is_nil(cancelled_at) and in_series)
+
+    # A one-off needs only a read. Recheck eligibility after acquiring the
+    # source row lock before generating anything for a live series.
+    if Ash.exists?(eligible, authorize?: false) do
+      eligible
       |> Ash.Query.lock(:for_update)
       |> Ash.Query.load(:huddl_template)
       |> Ash.read_one!(authorize?: false)
-
-    case huddl do
-      # Cancelled before its series was generated: there is no series to start.
-      %Huddl{cancelled_at: %DateTime{}} ->
-        :ok
-
-      %Huddl{huddl_template: %HuddlTemplate{} = template} ->
-        RecurrenceHelper.regenerate_series(huddl, template)
-
-      _ ->
-        # The huddl was deleted before the job ran, or it isn't part of a
-        # series — nothing to generate.
-        :ok
+      |> generate_occurrences()
+    else
+      :ok
     end
   end
+
+  defp generate_occurrences(%Huddl{huddl_template: %HuddlTemplate{} = template} = huddl),
+    do: RecurrenceHelper.regenerate_series(huddl, template)
+
+  defp generate_occurrences(_no_current_series), do: :ok
 
   @doc "Queue the organizer's failure notice once for this generation job."
   def notify_failure(%Oban.Job{args: %{"huddl_id" => huddl_id}} = job) do
