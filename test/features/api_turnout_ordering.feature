@@ -37,6 +37,11 @@ Feature: Turnout stays out of API listings
       | host+ordering@example.com   | JSON:API |
       | host+ordering@example.com   | GraphQL  |
 
+  Scenario: Visitors can choose public details when filtering huddlz
+    When a visitor looks up the available GraphQL filters for huddlz
+    Then they can filter by title
+    And recorded turnout is absent from the available filters
+
   Scenario Outline: Paging through past huddlz never carries a turnout
     When a visitor pages through past huddlz on "<api>"
     Then the huddlz are listed in this order:

@@ -17,29 +17,27 @@ defmodule ApiTurnoutOrderingSteps do
     group = Group |> Ash.Query.filter(name == ^group_name) |> Ash.read_one!(authorize?: false)
     owner = Ash.get!(User, group.owner_id, authorize?: false)
 
-    turnouts =
-      for row <- context.datatable.maps do
-        starts_at =
-          DateTime.add(DateTime.utc_now(), -String.to_integer(row["ended days ago"]), :day)
+    for row <- context.datatable.maps do
+      starts_at =
+        DateTime.add(DateTime.utc_now(), -String.to_integer(row["ended days ago"]), :day)
 
-        huddl =
-          generate(
-            past_huddl(
-              title: row["title"],
-              group_id: group.id,
-              creator_id: owner.id,
-              is_private: false,
-              starts_at: starts_at,
-              ends_at: DateTime.add(starts_at, 2, :hour)
-            )
+      huddl =
+        generate(
+          past_huddl(
+            title: row["title"],
+            group_id: group.id,
+            creator_id: owner.id,
+            is_private: false,
+            starts_at: starts_at,
+            ends_at: DateTime.add(starts_at, 2, :hour)
           )
+        )
 
-        in_room = String.to_integer(row["in the room"])
-        Communities.record_turnout!(huddl, %{in_room: in_room}, actor: owner)
-        in_room
-      end
+      in_room = String.to_integer(row["in the room"])
+      Communities.record_turnout!(huddl, %{in_room: in_room}, actor: owner)
+    end
 
-    Map.put(context, :recorded_turnouts, turnouts)
+    context
   end
 
   step "a visitor lists past huddlz on {string} ordered by turnout", %{args: [api]} = context do
@@ -69,6 +67,23 @@ defmodule ApiTurnoutOrderingSteps do
     context
   end
 
+  step "a visitor looks up the available GraphQL filters for huddlz", context do
+    query = ~s|{ __type(name: "HuddlFilterInput") { inputFields { name } } }|
+    response = build_conn() |> gql_post(query, %{}) |> json_response(200)
+    fields = get_in(response, ["data", "__type", "inputFields"])
+    Map.put(context, :huddl_filters, Enum.map(fields, & &1["name"]))
+  end
+
+  step "they can filter by title", context do
+    assert "title" in context.huddl_filters
+    context
+  end
+
+  step "recorded turnout is absent from the available filters", context do
+    refute "turnoutInRoom" in context.huddl_filters
+    context
+  end
+
   step "a visitor pages through past huddlz on {string}", %{args: [api]} = context do
     Map.put(context, :turnout_listing, page_through(api, build_conn()))
   end
@@ -81,11 +96,11 @@ defmodule ApiTurnoutOrderingSteps do
   end
 
   step "no page of the listing carries a turnout", context do
-    cursors = for %{cursor: cursor} when is_binary(cursor) <- context.turnout_listing, do: cursor
-    refute cursors == []
+    entries = Enum.filter(context.turnout_listing, &is_binary(&1.cursor))
+    assert entries != []
 
-    for cursor <- cursors, value <- cursor |> Base.decode64!() |> Jason.decode!() do
-      refute value in context.recorded_turnouts
+    for entry <- entries do
+      assert entry.cursor |> Base.decode64!() |> Jason.decode!() == [entry.starts_at, entry.id]
     end
 
     context
@@ -122,7 +137,14 @@ defmodule ApiTurnoutOrderingSteps do
       {[huddl], next} when is_binary(next) ->
         %URI{path: next_path, query: query} = URI.parse(next)
         cursor = URI.decode_query(query)["page[after]"]
-        entry = %{title: huddl["attributes"]["title"], cursor: cursor}
+
+        entry = %{
+          title: huddl["attributes"]["title"],
+          starts_at: huddl["attributes"]["starts_at"],
+          id: huddl["id"],
+          cursor: cursor
+        }
+
         json_pages(conn, next_path <> "?" <> query, [entry | seen])
 
       {[huddl], nil} ->
@@ -140,7 +162,7 @@ defmodule ApiTurnoutOrderingSteps do
       first: 1
       after: $after
     ) {
-      results { title }
+      results { id title startsAt }
       endKeyset
     }
   }
@@ -152,7 +174,10 @@ defmodule ApiTurnoutOrderingSteps do
 
     case response["data"]["searchHuddlz"] do
       %{"results" => [huddl], "endKeyset" => next} ->
-        gql_pages(conn, next, [%{title: huddl["title"], cursor: next} | seen])
+        gql_pages(conn, next, [
+          %{title: huddl["title"], starts_at: huddl["startsAt"], id: huddl["id"], cursor: next}
+          | seen
+        ])
 
       %{"results" => []} ->
         Enum.reverse(seen)

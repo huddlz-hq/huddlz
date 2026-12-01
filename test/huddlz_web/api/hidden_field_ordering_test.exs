@@ -76,6 +76,35 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
       refute Map.has_key?(compound, "links")
     end
 
+    test "reject restricted filters before returning a listing", %{
+      conn: conn,
+      member: member,
+      owner: owner
+    } do
+      public_filter = %{"filter" => %{"title" => %{"is_nil" => "false"}}}
+
+      assert %{"data" => [_ | _]} =
+               conn
+               |> get(
+                 "/api/json/huddlz?date_filter=all&" <> Plug.Conn.Query.encode(public_filter)
+               )
+               |> json_response(200)
+
+      callers = [conn, authenticated_conn(conn, member), authenticated_conn(conn, owner)]
+
+      for caller <- callers, field <- ["virtual_link", "turnout_pending" | @hidden_fields] do
+        params = %{"filter" => %{field => %{"is_nil" => "true"}}}
+
+        response =
+          caller
+          |> get("/api/json/huddlz?date_filter=all&" <> Plug.Conn.Query.encode(params))
+          |> json_response(400)
+
+        assert [_ | _] = response["errors"], field
+        refute Map.has_key?(response, "data")
+      end
+    end
+
     test "answer every other ordering without a server error", %{conn: conn, group: group} do
       routes = [
         "/api/json/huddlz?date_filter=all",
@@ -132,6 +161,23 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
       for field <- @hidden_fields, do: refute(String.upcase(field) in orderings)
     end
 
+    test "offer public fields for filtering", %{conn: conn} do
+      query = ~s|{ __type(name: "HuddlFilterInput") { inputFields { name } } }|
+      response = conn |> gql_post(query) |> json_response(200)
+
+      fields =
+        Enum.map(
+          get_in(response, ["data", "__type", "inputFields"]),
+          &Macro.underscore(&1["name"])
+        )
+
+      assert "starts_at" in fields
+
+      for field <- ["virtual_link", "turnout_pending" | @hidden_fields] do
+        refute field in fields
+      end
+    end
+
     test "refuse an ordering by a hidden field, whoever asks", context do
       %{conn: conn, owner: owner, member: member, group: group} = context
 
@@ -156,15 +202,15 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
   end
 
   describe "every resource" do
-    test "a field behind a restrictive field policy cannot order a listing" do
+    test "a field behind a restrictive field policy cannot order or filter a listing" do
       assert :turnout_in_room in restricted_fields(Huddl)
 
       for resource <- resources(), name <- restricted_fields(resource) do
-        assert %{sortable?: false} = Ash.Resource.Info.field(resource, name), """
-        #{inspect(resource)}.#{name} sits behind a field policy that hides it from some
-        callers, yet it can order a listing. An ordering reveals the value, and so
-        does the pagination cursor. Declare the field `sortable? false`.
-        """
+        assert %{sortable?: false, filterable?: false} = Ash.Resource.Info.field(resource, name),
+               """
+               #{inspect(resource)}.#{name} sits behind a field policy that hides it from some
+               callers. Declare the field `sortable? false` and `filterable? false`.
+               """
       end
     end
 
@@ -182,16 +228,37 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
       end
     end
 
-    test "a public expression calculation referencing an unsortable field is declared unsortable" do
+    test "queryable expressions cannot derive their order or filter from a restricted field", %{
+      owner: owner
+    } do
       for resource <- resources(),
-          %{
-            sortable?: true,
-            calculation: {Ash.Resource.Calculation.Expression, opts}
-          } = calculation <- Ash.Resource.Info.public_calculations(resource) do
-        assert :ok = Ash.Sort.validate_expression_refs(resource, opts[:expr]), """
-        #{inspect(resource)}.#{calculation.name} references an unsortable field, so it
-        should itself be declared `sortable? false` rather than advertised as sortable.
-        """
+          %{calculation: {Ash.Resource.Calculation.Expression, opts}} = calculation <-
+            Ash.Resource.Info.public_calculations(resource),
+          calculation.sortable? or calculation.filterable? do
+        expression = Ash.Expr.fill_template(opts[:expr], actor: owner, args: %{}, context: %{})
+
+        assert {:ok, hydrated} =
+                 Ash.Filter.hydrate_refs(expression, %{resource: resource, public?: false})
+
+        if calculation.sortable? do
+          assert :ok = Ash.Sort.validate_expression_refs(resource, hydrated)
+        end
+
+        for ref <- Ash.Filter.list_refs(hydrated, false, false, true) do
+          related = Ash.Resource.Info.related(resource, ref.relationship_path)
+
+          refute ref.attribute.name in restricted_fields(related),
+                 "#{inspect(resource)}.#{calculation.name} depends on a restricted field"
+        end
+      end
+    end
+
+    test "public aggregates do not summarize a restricted field" do
+      for resource <- resources(), aggregate <- Ash.Resource.Info.public_aggregates(resource) do
+        related = Ash.Resource.Info.related(resource, aggregate.relationship_path)
+
+        refute aggregate.field in restricted_fields(related),
+               "#{inspect(resource)}.#{aggregate.name} summarizes a restricted field"
       end
     end
   end

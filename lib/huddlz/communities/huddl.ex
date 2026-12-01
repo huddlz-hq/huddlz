@@ -740,7 +740,7 @@ defmodule Huddlz.Communities.Huddl do
         |> Ash.Query.for_read(:huddlz_for_organizer, %{state: :past}, actor: context.actor)
         |> Ash.Query.filter(
           group_id == ^input.arguments.group_id and is_nil(group.archived_at) and
-            ends_at > ^cutoff and is_nil(turnout_recorded_at) and is_nil(turnout_skipped_at)
+            ends_at > ^cutoff and turnout_pending
         )
         |> Ash.Query.sort(ends_at: :desc)
         |> Ash.Query.limit(1)
@@ -1062,6 +1062,7 @@ defmodule Huddlz.Communities.Huddl do
       allow_nil? true
       sensitive? true
       sortable? false
+      filterable? false
       constraints max_length: 2048
     end
 
@@ -1099,6 +1100,7 @@ defmodule Huddlz.Communities.Huddl do
       allow_nil? true
       public? true
       sortable? false
+      filterable? false
       constraints max_length: 1000
     end
 
@@ -1118,6 +1120,7 @@ defmodule Huddlz.Communities.Huddl do
       allow_nil? true
       public? true
       sortable? false
+      filterable? false
       constraints min: 0
       description "Organizer's count of people in the room. See ADR 0003."
     end
@@ -1126,6 +1129,7 @@ defmodule Huddlz.Communities.Huddl do
       allow_nil? true
       public? true
       sortable? false
+      filterable? false
       constraints min: 0
       description "Organizer's count of people on the call. See ADR 0003."
     end
@@ -1134,6 +1138,7 @@ defmodule Huddlz.Communities.Huddl do
       allow_nil? true
       public? true
       sortable? false
+      filterable? false
       description "When turnout was last recorded; nil until an organizer records it."
     end
 
@@ -1141,6 +1146,7 @@ defmodule Huddlz.Communities.Huddl do
       allow_nil? true
       public? true
       sortable? false
+      filterable? false
       description "When an organizer dismissed the turnout prompt without recording."
     end
 
@@ -1320,6 +1326,7 @@ defmodule Huddlz.Communities.Huddl do
 
       public? true
       sortable? false
+      filterable? false
 
       calculation expr(
                     if live and
@@ -1346,9 +1353,17 @@ defmodule Huddlz.Communities.Huddl do
       calculation expr(not is_nil(max_attendees) and rsvp_count >= max_attendees)
     end
 
+    calculate :turnout_pending, :boolean do
+      description "Whether the organizer should still be prompted to record turnout"
+      public? false
+      sortable? false
+      calculation expr(is_nil(turnout_recorded_at) and is_nil(turnout_skipped_at))
+    end
+
     calculate :turnout_total, :integer do
       public? true
       sortable? false
+      filterable? false
       description "People in the room plus people on the call; nil until turnout is recorded"
       calculation {Huddlz.Communities.Huddl.Calculations.Turnout, field: :total}
     end
@@ -1356,6 +1371,7 @@ defmodule Huddlz.Communities.Huddl do
     calculate :show_rate, :integer do
       public? true
       sortable? false
+      filterable? false
 
       description "Turnout as a whole-number percentage of RSVPs (waitlist excluded); can exceed 100"
 
