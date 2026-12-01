@@ -11,47 +11,108 @@ defmodule Huddlz.Communities.Group.SlugRepair do
   its whole id, then the id and a counter until one is free. Groups are
   handled oldest first, and a second run finds nothing to change.
 
-  Each group is settled in a short transaction of its own, so nothing is
-  held between groups: its row is locked, its slug is replaced only if it is
-  still the broken one that was read (an owner's own edit in the meantime
-  stands) and only with a slug that is free. If the new slug is being claimed
-  by someone else at that moment the repair does not wait for them while
-  holding the row: it lets go and tries the next candidate. No lock is taken
-  on the table, and writes to other groups are never held up.
+  ## Locking
+
+  When there is something to repair, the repair first takes the groups table
+  in `EXCLUSIVE` mode and does everything under it. It asks for that lock
+  while holding nothing, so its wait cannot be part of a cycle; and once it
+  has the lock nobody else holds a row of the table, a half-made group or an
+  unfinished claim on a slug, so the repair never waits again: it reads what
+  is committed and writes. Reads are not held up.
+
+  Writers wait while the repair waits for the lock and while it works, so the
+  wait is short by rule: if the table is not free within half a second the
+  attempt is abandoned with `{:error, :busy}` and nothing is changed. The
+  job is retried by the queue; the migration tries again a few times.
 
   The `repair_group_slugs` migration runs this once. The rule is enforced
   whenever a slug is set, but servers of the previous release keep running
   for a short while after the migration and do not check, so the same repair
-  also runs as a job at boot and once a day; it reads once and writes
-  nothing on any day there is nothing to repair. The job's line in the Oban
-  crontab can go in a later release.
+  also runs as a job at boot and once a day; it reads once and takes no lock
+  on any day there is nothing to repair. The job's line in the Oban crontab
+  can go in a later release.
   """
-  use Oban.Worker, queue: :default, max_attempts: 3
+  use Oban.Worker, queue: :default, max_attempts: 5
 
   @max_length 255
+  @lock_wait "500ms"
+
+  @broken "slug !~ '^[a-z0-9-]+$' OR char_length(slug) > #{@max_length} OR slug = 'new'"
 
   @impl Oban.Worker
-  def perform(%Oban.Job{}), do: run(Huddlz.Repo)
+  def perform(%Oban.Job{}) do
+    case run(Huddlz.Repo) do
+      :ok -> :ok
+      {:error, :busy} -> {:snooze, 60}
+    end
+  end
 
-  @spec run(module()) :: :ok
+  @spec run(module()) :: :ok | {:error, :busy}
   def run(repo) do
-    for [id, slug] <- broken(repo), do: settle(repo, id, slug)
-    :ok
+    if anything_broken?(repo), do: repair(repo), else: :ok
+  end
+
+  defp anything_broken?(repo) do
+    match?(
+      %{rows: [[true]]},
+      repo.query!("SELECT EXISTS (SELECT 1 FROM groups WHERE #{@broken})")
+    )
+  end
+
+  defp repair(repo) do
+    case repo.transaction(fn -> under_lock(repo) end) do
+      {:ok, :ok} -> :ok
+      {:error, :busy} -> {:error, :busy}
+    end
+  end
+
+  # The wait for the table is bounded for this transaction only: the setting
+  # is put back as it was found, which matters when the caller's own
+  # transaction surrounds this one.
+  defp under_lock(repo) do
+    %{rows: [[wait_before]]} = repo.query!("SELECT current_setting('lock_timeout')")
+    repo.query!("SELECT set_config('lock_timeout', $1, true)", [@lock_wait])
+
+    case repo.query("LOCK TABLE groups IN EXCLUSIVE MODE") do
+      {:ok, _} ->
+        repo.query!("SELECT set_config('lock_timeout', $1, true)", [wait_before])
+        for [id, slug] <- broken(repo), do: settle(repo, id, slug)
+        :ok
+
+      {:error, %Postgrex.Error{postgres: %{code: :lock_not_available}}} ->
+        repo.rollback(:busy)
+
+      {:error, error} ->
+        raise error
+    end
   end
 
   defp broken(repo) do
-    repo.query!("""
-    SELECT id, slug FROM groups
-    WHERE slug !~ '^[a-z0-9-]+$' OR char_length(slug) > #{@max_length} OR slug = 'new'
-    ORDER BY created_at, id
-    """).rows
+    repo.query!("SELECT id, slug FROM groups WHERE #{@broken} ORDER BY created_at, id").rows
   end
 
   defp settle(repo, id, slug) do
-    slug
-    |> base()
-    |> candidates(Ecto.UUID.load!(id))
-    |> Enum.find(&(claim(repo, id, slug, &1) != :taken))
+    candidate =
+      slug
+      |> base()
+      |> candidates(Ecto.UUID.load!(id))
+      |> Enum.find(&free?(repo, id, &1))
+
+    repo.query!(
+      "UPDATE groups SET slug = $1, updated_at = (now() AT TIME ZONE 'utc') WHERE id = $2",
+      [candidate, id]
+    )
+  end
+
+  # Under the table lock every slug there is has been committed.
+  defp free?(repo, id, candidate) do
+    match?(
+      %{rows: [[false]]},
+      repo.query!("SELECT EXISTS (SELECT 1 FROM groups WHERE slug = $1 AND id <> $2)", [
+        candidate,
+        id
+      ])
+    )
   end
 
   defp base(slug) do
@@ -79,58 +140,4 @@ defmodule Huddlz.Communities.Group.SlugRepair do
   end
 
   defp cut(text, length), do: text |> String.slice(0, length) |> String.trim_trailing("-")
-
-  # The group's row is locked first, with nothing else held, so waiting for
-  # an owner who is editing it cannot be part of a cycle; the slug is replaced
-  # only if it is still the broken one that was read. The write then has to
-  # enter the slug's unique index, and there it must not wait long: someone
-  # creating a group may hold the same slug, uncommitted, while waiting on a
-  # third transaction that wants this row. So the wait is cut short, the row
-  # is let go, and the next candidate is tried.
-  @claim_wait "50ms"
-
-  defp claim(repo, id, slug, candidate) do
-    case repo.transaction(fn -> claim_locked(repo, id, slug, candidate) end) do
-      {:ok, outcome} -> outcome
-      {:error, :taken} -> :taken
-    end
-  end
-
-  defp claim_locked(repo, id, slug, candidate) do
-    case repo.query!("SELECT slug FROM groups WHERE id = $1 FOR UPDATE", [id]).rows do
-      [[^slug]] -> write(repo, id, candidate)
-      _changed_or_gone -> :changed_elsewhere
-    end
-  end
-
-  defp write(repo, id, candidate) do
-    repo.query!("SET LOCAL lock_timeout = '#{@claim_wait}'")
-
-    result =
-      repo.query(
-        """
-        UPDATE groups
-        SET slug = $1, updated_at = (now() AT TIME ZONE 'utc')
-        WHERE id = $2 AND NOT EXISTS (SELECT 1 FROM groups WHERE slug = $1 AND id <> $2)
-        """,
-        [candidate, id]
-      )
-
-    case result do
-      {:ok, %{num_rows: 1}} ->
-        repo.query!("SET LOCAL lock_timeout = DEFAULT")
-        :settled
-
-      {:ok, %{num_rows: 0}} ->
-        repo.rollback(:taken)
-
-      # Claimed, or being claimed, by someone else.
-      {:error, %Postgrex.Error{postgres: %{code: code}}}
-      when code in [:unique_violation, :lock_not_available] ->
-        repo.rollback(:taken)
-
-      {:error, error} ->
-        raise error
-    end
-  end
 end

@@ -1,5 +1,7 @@
 defmodule Huddlz.Repo.RepairGroupSlugsTest do
-  use Huddlz.DataCase, async: true
+  # Not async: the repair locks the groups table for as long as its transaction
+  # lasts, and in a test that is the whole test.
+  use Huddlz.DataCase, async: false
 
   alias Huddlz.Communities.Group
   alias Huddlz.Communities.Group.SlugRepair
@@ -80,6 +82,15 @@ defmodule Huddlz.Repo.RepairGroupSlugsTest do
 
     assert slug(shadowed) == "new-" <> String.slice(shadowed.id, 0, 8)
     assert slug(shouting) == "new-" <> String.slice(shouting.id, 0, 8)
+  end
+
+  test "leaves the caller's own lock wait as it found it", %{owner: owner} do
+    group_with_slug(owner, "Needs_Repair")
+    Repo.query!("SET LOCAL lock_timeout = '2s'")
+
+    repair()
+
+    assert %{rows: [["2s"]]} = Repo.query!("SHOW lock_timeout")
   end
 
   test "the scheduled job runs the repair", %{owner: owner} do

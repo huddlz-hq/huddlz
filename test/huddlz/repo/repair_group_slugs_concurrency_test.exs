@@ -30,24 +30,26 @@ defmodule Huddlz.Repo.RepairGroupSlugsConcurrencyTest do
           fn -> Repo.query!("UPDATE groups SET slug = 'owners-choice' WHERE id = $1", [id]) end
         end)
 
+      # The repair waits for the table behind the owner, holding nothing, and
+      # gives up rather than keep other writers waiting.
       repair = on_its_own_connection(fn -> SlugRepair.run(Repo) end)
       wait_until_blocked_by(repair, edit)
+      assert {:error, :busy} = Task.await(repair.task, 5_000)
 
-      # The repair is waiting for the owner's row and holds up nobody else.
       assert %{num_rows: 1} =
                Repo.query!("UPDATE groups SET description = 'still writable' WHERE id = $1", [
                  Ecto.UUID.dump!(other.id)
                ])
 
       resume(edit)
-      assert :ok = Task.await(repair.task, 10_000)
+      assert :ok = SlugRepair.run(Repo)
 
       assert %{rows: [["owners-choice"]]} =
                Repo.query!("SELECT slug FROM groups WHERE id = $1", [id])
     end)
   end
 
-  test "it lets go of a group instead of waiting for a slug someone is still claiming" do
+  test "it changes nothing while a group is still being created with the slug it wants" do
     Sandbox.unboxed_run(Repo, fn ->
       owner = generate(user(role: :user))
       cleanup_on_exit([owner])
@@ -55,8 +57,9 @@ defmodule Huddlz.Repo.RepairGroupSlugsConcurrencyTest do
       legacy_id = Ecto.UUID.dump!(legacy.id)
       owner_id = Ecto.UUID.dump!(owner.id)
       wanted = "wanted-#{System.unique_integer([:positive])}"
+      broken = String.upcase(wanted)
 
-      Repo.query!("UPDATE groups SET slug = $2 WHERE id = $1", [legacy_id, String.upcase(wanted)])
+      Repo.query!("UPDATE groups SET slug = $2 WHERE id = $1", [legacy_id, broken])
 
       # An account deletion holds the owner's row, and will archive their groups.
       deletion =
@@ -69,25 +72,110 @@ defmodule Huddlz.Repo.RepairGroupSlugsConcurrencyTest do
         end)
 
       # A new group claims the slug the repair wants, and waits for the owner's row.
-      creation =
-        on_its_own_connection(fn ->
-          generate(group(actor: owner, slug: wanted))
-        end)
-
+      creation = on_its_own_connection(fn -> generate(group(actor: owner, slug: wanted)) end)
       wait_until_blocked_by(creation, deletion)
 
-      # The repair meets the unfinished claim, lets the group go and moves on.
+      # The repair cannot have the table while that group is half made. It
+      # holds no row of its own, so the deletion is not kept from the legacy
+      # group, and it leaves without changing anything.
+      assert {:error, :busy} = SlugRepair.run(Repo)
+
+      assert %{rows: [[^broken]]} =
+               Repo.query!("SELECT slug FROM groups WHERE id = $1", [legacy_id])
+
+      resume(deletion)
+      assert %{slug: ^wanted} = Task.await(creation.task, 10_000)
+
+      # Now the slug is truly taken, and the repair takes the next one.
       assert :ok = SlugRepair.run(Repo)
 
       assert %{rows: [[repaired]]} =
                Repo.query!("SELECT slug FROM groups WHERE id = $1", [legacy_id])
 
       assert repaired == wanted <> "-" <> String.slice(legacy.id, 0, 8)
-
-      # Nothing is left waiting on the repair: the deletion goes through, then the creation.
-      resume(deletion)
-      assert %{slug: ^wanted} = Task.await(creation.task, 10_000)
     end)
+  end
+
+  test "an account deletion, a new group and the repair at once never end in a deadlock" do
+    Sandbox.unboxed_run(Repo, fn ->
+      before = deadlocks()
+
+      for round <- 1..6 do
+        owner =
+          generate(user(role: :user, hashed_password: Bcrypt.hash_pwd_salt("Password123!")))
+
+        cleanup_on_exit([owner])
+        legacy = generate(group(actor: owner))
+        wanted = "contested-#{round}-#{System.unique_integer([:positive])}"
+
+        Repo.query!("UPDATE groups SET slug = $2 WHERE id = $1", [
+          Ecto.UUID.dump!(legacy.id),
+          String.upcase(wanted)
+        ])
+
+        together([
+          fn -> Huddlz.Accounts.delete_account(owner, "Password123!", actor: owner) end,
+          fn -> create_group(owner, wanted) end,
+          fn -> SlugRepair.run(Repo) end
+        ])
+      end
+
+      # The database counts every deadlock it had to break, whoever lost.
+      Process.sleep(1_500)
+      assert deadlocks() == before
+    end)
+  end
+
+  defp create_group(owner, slug) do
+    Huddlz.Communities.Group
+    |> Ash.Changeset.for_create(
+      :create_group,
+      %{
+        name: "Contested #{slug}",
+        description: "Made while the repair and a deletion run",
+        location: "Tucson",
+        latitude: 32.2226,
+        longitude: -110.9747,
+        time_zone: "America/Phoenix",
+        is_public: true,
+        slug: slug
+      },
+      actor: owner
+    )
+    |> Ash.create()
+  end
+
+  defp together(funs) do
+    parent = self()
+
+    tasks = Enum.map(funs, &start_waiting(parent, &1))
+
+    for %{pid: pid} <- tasks, do: assert_receive({:ready, ^pid}, 5_000)
+    Enum.each(tasks, &send(&1.pid, :go))
+    Task.await_many(tasks, 20_000)
+  end
+
+  defp start_waiting(parent, fun) do
+    Task.async(fn -> Sandbox.unboxed_run(Repo, fn -> when_told(parent, fun) end) end)
+  end
+
+  defp when_told(parent, fun) do
+    send(parent, {:ready, self()})
+
+    receive do
+      :go -> fun.()
+    after
+      5_000 -> flunk("Start signal was not received")
+    end
+  end
+
+  defp deadlocks do
+    Repo.query!("SELECT pg_stat_clear_snapshot()")
+
+    %{rows: [[count]]} =
+      Repo.query!("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()")
+
+    count
   end
 
   # Runs `first` inside a transaction on its own connection and holds the
