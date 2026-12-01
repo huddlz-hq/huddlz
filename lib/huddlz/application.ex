@@ -8,10 +8,12 @@ defmodule Huddlz.Application do
   @impl true
   def start(_type, _args) do
     :ok = Huddlz.JobRecovery.attach()
+    Huddlz.ImageProcessing.configure_libvips()
 
     children = [
       HuddlzWeb.Telemetry,
       Huddlz.Repo,
+      Huddlz.Storage.ImageUpload,
       {DNSCluster, query: Application.get_env(:huddlz, :dns_cluster_query) || :ignore},
       {Oban,
        AshOban.config(
