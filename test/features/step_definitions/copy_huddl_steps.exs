@@ -34,6 +34,118 @@ defmodule CopyHuddlSteps do
     })
   end
 
+  step "a group I help organize has an upcoming online huddl {string}",
+       %{args: [title]} = context do
+    owner = generate(user())
+    group = generate(group(actor: owner, owner_id: owner.id, is_public: true))
+    organizer = generate(user())
+
+    membership =
+      generate(
+        group_member(group_id: group.id, user_id: organizer.id, role: "organizer", actor: owner)
+      )
+
+    source =
+      generate(
+        huddl(
+          title: title,
+          description: "Bring whatever you are stuck on and pair with someone on it.",
+          group_id: group.id,
+          actor: owner,
+          event_type: :virtual,
+          virtual_link: "https://meet.example.com/remote-pairing",
+          max_attendees: 30,
+          date: Date.add(eastern_today(), 5)
+        )
+      )
+
+    Map.merge(context, %{
+      owner: owner,
+      group: group,
+      source: source,
+      membership: membership,
+      conn: login(context.conn, organizer)
+    })
+  end
+
+  step "I lose my organizer role", context do
+    demote(context)
+    context
+  end
+
+  step "my organizer role changes before the scheduling page hears about it", context do
+    Communities.change_member_role!(context.membership, :member,
+      actor: context.owner,
+      return_notifications?: true
+    )
+
+    context
+  end
+
+  step "that huddl is deleted", context do
+    Ash.destroy!(context.source, authorize?: false)
+    context
+  end
+
+  # The role goes between the page reading the huddl and the form being
+  # validated: right after the first time the huddl is read.
+  step "I lose my organizer role just as I open a copy of that huddl", context do
+    path = "/groups/#{context.group.slug}/huddlz/new?copy=#{context.source.id}"
+
+    page =
+      after_huddl_read(
+        self(),
+        1,
+        fn -> demote(context) end,
+        fn ->
+          context.conn
+          |> Phoenix.ConnTest.dispatch(HuddlzWeb.Endpoint, :get, path)
+          |> Phoenix.ConnTest.html_response(200)
+        end
+      )
+
+    assert %{role: :member} = Ash.reload!(context.membership, authorize?: false)
+    Map.put(context, :page, page)
+  end
+
+  # Saving checks the copy twice, as the form is validated and again as the
+  # huddl is created. The role goes after the second, before the create
+  # itself is authorized.
+  step "I lose my organizer role just as I schedule the huddl", context do
+    session =
+      after_huddl_read(
+        context.session.view.pid,
+        2,
+        fn -> demote(context) end,
+        fn -> click_button(context.session, "Schedule huddl") end
+      )
+
+    assert %{role: :member} = Ash.reload!(context.membership, authorize?: false)
+    Map.put(context, :session, session)
+  end
+
+  step "I am told I cannot create huddlz for the group", context do
+    assert_has(context.session, "*",
+      text: "You don't have permission to create huddlz for this group",
+      timeout: 1_000
+    )
+
+    context
+  end
+
+  step "I change the copy's title", context do
+    Map.update!(context, :session, &fill_in(&1, "Title", with: "Pairing, round two"))
+  end
+
+  step "nothing from that huddl appears on the page", context do
+    refute_shows_source(context.page, context)
+  end
+
+  step "I am told that huddl can no longer be copied", context do
+    assert_has(context.session, "*", text: "That huddl can no longer be copied")
+    context
+  end
+
   step "I organize a group with a 45-minute huddl", context do
     owner = generate(user())
     group = generate(group(actor: owner, owner_id: owner.id, is_public: true))
@@ -86,6 +198,60 @@ defmodule CopyHuddlSteps do
   step "I open the new huddl form for the other group copying that huddl", context do
     path = "/groups/#{context.other_group.slug}/huddlz/new?copy=#{context.source.id}"
     Map.put(context, :session, visit(context.conn, path))
+  end
+
+  # A browser can send the form any field, so these go straight to the form
+  # rather than through its controls.
+  step "my new huddl form is asked to copy that huddl", context do
+    ask_form_to_copy(context, context.group)
+  end
+
+  step "the new huddl form for the other group is asked to copy that huddl", context do
+    ask_form_to_copy(context, context.other_group)
+  end
+
+  step "I open the new huddl form", context do
+    Map.put(context, :session, visit(context.conn, "/groups/#{context.group.slug}/huddlz/new"))
+  end
+
+  step "the open form's address is changed to copy that huddl", context do
+    Phoenix.LiveViewTest.render_patch(
+      context.session.view,
+      "/groups/#{context.group.slug}/huddlz/new?copy=#{context.source.id}"
+    )
+
+    context
+  end
+
+  # What a browser sends after a reconnect: the fields of the form it was
+  # showing, here an open copy of that huddl.
+  step "my browser tries to put that huddl's copy back into it", context do
+    source = context.source
+
+    Phoenix.LiveViewTest.render_change(context.session.view, "recover", %{
+      "copy" => source.id,
+      "form" =>
+        Map.merge(copy_request(context), %{
+          "title" => source.title,
+          "description" => source.description,
+          "virtual_link" => source.virtual_link
+        })
+    })
+
+    context
+  end
+
+  step "that form is submitted as a copy of that huddl", context do
+    Phoenix.LiveViewTest.render_submit(context.session.view, "save", %{
+      "form" => copy_request(context),
+      "intent" => "publish"
+    })
+
+    context
+  end
+
+  step "nothing from that huddl appears in the form", context do
+    refute_shows_source(Phoenix.LiveViewTest.render(context.session.view), context)
   end
 
   step "I see the new huddl form filled in from {string}", %{args: [title]} = context do
@@ -349,6 +515,73 @@ defmodule CopyHuddlSteps do
     |> refute_has("input", label: "Title", value: context.source.title)
 
     context
+  end
+
+  defp refute_shows_source(page, context) do
+    # A deleted huddl is remembered as it was set up.
+    source =
+      Ash.get!(Huddl, context.source.id, authorize?: false, not_found_error?: false) ||
+        context.source
+
+    for field <- [:virtual_link, :title, :description] do
+      shown =
+        source |> Map.fetch!(field) |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
+
+      refute page =~ shown, "the form shows that huddl's #{field}"
+    end
+
+    context
+  end
+
+  defp demote(context) do
+    Communities.change_member_role!(context.membership, :member, actor: context.owner)
+  end
+
+  # Runs `change` once, in `pid`, right after the `nth` time `fun` has it read
+  # a huddl.
+  defp after_huddl_read(pid, nth, change, fun) do
+    reads = :atomics.new(1, [])
+    handler = "copy-huddl-role-change-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      handler,
+      [:huddlz, :repo, :query],
+      fn _event, _measurements, metadata, _config ->
+        if self() == pid and is_binary(metadata[:query]) and
+             metadata.query =~ ~s(FROM "huddlz") and
+             :atomics.add_get(reads, 1, 1) == nth do
+          change.()
+        end
+      end,
+      nil
+    )
+
+    try do
+      fun.()
+    after
+      :telemetry.detach(handler)
+    end
+  end
+
+  defp ask_form_to_copy(context, group) do
+    session = visit(context.conn, "/groups/#{group.slug}/huddlz/new")
+
+    Phoenix.LiveViewTest.render_change(session.view, "validate", %{
+      "form" => copy_request(context)
+    })
+
+    Map.put(context, :session, session)
+  end
+
+  defp copy_request(context) do
+    %{
+      "copied_from_id" => context.source.id,
+      "copy_cover" => "true",
+      "event_type" => "virtual",
+      "date" => Date.to_iso8601(Date.add(eastern_today(), 12)),
+      "start_time" => "18:30",
+      "duration_minutes" => "60"
+    }
   end
 
   defp huddl_path(context), do: "/groups/#{context.group.slug}/huddlz/#{context.source.id}"
