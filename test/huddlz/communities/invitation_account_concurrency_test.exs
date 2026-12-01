@@ -3,9 +3,9 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
 
   import Huddlz.Generator
   alias Ecto.Adapters.SQL.Sandbox
-  alias Huddlz.{Accounts, Communities, Repo}
+  alias Huddlz.{Accounts, Communities, Notifications, Repo}
   alias Huddlz.Accounts.EmailChange
-  alias Huddlz.Communities.GroupInvitation.{ConfirmedRecipientWorker, EmailToken}
+  alias Huddlz.Communities.GroupInvitation.{ConfirmedRecipientWorker, EmailToken, EmailWorker}
 
   setup do
     Sandbox.unboxed_run(Repo, fn ->
@@ -89,6 +89,40 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
     end)
   end
 
+  test "both workers on separate connections deliver one inbox entry and one account email",
+       ctx do
+    Sandbox.unboxed_run(Repo, fn ->
+      address = to_string(ctx.user.email)
+      id = ctx.invitation.id
+      parent = self()
+
+      {:ok, waiter} =
+        Repo.transact(fn ->
+          assert :ok = EmailWorker.perform(%Oban.Job{args: %{"invitation_id" => id}})
+
+          waiter =
+            start_waiter(parent, fn ->
+              ConfirmedRecipientWorker.perform(%Oban.Job{
+                args: %{"user_id" => ctx.user.id, "email" => address}
+              })
+            end)
+
+          assert_receive {:backend, pid}, 5_000
+          await_lock_wait(pid, System.monotonic_time(:millisecond) + 5_000)
+          {:ok, waiter}
+        end)
+
+      assert :ok = Task.await(waiter, 10_000)
+
+      assert [%{payload: %{"invitation_id" => ^id}}] =
+               Notifications.list_for_user!(actor: ctx.user)
+
+      assert %{failure: 0} = Oban.drain_queue(queue: :notifications, with_safety: false)
+      assert_received {:email, %Swoosh.Email{subject: "Invitation to " <> _, to: [{_, ^address}]}}
+      refute_received {:email, %Swoosh.Email{subject: "Invitation to " <> _, to: [{_, ^address}]}}
+    end)
+  end
+
   defp pending_change(user) do
     replacement = "changed-#{user.id}@example.com"
     assert {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
@@ -119,7 +153,7 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
         waiter = start_waiter(parent, invitation_action)
 
         assert_receive {:backend, pid}, 5_000
-        await_account_wait(pid, System.monotonic_time(:millisecond) + 5_000)
+        await_lock_wait(pid, System.monotonic_time(:millisecond) + 5_000)
         # These succeed immediately only if the waiter took the account first.
         Repo.query!("SELECT id FROM groups WHERE id = $1 FOR UPDATE NOWAIT", [
           Ecto.UUID.dump!(ctx.group.id)
@@ -146,15 +180,15 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
     end)
   end
 
-  defp await_account_wait(pid, deadline) do
+  defp await_lock_wait(pid, deadline) do
     %{rows: [[waiting]]} =
       Repo.query!("SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", [pid])
 
     unless waiting do
       assert System.monotonic_time(:millisecond) < deadline,
-             "invitation did not wait for the account"
+             "the expected PostgreSQL lock wait did not begin"
 
-      await_account_wait(pid, deadline)
+      await_lock_wait(pid, deadline)
     end
   end
 end
