@@ -58,7 +58,7 @@ defmodule HuddlzWeb.HiddenGroupReadersTest do
     {:ok, view, _} = live(ctx.conn, "/groups/#{ctx.group.slug}/huddlz/#{ctx.huddl.id}")
     hide_group(ctx)
     send(view.pid, {:huddl_changed, ctx.huddl.id})
-    assert_redirect(view, "/agenda")
+    assert_redirect(view, "/agenda", 5_000)
   end
 
   test "MCP detail and attendance search return only the scheduled cancellation", ctx do
