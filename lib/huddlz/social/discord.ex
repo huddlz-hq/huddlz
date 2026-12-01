@@ -56,15 +56,67 @@ defmodule Huddlz.Social.Discord do
   defp place(_body), do: {:error, :no_webhook}
 
   @impl true
-  def post(webhook_url, text, req_options) do
-    case Req.post(
-           webhook_url,
-           [json: %{"content" => text}, retry: false, redirect: false] ++ req_options
-         ) do
+  def post(webhook_url, body, link, req_options) do
+    payload = %{"content" => content(body, link), "allowed_mentions" => %{"parse" => []}}
+
+    case Req.post(webhook_url, [json: payload, retry: false, redirect: false] ++ req_options) do
       {:ok, %{status: status}} when status in 200..299 -> :ok
       {:ok, %{status: status}} when status in [403, 404, 410] -> {:error, :revoked}
       {:ok, %{status: status}} -> {:error, {:status, status}}
       {:error, reason} -> {:error, reason}
     end
+  end
+
+  # Discord refuses content over 2,000 characters, counted as UTF-16 units.
+  @limit 2000
+  @ellipsis "…"
+
+  # The link goes out exactly as huddlz made it. Only the words people wrote
+  # are escaped, and when escaping makes them too long for the limit it is
+  # those words that are shortened, never the link.
+  defp content(body, nil), do: fit(body, @limit)
+
+  defp content(body, link) do
+    room = @limit - units(link) - 1
+
+    # A link that leaves no room for a single word cannot be sent with one.
+    # No address huddlz accepts for a group is that long; the words still go.
+    if room > units(@ellipsis),
+      do: fit(body, room) <> "\n" <> link,
+      else: fit(body, @limit)
+  end
+
+  defp fit(body, room) do
+    escaped = escape_markdown(body)
+
+    if units(escaped) <= room,
+      do: escaped,
+      else: shorten(escaped, room - units(@ellipsis)) <> @ellipsis
+  end
+
+  # An escape and the character it escapes are kept or dropped together.
+  defp shorten(escaped, room) do
+    {kept, _used} =
+      ~r/\\.|\X/us
+      |> Regex.scan(escaped)
+      |> Enum.reduce_while({[], 0}, fn [piece], {kept, used} ->
+        size = units(piece)
+
+        if used + size <= room,
+          do: {:cont, {[piece | kept], used + size}},
+          else: {:halt, {kept, used}}
+      end)
+
+    kept |> Enum.reverse() |> IO.iodata_to_binary()
+  end
+
+  defp units(text) do
+    text |> :unicode.characters_to_binary(:utf8, :utf16) |> byte_size() |> div(2)
+  end
+
+  # Escape backslashes in the same pass as the markup they could otherwise unescape.
+  # Dots and hyphens are ordinary text unless they could start a list.
+  defp escape_markdown(text) do
+    String.replace(text, ~r/[\\`*_~|<>\[\]#]|[-+.](?=\s)/u, &("\\" <> &1))
   end
 end

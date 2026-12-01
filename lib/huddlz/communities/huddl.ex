@@ -166,6 +166,7 @@ defmodule Huddlz.Communities.Huddl do
     references do
       reference :group, on_delete: :delete
       reference :group_location, on_delete: :nilify
+      reference :huddl_template, on_delete: :nilify
       reference :published_by, on_delete: :nilify
       reference :cancelled_by, on_delete: :nilify
     end
@@ -296,8 +297,7 @@ defmodule Huddlz.Communities.Huddl do
         :thumbnail_url,
         :max_attendees,
         :group_id,
-        :group_location_id,
-        :huddl_template_id
+        :group_location_id
       ]
 
       argument :draft, :boolean do
@@ -319,6 +319,11 @@ defmodule Huddlz.Communities.Huddl do
       argument :frequency, :string, allow_nil?: true
 
       argument :pending_image_id, :uuid, allow_nil?: true, public?: false
+
+      # Which series a huddl belongs to is never a caller's choice. The series
+      # code names it here for the dates it generates; AddHuddlTemplate starts
+      # a new one.
+      argument :series_template_id, :uuid, allow_nil?: true, public?: false
 
       argument :copied_from_id, :uuid do
         allow_nil? true
@@ -342,6 +347,8 @@ defmodule Huddlz.Communities.Huddl do
         message "is required for recurring huddlz"
       end
 
+      validate Huddlz.Communities.Huddl.Validations.SeriesTemplateMatchesGroup
+      change set_attribute(:huddl_template_id, arg(:series_template_id), set_when_nil?: false)
       change Huddlz.Communities.Huddl.Changes.SetCreatorToActor
       change Huddlz.Communities.Huddl.Changes.AddCreatorAsAttendee
       change Huddlz.Communities.Huddl.Changes.DefaultTimeZoneFromGroup
@@ -434,8 +441,7 @@ defmodule Huddlz.Communities.Huddl do
         :is_private,
         :thumbnail_url,
         :max_attendees,
-        :group_location_id,
-        :huddl_template_id
+        :group_location_id
       ]
 
       argument :pending_image_id, :uuid, public?: false
@@ -465,6 +471,16 @@ defmodule Huddlz.Communities.Huddl do
       end
 
       require_atomic? false
+
+      change fn changeset, _context ->
+        if Ash.load!(changeset.data, :in_series, authorize?: false).in_series do
+          changeset
+        else
+          Ash.Changeset.set_argument(changeset, :edit_type, "instance")
+        end
+      end do
+        where argument_equals(:edit_type, "all")
+      end
 
       validate present(:frequency) do
         where argument_equals(:edit_type, "all")
@@ -654,13 +670,21 @@ defmodule Huddlz.Communities.Huddl do
       FilterByVisibility preparation: series regeneration must find every
       instance, including future private occurrences. Invoke only with
       `authorize?: false` after authorizing the series edit.
+
+      A series belongs to one group, so the read is held to the group of the
+      huddl being edited and to huddlz that are in that series: whatever id
+      the edited huddl's row names, the read never reaches another group's
+      huddlz, nor a one-off whose row names the same series.
       """
 
       argument :huddl_template_id, :uuid, allow_nil?: false
+      argument :group_id, :uuid, allow_nil?: false
       argument :starting_after, :utc_datetime, allow_nil?: false
 
       filter expr(
                huddl_template_id == ^arg(:huddl_template_id) and
+                 group_id == ^arg(:group_id) and
+                 in_series and
                  starts_at > ^arg(:starting_after)
              )
     end
@@ -1230,10 +1254,15 @@ defmodule Huddlz.Communities.Huddl do
       primary_key? false
     end
 
+    # A huddl's series is a series of its own group. Every action that links
+    # the two keeps them in one group, and nothing in the database does, so
+    # the series is also read by its home group: a row naming a series of any
+    # other group has none.
     belongs_to :huddl_template, Huddlz.Communities.HuddlTemplate do
       attribute_type :uuid
       allow_nil? true
       primary_key? false
+      filter expr(group_id == parent(group_id))
     end
 
     has_many :attendees, Huddlz.Communities.HuddlAttendee do
@@ -1252,6 +1281,14 @@ defmodule Huddlz.Communities.Huddl do
   end
 
   calculations do
+    calculate :in_series, :boolean do
+      description "Whether the huddl is part of a recurring series of its own group."
+
+      # Asked of the series, never of the id on the huddl's row: a row can
+      # name a series its group does not have, and that huddl is a one-off.
+      calculation expr(exists(huddl_template, true))
+    end
+
     calculate :attendance_state, :string do
       public? true
       description "The current caller's attendance: none, waitlisted, or confirmed"

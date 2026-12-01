@@ -15,6 +15,15 @@ defmodule Huddlz.Social.Provider do
               req_options :: keyword()
             ) :: {:ok, Huddlz.Social.place()} | {:error, term()}
 
-  @callback post(webhook_url :: String.t(), text :: String.t(), req_options :: keyword()) ::
-              :ok | {:error, :revoked | term()}
+  @doc """
+  Send a post. `body` is written by people (an opening line, a huddl's title
+  and address) and is shown as plain text; `link` is the huddl's page, added
+  by huddlz and sent exactly as it is, or nil when the post carries none.
+  """
+  @callback post(
+              webhook_url :: String.t(),
+              body :: String.t(),
+              link :: String.t() | nil,
+              req_options :: keyword()
+            ) :: :ok | {:error, :revoked | term()}
 end
