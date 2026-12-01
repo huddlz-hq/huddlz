@@ -50,7 +50,13 @@ defmodule Huddlz.Communities.Changes.RequireActiveGroup do
       Group
       |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
       |> Ash.Query.filter(id == ^id)
-      |> Ash.Query.lock("FOR UPDATE")
+      # Strong enough to order every change that asks whether the group is
+      # active against archiving and against each other, and no stronger: a
+      # row that merely points at the group (a reminder closed when someone
+      # leaves, a notification) takes a key-share lock, which this leaves
+      # free. Under `FOR UPDATE` such a write waited on this lock while this
+      # change went on to wait for the row that writer held.
+      |> Ash.Query.lock("FOR NO KEY UPDATE")
       |> Ash.read_one!()
 
     if Group.active?(group) do
