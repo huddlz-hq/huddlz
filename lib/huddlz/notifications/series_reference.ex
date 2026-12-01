@@ -12,7 +12,7 @@ defmodule Huddlz.Notifications.SeriesReference do
     ids =
       for {trigger, payload} <- messages,
           trigger in @triggers,
-          entry <- [payload | Map.get(payload, "calendar_huddlz", [])],
+          entry <- [payload | List.wrap(payload["calendar_huddlz"])],
           {:ok, id} <- [Ecto.UUID.cast(entry["huddl_id"])],
           uniq: true,
           do: id
@@ -28,6 +28,7 @@ defmodule Huddlz.Notifications.SeriesReference do
     |> Ash.Query.filter(id in ^ids)
     |> Ash.Query.load([:in_series, :group])
     |> Ash.read!(actor: user)
+    |> Enum.reject(&is_nil(&1.group))
     |> Map.new(&{&1.id, &1})
   end
 
@@ -45,7 +46,7 @@ defmodule Huddlz.Notifications.SeriesReference do
   end
 
   defp resolve_target(:huddl_series_updated, payload, huddl, huddlz) do
-    dates = Map.get(payload, "calendar_huddlz", [])
+    dates = List.wrap(payload["calendar_huddlz"])
     fields = Map.get(payload, "changed_fields", [])
 
     if same_series?(huddl, payload) do
