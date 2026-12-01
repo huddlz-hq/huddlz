@@ -1,7 +1,8 @@
 defmodule Huddlz.ImageProcessing do
   @moduledoc """
   Turns an uploaded picture into the full-size picture and thumbnail that are
-  stored: upright, in sRGB, eight bits a channel, with camera metadata removed.
+  stored upright at eight bits a channel, with camera metadata removed. Pictures
+  with an embedded colour profile are converted to sRGB.
 
   A picture is read only when its leading bytes mark it as a JPEG, PNG or WebP,
   and only by that format's own loader, so no other loader libvips ships is
@@ -248,7 +249,8 @@ defmodule Huddlz.ImageProcessing do
   # a WebP declares for itself. Complete JPEGs and PNGs may have trailing bytes.
   # Phones append a video or a depth map to some JPEGs.
   defp source(<<0xFF, 0xD8, 0xFF, _::binary>> = binary) do
-    with {:ok, header, source} <- header(&Operation.jpegload_buffer(binary, &1)) do
+    with :ok <- Huddlz.ImageProcessing.JPEG.check_scans(binary),
+         {:ok, header, source} <- header(&Operation.jpegload_buffer(binary, &1)) do
       # Scaled by the decoder to the smallest power of two that still covers what is stored.
       shrink = Enum.find([8, 4, 2], 1, &(max(source.width, source.height) >= @stored_side * &1))
       {:ok, %{source | held: jpeg_held(header), shrink: [shrink: shrink]}}

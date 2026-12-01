@@ -105,7 +105,8 @@ defmodule Huddlz.Storage.Changes.PersistUpload do
   defp format_error({reason, _limit} = budget) when reason in [:side_too_long, :too_many_pixels],
     do: ImageUpload.budget_message(budget)
 
-  defp format_error(:too_many_frames), do: ImageUpload.budget_message(:too_many_frames)
+  defp format_error(reason) when reason in [:too_many_frames, :too_many_scans],
+    do: ImageUpload.budget_message(reason)
 
   defp format_error(:enoent), do: "Uploaded file is missing or unreadable"
   defp format_error({:image_processing_failed, _}), do: "Could not process image"

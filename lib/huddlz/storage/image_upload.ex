@@ -47,6 +47,9 @@ defmodule Huddlz.Storage.ImageUpload do
     "That animation is too long. Choose one with #{ImageProcessing.max_frames()} frames or fewer."
   end
 
+  def budget_message(:too_many_scans),
+    do: "That JPEG has too many scans. Save it as a standard JPEG and try again."
+
   def thumbnail_path(path), do: String.replace(path, ~r/\.\w+$/, "_thumb.jpg")
 
   @doc """
@@ -109,7 +112,7 @@ defmodule Huddlz.Storage.ImageUpload do
       {:error, {reason, _limit}} = refusal when reason in [:side_too_long, :too_many_pixels] ->
         refusal
 
-      {:error, :too_many_frames} = refusal ->
+      {:error, reason} = refusal when reason in [:too_many_frames, :too_many_scans] ->
         refusal
 
       {:error, _} ->

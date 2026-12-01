@@ -42,7 +42,8 @@ defmodule HuddlzWeb.Live.Helpers.UploadHelpers do
       when reason in [:side_too_long, :too_many_pixels],
       do: ImageUpload.budget_message(budget)
 
-  def format_upload_error(:too_many_frames), do: ImageUpload.budget_message(:too_many_frames)
+  def format_upload_error(reason) when reason in [:too_many_frames, :too_many_scans],
+    do: ImageUpload.budget_message(reason)
 
   def format_upload_error(:too_large), do: upload_error_to_string(:too_large)
   def format_upload_error(msg) when is_binary(msg), do: msg
