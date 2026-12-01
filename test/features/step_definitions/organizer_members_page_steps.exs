@@ -4,6 +4,9 @@ defmodule OrganizerMembersPageSteps do
   import ExUnit.Assertions
   import PhoenixTest
 
+  alias Huddlz.Test.Helpers.FeatureUsers
+  alias HuddlzWeb.ApiCase
+
   step "{string} is listed under {string}", %{args: [name, heading]} = context do
     assert_has(context.session, role_section(context.session, heading), text: name)
 
@@ -42,6 +45,34 @@ defmodule OrganizerMembersPageSteps do
       end)
 
     Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "I remove {string} from {string} through GraphQL", %{args: [email, name]} = context do
+    user = FeatureUsers.find_user!(context.users, email)
+    group = Enum.find(context.groups, &(to_string(&1.name) == name))
+    member = Huddlz.Communities.get_membership_in_group!(group.id, actor: user)
+
+    mutation = """
+    mutation ($id: ID!, $input: RemoveMemberInput!) {
+      removeMember(id: $id, input: $input) { result { id } errors { message } }
+    }
+    """
+
+    response =
+      Phoenix.ConnTest.build_conn()
+      |> ApiCase.authenticated_conn(context.current_user)
+      |> ApiCase.gql_post(mutation, %{
+        id: member.id,
+        input: %{groupId: group.id, userId: user.id}
+      })
+      |> Phoenix.ConnTest.json_response(200)
+
+    id = member.id
+
+    assert %{"data" => %{"removeMember" => %{"result" => %{"id" => ^id}, "errors" => []}}} =
+             response
+
+    context
   end
 
   defp menu_for(name), do: "[role='menu'][aria-label='Manage #{name}']"

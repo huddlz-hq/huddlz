@@ -15,8 +15,10 @@ defmodule HuddlzWeb.AdminLive.Reports do
   alias Huddlz.Accounts.User
   alias HuddlzWeb.Layouts
 
-  on_mount {HuddlzWeb.LiveUserAuth, :admin_required}
+  # `:app` first: it reads the role as it stands once the page is listening,
+  # so the admin gate decides on the current role, not the one just loaded.
   on_mount {HuddlzWeb.LiveUserAuth, :app}
+  on_mount {HuddlzWeb.LiveUserAuth, :admin_required}
 
   @impl true
   def mount(_params, _session, socket) do

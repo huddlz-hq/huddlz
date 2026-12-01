@@ -279,9 +279,15 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     member: member,
     group: group
   } do
-    {:ok, view, _} = conn |> login(owner) |> live(~p"/organize/#{group.slug}/settings")
+    path = ~p"/organize/#{group.slug}/settings"
+    conn = login(conn, owner)
+    {:ok, view, _} = live(conn, path)
     assert {:ok, _} = Communities.transfer_group_ownership(group, member.id, actor: owner)
-    assert_redirect(view, ~p"/organize/#{group.slug}")
+
+    # The page visits itself again, and the fresh visit is sent to the overview.
+    assert_redirect(view, path)
+    overview = ~p"/organize/#{group.slug}"
+    assert {:error, {_kind, %{to: ^overview}}} = live(conn, path)
   end
 
   test "the roster rejects forged transfer controls", %{
@@ -308,15 +314,16 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     group: group,
     organizer_membership: organizer_membership
   } do
-    {:ok, view, _html} =
-      conn
-      |> login(organizer)
-      |> live(~p"/organize/#{group.slug}/members")
+    path = ~p"/organize/#{group.slug}/members"
+    conn = login(conn, organizer)
+    {:ok, view, _html} = live(conn, path)
 
     assert {:ok, _} =
              Communities.change_member_role(organizer_membership, :member, actor: owner)
 
-    assert_redirect(view, ~p"/organize")
+    # The page visits itself again, and the fresh visit is turned away.
+    assert_redirect(view, path)
+    assert {:error, {_kind, %{to: "/organize"}}} = live(conn, path)
   end
 
   test "an already-mounted organizer picker shows newly granted access", %{
@@ -326,10 +333,8 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     group: group,
     member_membership: member_membership
   } do
-    {:ok, view, _html} =
-      conn
-      |> login(member)
-      |> live(~p"/organize")
+    conn = login(conn, member)
+    {:ok, view, _html} = live(conn, ~p"/organize")
 
     group_link = "a[href='/organize/#{group.slug}']"
     refute has_element?(view, group_link)
@@ -337,6 +342,7 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     assert {:ok, _membership} =
              Communities.change_member_role(member_membership, :organizer, actor: owner)
 
+    view = revisited(view, conn, ~p"/organize")
     assert has_element?(view, group_link)
   end
 
@@ -347,10 +353,8 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     group: group,
     organizer_membership: organizer_membership
   } do
-    {:ok, view, _html} =
-      conn
-      |> login(organizer)
-      |> live(~p"/organize")
+    conn = login(conn, organizer)
+    {:ok, view, _html} = live(conn, ~p"/organize")
 
     group_link = "a[href='/organize/#{group.slug}']"
     assert has_element?(view, group_link)
@@ -358,6 +362,7 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     assert {:ok, _membership} =
              Communities.change_member_role(organizer_membership, :member, actor: owner)
 
+    view = revisited(view, conn, ~p"/organize")
     refute has_element?(view, group_link)
   end
 
@@ -368,10 +373,8 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     group: group,
     member_membership: member_membership
   } do
-    {:ok, view, _html} =
-      conn
-      |> login(member)
-      |> live(~p"/groups/#{group.slug}")
+    conn = login(conn, member)
+    {:ok, view, _html} = live(conn, ~p"/groups/#{group.slug}")
 
     create_huddl_selector = "a[href='/groups/#{group.slug}/huddlz/new']"
     refute has_element?(view, create_huddl_selector)
@@ -379,6 +382,7 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     assert {:ok, promoted_membership} =
              Communities.change_member_role(member_membership, :organizer, actor: owner)
 
+    view = revisited(view, conn, ~p"/groups/#{group.slug}")
     assert has_element?(view, create_huddl_selector)
 
     assert :ok =
@@ -389,6 +393,7 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
                actor: owner
              )
 
+    view = revisited(view, conn, ~p"/groups/#{group.slug}")
     refute has_element?(view, create_huddl_selector)
 
     assert has_element?(
@@ -396,5 +401,12 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
              ".huddl-side-section .muted",
              "Only members can see who's in this group."
            )
+  end
+
+  # A person's open page visits itself again when their access changes.
+  defp revisited(view, conn, path) do
+    assert_redirect(view, path, 1_000)
+    {:ok, view, _html} = live(conn, path)
+    view
   end
 end

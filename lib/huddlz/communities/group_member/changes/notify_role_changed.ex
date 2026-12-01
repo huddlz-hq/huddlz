@@ -9,28 +9,19 @@ defmodule Huddlz.Communities.GroupMember.Changes.NotifyRoleChanged do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Communities.Group
-  alias Huddlz.Communities.MembershipEvents
   alias Huddlz.Notifications
 
   @impl true
+  # The role before is read from the changeset as it was written, not as it
+  # was built: the membership may have been read again under the group's lock.
   def change(changeset, _opts, _context) do
-    previous_role = changeset.data.role
-
     changeset
-    |> Ash.Changeset.after_action(fn _cs, member ->
+    |> Ash.Changeset.after_action(fn %{data: %{role: previous_role}}, member ->
       if previous_role != member.role do
         deliver(member, previous_role)
       end
 
       {:ok, member}
-    end)
-    |> Ash.Changeset.after_transaction(fn
-      _changeset, {:ok, member} = result when previous_role != member.role ->
-        MembershipEvents.broadcast(member.group_id, member.user_id)
-        result
-
-      _changeset, result ->
-        result
     end)
   end
 

@@ -28,6 +28,7 @@ import {createCoverImageHook} from "./cover_image.mjs"
 import {createCoverCropHook} from "./cover_crop.mjs"
 import {mountPageLoading} from "./page_loading.mjs"
 import {mountFormFocus} from "./form_focus.mjs"
+import {mountPageRevisit} from "./page_revisit.mjs"
 import {createPopoverMenuHook} from "./popover_menu.mjs"
 import {createNativeShareHook} from "./native_share.mjs"
 
@@ -168,6 +169,7 @@ liveSocket.connect()
 
 mountMobileNavigation()
 mountFormFocus()
+mountPageRevisit()
 
 // "/" focuses the chrome search box, GitHub-style. Skipped while the user
 // is already typing in an editable field, or when modifier keys are held.

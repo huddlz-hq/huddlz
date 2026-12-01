@@ -4,7 +4,15 @@ defmodule Huddlz.Communities.MembershipEvents do
 
   Domain actions remain the source of truth. The messages only prompt
   connected views to re-read through those authorized actions.
+
+  A notifier, so a message goes out only once the change has committed: a
+  change rolled back by a surrounding transaction says nothing. The
+  surrounding transaction has to be Ash's (`Ash.transact/2`): Ash cannot see
+  a bare repo transaction commit, and a change made inside one is never
+  announced.
   """
+
+  alias Huddlz.Accounts.AccessEvents
 
   @pubsub Huddlz.PubSub
 
@@ -15,8 +23,48 @@ defmodule Huddlz.Communities.MembershipEvents do
 
   @impl true
   def notify(%Ash.Notifier.Notification{action: %{name: name}, data: member})
-      when name in [:join_group, :leave_group, :add_member, :accept_invitation, :set_role] do
+      when name in [:join_group, :add_member, :accept_invitation] do
     broadcast(member.group_id, member.user_id)
+  end
+
+  def notify(%Ash.Notifier.Notification{action: %{name: name}, data: member})
+      when name in [:leave_group, :set_role, :remove_member] do
+    broadcast_access_change(member.group_id, member.user_id)
+  end
+
+  def notify(%Ash.Notifier.Notification{
+        action: %{name: :change_role},
+        changeset: %Ash.Changeset{data: %{role: previous_role}},
+        data: %{role: role} = member
+      })
+      when previous_role != role do
+    broadcast_access_change(member.group_id, member.user_id)
+  end
+
+  # A handover is announced by its two role changes (`:set_role` above). An
+  # owner whose membership row is missing has no role change to announce it,
+  # so `TransferOwnership` names them and they are told from here.
+  def notify(%Ash.Notifier.Notification{
+        resource: Huddlz.Communities.Group,
+        action: %{name: :transfer_ownership},
+        metadata: %{owner_without_membership: user_id},
+        data: %{id: group_id}
+      })
+      when is_binary(user_id) do
+    broadcast_access_change(group_id, user_id)
+  end
+
+  # A group that is permanently deleted takes its memberships with it.
+  # `NotifyArchived` reads who the members were before the rows go. Only
+  # their own pages are told: there is no roster left for anyone to re-read.
+  # An archived group keeps its memberships, and open pages already follow
+  # the archive itself.
+  def notify(%Ash.Notifier.Notification{
+        resource: Huddlz.Communities.Group,
+        action: %{name: :destroy},
+        changeset: %Ash.Changeset{context: %{group_member_ids: user_ids}}
+      }) do
+    Enum.each(user_ids, &AccessEvents.changed/1)
   end
 
   def notify(_notification), do: :ok
@@ -42,6 +90,21 @@ defmodule Huddlz.Communities.MembershipEvents do
         {:organizer_access_changed, user_id}
       )
     end)
+  end
+
+  @doc """
+  A role changed or a membership ended. Besides the usual refresh, every page
+  the affected people have open decides again whether they may see it.
+  """
+  def broadcast_access_change(group_id, affected_user_ids) when is_binary(group_id) do
+    # The affected people hear this first: their pages visit themselves again
+    # at the address they are on, before any in-place refresh can move them.
+    affected_user_ids
+    |> List.wrap()
+    |> Enum.uniq()
+    |> Enum.each(&AccessEvents.changed/1)
+
+    broadcast(group_id, affected_user_ids)
   end
 
   defp topic(group_id), do: "group-membership:#{group_id}"
