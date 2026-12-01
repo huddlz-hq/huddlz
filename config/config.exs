@@ -39,6 +39,7 @@ config :huddlz, :notification_queue, Huddlz.Notifications.ObanQueue
 config :huddlz, Oban,
   engine: Oban.Engines.Basic,
   lifeline: [rescue_after: {1, :hour}],
+  shutdown_grace_period: :timer.seconds(15),
   notifier: Oban.Notifiers.PG,
   queues: [
     default: 10,
