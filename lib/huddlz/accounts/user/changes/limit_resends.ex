@@ -1,42 +1,63 @@
 defmodule Huddlz.Accounts.User.Changes.LimitResends do
   @moduledoc """
-  One confirmation email a minute and five an hour per account, counted
-  before the transaction so two requests arriving together are counted
-  together. Uses the shared `Huddlz.RateLimit` store directly rather than
-  the `rate_limit` DSL because the answer needs the wait the store reports,
-  not only the window.
+  Reserve a resend before the delivery transaction. The account row serializes
+  requests across nodes, and a failed delivery still counts as a request.
   """
   use Ash.Resource.Change
 
   alias Huddlz.Accounts.User.Errors.ResendLimited
-  alias Huddlz.RateLimit
 
-  @windows [{:minute, 1, :timer.minutes(1)}, {:hour, 5, :timer.hours(1)}]
+  @minute :timer.minutes(1)
+  @hour :timer.hours(1)
 
   @impl true
-  def change(changeset, _opts, _context) do
-    Ash.Changeset.before_transaction(changeset, fn changeset ->
-      Enum.reduce_while(@windows, changeset, &check_window/2)
-    end)
-  end
-
-  defp check_window({window, limit, per}, changeset) do
-    case RateLimit.hit(key(changeset.data.id, window), per, limit) do
-      {:allow, _count} ->
-        {:cont, changeset}
-
-      {:deny, retry_after_ms} ->
-        error =
-          ResendLimited.exception(window: window, limit: limit, retry_after_ms: retry_after_ms)
-
-        {:halt, Ash.Changeset.add_error(changeset, error)}
+  def change(changeset, _opts, context) do
+    if Huddlz.RateLimit.enabled?() do
+      Ash.Changeset.before_transaction(changeset, &reserve_for_account(&1, context))
+    else
+      changeset
     end
   end
 
-  @doc "The store key for one account's window; the per-window limit and length are `window/1`."
-  def key(user_id, window), do: "auth:resend_confirmation:#{window}:#{user_id}"
+  defp reserve_for_account(changeset, context) do
+    opts = Ash.Scope.to_opts(context, action: :record_confirmation_resend)
 
-  @doc "The `{limit, per_ms}` of a window."
-  def window(name),
-    do: @windows |> List.keyfind(name, 0) |> then(fn {_, limit, per} -> {limit, per} end)
+    case Ash.update(changeset.data, %{}, opts) do
+      {:ok, _user} -> changeset
+      {:error, error} -> Ash.Changeset.add_error(changeset, error)
+    end
+  end
+
+  # Runs after get_and_lock, inside the reservation's transaction.
+  def record(changeset) do
+    case reserve(changeset.data.confirmation_resends, System.system_time(:millisecond)) do
+      {:ok, history} ->
+        Ash.Changeset.force_change_attribute(changeset, :confirmation_resends, history)
+
+      {:error, error} ->
+        Ash.Changeset.add_error(changeset, error)
+    end
+  end
+
+  @doc false
+  def reserve(history, now) do
+    recent = Enum.filter(history, &(&1 > now - @hour))
+
+    case recent do
+      [latest, _, _, _, oldest] when oldest + @hour >= latest + @minute ->
+        {:error,
+         ResendLimited.exception(window: :hour, limit: 5, retry_after_ms: oldest + @hour - now)}
+
+      [latest | _] when latest + @minute > now ->
+        {:error,
+         ResendLimited.exception(
+           window: :minute,
+           limit: 1,
+           retry_after_ms: latest + @minute - now
+         )}
+
+      _ ->
+        {:ok, [now | recent]}
+    end
+  end
 end

@@ -11,7 +11,6 @@ defmodule EmailConfirmationSteps do
 
   alias AshAuthentication.Jwt
   alias Huddlz.Accounts.{Confirmation, Token, User}
-  alias Huddlz.Accounts.User.Changes.LimitResends
 
   @resend_query ~s|mutation($id: ID!) { resendConfirmation(id: $id) { result { id } errors { message } } }|
 
@@ -87,9 +86,9 @@ defmodule EmailConfirmationSteps do
   step "{string} asked for the confirmation email five times this hour",
        %{args: [email]} = context do
     # Spread over the hour, so the minute window is clear.
-    {limit, per} = LimitResends.window(:hour)
-    key = LimitResends.key(find_user(email).id, :hour)
-    {:allow, 5} = Huddlz.RateLimit.hit(key, per, limit, 5)
+    now = System.system_time(:millisecond)
+    history = for minutes_ago <- 2..6, do: now - :timer.minutes(minutes_ago)
+    Ash.Seed.update!(find_user(email), %{confirmation_resends: history})
     context
   end
 
