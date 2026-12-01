@@ -23,11 +23,15 @@ defmodule Huddlz.Communities.InvitationMigrationTest do
     told = generate(user())
     missed = generate(user())
     waiting = generate(user(confirmed_at: nil))
+    registered_later = generate(user())
 
     announced = Communities.invite_to_group!(group.id, told.id, :member, actor: owner)
     [receipt] = Notifications.list_for_user!(actor: told)
     missed_invite = bound_without_announcement(group, owner, missed)
     waiting_invite = bound_without_announcement(group, owner, waiting)
+    # Invited by email before the account existed; the account confirmed by a
+    # route that never looked for invitations, so this one was never bound.
+    unbound_invite = unbound_for_address(group, owner, registered_later)
     drain()
     assert_email(told)
 
@@ -49,10 +53,13 @@ defmodule Huddlz.Communities.InvitationMigrationTest do
     assert reload(announced).announced_at == receipt.inserted_at
     refute reload(missed_invite).announced_at
     refute reload(waiting_invite).announced_at
+    refute reload(unbound_invite).announced_at
 
     drain()
     assert_announced(missed_invite, missed)
     assert_email(missed)
+    assert_announced(unbound_invite, registered_later)
+    assert_email(registered_later)
     assert [] = Communities.group_invitations_for_actor!(actor: waiting)
     assert [] = notices(waiting)
 
@@ -76,6 +83,17 @@ defmodule Huddlz.Communities.InvitationMigrationTest do
       inviter_id: owner.id,
       invitee_id: user.id,
       email: user.email,
+      role: :member,
+      status: :pending,
+      expires_at: DateTime.add(DateTime.utc_now(), 7, :day)
+    })
+  end
+
+  defp unbound_for_address(group, owner, user) do
+    Ash.Seed.seed!(GroupInvitation, %{
+      group_id: group.id,
+      inviter_id: owner.id,
+      email: user.email |> to_string() |> String.upcase(),
       role: :member,
       status: :pending,
       expires_at: DateTime.add(DateTime.utc_now(), 7, :day)

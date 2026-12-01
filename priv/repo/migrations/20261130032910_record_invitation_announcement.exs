@@ -23,7 +23,9 @@ defmodule Huddlz.Repo.Migrations.RecordInvitationAnnouncement do
     """)
 
     # People who have already confirmed may never run the confirmation action
-    # again. Queue their normal delivery worker once for any missed invitations.
+    # again. Queue their normal delivery worker once for any missed invitations:
+    # one bound to them and never announced, or one sent to their address that
+    # was never bound because they confirmed by a route that did not look.
     execute("""
     INSERT INTO oban_jobs (queue, worker, args, max_attempts)
     SELECT 'notifications', '#{@worker}', jsonb_build_object('user_id', u.id, 'email', u.email), 5
@@ -31,8 +33,9 @@ defmodule Huddlz.Repo.Migrations.RecordInvitationAnnouncement do
     WHERE u.confirmed_at IS NOT NULL AND u.deleted_at IS NULL AND u.suspended_at IS NULL
       AND EXISTS (
         SELECT 1 FROM group_invitations i JOIN groups g ON g.id = i.group_id
-        WHERE i.invitee_id = u.id AND i.status = 'pending' AND i.expires_at > now()
-          AND i.announced_at IS NULL AND g.archived_at IS NULL
+        WHERE ((i.invitee_id = u.id AND i.announced_at IS NULL)
+               OR (i.invitee_id IS NULL AND i.email = u.email))
+          AND i.status = 'pending' AND i.expires_at > now() AND g.archived_at IS NULL
       )
       AND NOT EXISTS (
         SELECT 1 FROM oban_jobs j WHERE j.worker = '#{@worker}'
