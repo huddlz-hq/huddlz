@@ -473,17 +473,10 @@ defmodule HuddlzWeb.HuddlLive.Edit do
              group: [:current_image_url]
            ]
          ) do
-      {:ok, nil} ->
-        {:error, :not_found}
+      {:ok, %{group: %{slug: ^group_slug}} = huddl} ->
+        {:ok, huddl}
 
-      {:ok, huddl} ->
-        if huddl.group.slug == group_slug do
-          {:ok, huddl}
-        else
-          {:error, :not_found}
-        end
-
-      {:error, _} ->
+      _ ->
         {:error, :not_found}
     end
   end

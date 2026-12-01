@@ -1467,19 +1467,15 @@ defmodule HuddlzWeb.HuddlLive.Show do
     assign(socket, :end_refresh_timer, timer)
   end
 
-  defp reload_huddl(huddl, user) do
-    Communities.get_huddl(huddl.id, load: @huddl_loads, actor: user)
-  end
-
   defp refresh_attendance(socket, huddl, user) do
-    case reload_huddl(huddl, user) do
+    case get_huddl(huddl.id, huddl.group.slug, user) do
       {:ok, reloaded} ->
         assign_huddl(socket, reloaded)
 
       {:error, _} ->
         socket
         |> put_flash(:error, "This huddl is no longer available.")
-        |> push_navigate(to: ~p"/groups/#{huddl.group.slug}")
+        |> push_navigate(to: if(user, do: ~p"/agenda", else: ~p"/discover"))
     end
   end
 

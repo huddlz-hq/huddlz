@@ -30,14 +30,16 @@ defmodule Huddlz.Accounts.AccountReport.Calculations.Source do
   defp huddl_sources([], _actor), do: %{}
 
   defp huddl_sources(ids, actor) do
-    Huddl
-    |> Ash.Query.for_read(:read, %{}, actor: actor)
-    |> Ash.Query.filter(id in ^ids)
-    |> Ash.Query.load(:group)
-    |> Ash.read!()
-    |> Map.new(
-      &{{:huddl, &1.id}, %{kind: :huddl, id: &1.id, name: &1.title, group_slug: &1.group.slug}}
-    )
+    huddlz =
+      Huddl
+      |> Ash.Query.for_read(:read, %{}, actor: actor)
+      |> Ash.Query.filter(id in ^ids)
+      |> Ash.Query.load(:group)
+      |> Ash.read!()
+
+    for %Huddl{group: %Group{slug: slug}} = huddl <- huddlz, into: %{} do
+      {{:huddl, huddl.id}, %{kind: :huddl, id: huddl.id, name: huddl.title, group_slug: slug}}
+    end
   end
 
   defp group_sources([], _actor), do: %{}
