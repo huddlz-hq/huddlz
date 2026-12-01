@@ -194,6 +194,7 @@ defmodule HuddlzWeb.HuddlLive.ShowPhotosTest do
       |> element("#huddl-photo-upload-form")
       |> render_submit()
 
+      assert has_element?(view, ".photo-count", "2")
       assert {:ok, photos} = Communities.list_huddl_photos(huddl.id, actor: attendee)
       assert length(photos) == 2
     end
