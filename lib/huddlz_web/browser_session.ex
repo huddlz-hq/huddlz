@@ -14,8 +14,18 @@ defmodule HuddlzWeb.BrowserSession do
   def init(opts), do: opts
 
   def call(conn, _opts) do
-    {user, _record} = resolve(conn.assigns[:current_user], get_session(conn))
-    assign(conn, :current_user, user)
+    case identity(conn.assigns[:current_user], get_session(conn)) do
+      {:inactive_viewing, token} ->
+        :ok = revoke(token)
+
+        conn
+        |> disconnect_live_views()
+        |> clear_viewing()
+        |> assign(:current_user, nil)
+
+      {user, _record} ->
+        assign(conn, :current_user, user)
+    end
   end
 
   def viewing_token(user, %Impersonation{id: id}) do
@@ -25,21 +35,34 @@ defmodule HuddlzWeb.BrowserSession do
     Jwt.token_for_user(user, claims, domain: Accounts)
   end
 
-  def resolve(%User{} = user, %{"user_token" => token} = session) do
+  def resolve(user, session) do
+    case identity(user, session) do
+      {:inactive_viewing, _token} -> {nil, nil}
+      resolved -> resolved
+    end
+  end
+
+  defp identity(%User{} = user, %{"user_token" => token} = session) do
     id = session["impersonation_id"]
 
     # AshAuthentication already verified this session token and loaded its user.
     # A viewing credential also requires its own active troubleshooting record.
     case Jwt.peek(token) do
       {:ok, %{"purpose" => @viewing_purpose, "impersonation_id" => ^id}} when is_binary(id) ->
-        active_viewing(user, id)
+        active_viewing(user, id, token)
 
       {:ok, %{"purpose" => @viewing_purpose}} ->
         {nil, nil}
 
       {:ok, _claims} when is_binary(id) ->
-        # Browser sessions started before viewing credentials were purpose-scoped.
-        active_viewing(user, id)
+        # Legacy viewings kept the administrator's sign-in alongside the viewing token.
+        viewing_token =
+          case session["impersonator_token"] do
+            saved when is_binary(saved) and saved != token -> token
+            _ -> nil
+          end
+
+        active_viewing(user, id, viewing_token)
 
       {:ok, _claims} ->
         {user, nil}
@@ -49,45 +72,85 @@ defmodule HuddlzWeb.BrowserSession do
     end
   end
 
-  def resolve(user, _session), do: {user, nil}
+  defp identity(nil, %{"impersonation_id" => id}) when is_binary(id), do: {:inactive_viewing, nil}
+  defp identity(user, _session), do: {user, nil}
 
-  defp active_viewing(user, id) do
+  defp active_viewing(user, id, token) do
     case Admin.resolve_impersonation_session(id, actor: user) do
       {:ok, %Impersonation{} = record} ->
         {Ash.Resource.put_metadata(user, :impersonation, record), record}
 
       _ ->
-        {nil, nil}
+        {:inactive_viewing, token}
     end
   end
 
-  @doc "End impersonation and discard both saved identities before sign-out or reauthentication."
+  @doc "End an active viewing before sign-out or reauthentication."
   def finalize_impersonation(conn) do
+    {_status, conn} = finish_viewing(conn, :discard)
+    conn
+  end
+
+  @doc "Restore the administrator only when this request closes the viewing."
+  def restore_impersonator(conn) do
+    admin_token = get_session(conn, :impersonator_token)
+
+    case finish_viewing(conn, :restore) do
+      {:closed, conn} when is_binary(admin_token) ->
+        {:ok,
+         conn
+         |> put_session(:user_token, admin_token)
+         |> put_session(:live_socket_id, live_socket_id(admin_token))}
+
+      {_status, conn} ->
+        {:inactive, conn}
+    end
+  end
+
+  defp finish_viewing(conn, disposition) do
     case get_session(conn, :impersonation_id) do
       id when is_binary(id) ->
-        stop_impersonation(id, conn.assigns[:current_user])
-
-        revoke(get_session(conn, :user_token))
-        revoke(get_session(conn, :impersonator_token))
-
-        conn
-        |> delete_session(:impersonation_id)
-        |> delete_session(:impersonator_token)
-        |> delete_session(:user_token)
+        status = close_viewing(conn.assigns[:current_user], id, conn, disposition)
+        {status, conn |> disconnect_live_views() |> clear_viewing()}
 
       _ ->
-        conn
+        {:inactive, conn}
     end
   end
 
-  defp stop_impersonation(id, user) do
-    case Admin.resolve_impersonation_session(id, actor: user) do
-      {:ok, %Impersonation{} = record} ->
-        Admin.stop_impersonation!(record, actor: record.admin)
+  # Both requests can have loaded this record while it was active. Only the
+  # one that stamps the still-open record may dispose of its saved sign-in.
+  defp close_viewing(
+         %User{__metadata__: %{impersonation: %Impersonation{id: id} = record}},
+         id,
+         conn,
+         disposition
+       ) do
+    discarded_token = if disposition == :discard, do: get_session(conn, :impersonator_token)
 
-      _ ->
-        :ok
+    result =
+      Ash.transact([Impersonation, Token], fn ->
+        with {:ok, _record} <- Admin.stop_impersonation(record, actor: record.admin),
+             :ok <- revoke(get_session(conn, :user_token)) do
+          revoke(discarded_token)
+        end
+      end)
+
+    case result do
+      {:ok, :ok} -> :closed
+      {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} -> :inactive
+      {:error, error} -> raise error
     end
+  end
+
+  defp close_viewing(_user, _id, _conn, _disposition), do: :inactive
+
+  defp clear_viewing(conn) do
+    conn
+    |> delete_session(:impersonation_id)
+    |> delete_session(:impersonator_token)
+    |> delete_session(:user_token)
+    |> delete_session(:live_socket_id)
   end
 
   defp revoke(token) when is_binary(token), do: Tokens.revoke(Token, token)

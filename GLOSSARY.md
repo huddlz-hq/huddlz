@@ -48,7 +48,7 @@ An administrator's manual reversal of a suspension judged mistaken. It lets the 
 _Avoid_: Unban, reactivation
 
 **API key**:
-A secret a person creates, names and gives an expiry so software can act as them through the huddlz APIs, including the agent tools. It is shown once; revoking it, or suspending its owner, ends it immediately, and only a person with a confirmed address can create one.
+A secret a person creates, names and gives an expiry so software can act as them through the huddlz APIs, including the agent tools. It is shown once; revoking it, or suspending its owner, ends it immediately, and only a person with a confirmed address can create one. Keys are created, listed and revoked by their owner signed in, never by software holding a key.
 _Avoid_: Token, access token, personal access token
 
 **Agent**:

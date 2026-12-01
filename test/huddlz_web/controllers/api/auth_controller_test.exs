@@ -2,6 +2,8 @@ defmodule HuddlzWeb.Api.AuthControllerTest do
   use HuddlzWeb.ApiCase, async: true
   import Swoosh.TestAssertions
 
+  require Ash.Query
+
   describe "POST /api/auth/register" do
     test "rejects a contact link without creating an account or sending confirmation", %{
       conn: conn
@@ -477,6 +479,79 @@ defmodule HuddlzWeb.Api.AuthControllerTest do
     end
   end
 
+  describe "managing API keys with an API key" do
+    @sign_in_to_manage %{
+      "error" => "Sign in to manage API keys. An API key can't create, list or revoke keys."
+    }
+
+    test "a key cannot create another key", %{conn: conn} do
+      target = generate(user())
+
+      response =
+        conn
+        |> api_key_conn(target, name: "Leaked")
+        |> post("/api/auth/api_keys", %{"name" => "Successor", "expires_in_days" => 365})
+
+      assert json_response(response, 403) == @sign_in_to_manage
+      assert key_names(target) == ["Leaked"]
+    end
+
+    test "a key cannot list keys", %{conn: conn} do
+      target = generate(user())
+
+      response =
+        conn
+        |> api_key_conn(target)
+        |> get("/api/auth/api_keys")
+
+      assert json_response(response, 403) == @sign_in_to_manage
+    end
+
+    test "a key cannot revoke another key or itself", %{conn: conn} do
+      target = generate(user())
+      api_key_conn(conn, target, name: "Laptop")
+      leaked = api_key_conn(conn, target, name: "Leaked")
+
+      for %{id: id} <- keys_of(target) do
+        assert leaked |> delete("/api/auth/api_keys/#{id}") |> json_response(403) ==
+                 @sign_in_to_manage
+      end
+
+      assert key_names(target) == ["Laptop", "Leaked"]
+    end
+
+    test "a key is refused the same way whatever it sends", %{conn: conn} do
+      with_key = api_key_conn(conn, generate(user()))
+
+      for params <- [%{}, %{"name" => ""}, %{"name" => "Successor", "expires_in_days" => 0}] do
+        assert with_key |> post("/api/auth/api_keys", params) |> json_response(403) ==
+                 @sign_in_to_manage
+      end
+
+      for id <- ["nothing", Ash.UUID.generate()] do
+        assert with_key |> delete("/api/auth/api_keys/#{id}") |> json_response(403) ==
+                 @sign_in_to_manage
+      end
+    end
+
+    test "a sign-in still manages keys while a key exists", %{conn: conn} do
+      target = generate(user())
+      api_key_conn(conn, target, name: "Laptop")
+      signed_in = authenticated_conn(conn, target)
+
+      assert %{"id" => id} =
+               signed_in
+               |> post("/api/auth/api_keys", %{"name" => "Desktop"})
+               |> json_response(201)
+
+      assert %{"api_keys" => [_, _]} =
+               signed_in |> get("/api/auth/api_keys") |> json_response(200)
+
+      assert signed_in |> delete("/api/auth/api_keys/#{id}") |> response(204)
+      assert key_names(target) == ["Laptop"]
+    end
+  end
+
   describe "POST /api/auth/password_reset" do
     test "returns 204 and emails a reset link for a known email", %{conn: conn} do
       generate(user_with_password(email: "reset-known@example.com"))
@@ -509,4 +584,12 @@ defmodule HuddlzWeb.Api.AuthControllerTest do
       refute_email_sent()
     end
   end
+
+  defp keys_of(user) do
+    Huddlz.Accounts.ApiKey
+    |> Ash.Query.filter(user_id == ^user.id)
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp key_names(user), do: user |> keys_of() |> Enum.map(& &1.name) |> Enum.sort()
 end
