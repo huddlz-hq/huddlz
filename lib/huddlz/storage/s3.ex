@@ -94,12 +94,18 @@ defmodule Huddlz.Storage.S3 do
   end
 
   @impl true
-  def url(path) do
-    bucket = bucket_name()
-    endpoint = endpoint_host()
-    key = normalize_key(path)
+  def url(path), do: path
 
-    "https://#{bucket}.#{endpoint}/#{key}"
+  @impl true
+  def read(path) do
+    req = Req.new(decode_body: false) |> ReqS3.attach()
+
+    case Req.get(req, url: "s3://#{bucket_name()}/#{normalize_key(path)}") do
+      {:ok, %{status: 200, body: bytes}} -> {:ok, bytes}
+      {:ok, %{status: 404}} -> {:error, :enoent}
+      {:ok, %{status: status}} -> {:error, {:storage_status, status}}
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   @impl true
@@ -119,11 +125,6 @@ defmodule Huddlz.Storage.S3 do
 
   defp bucket_name do
     Application.get_env(:huddlz, :storage)[:bucket]
-  end
-
-  defp endpoint_host do
-    Application.get_env(:huddlz, :storage)[:endpoint]
-    |> String.replace_prefix("https://", "")
   end
 
   # Normalize path to S3 key format (no leading slash)

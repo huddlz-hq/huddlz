@@ -193,6 +193,28 @@ defmodule Huddlz.Accounts.AccountReportTest do
       assert {name, slug} == {private.name, private.slug}
     end
 
+    test "a cancelled huddl is an unavailable report source when the reviewer loses group access",
+         ctx do
+      huddl = generate(huddl(group_id: ctx.group.id, actor: ctx.owner))
+      Huddlz.Communities.rsvp_huddl!(huddl, actor: ctx.admin)
+
+      {:ok, _report} =
+        report(ctx.reporter, ctx.reported,
+          reason: :spam,
+          source_type: :huddl,
+          source_id: huddl.id
+        )
+
+      Huddlz.Communities.cancel_huddl!(huddl, nil, actor: ctx.owner)
+
+      ctx.group
+      |> Ash.Changeset.for_update(:update_details, %{is_public: false}, actor: ctx.owner)
+      |> Ash.update!()
+
+      assert [%{source: nil}] =
+               Accounts.list_account_reports!(false, actor: ctx.admin, load: [:source])
+    end
+
     test "administrators read open and handled reports, newest first", ctx do
       other = generate(user())
       join!(ctx.group, other)

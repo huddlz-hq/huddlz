@@ -80,7 +80,8 @@ defmodule Huddlz.RateLimit do
   # Kill-switch. Defaults on; the test env disables it (`config :huddlz,
   # :rate_limit_enabled, false`) so the suite isn't throttled, and the rate-limit
   # tests flip it back on for their own scope.
-  defp enabled?, do: Application.get_env(:huddlz, :rate_limit_enabled, true)
+  @doc false
+  def enabled?, do: Application.get_env(:huddlz, :rate_limit_enabled, true)
 
   @doc false
   def child_spec(opts) do

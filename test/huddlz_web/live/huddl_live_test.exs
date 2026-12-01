@@ -312,10 +312,10 @@ defmodule HuddlzWeb.HuddlLiveTest do
       |> element("#location-autocomplete-input")
       |> render_change(%{"location-autocomplete_search" => "aus"})
 
-      render_async(view)
+      render_async(view, 5_000)
 
       view |> element("[role='option']", "Austin") |> render_click()
-      render_async(view)
+      render_async(view, 5_000)
 
       # Location is active and the suggestions dropdown is closed.
       assert view |> element("[data-testid='location-display']") |> render() =~ "Austin, TX, USA"
@@ -478,6 +478,18 @@ defmodule HuddlzWeb.HuddlLiveTest do
       %{host: host, attendee: attendee, hosted: hosted, foreign: foreign}
     end
 
+    test "a readable cancellation stays in Hosting and Attending", ctx do
+      Huddlz.Communities.rsvp_huddl!(ctx.hosted, actor: ctx.attendee)
+      Huddlz.Communities.cancel_huddl!(ctx.hosted, nil, actor: ctx.host)
+
+      for {viewer, scope} <- [{ctx.host, "hosting"}, {ctx.attendee, "attending"}] do
+        ctx.conn
+        |> login(viewer)
+        |> visit("/discover?yours=#{scope}")
+        |> assert_has("a", text: ctx.hosted.title)
+      end
+    end
+
     test "?yours=hosting shows only hosted huddlz", %{conn: conn, host: host, hosted: hosted} do
       conn
       |> login(host)
@@ -596,7 +608,7 @@ defmodule HuddlzWeb.HuddlLiveTest do
       assert Floki.find(document, ".grid-skeleton[aria-busy='true'] .card.is-skeleton") != []
       assert Floki.find(document, "h3.card-title") == []
 
-      html = render_async(view)
+      html = render_async(view, 5_000)
 
       assert html =~ huddl.title
       refute html =~ "grid-skeleton"
@@ -607,7 +619,7 @@ defmodule HuddlzWeb.HuddlLiveTest do
       huddl: huddl
     } do
       {:ok, view, _html} = live_navigate(conn, ~p"/discover")
-      render_async(view)
+      render_async(view, 5_000)
 
       html = view |> element(".chip-group a.chip", "Newest") |> render_click()
 

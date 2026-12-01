@@ -79,10 +79,9 @@ defmodule HuddlzWeb.HuddlLive.Edit do
     else
       {:error, :not_found} ->
         {:noreply,
-         handle_error(socket, :not_found,
-           resource_name: "Huddl",
-           fallback_path: ~p"/groups/#{group_slug}"
-         )}
+         socket
+         |> put_flash(:error, "This huddl is no longer available.")
+         |> redirect(to: ~p"/agenda")}
 
       false ->
         {:noreply,
@@ -473,17 +472,10 @@ defmodule HuddlzWeb.HuddlLive.Edit do
              group: [:current_image_url]
            ]
          ) do
-      {:ok, nil} ->
-        {:error, :not_found}
+      {:ok, %{group: %{slug: ^group_slug}} = huddl} ->
+        {:ok, huddl}
 
-      {:ok, huddl} ->
-        if huddl.group.slug == group_slug do
-          {:ok, huddl}
-        else
-          {:error, :not_found}
-        end
-
-      {:error, _} ->
+      _ ->
         {:error, :not_found}
     end
   end

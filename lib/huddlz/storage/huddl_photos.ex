@@ -6,7 +6,6 @@ defmodule Huddlz.Storage.HuddlPhotos do
   Grid thumbnails are square crops (256x256); the lightbox shows the original.
   """
 
-  alias Huddlz.ImageProcessing
   alias Huddlz.Storage
   alias Huddlz.Storage.ImageUpload
 
@@ -23,7 +22,7 @@ defmodule Huddlz.Storage.HuddlPhotos do
       original_filename,
       content_type,
       generate_path(huddl_id, original_filename),
-      &ImageProcessing.create_thumbnail/1
+      :square
     )
   end
 
@@ -34,7 +33,7 @@ defmodule Huddlz.Storage.HuddlPhotos do
   def delete(nil), do: :ok
 
   @doc """
-  Get the public URL for a huddl photo path.
+  Get the application URL for a huddl photo path.
   """
   def url(nil), do: nil
   def url(path), do: Storage.url(path)
