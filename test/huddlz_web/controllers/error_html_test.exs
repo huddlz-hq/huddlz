@@ -55,6 +55,18 @@ defmodule HuddlzWeb.ErrorHTMLTest do
       refute html =~ "password=do-not-render"
     end
 
+    test "retrying an email link returns to the same path without embedding its token", %{
+      conn: conn
+    } do
+      url = "https://example.com/email-change/private-retry-marker?from=email"
+      conn = get(conn, "/email-change/private-retry-marker?from=email")
+      html = render_to_string(HuddlzWeb.ErrorHTML, "500", "html", Map.to_list(conn.assigns))
+      [href] = Floki.attribute(Floki.parse_document!(html), "#error-retry", "href")
+
+      assert URI.merge(url, href) == URI.parse(url)
+      refute html =~ "private-retry-marker"
+    end
+
     test "falls back to home for unsafe network-path retry URLs" do
       for unsafe_path <- ["//outside.example/path", "/\\outside.example/path"] do
         html =

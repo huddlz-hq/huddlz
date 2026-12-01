@@ -117,25 +117,7 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
     Sandbox.unboxed_run(Repo, fn ->
       address = to_string(ctx.user.email)
       id = ctx.invitation.id
-      parent = self()
-
-      {:ok, waiter} =
-        Repo.transact(fn ->
-          assert :ok = EmailWorker.perform(%Oban.Job{args: %{"invitation_id" => id}})
-
-          waiter =
-            start_waiter(parent, fn ->
-              ConfirmedRecipientWorker.perform(%Oban.Job{
-                args: %{"user_id" => ctx.user.id, "email" => address}
-              })
-            end)
-
-          assert_receive {:backend, pid}, 5_000
-          await_lock_wait(pid, System.monotonic_time(:millisecond) + 5_000)
-          {:ok, waiter}
-        end)
-
-      assert :ok = Task.await(waiter, 10_000)
+      run_overlapping_workers(ctx)
 
       assert [%{payload: %{"invitation_id" => ^id}}] =
                Notifications.list_for_user!(actor: ctx.user)
@@ -144,6 +126,66 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
       assert_received {:email, %Swoosh.Email{subject: "Invitation to " <> _, to: [{_, ^address}]}}
       refute_received {:email, %Swoosh.Email{subject: "Invitation to " <> _, to: [{_, ^address}]}}
     end)
+  end
+
+  test "both workers resolving the same duplicate keep the bound invitation and announce it once",
+       ctx do
+    Sandbox.unboxed_run(Repo, fn ->
+      address = to_string(ctx.user.email)
+      old = Ash.Seed.update!(ctx.user, %{email: "old-#{ctx.user.id}@example.com"})
+      bound = Communities.invite_to_group!(ctx.group.id, old.id, :organizer, actor: ctx.owner)
+      Ash.Seed.update!(old, %{email: address})
+
+      before = deadlocks()
+      run_overlapping_workers(ctx)
+      assert deadlocks() == before
+
+      assert %{status: :revoked, invitee_id: nil} =
+               Communities.get_group_invitation!(ctx.invitation.id, actor: ctx.owner)
+
+      assert [%{id: id, status: :pending, role: :organizer}] =
+               Communities.group_invitations_for_actor!(actor: ctx.user)
+
+      assert id == bound.id
+
+      assert [%{payload: %{"invitation_id" => ^id}}] =
+               Notifications.list_for_user!(actor: ctx.user)
+
+      assert %{failure: 0} = Oban.drain_queue(queue: :notifications, with_safety: false)
+      assert_received {:email, %Swoosh.Email{subject: "Invitation to " <> _, to: [{_, ^address}]}}
+      refute_received {:email, %Swoosh.Email{subject: "Invitation to " <> _, to: [{_, ^address}]}}
+    end)
+  end
+
+  defp run_overlapping_workers(ctx) do
+    parent = self()
+
+    {:ok, waiter} =
+      Repo.transact(fn ->
+        assert :ok = EmailWorker.perform(%Oban.Job{args: %{"invitation_id" => ctx.invitation.id}})
+
+        waiter =
+          start_waiter(parent, fn ->
+            ConfirmedRecipientWorker.perform(%Oban.Job{
+              args: %{"user_id" => ctx.user.id, "email" => to_string(ctx.user.email)}
+            })
+          end)
+
+        assert_receive {:backend, pid}, 5_000
+        await_lock_wait(pid, System.monotonic_time(:millisecond) + 5_000)
+        {:ok, waiter}
+      end)
+
+    assert :ok = Task.await(waiter, 10_000)
+  end
+
+  defp deadlocks do
+    Repo.query!("SELECT pg_stat_clear_snapshot()")
+
+    %{rows: [[count]]} =
+      Repo.query!("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()")
+
+    count
   end
 
   defp pending_change(user) do

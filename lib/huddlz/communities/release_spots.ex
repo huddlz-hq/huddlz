@@ -24,9 +24,10 @@ defmodule Huddlz.Communities.ReleaseSpots do
   | Archive group | Group for update → archive and notify members |
   | Delete group permanently | Group for update → memberships by ID → huddlz by ID → cascade and notify members |
   | Invite by account or email | Look up the addressed account ID → inviter and candidate account rows `FOR SHARE` by ID → active group → resolve the confirmed recipient → expire matching expired pending invitations → insert invitation |
-  | Claim or accept invitation | Shared participant lifecycle locks → actor account `FOR SHARE` → active group → pending invitation `FOR UPDATE` → record link opening and bind if confirmed, or accept and grant membership |
+  | Claim invitation | Actor’s shared lifecycle lock → actor and original inviter `FOR SHARE` by ID → active group → pending invitation `FOR UPDATE` → record link opening and, if confirmed, lock any pending invitation already bound to the account and reconcile the offers |
+  | Accept invitation | Shared participant lifecycle locks → actor account `FOR SHARE` → active group → pending invitation `FOR UPDATE` → accept and grant membership if needed |
   | Decline, revoke or expire invitation | Actor account `FOR SHARE` when present → pending invitation `FOR UPDATE` → status update |
-  | Deliver invitation to account | Recipient account `FOR SHARE` → group `FOR NO KEY UPDATE` → invitation `FOR UPDATE` → bind and announce when eligible |
+  | Deliver invitation to account | Recipient and original inviter `FOR SHARE` by ID → group `FOR NO KEY UPDATE` → invitation `FOR UPDATE` → when binding, lock any existing bound pending invitation, reconcile offers and announce when eligible |
   | Join or add member | Shared participant lifecycle locks → active group → insert membership |
   | Create group | Creator’s shared lifecycle lock → insert group → insert owner membership |
   | Transfer ownership | Shared lifecycle locks for actor and both owners → update group → demote previous owner if present → promote new owner |

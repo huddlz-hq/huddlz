@@ -9,17 +9,20 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.LockAccounts do
   alias Huddlz.Accounts.User
 
   @impl true
-  def change(changeset, _opts, %{actor: actor}) do
-    Ash.Changeset.before_action(changeset, &lock(&1, actor), prepend?: true)
+  def change(changeset, opts, %{actor: actor}) do
+    Ash.Changeset.before_action(changeset, &lock(&1, actor, opts), prepend?: true)
   end
 
-  defp lock(changeset, actor) do
+  defp lock(changeset, actor, opts) do
     email = Ash.Changeset.get_argument(changeset, :email)
     invitee_id = Ash.Changeset.get_argument(changeset, :invitee_id)
+    # The original inviter is attribution on the retained offer, even after account closure.
+    inviter_id = if opts[:include_inviter?], do: changeset.data.inviter_id
 
     with {:ok, id} <- recipient_id(email, invitee_id),
-         {:ok, accounts} <- lock_accounts(actor, id) do
-      if Enum.any?(accounts, &User.deleted?/1) do
+         participants = [actor && actor.id, id],
+         {:ok, accounts} <- lock_accounts([inviter_id | participants]) do
+      if Enum.any?(accounts, &(&1.id in participants and User.deleted?(&1))) do
         Ash.Changeset.add_error(changeset, "Account unavailable")
       else
         Ash.Changeset.set_context(changeset, %{invitation_accounts: accounts})
@@ -41,8 +44,8 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.LockAccounts do
     end
   end
 
-  defp lock_accounts(actor, invitee_id) do
-    ids = Enum.reject([actor && actor.id, invitee_id], &is_nil/1)
+  defp lock_accounts(ids) do
+    ids = Enum.reject(ids, &is_nil/1)
 
     User
     |> Ash.Query.filter(id in ^ids)

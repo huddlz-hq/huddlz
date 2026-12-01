@@ -124,7 +124,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     update :claim do
       change Huddlz.Communities.Changes.RequireActiveGroup
-      change LockAccounts
+      change {LockAccounts, include_inviter?: true}
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       description "Bind an email invitation to its recipient before they respond."
       accept []
@@ -146,8 +146,14 @@ defmodule Huddlz.Communities.GroupInvitation do
 
       accept []
       require_atomic? false
+      change {LockAccounts, include_inviter?: true}
       change Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount
       change Announce
+    end
+
+    update :retain_invitation_offer do
+      description "Carry the winning offer onto the account’s existing invitation under the group lock."
+      accept [:role, :inviter_id, :expires_at]
     end
 
     read :mine do
@@ -267,7 +273,7 @@ defmodule Huddlz.Communities.GroupInvitation do
   end
 
   policies do
-    policy action(:destroy) do
+    policy action([:destroy, :retain_invitation_offer]) do
       forbid_if always()
     end
 

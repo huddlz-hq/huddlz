@@ -15,12 +15,18 @@ defmodule PrivateGroupInvitationSteps do
   end
 
   step "I submit a member invitation for {string}", %{args: [email]} = context do
-    session = context[:session] || context[:conn]
+    submit_invitation(context, email, "Member")
+  end
 
+  step "I submit an organizer invitation for {string}", %{args: [email]} = context do
+    submit_invitation(context, email, "Organizer")
+  end
+
+  defp submit_invitation(context, email, role) do
     session =
-      session
+      (context[:session] || context[:conn])
       |> fill_in("Email", with: email)
-      |> select("Group role", option: "Member")
+      |> select("Group role", option: role)
       |> click_button("Send invitation")
 
     Map.merge(context, %{session: session, conn: session})

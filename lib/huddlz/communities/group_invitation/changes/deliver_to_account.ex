@@ -20,6 +20,7 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount do
   alias Huddlz.Communities.Group
   alias Huddlz.Communities.GroupInvitation
   alias Huddlz.Communities.GroupInvitation.Changes.Announce
+  alias Huddlz.Communities.GroupInvitation.Changes.BindRecipient
 
   @impl true
   def change(changeset, _opts, %{actor: actor}) do
@@ -38,13 +39,14 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount do
   defp deliver(changeset, actor) do
     groups = Ash.Query.for_read(Group, :read_with_archived, %{}, authorize?: false)
 
-    with {:ok, account} <- lock(User, actor.id, "FOR SHARE"),
-         {:ok, group} <- lock(groups, changeset.data.group_id, "FOR NO KEY UPDATE"),
+    account = Enum.find(changeset.context.invitation_accounts, &(&1.id == actor.id))
+
+    with {:ok, group} <- lock(groups, changeset.data.group_id, "FOR NO KEY UPDATE"),
          {:ok, invitation} <- lock(GroupInvitation, changeset.data.id) do
       changeset = %{changeset | data: invitation}
 
       if reachable?(invitation, group, account),
-        do: changeset |> bind(account) |> announce(account),
+        do: deliver_pending(changeset, account),
         else: changeset
     else
       {:error, error} -> Ash.Changeset.add_error(changeset, error)
@@ -64,19 +66,14 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount do
 
   defp reachable?(_invitation, _group, _account), do: false
 
-  defp bind(%{data: %{invitee_id: nil, email: email}} = changeset, account) do
+  defp deliver_pending(%{data: %{invitee_id: nil, email: email}} = changeset, account) do
     if Ash.CiString.compare(email, account.email) == :eq,
-      do: Ash.Changeset.force_change_attribute(changeset, :invitee_id, account.id),
+      do: BindRecipient.bind(changeset, account),
       else: changeset
   end
 
-  defp bind(changeset, _account), do: changeset
+  defp deliver_pending(%{data: %{invitee_id: id, announced_at: nil}} = changeset, %User{id: id}),
+    do: Announce.mark(changeset)
 
-  defp announce(%{data: %{announced_at: nil}} = changeset, %User{id: id}) do
-    if Ash.Changeset.get_attribute(changeset, :invitee_id) == id,
-      do: Announce.mark(changeset),
-      else: changeset
-  end
-
-  defp announce(changeset, _account), do: changeset
+  defp deliver_pending(changeset, _account), do: changeset
 end

@@ -1,6 +1,20 @@
 defmodule Huddlz.Mailer do
   use Swoosh.Mailer, otp_app: :huddlz
 
+  # Providers can echo the submitted message in an error body. Oban records
+  # the returned reason on each failed attempt, including after a restart.
+  def deliver(email, config) do
+    case super(email, config) do
+      {:error, {status, _body}} when is_integer(status) -> {:error, {:mail_provider, status}}
+      {:error, reason} when is_atom(reason) -> {:error, reason}
+      {:error, %type{}} -> {:error, type}
+      {:error, _reason} -> {:error, :mail_delivery_failed}
+      success -> success
+    end
+  rescue
+    error -> {:error, error.__struct__}
+  end
+
   @doc """
   Default `{name, address}` tuple for outbound email senders.
 
