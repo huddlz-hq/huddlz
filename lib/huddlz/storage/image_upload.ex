@@ -39,7 +39,15 @@ defmodule Huddlz.Storage.ImageUpload do
   def handle_checkin(decoder, _from, decoder, state), do: {:ok, decoder, state}
 
   @impl NimblePool
-  def handle_checkout(:upload, _from, slot, state), do: {:ok, slot, slot, state}
+  def handle_checkout(:upload, _from, decoder, state) do
+    if Process.alive?(decoder.peer),
+      do: {:ok, decoder, decoder, state},
+      else: {:remove, :decoder_stopped, state}
+  end
+
+  @impl NimblePool
+  def handle_info({:EXIT, peer, _reason}, %Decoder{peer: peer}), do: {:remove, :decoder_stopped}
+  def handle_info(_message, decoder), do: {:ok, decoder}
 
   def allowed_extensions, do: @extensions
   def max_file_size, do: @max_file_size

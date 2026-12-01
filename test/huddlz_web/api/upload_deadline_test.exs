@@ -42,6 +42,19 @@ defmodule HuddlzWeb.Api.UploadDeadlineTest do
     assert_received {:write, path} when path == saved.thumbnail_path
   end
 
+  test "the next profile picture is saved when the idle decoder exits", %{conn: conn} do
+    actor = generate(user())
+    Mox.stub(Huddlz.MockStorage, :put, fn _source, path, _type -> {:ok, path} end)
+
+    peer =
+      NimblePool.checkout!(ImageUpload, :upload, fn _from, decoder -> {decoder.peer, decoder} end)
+
+    :ok = :peer.stop(peer)
+
+    assert %{"data" => %{"type" => "profile_picture"}} =
+             conn |> authenticated_conn(actor) |> upload() |> json_response(201)
+  end
+
   test "an upload waiting behind another picture receives a retry message", %{conn: conn} do
     actor = generate(user())
     conn = authenticated_conn(conn, actor)
