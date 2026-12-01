@@ -34,6 +34,9 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   @huddl_loads [
     :status,
+    :in_series,
+    :gallery_visible,
+    :viewer_organizes_group,
     :rsvp_count,
     :waitlist_count,
     :at_capacity,
@@ -322,7 +325,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
                 <button
                   :if={
                     @can_change_photos &&
-                      (photo.uploader_id == @current_user.id || @huddl.creator_id == @current_user.id)
+                      (photo.uploader_id == @current_user.id || @huddl.viewer_organizes_group)
                   }
                   type="button"
                   id={"delete-photo-#{photo.id}"}
@@ -710,7 +713,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
               <strong>{@huddl.title}</strong> will be permanently deleted. All RSVPs will be
               canceled, and everyone who RSVP'd will be notified.
             </p>
-            <p :if={@huddl.huddl_template_id} class="delete-confirm-series-note">
+            <p :if={@huddl.in_series} class="delete-confirm-series-note">
               This deletes only the selected occurrence. Other occurrences in the recurring
               series will remain.
             </p>
@@ -1521,7 +1524,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       Group.active?(huddl.group) && Communities.can_destroy_huddl?(user, huddl)
     )
     |> assign_turnout(huddl, user)
-    |> assign_gallery(huddl, user, attendance)
+    |> assign_gallery(huddl, user)
   end
 
   # The Hosted by card knows whether the viewer belongs to the group: a member
@@ -1691,24 +1694,16 @@ defmodule HuddlzWeb.HuddlLive.Show do
     "#{event_type_label(huddl.event_type)} · #{HuddlStatus.label(huddl.status)}"
   end
 
-  defp assign_gallery(socket, huddl, user, attendance) do
-    can_view_photos = can_view_photos?(huddl, user, attendance)
-
+  defp assign_gallery(socket, huddl, user) do
     can_change_photos =
-      can_view_photos && Group.active?(huddl.group) &&
+      huddl.gallery_visible && Group.active?(huddl.group) &&
         Communities.can_create_huddl_photo?(user, %{huddl_id: huddl.id})
 
     socket
-    |> assign(:can_view_photos, can_view_photos)
+    |> assign(:can_view_photos, huddl.gallery_visible)
     |> assign(:can_change_photos, can_change_photos)
-    |> load_photos(huddl, user, can_view_photos)
+    |> load_photos(huddl, user, huddl.gallery_visible)
   end
-
-  defp can_view_photos?(%{status: :completed} = huddl, %{id: user_id}, attendance) do
-    attendance == :attending || huddl.creator_id == user_id
-  end
-
-  defp can_view_photos?(_huddl, _user, _attendance), do: false
 
   defp load_photos(socket, huddl, user, true) do
     {:ok, photos} = Communities.list_huddl_photos(huddl.id, actor: user)

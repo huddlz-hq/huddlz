@@ -20,6 +20,7 @@ defmodule Huddlz.Social.Changes.Deliver do
   alias Huddlz.Communities.SocialConnection.Kind
   alias Huddlz.JobRecovery
   alias Huddlz.Notifications
+  alias Huddlz.Repo
   alias Huddlz.Social
   alias Huddlz.Social.{Post, Schedule}
 
@@ -31,19 +32,45 @@ defmodule Huddlz.Social.Changes.Deliver do
     Ash.Changeset.before_transaction(changeset, &reserve_handoff/1)
   end
 
+  @doc false
+  def give_up(%{data: %{occasion: :series} = post} = changeset, _context) do
+    # A failed delivery rolls back the claim on the ordinary announcement.
+    # Take the same lock and claim it again when recording the final outcome.
+    lock_connection(post.social_connection_id)
+
+    case resolve_announcement(post, load_huddl(post.huddl_id)) do
+      {:ok, resolved} ->
+        changeset
+        |> Ash.Changeset.force_change_attribute(:occasion, resolved.occasion)
+        |> Ash.Changeset.force_change_attribute(:state, :not_sent)
+
+      :already_planned ->
+        Ash.Changeset.force_change_attribute(changeset, :state, :skipped)
+    end
+  end
+
+  def give_up(changeset, _context),
+    do: Ash.Changeset.force_change_attribute(changeset, :state, :not_sent)
+
   # Reserve before opening the delivery transaction. A rollback after the
   # webhook was accepted must not make the post eligible for a second send.
   defp reserve_handoff(changeset) do
-    due_post =
-      SocialPost
-      |> Ash.Query.filter(id == ^changeset.data.id and state == :scheduled and due_at <= now())
+    {:ok, reserved} =
+      Repo.transact(fn ->
+        lock_connection(changeset.data.social_connection_id)
 
-    case Ash.bulk_update!(due_post, :give_up, %{}, authorize?: false, return_records?: true) do
-      %{records: [_post]} ->
-        prepare_delivery(changeset)
+        post =
+          SocialPost
+          |> Ash.Query.filter(id == ^changeset.data.id and state == :scheduled and due_at <= now())
+          |> Ash.Query.lock(:for_update)
+          |> Ash.read_one!(authorize?: false)
 
-      %{records: []} ->
-        changeset
+        if post, do: Ash.update(post, %{}, action: :give_up, authorize?: false), else: {:ok, nil}
+      end)
+
+    case reserved do
+      %{state: :not_sent} -> prepare_delivery(%{changeset | data: reserved})
+      _ -> changeset
     end
   end
 
@@ -69,12 +96,33 @@ defmodule Huddlz.Social.Changes.Deliver do
     connection = lock_connection(post.social_connection_id)
     huddl = load_huddl(post.huddl_id)
 
-    if sendable?(post, connection, huddl, now) do
+    with true <- sendable?(post, connection, huddl, now),
+         {:ok, post} <- resolve_announcement(post, huddl) do
       send_post(changeset, post, connection, huddl, now)
     else
-      Ash.Changeset.force_change_attribute(changeset, :state, :skipped)
+      _skip ->
+        Ash.Changeset.force_change_attribute(changeset, :state, :skipped)
     end
   end
+
+  # Claim the ordinary announcement's unique slot before contacting the
+  # provider. A concurrent schedule can therefore only conflict before send.
+  defp resolve_announcement(%{occasion: :series} = post, %{huddl_template: nil}) do
+    ordinary =
+      Ash.Query.filter(
+        SocialPost,
+        social_connection_id == ^post.social_connection_id and huddl_id == ^post.huddl_id and
+          occasion == :when_published
+      )
+
+    if Ash.exists?(ordinary, authorize?: false) do
+      :already_planned
+    else
+      {:ok, Ash.update!(post, %{}, action: :announce_one_off, authorize?: false)}
+    end
+  end
+
+  defp resolve_announcement(post, _huddl), do: {:ok, post}
 
   defp sendable?(post, connection, huddl, now) do
     connection.state == :posting and huddl != nil and

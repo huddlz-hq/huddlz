@@ -42,6 +42,7 @@ defmodule Huddlz.Notifications do
   alias Huddlz.Notifications.HuddlAccess
   alias Huddlz.Notifications.JobMail
   alias Huddlz.Notifications.Notification
+  alias Huddlz.Notifications.SeriesReference
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
   alias HuddlzWeb.Endpoint
@@ -221,10 +222,15 @@ defmodule Huddlz.Notifications do
   # `deliver/3` so that delivery happens off the request path with retry.
   @spec deliver_now(User.t(), atom(), map()) :: deliver_result()
   def deliver_now(user, trigger, payload \\ %{}, job \\ nil) do
-    entry = Triggers.fetch!(trigger)
-
-    if should_deliver?(user, trigger, entry) and eligible_for_payload?(user, trigger, payload) do
-      ensure_sender_implemented!(trigger, entry.sender)
+    # Check every huddl named when the message was queued, including dates that
+    # series resolution may remove from its calendar.
+    with true <- reachable?(user, trigger),
+         true <- HuddlAccess.readable?(payload, user),
+         [{actual, payload}] <- SeriesReference.resolve_many([{trigger, payload}], user),
+         entry = Triggers.fetch!(actual),
+         true <- should_deliver?(user, actual, entry),
+         true <- still_relevant?(user, actual, payload) do
+      ensure_sender_implemented!(actual, entry.sender)
       email = entry.sender.build(user, Attribution.resolve(payload))
 
       case JobMail.deliver(email, job) do
@@ -232,15 +238,8 @@ defmodule Huddlz.Notifications do
         other -> other
       end
     else
-      :skipped
+      _ -> :skipped
     end
-  end
-
-  # A queued notification can outlive the access it was raised with: a
-  # membership ends, a role changes, a huddl becomes members-only. Recheck on
-  # every attempt, including retries after a mail provider failure.
-  defp eligible_for_payload?(user, trigger, payload) do
-    HuddlAccess.readable?(payload, user) and still_relevant?(user, trigger, payload)
   end
 
   # Queued suggestions can also outlive membership or reminder changes, and a

@@ -123,6 +123,48 @@ defmodule Huddlz.Social.DeliveryTest do
     assert text =~ "is now #{now} (was #{was})."
   end
 
+  test "an existing ordinary announcement is delivered only once", context do
+    %{huddl: huddl, connection: connection} = context
+
+    for occasion <- [:series, :when_published] do
+      Ash.Seed.seed!(SocialPost, %{
+        social_connection_id: connection.id,
+        huddl_id: huddl.id,
+        occasion: occasion,
+        due_at: DateTime.utc_now() |> DateTime.truncate(:second),
+        state: :scheduled
+      })
+    end
+
+    AshOban.Test.schedule_and_run_triggers(SocialPost, drain_queues?: true)
+    assert_received {:social_post, _}
+    refute_received {:social_post, _}
+
+    assert [%{occasion: :when_published}] =
+             SocialPost |> Ash.Query.filter(state == :sent) |> Ash.read!(authorize?: false)
+  end
+
+  test "upcoming announcements reflect current membership", context do
+    %{huddl: huddl, connection: connection, owner: owner} = context
+
+    queued =
+      Ash.Seed.seed!(SocialPost, %{
+        social_connection_id: connection.id,
+        huddl_id: huddl.id,
+        occasion: :series,
+        due_at: DateTime.add(DateTime.utc_now(), 1, :hour),
+        state: :scheduled
+      })
+
+    assert [%{occasion: :when_published}] =
+             SocialPost
+             |> Ash.Query.for_read(:upcoming_for_group, %{group_id: huddl.group_id})
+             |> Ash.Query.filter(id == ^queued.id)
+             |> Ash.read!(actor: owner)
+
+    assert Ash.get!(SocialPost, queued.id, authorize?: false).occasion == :series
+  end
+
   defp morning_of(huddl) do
     SocialPost
     |> Ash.Query.filter(huddl_id == ^huddl.id and occasion == :morning_of)

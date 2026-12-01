@@ -353,6 +353,10 @@ defmodule Huddlz.Generator do
   Create a huddl with random data.
   """
   def huddl(opts \\ []) do
+    # Callers pass a keyword list or a map.
+    series = series_argument(opts[:huddl_template_id])
+    opts = Enum.reject(opts, &match?({:huddl_template_id, _}, &1))
+
     creator_id =
       opts[:creator_id] ||
         once(:default_creator_id, fn ->
@@ -408,16 +412,22 @@ defmodule Huddlz.Generator do
         event_type: :in_person,
         group_location_id: group_location_id,
         is_private: false,
-        huddl_template_id: nil,
         is_recurring: false,
         max_attendees: nil,
         copied_from_id: nil,
         draft: false
       ],
       overrides: opts,
+      private_arguments: series,
       actor: actor
     )
   end
+
+  # Which series a huddl belongs to is not an input to creating one; the
+  # series code names it privately. A fixture placed in an existing series
+  # does the same.
+  defp series_argument(nil), do: %{}
+  defp series_argument(template_id), do: %{series_template_id: template_id}
 
   @doc """
   Today's date in Eastern time, the zone every generated group and huddl uses.

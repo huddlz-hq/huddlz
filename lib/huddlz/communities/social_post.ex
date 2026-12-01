@@ -19,6 +19,7 @@ defmodule Huddlz.Communities.SocialPost do
     extensions: [AshOban, AshGraphql.Resource, AshJsonApi.Resource]
 
   alias Huddlz.Communities.SocialPost.Occasion
+  alias Huddlz.Social.Changes.Deliver
 
   @states [:scheduled, :sent, :not_sent, :skipped]
 
@@ -119,6 +120,8 @@ defmodule Huddlz.Communities.SocialPost do
                 limit: 50,
                 load: [:social_connection, huddl: [:group]]
               )
+
+      prepare after_action(&__MODULE__.resolve_upcoming/3)
     end
 
     read :recent_for_group do
@@ -148,7 +151,12 @@ defmodule Huddlz.Communities.SocialPost do
       require_atomic? false
       accept []
       atomic_upgrade? false
-      change Huddlz.Social.Changes.Deliver
+      change Deliver
+    end
+
+    update :announce_one_off do
+      accept []
+      change set_attribute(:occasion, :when_published)
     end
 
     update :skip do
@@ -160,7 +168,8 @@ defmodule Huddlz.Communities.SocialPost do
     update :give_up do
       description "Record that the post could not be sent after its retries"
       accept []
-      change set_attribute(:state, :not_sent)
+      require_atomic? false
+      change before_action(&Deliver.give_up/2)
     end
   end
 
@@ -236,6 +245,19 @@ defmodule Huddlz.Communities.SocialPost do
     identity :unique_occasion, [:social_connection_id, :huddl_id, :occasion] do
       where expr(occasion != :moved)
     end
+  end
+
+  @doc false
+  def resolve_upcoming(_query, posts, %{actor: actor}) do
+    series =
+      posts
+      |> Enum.filter(&(&1.occasion == :series))
+      |> Ash.load!([huddl: :in_series], actor: actor)
+      |> Map.new(fn post ->
+        {post.id, Occasion.current(post.occasion, match?(%{in_series: true}, post.huddl))}
+      end)
+
+    {:ok, Enum.map(posts, &%{&1 | occasion: Map.get(series, &1.id, &1.occasion)})}
   end
 
   @doc "Every state a post can be in."

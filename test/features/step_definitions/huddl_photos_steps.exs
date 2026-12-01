@@ -42,6 +42,98 @@ defmodule HuddlPhotosSteps do
     })
   end
 
+  step "I organized a public huddl that has since ended", context do
+    owner = generate(user())
+    me = generate(user())
+
+    {group, [membership]} =
+      generate_group_with_members(
+        owner: owner,
+        group: [is_public: true],
+        members: [%{user: me, role: :organizer}]
+      )
+
+    huddl = generate(past_huddl(group_id: group.id, creator_id: me.id))
+
+    Map.merge(context, %{
+      me: me,
+      created_owner: owner,
+      created_group: group,
+      my_membership: membership,
+      huddl: huddl,
+      gallery_path: "/groups/#{group.slug}/huddlz/#{huddl.id}"
+    })
+  end
+
+  step "an attendee shared a photo", context do
+    attendee = generate(user())
+    attended!(context.huddl, attendee)
+
+    Communities.create_huddl_photo!(
+      %{
+        filename: "friends.jpg",
+        content_type: "image/jpeg",
+        size_bytes: 1000,
+        storage_path: "/uploads/huddl_photos/#{context.huddl.id}/friends.jpg",
+        huddl_id: context.huddl.id
+      },
+      actor: attendee
+    )
+
+    context
+  end
+
+  step "I have since left the gallery's group", context do
+    Communities.leave_group!(context.my_membership, actor: context.me)
+    context
+  end
+
+  step "I open the completed huddl", context do
+    {:ok, gallery, _} = context.conn |> login(context.me) |> live(context.gallery_path)
+    Map.put(context, :gallery, gallery)
+  end
+
+  step "I held a confirmed RSVP for that huddl", context do
+    attended!(context.huddl, context.me)
+    context
+  end
+
+  step "I can share photos but cannot remove the attendee's photo", context do
+    assert has_element?(context.gallery, "button", "Browse photos")
+    assert has_element?(context.gallery, "[aria-label='View photo']")
+    refute has_element?(context.gallery, "[aria-label='Delete photo']")
+    context
+  end
+
+  step "the owner opens the completed huddl", context do
+    {:ok, gallery, _} = context.conn |> login(context.created_owner) |> live(context.gallery_path)
+    Map.put(context, :gallery, gallery)
+  end
+
+  step "the other organizer opens the completed huddl", context do
+    organizer = generate(user())
+
+    generate(
+      group_member(
+        group_id: context.created_group.id,
+        user_id: organizer.id,
+        role: :organizer,
+        actor: context.created_owner
+      )
+    )
+
+    {:ok, gallery, _} = context.conn |> login(organizer) |> live(context.gallery_path)
+    Map.put(context, :gallery, gallery)
+  end
+
+  step "they can share photos and remove the attendee's photo", context do
+    assert has_element?(context.gallery, "button", "Browse photos")
+    context.gallery |> element("[aria-label='Delete photo']") |> render_click()
+    context.gallery |> element("button", "Delete photo") |> render_click()
+    assert render(context.gallery) =~ "No photos yet"
+    context
+  end
+
   step "the creator opens the gallery with an unconfirmed address", context do
     creator = Ash.Seed.update!(context.owner, %{confirmed_at: nil})
     {:ok, gallery, _} = context.conn |> login(creator) |> live(context.gallery_path)
