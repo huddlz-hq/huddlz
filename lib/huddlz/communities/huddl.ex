@@ -350,7 +350,13 @@ defmodule Huddlz.Communities.Huddl do
       validate Huddlz.Communities.Huddl.Validations.SeriesTemplateMatchesGroup
       change set_attribute(:huddl_template_id, arg(:series_template_id), set_when_nil?: false)
       change Huddlz.Communities.Huddl.Changes.SetCreatorToActor
-      change Huddlz.Communities.Huddl.Changes.AddCreatorAsAttendee
+
+      # Starting a series reserves the creator's spot on the first date.
+      # Later dates inherit authorship. Everyone RSVPs for themselves.
+      change Huddlz.Communities.Huddl.Changes.AddCreatorAsAttendee do
+        where argument_equals(:series_template_id, nil)
+      end
+
       change Huddlz.Communities.Huddl.Changes.DefaultTimeZoneFromGroup
       change Huddlz.Communities.Huddl.Changes.ApplySavedLocation
       change Huddlz.Communities.Huddl.Changes.CalculateDateTimeFromInputs

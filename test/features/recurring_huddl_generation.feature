@@ -21,6 +21,14 @@ Feature: Reliable recurring huddl generation
     When its recurring occurrences are generated
     Then every occurrence should have a capacity of 3
 
+  Scenario: A former organizer has no spot on newly scheduled dates
+    Given an organizer created a weekly series in a private group
+    And the series creator left the group
+    When its recurring occurrences are generated
+    Then two future occurrences should exist
+    When the group owner RSVPs to both dates
+    Then the former organizer is absent from both guest lists
+
   Scenario: Retrying recurring generation does not duplicate occurrences
     Given a weekly recurring huddl
     When its recurring occurrences are generated twice
