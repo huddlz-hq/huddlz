@@ -201,6 +201,16 @@ Feature: Password Authentication
     When I visit "/reset/invalid-token-here"
     Then I should see "This password reset link is invalid or has expired"
 
+  Scenario Outline: Password reset requires a link issued for resetting a password
+    When I open a password reset link containing my "<purpose>" token
+    Then I should see "This password reset link is invalid or has expired"
+    And I should not see "Set a new password"
+
+    Examples:
+      | purpose            |
+      | sign-in            |
+      | email confirmation |
+
   Scenario: User can access authentication pages
     Given I am on the sign-in page
     Then I should see the password sign-in form
