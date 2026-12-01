@@ -41,13 +41,38 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
     end
   end
 
-  for mailer <- [LeakingMailer, RaisingMailer] do
-    test "a failed send through #{inspect(mailer)} leaves the link out of the job and the log" do
+  defmodule ThrowingMailer do
+    @moduledoc false
+    use Swoosh.Adapter
+
+    @impl true
+    def deliver(email, config) do
+      send(config[:probe], {:refused, email})
+      throw({:rejected, email.html_body})
+    end
+  end
+
+  defmodule ExitingMailer do
+    @moduledoc false
+    use Swoosh.Adapter
+
+    # What a mailer that hands the message to another process does when that
+    # process does not answer: the exit carries the call, message and all.
+    @impl true
+    def deliver(email, config) do
+      send(config[:probe], {:refused, email})
+      exit({:timeout, {GenServer, :call, [self(), {:deliver, email}, 5000]}})
+    end
+  end
+
+  for mailer <- [LeakingMailer, RaisingMailer, ThrowingMailer, ExitingMailer] do
+    test "a failed send through #{inspect(mailer)} leaves the link out of the job, the log and the queue's reports" do
       user = generate(user_with_password(password: "Password123!"))
       address = to_string(user.email)
       configured = Application.get_env(:huddlz, Huddlz.Mailer)
       on_exit(fn -> Application.put_env(:huddlz, Huddlz.Mailer, configured) end)
       request_reset(address)
+      report_job_failures()
 
       Application.put_env(:huddlz, Huddlz.Mailer, adapter: unquote(mailer), probe: self())
 
@@ -59,13 +84,41 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
       assert_received {:refused, refused}
       token = link_token(refused)
 
-      %{rows: rows} =
-        Huddlz.Repo.query!("SELECT args::text, meta::text, errors::text FROM oban_jobs")
-
-      refute Enum.any?(List.flatten(rows), &(&1 =~ token))
+      assert_received {:job_failure, reported}
+      refute reported =~ token
+      refute job_record() =~ token
+      assert job_record() =~ "reset_mail_not_sent"
       refute log =~ token
       assert log =~ "A password reset email was not sent"
     end
+  end
+
+  test "a link that cannot be put on record fails the same way, and is mailed on a later attempt" do
+    user = generate(user_with_password(password: "Password123!"))
+    address = to_string(user.email)
+    request_reset(address)
+    report_job_failures()
+    refuse_to_note_links()
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert %{failure: 1, success: 0} = Oban.drain_queue(queue: :notifications)
+      end)
+
+    # The database's own words say which link it was; none of them are kept.
+    assert_received {:job_failure, reported}
+    refute reported =~ "cannot note"
+    refute job_record() =~ "cannot note"
+    assert job_record() =~ "reset_mail_not_sent"
+    refute log =~ "cannot note"
+    assert log =~ "A password reset email was not sent"
+    assert [0] = stored_links(user)
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+
+    Huddlz.Repo.query!("DROP TRIGGER refuse_to_note_links ON oban_jobs")
+    assert %{success: 1} = Oban.drain_queue(queue: :notifications, with_scheduled: true)
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = mailed}
+    assert {:ok, _} = reset_password(link_token(mailed))
   end
 
   test "a retry ends its own earlier link and leaves another request's link working" do
@@ -252,6 +305,62 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
     moved = Accounts.get_user!(user.id)
     assert to_string(moved.email) == replacement
     moved
+  end
+
+  # Everything the queue reports about a job that failed, as text.
+  defp report_job_failures do
+    handler = "reset-delivery-failures-#{System.unique_integer([:positive])}"
+    probe = self()
+
+    :telemetry.attach(
+      handler,
+      [:oban, :job, :exception],
+      fn _event, measurements, metadata, _config ->
+        send(probe, {:job_failure, everything({measurements, metadata})})
+      end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+  end
+
+  # Everything stored with the delivery jobs, as text.
+  defp job_record do
+    %{rows: rows} =
+      Huddlz.Repo.query!(
+        "SELECT args::text, meta::text, errors::text FROM oban_jobs WHERE worker = $1",
+        [inspect(PasswordResetDelivery)]
+      )
+
+    everything(rows)
+  end
+
+  defp everything(term), do: inspect(term, limit: :infinity, printable_limit: :infinity)
+
+  # The step after a link is stored, noting it on the job, fails. The
+  # trigger lives in the test's transaction and goes with it.
+  defp refuse_to_note_links do
+    Huddlz.Repo.query!("""
+    CREATE FUNCTION pg_temp.refuse_to_note_links() RETURNS trigger AS $$
+    BEGIN
+      RAISE EXCEPTION 'cannot note %', NEW.meta;
+    END
+    $$ LANGUAGE plpgsql
+    """)
+
+    Huddlz.Repo.query!("""
+    CREATE TRIGGER refuse_to_note_links BEFORE UPDATE OF meta ON oban_jobs
+    FOR EACH ROW WHEN (NEW.meta ? 'link' AND NEW.meta IS DISTINCT FROM OLD.meta)
+    EXECUTE FUNCTION pg_temp.refuse_to_note_links()
+    """)
+  end
+
+  defp stored_links(user) do
+    Huddlz.Repo.query!(
+      "SELECT count(*) FROM tokens WHERE subject = $1 AND purpose = 'password_reset'",
+      ["user?id=" <> user.id]
+    ).rows
+    |> List.flatten()
   end
 
   defp request_reset(address) do

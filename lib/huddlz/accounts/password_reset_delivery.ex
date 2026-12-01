@@ -26,9 +26,12 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   attempt's mail got through, one request leaves one working link, and the
   links other requests delivered are left alone.
 
-  Whatever goes wrong in the send is recorded as one fixed reason. A
-  mailer's own error can quote the message it was given, and the message
-  holds the link.
+  Whatever goes wrong in an attempt is recorded as one fixed reason: an
+  error returned, an exception, a throw or an exit, from storing the link
+  or from sending it. The failure itself is not kept anywhere, since it can
+  quote what it was given: a mailer's error can hold the message, and the
+  message holds the link. The log line names only what kind of failure it
+  was.
 
   The request's action context is not carried over: it belongs to the
   request, which has ended by the time the mail is sent.
@@ -45,7 +48,15 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   def perform(%Oban.Job{} = job), do: deliver(job, Info.strategy!(User, :password))
 
   @doc false
-  def deliver(%Oban.Job{args: %{"user_id" => user_id, "email" => email} = args} = job, strategy) do
+  def deliver(%Oban.Job{} = job, strategy) do
+    attempt(job, strategy)
+  rescue
+    exception -> failed(exception.__struct__)
+  catch
+    kind, _reason -> failed(kind)
+  end
+
+  defp attempt(%Oban.Job{args: %{"user_id" => user_id, "email" => email} = args} = job, strategy) do
     tenant = args["tenant"]
 
     opts = [
@@ -58,14 +69,14 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
     case PasswordReset.issue(user_id, email, opts) do
       {:ok, {%User{} = user, token}} ->
         with :ok <- send_link(strategy, user, token, tenant) do
-          PasswordReset.spend_request(user, args["ticket"])
+          spend(user, args["ticket"])
         end
 
       {:ok, nil} ->
         :ok
 
-      {:error, error} ->
-        {:error, error}
+      {:error, _error} ->
+        failed(:not_issued)
     end
   end
 
@@ -82,14 +93,30 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
     {sender, send_opts} = strategy.resettable.sender
 
     case sender.send(user, token, Keyword.put(send_opts, :tenant, tenant)) do
-      {:error, _reason} -> not_sent(:refused)
+      {:error, _reason} -> failed(:refused)
       _sent -> :ok
     end
-  rescue
-    exception -> not_sent(exception.__struct__)
   end
 
-  defp not_sent(kind) do
+  # The mail is out, so the delivery is done whether or not this works:
+  # failing here would only mail a second link.
+  defp spend(user, ticket) do
+    PasswordReset.spend_request(user, ticket)
+  rescue
+    exception -> unspent(exception.__struct__)
+  catch
+    kind, _reason -> unspent(kind)
+  end
+
+  defp unspent(kind) do
+    Logger.warning("A mailed password reset request was not marked as spent (#{inspect(kind)})")
+    :ok
+  end
+
+  # The one thing recorded about a failed attempt, and the one line logged.
+  # `kind` is an exception's module, `:throw`, `:exit`, or a word of ours:
+  # never the reason itself, which can hold the link or the whole message.
+  defp failed(kind) do
     Logger.warning("A password reset email was not sent (#{inspect(kind)}); it will be retried")
     {:error, :reset_mail_not_sent}
   end
