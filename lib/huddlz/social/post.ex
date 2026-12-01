@@ -50,6 +50,21 @@ defmodule Huddlz.Social.Post do
   @spec text(huddl(), [option()]) :: String.t()
   def text(huddl, opts), do: huddl |> lines(opts) |> Enum.join("\n")
 
+  @doc """
+  The post as its words and its link apart: `{body, link}`, with a nil link
+  when the post carries none. A place is sent the two separately, so the
+  words can be made plain text for it without touching the link.
+  """
+  @spec parts(huddl(), [option()]) :: {String.t(), String.t() | nil}
+  def parts(huddl, opts) do
+    link = opts[:link]
+    lines = lines(huddl, opts)
+
+    if is_binary(link) and List.last(lines) == link,
+      do: {lines |> Enum.drop(-1) |> Enum.join("\n"), link},
+      else: {Enum.join(lines, "\n"), nil}
+  end
+
   @doc "The parts of the post in order, skipping any the huddl has no use for."
   @spec lines(huddl(), [option()]) :: [String.t()]
   def lines(huddl, opts) do
