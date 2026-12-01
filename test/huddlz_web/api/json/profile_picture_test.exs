@@ -30,6 +30,42 @@ defmodule HuddlzWeb.Api.Json.ProfilePictureTest do
   end
 
   describe "POST /api/json/profile_pictures/upload" do
+    test "stores both files before checking out the database connection for the record", %{
+      conn: conn
+    } do
+      owner = generate(user())
+      parent = self()
+
+      Mox.stub(Huddlz.MockStorage, :put, fn _source, path, _type ->
+        send(parent, {:put, path, Huddlz.Repo.checked_out?()})
+        {:ok, path}
+      end)
+
+      response =
+        multipart_post(
+          authenticated_conn(conn, owner),
+          "/api/json/profile_pictures/upload",
+          %{"file" => "the_file"},
+          type: "profile_picture",
+          file: %{
+            part_name: "the_file",
+            path: @fixture,
+            filename: "avatar.jpg",
+            content_type: "image/jpeg"
+          }
+        )
+
+      assert %{
+               "data" => %{
+                 "attributes" => %{"storage_path" => original, "thumbnail_path" => thumbnail}
+               }
+             } =
+               json_response(response, 201)
+
+      assert_received {:put, ^original, false}
+      assert_received {:put, ^thumbnail, false}
+    end
+
     test "route is registered and reachable", %{conn: conn} do
       target = generate(user())
 

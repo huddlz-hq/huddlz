@@ -28,7 +28,7 @@ defmodule Huddlz.Storage.Changes.PersistUpload do
     parent_arg = Keyword.fetch!(opts, :parent_arg)
     file_arg = Keyword.get(opts, :file_arg, :file)
 
-    Ash.Changeset.before_action(changeset, fn cs ->
+    Ash.Changeset.before_transaction(changeset, fn cs ->
       upload = Ash.Changeset.get_argument(cs, file_arg)
       parent_id = resolve_parent_id(cs, parent_arg)
 
