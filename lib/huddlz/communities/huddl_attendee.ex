@@ -308,6 +308,8 @@ defmodule Huddlz.Communities.HuddlAttendee do
 
     calculate :picture_url, :string, Huddlz.Communities.HuddlAttendee.Calculations.PictureUrl do
       public? true
+      sortable? false
+      filterable? false
       description "The person's current profile picture, when they have one"
     end
   end

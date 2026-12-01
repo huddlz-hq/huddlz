@@ -56,10 +56,14 @@ defmodule Huddlz.Notifications.Senders.HuddlUpdated do
     |> maybe_attach_calendar(payload)
   end
 
+  defp calendar_aside(%{"attach_calendar" => false}), do: nil
+
   defp calendar_aside(%{"ends_at_iso" => ends_at}) when is_binary(ends_at),
     do: "An updated calendar event is attached."
 
   defp calendar_aside(_), do: nil
+
+  defp maybe_attach_calendar(email, %{"attach_calendar" => false}), do: email
 
   defp maybe_attach_calendar(
          email,

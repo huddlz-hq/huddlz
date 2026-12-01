@@ -39,8 +39,8 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
 
     case huddl.huddl_template do
       nil ->
-        # Not part of a series; nothing to reconcile.
-        {:ok, huddl}
+        # Membership can change between form validation and the accepted update.
+        NotifyMeaningfulUpdate.notify_one(changeset, huddl, changed_fields)
 
       huddl_template ->
         changed_fields =
@@ -145,6 +145,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
       payload =
         target
         |> NotifyMeaningfulUpdate.payload(huddl.group, changed_fields)
+        |> Map.put("series_id", huddl.huddl_template_id)
         |> Map.put("calendar_huddlz", calendar_huddlz)
 
       {user_id, payload}

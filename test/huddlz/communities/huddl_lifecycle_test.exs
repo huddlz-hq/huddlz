@@ -181,6 +181,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
     template =
       HuddlTemplate
       |> Ash.Changeset.for_create(:create, %{
+        group_id: context.group.id,
         frequency: :weekly,
         repeat_until: Date.add(Date.utc_today(), 30),
         starts_at_local: NaiveDateTime.new!(Date.add(Date.utc_today(), 2), ~T[14:00:00]),

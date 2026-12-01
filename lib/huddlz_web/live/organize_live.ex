@@ -977,7 +977,7 @@ defmodule HuddlzWeb.OrganizeLive do
       id={"organize-huddl-#{@huddl.id}"}
       class="org-huddl"
       data-status={@huddl.status}
-      data-series={@huddl.huddl_template_id}
+      data-series={@huddl.huddl_template && @huddl.huddl_template.id}
     >
       <.organizer_thumb huddl={@huddl} group={@group} />
       <div class="org-huddl-body">

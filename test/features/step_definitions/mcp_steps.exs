@@ -40,6 +40,8 @@ defmodule McpSteps do
           %{latitude: 200},
           %{latitude: 30},
           %{user_id: context.mcp_member.id},
+          %{sort: "title"},
+          %{filter: %{title: "Evening yoga"}},
           %{starts_before: "tomorrow"},
           %{starts_at_or_after: "2030-01-02T00:00:00Z", starts_before: "2030-01-01T00:00:00Z"}
         ] do

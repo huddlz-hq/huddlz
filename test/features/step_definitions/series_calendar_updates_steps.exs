@@ -256,6 +256,61 @@ defmodule SeriesCalendarUpdatesSteps do
     context
   end
 
+  step "the organizer renames the series and one date becomes a one-off before delivery",
+       context do
+    [{_, _}, {_, [detached]}] = context.holdings
+
+    Communities.update_huddl!(
+      context.source,
+      %{
+        edit_type: "all",
+        title: "Renamed meetup",
+        repeat_until: ~D[2030-11-18],
+        frequency: "weekly"
+      },
+      actor: context.owner
+    )
+
+    # Jobs from the previous release identify the target and group but do not
+    # include the series id. Exercise the stored payload in that format.
+    Huddlz.Repo.query!("""
+    UPDATE oban_jobs SET args = args #- '{payload,series_id}'
+    WHERE args->>'trigger' = 'huddl_series_updated'
+    """)
+
+    Ash.Seed.update!(detached, %{huddl_template_id: nil})
+    Oban.drain_queue(queue: :notifications)
+    Map.put(context, :updated_emails, emails())
+  end
+
+  step "each attendee hears the update for their huddl with only the matching calendar entries",
+       context do
+    [{alice, [first, second, detached]}, {bob, [detached]}] = context.holdings
+    alice_mail = email_for(context.updated_emails, alice)
+    assert alice_mail.subject == "Recurring series updated: Renamed meetup"
+
+    assert Enum.sort(Enum.map(alice_mail.attachments, & &1.filename)) ==
+             Enum.sort(Enum.map([first, second], &"huddl-#{&1.id}.ics"))
+
+    bob_mail = email_for(context.updated_emails, bob)
+    assert bob_mail.subject == "Updated: Renamed meetup"
+    assert [calendar] = bob_mail.attachments
+    assert calendar.data =~ detached.id
+    context
+  end
+
+  step "the attendee of the one-off sees an ordinary huddl update in their inbox", context do
+    [_, {bob, _}] = context.holdings
+
+    context.conn
+    |> login(bob)
+    |> visit("/notifications")
+    |> assert_has(".row-title", text: "Updated: Renamed meetup")
+    |> refute_has(".row-title", text: "Series updated: Renamed meetup")
+
+    context
+  end
+
   defp email_for(emails, attendee) do
     assert [email] = Enum.filter(emails, &(&1.to == [{"", to_string(attendee.email)}]))
     email

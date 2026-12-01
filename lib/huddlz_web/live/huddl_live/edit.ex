@@ -39,8 +39,10 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
   # `?edit_type=all` opens a recurring huddl on "Whole series", the way the
   # organizer's series entry links here.
-  defp preset_edit_type(%{assigns: %{huddl: %{huddl_template_id: id}}} = socket, "all")
-       when not is_nil(id),
+  defp preset_edit_type(
+         %{assigns: %{huddl: %{huddl_template: %HuddlTemplate{}}}} = socket,
+         "all"
+       ),
        do: apply_edit_type(socket, "all")
 
   defp preset_edit_type(socket, _edit_type), do: socket
@@ -131,16 +133,14 @@ defmodule HuddlzWeb.HuddlLive.Edit do
     |> assign(:form, to_form(form))
   end
 
-  defp maybe_add_recurring_params(params, huddl) do
-    if huddl.huddl_template_id do
-      Map.merge(params, %{
-        "repeat_until" => huddl.huddl_template.repeat_until,
-        "frequency" => huddl.huddl_template |> HuddlTemplate.cadence() |> to_string()
-      })
-    else
-      params
-    end
+  defp maybe_add_recurring_params(params, %{huddl_template: %HuddlTemplate{} = series}) do
+    Map.merge(params, %{
+      "repeat_until" => series.repeat_until,
+      "frequency" => series |> HuddlTemplate.cadence() |> to_string()
+    })
   end
+
+  defp maybe_add_recurring_params(params, _one_off), do: params
 
   @impl true
   def handle_async(:prepare_cover, result, socket) do
@@ -168,7 +168,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
       </div>
 
       <.form for={@form} id="huddl-form" phx-change="validate" phx-submit="save">
-        <%= if @huddl.huddl_template_id do %>
+        <%= if @huddl.huddl_template do %>
           <div class="panel">
             <div class="edit-scope-row">
               <%= case edit_type_value(@form) do %>
@@ -245,7 +245,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
           selected_location={@selected_location}
         >
           <:recurring_controls>
-            <%= if @huddl.huddl_template_id && edit_type_value(@form) == "all" do %>
+            <%= if @huddl.huddl_template && edit_type_value(@form) == "all" do %>
               <div class="form-row form-row-inline">
                 <div class="form-col-md">
                   <.select
