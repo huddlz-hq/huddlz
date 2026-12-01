@@ -1,5 +1,16 @@
 @async @database @conn @huddl_photos
 Feature: Shared memories after a huddl
+  @picture_access
+  Scenario: A private gallery photograph follows the viewer's current access
+    Given I attend a finished private huddl with a shared photograph
+    When I open the photograph and its small preview
+    Then I receive both images for my private use
+    When the owner removes me from the group
+    Then my saved photograph links are unavailable
+    And visitors outside the group cannot open the photograph
+    When the owner removes the photograph
+    Then the owner's saved photograph links are unavailable
+
   Scenario: A creator awaiting email confirmation can browse shared photos
     Given a completed huddl with two shared photos
     When the creator opens the gallery with an unconfirmed address

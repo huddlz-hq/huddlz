@@ -15,7 +15,7 @@ defmodule HuddlzWeb.ErrorContext do
 
   alias AshAuthentication.Phoenix.Plug, as: AuthenticationPlug
 
-  @non_browser_roots ~w(api gql mcp ws)
+  @non_browser_roots ~w(api gql mcp ws uploads)
 
   @spec init(keyword()) :: keyword()
   def init(opts), do: opts

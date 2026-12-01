@@ -405,7 +405,7 @@ defmodule CopyHuddlSteps do
       Local.delete(image.thumbnail_path)
     end)
 
-    expected_cover = served_cover(url)
+    expected_cover = served_cover(url, context.conn)
     Map.merge(context, %{session: session, replacement_cover: expected_cover})
   end
 
@@ -461,11 +461,10 @@ defmodule CopyHuddlSteps do
     assert served_cover(huddl.current_image_url) == File.read!("test/fixtures/test_image.jpg")
   end
 
-  defp served_cover(url) do
-    conn =
-      Phoenix.ConnTest.dispatch(Phoenix.ConnTest.build_conn(), HuddlzWeb.Endpoint, :get, url, nil)
-
-    Phoenix.ConnTest.response(conn, 200)
+  defp served_cover(url, conn \\ Phoenix.ConnTest.build_conn()) do
+    conn
+    |> Phoenix.ConnTest.dispatch(HuddlzWeb.Endpoint, :get, url, nil)
+    |> Phoenix.ConnTest.response(200)
   end
 
   step "the new huddl has no cover image", context do

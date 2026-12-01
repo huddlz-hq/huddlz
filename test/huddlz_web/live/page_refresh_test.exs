@@ -39,12 +39,12 @@ defmodule HuddlzWeb.PageRefreshTest do
     assert_redirect(view, "/discover?scope=groups")
   end
 
-  test "a private huddl sends a visitor back to its group", ctx do
+  test "a private huddl sends a visitor back to discovery", ctx do
     huddl = generate(huddl(group_id: ctx.group.id, actor: ctx.owner, is_private: false))
     {:ok, view, _} = live(build_conn(), "/groups/#{ctx.group.slug}/huddlz/#{huddl.id}")
     Ash.Seed.update!(huddl, %{is_private: true})
     send(view.pid, {:huddl_changed, huddl.id})
-    assert_redirect(view, "/groups/#{ctx.group.slug}")
+    assert_redirect(view, "/discover")
   end
 
   test "an invitation stays open when its current status cannot be checked", ctx do

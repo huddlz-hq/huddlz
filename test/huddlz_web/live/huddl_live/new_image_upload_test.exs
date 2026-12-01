@@ -10,6 +10,7 @@ defmodule HuddlzWeb.HuddlLive.NewImageUploadTest do
 
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.HuddlCoverImage
+  alias Vix.Vips.Operation
 
   require Ash.Query
 
@@ -103,6 +104,41 @@ defmodule HuddlzWeb.HuddlLive.NewImageUploadTest do
         |> Ash.count!(authorize?: false)
 
       assert pending_count >= 1
+    end
+
+    test "a cover that cannot be written within the size limit is refused in the slot", %{
+      conn: conn,
+      owner: owner,
+      group: group
+    } do
+      # Noise as large as a stored picture may be. Written as PNG, which is lossless
+      # and has no lower quality to fall back to, it is far over the limit.
+      bands =
+        for _band <- 1..3 do
+          {:ok, noise} = Operation.gaussnoise(2560, 2560, sigma: 70.0, mean: 128.0)
+          {:ok, bytes} = Operation.cast(noise, :VIPS_FORMAT_UCHAR)
+          bytes
+        end
+
+      picture = Image.write!(Image.join_bands!(bands), :memory, suffix: ".jpg", quality: 60)
+      assert byte_size(picture) < 5_000_000
+
+      {:ok, view, _html} =
+        conn
+        |> login(owner)
+        |> live(~p"/groups/#{group.slug}/huddlz/new")
+
+      file_input(view, "#huddl-form", :huddl_cover_image, [
+        %{name: "outgrows.png", content: picture, type: "image/png"}
+      ])
+      |> render_upload("outgrows.png")
+      |> then(fn _ -> render_async(view, 30_000) end)
+
+      assert has_element?(view, ".cover-slot-error", "Image must be 5 MB or smaller.")
+
+      assert HuddlCoverImage
+             |> Ash.Query.filter(is_nil(huddl_id) and uploaded_by_id == ^owner.id)
+             |> Ash.count!(authorize?: false) == 0
     end
 
     test "form submit assigns pending image to new huddl", %{

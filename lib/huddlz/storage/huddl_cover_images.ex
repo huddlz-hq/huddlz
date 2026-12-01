@@ -7,7 +7,6 @@ defmodule Huddlz.Storage.HuddlCoverImages do
   in card layouts and hero sections.
   """
 
-  alias Huddlz.ImageProcessing
   alias Huddlz.Storage
   alias Huddlz.Storage.ImageUpload
 
@@ -30,7 +29,7 @@ defmodule Huddlz.Storage.HuddlCoverImages do
       original_filename,
       content_type,
       generate_path(huddl_id, original_filename),
-      &ImageProcessing.create_banner_thumbnail/1
+      :banner
     )
   end
 
@@ -50,7 +49,7 @@ defmodule Huddlz.Storage.HuddlCoverImages do
       original_filename,
       content_type,
       generate_pending_path(original_filename),
-      &ImageProcessing.create_banner_thumbnail/1
+      :banner
     )
   end
 
@@ -61,7 +60,8 @@ defmodule Huddlz.Storage.HuddlCoverImages do
   fails, any destination file already written is removed.
   """
   def duplicate(image, huddl_id) do
-    storage_path = generate_path(huddl_id, image.filename)
+    # The stored extension names the format written, which the filename may not.
+    storage_path = generate_path(huddl_id, image.storage_path)
     thumbnail_path = duplicate_thumbnail_path(image, storage_path)
 
     with {:ok, _path} <- Storage.copy(image.storage_path, storage_path, image.content_type),
@@ -92,7 +92,7 @@ defmodule Huddlz.Storage.HuddlCoverImages do
   def delete(nil), do: :ok
 
   @doc """
-  Get the public URL for a huddl image path.
+  Get the application URL for a huddl image path.
   """
   def url(nil), do: nil
   def url(path), do: Storage.url(path)

@@ -41,7 +41,7 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
       search_query ->
         Ash.Query.filter(
           query,
-          contains(title, ^search_query) or contains(description, ^search_query)
+          contains(title, ^search_query) or contains(searchable_description, ^search_query)
         )
     end
   end
@@ -121,14 +121,15 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
 
       Ash.Query.filter(
         query,
-        fragment(
-          "ST_DWithin(ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)",
-          longitude,
-          latitude,
-          ^lng,
-          ^lat,
-          ^distance_meters
-        )
+        has_readable_group and
+          fragment(
+            "ST_DWithin(ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)",
+            longitude,
+            latitude,
+            ^lng,
+            ^lat,
+            ^distance_meters
+          )
       )
     else
       query

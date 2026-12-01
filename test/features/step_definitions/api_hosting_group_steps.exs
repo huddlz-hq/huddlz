@@ -65,6 +65,46 @@ defmodule ApiHostingGroupSteps do
     context
   end
 
+  step "I request the cancelled huddl's meeting details through {string}", %{args: [api]} = ctx do
+    %{conn: conn, hosted_huddl: huddl} = ctx
+
+    details =
+      case api do
+        "GraphQL" ->
+          query = """
+          query MeetingDetails($id: ID!) {
+            getHuddl(id: $id) { title startsAt status description physicalLocation }
+          }
+          """
+
+          conn
+          |> HuddlzWeb.ApiCase.gql_post(query, %{"id" => huddl.id})
+          |> Phoenix.ConnTest.json_response(200)
+          |> get_in(["data", "getHuddl"])
+
+        "JSON:API" ->
+          conn
+          |> Phoenix.ConnTest.dispatch(HuddlzWeb.Endpoint, :get, "/api/json/huddlz/#{huddl.id}")
+          |> Phoenix.ConnTest.json_response(200)
+          |> get_in(["data", "attributes"])
+      end
+
+    Map.put(ctx, :meeting_details, details)
+  end
+
+  step "I can recognise the cancellation without its description or meeting address", ctx do
+    details = ctx.meeting_details
+    assert details["title"] == ctx.hosted_huddl.title
+    assert String.downcase(details["status"]) == "cancelled"
+
+    assert (details["startsAt"] || details["starts_at"]) ==
+             DateTime.to_iso8601(ctx.hosted_huddl.starts_at)
+
+    assert is_nil(details["description"])
+    assert is_nil(details["physicalLocation"] || details["physical_location"])
+    ctx
+  end
+
   step "I am requesting the host as {string}", %{args: [viewer]} = context do
     Map.put(context, :conn, outsider_conn(viewer))
   end

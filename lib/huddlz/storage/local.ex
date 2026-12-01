@@ -1,7 +1,7 @@
 defmodule Huddlz.Storage.Local do
   @moduledoc """
   Local filesystem storage adapter for development and testing.
-  Stores files in priv/static/ and serves via Plug.Static.
+  Keeps existing files in priv/static/uploads for the authorized picture route.
 
   Paths are expected to start with /uploads/ (e.g., /uploads/profile_pictures/...)
   """
@@ -40,6 +40,9 @@ defmodule Huddlz.Storage.Local do
       {:error, reason} -> {:error, reason}
     end
   end
+
+  @impl true
+  def read(path), do: File.read(full_path(path))
 
   @impl true
   def url(storage_path) do
