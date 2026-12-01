@@ -13,6 +13,15 @@ defmodule Huddlz.ImageUploadTest do
   alias Vix.Vips.MutableImage
   alias Vix.Vips.Operation
 
+  @entry_points [
+    {ProfilePictures, :store, ["owner"]},
+    {GroupImages, :store, ["owner"]},
+    {GroupImages, :store_pending, []},
+    {HuddlCoverImages, :store, ["owner"]},
+    {HuddlCoverImages, :store_pending, []},
+    {HuddlPhotos, :store, ["owner"]}
+  ]
+
   for {storage, action} <- [
         {ProfilePictures, :store},
         {GroupImages, :store},
@@ -233,39 +242,51 @@ defmodule Huddlz.ImageUploadTest do
     refute_received {:stored, _path, _type}
   end
 
-  # Phones append a video or a depth map after a complete JPEG, so bytes after the
-  # end of a complete picture are not damage. They are never read and never stored.
   @tag :tmp_dir
-  test "bytes after the end of a complete picture are ignored and not stored", %{
+  test "complete JPEG and PNG pictures keep only the image before any trailing data", %{
     tmp_dir: tmp_dir
   } do
     keep_stored_files(tmp_dir)
     whole = Image.open!("test/fixtures/test_image.jpg")
-    appended = String.duplicate("appended video ", 64)
+    appended = "appended video or depth map"
 
-    for {extension, type} <- [
-          {".jpg", "image/jpeg"},
-          {".png", "image/png"},
-          {".webp", "image/webp"}
-        ] do
-      source = Path.join(tmp_dir, "appended" <> extension)
+    for {extension, type} <- [{".jpg", "image/jpeg"}, {".png", "image/png"}],
+        {storage, action, owner_args} <- @entry_points do
+      filename = "appended" <> extension
+      source = Path.join(tmp_dir, filename)
       File.write!(source, Image.write!(whole, :memory, suffix: extension) <> appended)
 
-      assert {:ok, stored} = HuddlPhotos.store(source, "appended" <> extension, type, "owner")
-      kept = Path.join(tmp_dir, Path.basename(stored.storage_path))
-      assert Image.shape(Image.open!(kept)) == {400, 400, 3}
-      refute File.read!(kept) =~ "appended video"
+      assert {:ok, stored} = apply(storage, action, [source, filename, type] ++ owner_args)
+
+      for path <- [stored.storage_path, stored.thumbnail_path] do
+        kept = Path.join(tmp_dir, Path.basename(path))
+        assert {:ok, _image} = Image.open(kept)
+        refute File.read!(kept) =~ appended
+      end
     end
   end
 
-  @entry_points [
-    {ProfilePictures, :store, ["owner"]},
-    {GroupImages, :store, ["owner"]},
-    {GroupImages, :store_pending, []},
-    {HuddlCoverImages, :store, ["owner"]},
-    {HuddlCoverImages, :store_pending, []},
-    {HuddlPhotos, :store, ["owner"]}
-  ]
+  @tag :tmp_dir
+  test "a WebP whose declared length differs from its file size is refused unstored", %{
+    tmp_dir: tmp_dir
+  } do
+    keep_stored_files(tmp_dir)
+
+    <<"RIFF", length::little-32, body::binary>> =
+      File.read!("test/fixtures/animated_transparent.webp")
+
+    source = Path.join(tmp_dir, "length.webp")
+
+    for {declared, trailing} <- [{length, "trailing"}, {length - 2, ""}, {length + 2, ""}],
+        {storage, action, owner_args} <- @entry_points do
+      File.write!(source, <<"RIFF", declared::little-32, body::binary, trailing::binary>>)
+
+      assert {:error, :invalid_image} =
+               apply(storage, action, [source, "length.webp", "image/webp"] ++ owner_args)
+    end
+
+    refute_received {:stored, _path, _type}
+  end
 
   describe "decoding budgets" do
     # The fixtures are a few kilobytes each and would cost more to decode than

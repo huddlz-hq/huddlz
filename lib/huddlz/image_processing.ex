@@ -249,7 +249,7 @@ defmodule Huddlz.ImageProcessing do
   end
 
   defp source(<<"RIFF", size::little-32, "WEBP", chunks::binary>> = binary)
-       when byte_size(binary) >= size + 8 do
+       when byte_size(binary) == size + 8 do
     with {:ok, header, source} <- header(&Operation.webpload_buffer(binary, &1)) do
       scale = min(1.0, @stored_side / max(source.width, source.height))
       {:ok, %{source | held: webp_held(chunks, header), shrink: [scale: scale]}}
