@@ -51,12 +51,10 @@ defmodule Huddlz.Communities.ConfirmedRecipientWorkerTest do
     assert is_nil(invitation.invitee_id)
     assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
 
-    {:ok, reset_token, _claims} =
-      AshAuthentication.Jwt.token_for_user(
-        account,
-        %{"act" => "reset_password_with_token"},
-        domain: Huddlz.Accounts
-      )
+    :ok = Huddlz.Accounts.PasswordReset.request(account.email)
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = email}
+    [_, reset_token] = Regex.run(~r{/reset/([^\s"'<>]+)}, email.html_body)
 
     account
     |> Ash.Changeset.for_update(:reset_password_with_token, %{

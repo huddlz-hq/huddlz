@@ -1,7 +1,9 @@
 defmodule Huddlz.Accounts.EmailChangeTest do
   use Huddlz.DataCase, async: true
+  alias AshAuthentication.Strategy.Password
+  alias AshAuthentication.TokenResource
   alias Huddlz.Accounts
-  alias Huddlz.Accounts.{EmailChange, User}
+  alias Huddlz.Accounts.{EmailChange, Token, User}
 
   test "an old signup confirmation cannot restore the original address after a completed change" do
     user = generate(user_with_password(password: "Password123!"))
@@ -25,6 +27,82 @@ defmodule Huddlz.Accounts.EmailChangeTest do
              AshAuthentication.Strategy.action(strategy, :confirm, %{"confirm" => original_token})
 
     assert Accounts.get_user!(user.id).email == completed.email
+  end
+
+  test "a password reset link sent to the original address cannot reset the password after a completed change" do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    replacement = "moved-#{user.id}@example.com"
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    stale_token = reset_token(original)
+    {old_token, new_token} = approval_tokens(original, replacement)
+    assert {:ok, _} = EmailChange.approve(old_token)
+    assert {:ok, _} = EmailChange.approve(new_token)
+
+    assert {:error, _} = reset_password(stale_token)
+    assert {:ok, %User{}} = sign_in(replacement)
+
+    assert {:ok, _} = reset_password(reset_token(replacement))
+    assert {:error, _} = sign_in(replacement)
+  end
+
+  test "a completed change ends a reset link stored the way they were before they had their own purpose, and no session" do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    replacement = "earlier-#{user.id}@example.com"
+    {:ok, strategy} = AshAuthentication.Info.strategy(User, :password)
+    {:ok, earlier_link} = Password.reset_token_for(strategy, user)
+    new_session = session(user)
+    old_session = session(user)
+    age_until_days_left(old_session, 1)
+
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    {old_token, new_token} = approval_tokens(original, replacement)
+    assert {:ok, _} = EmailChange.approve(old_token)
+    assert {:ok, _} = EmailChange.approve(new_token)
+
+    assert {:error, _} = reset_password(earlier_link)
+    assert {:ok, %User{}} = sign_in(replacement)
+    assert signed_in?(new_session)
+    assert signed_in?(old_session)
+  end
+
+  test "a reset link is refused at any other address, even when nothing revoked it" do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    link = reset_token(original)
+
+    # The address moves the way a node of the previous release moves it:
+    # without revoking the account's reset links.
+    Ash.Seed.update!(user, %{email: "unrevoked-#{user.id}@example.com"})
+    assert {:ok, _claims, User} = AshAuthentication.Jwt.verify(link, User)
+
+    assert {:error, _} = reset_password(link)
+    assert {:ok, %User{}} = sign_in("unrevoked-#{user.id}@example.com")
+  end
+
+  test "a reset link without a stored address binding requires fresh instructions" do
+    user = generate(user_with_password(password: "Password123!"))
+
+    {:ok, link, _claims} =
+      AshAuthentication.Jwt.token_for_user(user, %{"act" => "reset_password_with_token"},
+        token_lifetime: {3, :days},
+        purpose: "password_reset"
+      )
+
+    assert {:error, _} = reset_password(link)
+  end
+
+  test "a password reset link survives an approval that leaves the change pending" do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    replacement = "pending-#{user.id}@example.com"
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    token = reset_token(original)
+    {_old_token, new_token} = approval_tokens(original, replacement)
+    assert {:ok, _} = EmailChange.approve(new_token)
+
+    assert {:ok, _} = reset_password(token)
   end
 
   test "replacement requests cannot combine approvals and queued mail keeps its original recipients" do
@@ -189,10 +267,66 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     |> Ash.read_one()
   end
 
+  # Asks for a reset link and lets the queue mail it.
   defp request_reset(email) do
     User
     |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: email})
     |> Ash.run_action!()
+
+    Oban.drain_queue(queue: :notifications)
+  end
+
+  defp session(user) do
+    {:ok, token, _claims} = AshAuthentication.Jwt.token_for_user(user, %{}, domain: Accounts)
+    token
+  end
+
+  # A stored token as it will be when only `days_left` of its lifetime
+  # remain: issued that much earlier, whatever lifetime it was issued with.
+  defp age_until_days_left(token, days_left) do
+    {:ok, %{"jti" => jti}} = AshAuthentication.Jwt.peek(token)
+
+    %{num_rows: 1} =
+      Huddlz.Repo.query!(
+        """
+        UPDATE tokens
+        SET created_at = created_at - (expires_at - (now() + make_interval(days => $2))),
+            expires_at = now() + make_interval(days => $2)
+        WHERE jti = $1 AND expires_at > now() + make_interval(days => $2)
+        """,
+        [jti, days_left]
+      )
+  end
+
+  # What authentication asks of a session token: still verifiable, and
+  # still stored as a session.
+  defp signed_in?(token) do
+    with {:ok, %{"jti" => jti}, _resource} <- AshAuthentication.Jwt.verify(token, User),
+         {:ok, [_stored]} <-
+           TokenResource.Actions.get_token(Token, %{"jti" => jti, "purpose" => "user"}) do
+      true
+    else
+      _ -> false
+    end
+  end
+
+  defp reset_token(email) do
+    request_reset(email)
+
+    assert_receive {:email,
+                    %Swoosh.Email{subject: "Reset your password", to: [{"", ^email}]} = message}
+
+    email_token(message, "Reset password")
+  end
+
+  defp reset_password(token) do
+    {:ok, strategy} = AshAuthentication.Info.strategy(User, :password)
+
+    AshAuthentication.Strategy.action(strategy, :reset, %{
+      "reset_token" => token,
+      "password" => "Replaced123!",
+      "password_confirmation" => "Replaced123!"
+    })
   end
 
   defp approval_tokens(old_email, new_email) do

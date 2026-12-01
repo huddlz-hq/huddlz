@@ -56,12 +56,31 @@ defmodule HuddlzWeb.NotificationsLiveTest do
   end
 
   defp huddl_notification(user, group, huddl) do
-    seed_notification(user, :rsvp_confirmation, %{
+    stored_notification(user, :rsvp_confirmation, %{
       "huddl_id" => huddl.id,
       "huddl_title" => huddl.title,
       "group_slug" => group.slug,
       "starts_at_iso" => DateTime.to_iso8601(huddl.starts_at)
     })
+  end
+
+  # Stored directly: a row outlives the access it was raised with and the
+  # huddl it is about, and `deliver/3` raises nothing about a huddl its
+  # recipient cannot open.
+  defp stored_notification(user, trigger, payload) do
+    summary = Notifications.Summary.summarize(trigger, payload)
+
+    Notifications.create_notification!(
+      %{
+        user_id: user.id,
+        trigger: Atom.to_string(trigger),
+        payload: payload,
+        title: summary.title,
+        description: summary.description,
+        source_url: summary.source_url
+      },
+      authorize?: false
+    )
   end
 
   defp invite_group_invitation(invitee, opts \\ []) do
@@ -439,7 +458,8 @@ defmodule HuddlzWeb.NotificationsLiveTest do
       user: user
     } do
       notification =
-        seed_notification(user, :huddl_cancelled, %{
+        stored_notification(user, :huddl_cancelled, %{
+          "huddl_id" => Ash.UUID.generate(),
           "huddl_title" => "Canceled Plans",
           "group_name" => "Quiet Group",
           "group_slug" => "quiet-group",

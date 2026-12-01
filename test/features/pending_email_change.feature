@@ -60,3 +60,28 @@ Feature: Both inboxes approve an email change
     And I visit "/profile"
     Then my email is shown as "Confirmed"
     And I am not told to confirm my address
+
+  Scenario: A password reset link sent to the original address stops working once the address changes
+    Given a password reset link was sent to "original+dual@example.com"
+    When I approve the email change from "original+dual@example.com"
+    And I approve the email change from "replacement+dual@example.com"
+    Then I should see "Your email address has been changed"
+    When that password reset link is opened in a signed-out browser
+    Then I should see "This password reset link is invalid or has expired"
+
+  Scenario: A password reset link sent to the current address works while a change is pending
+    Given a password reset link was sent to "original+dual@example.com"
+    When I approve the email change from "replacement+dual@example.com"
+    And that password reset link is opened in a signed-out browser
+    Then I should be on the password reset confirmation page
+
+  Scenario: Returning to an earlier address during an upgrade requires fresh reset instructions
+    Given a password reset link was sent to "original+dual@example.com"
+    And the previous release also sent reset instructions to "original+dual@example.com"
+    And another reset request is waiting for "original+dual@example.com"
+    When the previous release completes an address change away from and back to "original+dual@example.com"
+    And that password reset link is opened in a signed-out browser
+    Then I should see "This password reset link is invalid or has expired"
+    When I open the reset instructions sent by the previous release
+    Then I should see "This password reset link is invalid or has expired"
+    And the waiting request sends no reset instructions

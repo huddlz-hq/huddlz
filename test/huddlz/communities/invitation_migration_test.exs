@@ -55,18 +55,11 @@ defmodule Huddlz.Communities.InvitationMigrationTest do
     assert [] = Communities.group_invitations_for_actor!(actor: waiting)
     assert [] = notices(waiting)
 
-    {:ok, token, _} =
-      AshAuthentication.Jwt.token_for_user(waiting, %{"act" => "reset_password_with_token"},
-        domain: Huddlz.Accounts
-      )
+    {:ok, token} = Huddlz.Accounts.Confirmation.mint(waiting)
 
     confirmed =
       waiting
-      |> Ash.Changeset.for_update(:reset_password_with_token, %{
-        reset_token: token,
-        password: "ChangedPassword123!",
-        password_confirmation: "ChangedPassword123!"
-      })
+      |> Ash.Changeset.for_update(:confirm, %{confirm: token})
       |> Ash.update!(authorize?: false)
 
     drain()

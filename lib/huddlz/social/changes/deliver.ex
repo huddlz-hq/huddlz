@@ -103,6 +103,7 @@ defmodule Huddlz.Social.Changes.Deliver do
           "group_slug" => to_string(huddl.group.slug),
           "channel_name" => connection.channel_name,
           "platform" => Kind.label(connection.kind),
+          "huddl_id" => huddl.id,
           "huddl_title" => huddl.title
         })
     end
