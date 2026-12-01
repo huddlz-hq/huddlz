@@ -108,6 +108,21 @@ defmodule SocialScheduleSteps do
     publish_series(context, title, 4)
   end
 
+  step "the first {string} becomes a one-off with one spot left before its announcement",
+       %{args: [title]} = context do
+    title |> nth_huddl(1) |> Ash.Seed.update!(%{huddl_template_id: nil, max_attendees: 2})
+    context
+  end
+
+  step "the organizer sees the announcement listed as {string} in recent posts",
+       %{args: [occasion]} = context do
+    context.session
+    |> visit("/organize/#{context.group.slug}/social")
+    |> assert_has("#recent-social-posts", text: occasion)
+
+    context
+  end
+
   step "{string} receives one post saying {string} and linking to the first {string}",
        %{args: [_channel, pattern, title]} = context do
     run_scheduler()

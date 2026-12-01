@@ -144,6 +144,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
       payload =
         target
         |> NotifyMeaningfulUpdate.payload(huddl.group, changed_fields)
+        |> Map.put("series_id", huddl.huddl_template_id)
         |> Map.put("calendar_huddlz", calendar_huddlz)
 
       RecipientHelpers.deliver_each([user_id], :huddl_series_updated, payload)

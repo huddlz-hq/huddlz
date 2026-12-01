@@ -91,6 +91,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
   defp failure_payload(huddl) do
     %{
       "huddl_id" => huddl.id,
+      "series_id" => huddl.huddl_template_id,
       "huddl_title" => huddl.title,
       "group_name" => huddl.group.name,
       "group_slug" => huddl.group.slug

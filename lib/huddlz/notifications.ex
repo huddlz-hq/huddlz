@@ -35,6 +35,7 @@ defmodule Huddlz.Notifications do
   alias Huddlz.Mailer
   alias Huddlz.Notifications.Attribution
   alias Huddlz.Notifications.Notification
+  alias Huddlz.Notifications.SeriesReference
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
   alias HuddlzWeb.Endpoint
@@ -153,7 +154,11 @@ defmodule Huddlz.Notifications do
   def deliver_now(user, trigger, payload \\ %{}) do
     entry = Triggers.fetch!(trigger)
 
-    if should_deliver?(user, trigger, entry) and eligible_for_payload?(user, trigger, payload) do
+    with true <- should_deliver?(user, trigger, entry),
+         [{actual, payload}] <- SeriesReference.resolve_many([{trigger, payload}], user),
+         entry = Triggers.fetch!(actual),
+         true <- actual == trigger or should_deliver?(user, actual, entry),
+         true <- eligible_for_payload?(user, actual, payload) do
       ensure_sender_implemented!(trigger, entry.sender)
       email = entry.sender.build(user, Attribution.resolve(payload))
 
@@ -162,7 +167,7 @@ defmodule Huddlz.Notifications do
         {:error, reason} -> {:error, reason}
       end
     else
-      :skipped
+      _ -> :skipped
     end
   end
 

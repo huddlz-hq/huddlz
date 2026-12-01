@@ -18,6 +18,7 @@ defmodule Huddlz.Social.Changes.Deliver do
   alias Huddlz.Communities
   alias Huddlz.Communities.{Huddl, SocialConnection}
   alias Huddlz.Communities.SocialConnection.Kind
+  alias Huddlz.Communities.SocialPost
   alias Huddlz.Notifications
   alias Huddlz.Social
   alias Huddlz.Social.{Post, Schedule}
@@ -44,12 +45,33 @@ defmodule Huddlz.Social.Changes.Deliver do
     connection = lock_connection(post.social_connection_id)
     huddl = load_huddl(post.huddl_id)
 
-    if sendable?(post, connection, huddl, now) do
+    with true <- sendable?(post, connection, huddl, now),
+         {:ok, post} <- resolve_announcement(post, huddl) do
       send_post(changeset, post, connection, huddl, now)
     else
-      Ash.Changeset.force_change_attribute(changeset, :state, :skipped)
+      _skip ->
+        Ash.Changeset.force_change_attribute(changeset, :state, :skipped)
     end
   end
+
+  # Claim the ordinary announcement's unique slot before contacting the
+  # provider. A concurrent schedule can therefore only conflict before send.
+  defp resolve_announcement(%{occasion: :series} = post, %{huddl_template: nil}) do
+    ordinary =
+      Ash.Query.filter(
+        SocialPost,
+        social_connection_id == ^post.social_connection_id and huddl_id == ^post.huddl_id and
+          occasion == :when_published
+      )
+
+    if Ash.exists?(ordinary, authorize?: false) do
+      :already_planned
+    else
+      {:ok, Ash.update!(post, %{}, action: :announce_one_off, authorize?: false)}
+    end
+  end
+
+  defp resolve_announcement(post, _huddl), do: {:ok, post}
 
   defp sendable?(post, connection, huddl, now) do
     connection.state == :posting and huddl != nil and

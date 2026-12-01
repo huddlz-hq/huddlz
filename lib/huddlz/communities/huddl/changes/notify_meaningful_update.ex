@@ -61,7 +61,7 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate do
       "physical_location" => huddl.physical_location,
       "group_name" => to_string(group.name),
       "group_slug" => to_string(group.slug),
-      "changed_fields" => Enum.map(changed_fields, &Atom.to_string/1)
+      "changed_fields" => Enum.map(changed_fields, &to_string/1)
     }
     |> use_accessible_target(huddl)
   end

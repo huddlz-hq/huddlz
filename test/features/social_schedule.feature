@@ -204,3 +204,12 @@ Feature: Huddlz are posted on each connection's social schedule
     Then the Social tab of "Elixir Nashville" shows "#general" as posting
     And it lists the morning-of post of "Hack night" as not sent
     And nobody is emailed about "#general"
+
+  @detached_announcement
+  Scenario: A queued announcement follows the huddl it will announce
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I publish "Hack night" every Thursday at 6:00 PM for four weeks
+    When the first "Hack night" becomes a one-off with one spot left before its announcement
+    Then "#general" receives one post saying "1 spot left" and linking to the first "Hack night"
+    And the organizer sees the announcement listed as "When published" in recent posts
