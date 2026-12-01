@@ -96,6 +96,49 @@ defmodule Huddlz.Repo.RepairGroupSlugsConcurrencyTest do
     end)
   end
 
+  test "persistent contention exhausts the repair job and records why" do
+    Sandbox.unboxed_run(Repo, fn ->
+      before = deadlocks()
+      owner = generate(user())
+      cleanup_on_exit([owner])
+      group = generate(group(actor: owner))
+      id = Ecto.UUID.dump!(group.id)
+      Repo.query!("UPDATE groups SET slug = 'Busy Legacy' WHERE id = $1", [id])
+
+      job = SlugRepair.new(%{}, queue: :repair_test) |> Oban.insert!()
+      drain = fn -> Oban.drain_queue(queue: :repair_test, with_scheduled: true) end
+
+      writer =
+        paused(fn ->
+          Repo.query!("SELECT id FROM groups WHERE id = $1 FOR UPDATE", [id])
+          fn -> :ok end
+        end)
+
+      try do
+        earliest = DateTime.add(DateTime.utc_now(), 60)
+        first = on_its_own_connection(drain)
+        wait_until_blocked_by(first, writer)
+        assert %{snoozed: 1} = Task.await(first.task)
+        scheduled = Repo.get!(Oban.Job, job.id).scheduled_at
+        assert DateTime.compare(scheduled, earliest) in [:eq, :gt]
+        assert DateTime.compare(scheduled, DateTime.add(DateTime.utc_now(), 60)) in [:lt, :eq]
+
+        for _ <- 2..4, do: assert(%{snoozed: 1} = drain.())
+        for _ <- 1..(job.max_attempts - 1), do: assert(%{failure: 1} = drain.())
+        assert %{discard: 1} = drain.()
+
+        failed = Repo.get!(Oban.Job, job.id)
+        assert failed.state == "discarded"
+        assert length(failed.errors) == job.max_attempts
+        assert Enum.all?(failed.errors, &(&1["error"] =~ "groups table stayed busy"))
+        assert deadlocks() == before
+      after
+        resume(writer)
+        Repo.delete!(job)
+      end
+    end)
+  end
+
   test "an account deletion, a new group and the repair at once never end in a deadlock" do
     Sandbox.unboxed_run(Repo, fn ->
       before = deadlocks()

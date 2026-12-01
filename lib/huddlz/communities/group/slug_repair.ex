@@ -23,7 +23,8 @@ defmodule Huddlz.Communities.Group.SlugRepair do
   Writers wait while the repair waits for the lock and while it works, so the
   wait is short by rule: if the table is not free within half a second the
   attempt is abandoned with `{:error, :busy}` and nothing is changed. The
-  job is retried by the queue; the migration tries again a few times.
+  job snoozes for a minute up to four times. Continued contention consumes
+  ordinary Oban attempts and records the reason. The migration retries independently.
 
   The `repair_group_slugs` migration runs this once. The rule is enforced
   whenever a slug is set, but servers of the previous release keep running
@@ -40,16 +41,23 @@ defmodule Huddlz.Communities.Group.SlugRepair do
   @max_length 255
   @lock_wait "500ms"
   @repair_timeout :timer.minutes(2)
+  @max_busy_snoozes 4
 
   @broken "slug !~ '^[a-z0-9-]+$' OR char_length(slug) > #{@max_length} OR slug = 'new'"
 
   @impl Oban.Worker
-  def perform(%Oban.Job{}) do
+  def perform(%Oban.Job{meta: meta}) do
     case run(Huddlz.Repo) do
       :ok -> :ok
-      {:error, :busy} -> {:snooze, 60}
+      {:error, :busy} -> retry_busy(meta)
     end
   end
+
+  # Oban restores the attempt on snooze and persists the count in job metadata.
+  defp retry_busy(%{"snoozed" => count}) when count >= @max_busy_snoozes,
+    do: {:error, "groups table stayed busy after #{@max_busy_snoozes} snoozes"}
+
+  defp retry_busy(_meta), do: {:snooze, 60}
 
   @spec run(module()) :: :ok | {:error, :busy}
   def run(repo) do
