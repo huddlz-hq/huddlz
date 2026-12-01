@@ -110,6 +110,21 @@ defmodule SocialScheduleSteps do
     publish_series(context, title, 4)
   end
 
+  step "the first {string} becomes a one-off with one spot left before its announcement",
+       %{args: [title]} = context do
+    title |> nth_huddl(1) |> Ash.Seed.update!(%{huddl_template_id: nil, max_attendees: 2})
+    context
+  end
+
+  step "the organizer sees the announcement listed as {string} in recent posts",
+       %{args: [occasion]} = context do
+    context.session
+    |> visit("/organize/#{context.group.slug}/social")
+    |> assert_has("#recent-social-posts", text: occasion)
+
+    context
+  end
+
   step "{string} receives one post saying {string} and linking to the first {string}",
        %{args: [_channel, pattern, title]} = context do
     run_scheduler()
@@ -264,6 +279,12 @@ defmodule SocialScheduleSteps do
       |> assert_has("#social-connections [id^='social-connection-']", text: "Needs reconnecting")
 
     Map.put(context, :session, session)
+  end
+
+  step "Slack keeps failing the announcement", context do
+    Req.Test.stub(Huddlz.Social, fn conn -> Plug.Conn.resp(conn, 500, "server_error") end)
+    run_scheduler()
+    context
   end
 
   step "Slack keeps failing the morning-of post of {string}", %{args: [title]} = context do

@@ -31,12 +31,10 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate do
   def change(changeset, _opts, _context) do
     changed_fields = changed_fields(changeset)
 
-    if changed_fields == [] or series_edit?(changeset) or suppressed?(changeset) do
+    if series_edit?(changeset) or changed_fields == [] do
       changeset
     else
-      changeset
-      |> Ash.Changeset.put_context(:huddl_updated_changed_fields, changed_fields)
-      |> Ash.Changeset.after_action(&notify/2)
+      Ash.Changeset.after_action(changeset, &notify_one(&1, &2, changed_fields))
     end
   end
 
@@ -61,7 +59,7 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate do
       "physical_location" => huddl.physical_location,
       "group_name" => to_string(group.name),
       "group_slug" => to_string(group.slug),
-      "changed_fields" => Enum.map(changed_fields, &Atom.to_string/1)
+      "changed_fields" => Enum.map(changed_fields, &to_string/1)
     }
     |> use_accessible_target(huddl)
   end
@@ -72,16 +70,20 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate do
     Ash.Changeset.get_argument(changeset, :suppress_update_notification) == true
   end
 
-  defp notify(cs, huddl) do
-    huddl = Ash.load!(huddl, [:group], authorize?: false)
-    changed_fields = cs.context[:huddl_updated_changed_fields] || []
+  @doc false
+  def notify_one(cs, huddl, fields) do
+    unless fields == [] or suppressed?(cs) do
+      loaded = Ash.load!(huddl, :group, authorize?: false)
 
-    recipients =
-      RecipientHelpers.rsvp_user_ids(huddl.id, exclude: RecipientHelpers.actor_id(cs))
+      recipients =
+        RecipientHelpers.rsvp_user_ids(huddl.id, exclude: RecipientHelpers.actor_id(cs))
 
-    payload = payload(huddl, huddl.group, changed_fields)
-
-    RecipientHelpers.deliver_each(recipients, :huddl_updated, payload)
+      RecipientHelpers.deliver_each(
+        recipients,
+        :huddl_updated,
+        payload(loaded, loaded.group, fields)
+      )
+    end
 
     {:ok, huddl}
   end
