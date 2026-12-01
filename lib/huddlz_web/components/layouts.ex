@@ -502,7 +502,7 @@ defmodule HuddlzWeb.Layouts do
     >
       <span class="impersonation-who">
         Viewing huddlz as <strong>{@impersonation.user.display_name}</strong>
-        ({@impersonation.user.email})
+        ({@impersonation.user.email}). Only the account holder can report or block people.
       </span>
       <.form for={%{}} action={~p"/admin/impersonations/current"} method="delete">
         <button type="submit" class="impersonation-stop">

@@ -1,0 +1,37 @@
+defmodule HuddlzWeb.ViewingApiTest do
+  use HuddlzWeb.ConnCase, async: true
+
+  alias HuddlzWeb.{ApiCase, McpCase}
+
+  setup %{conn: conn} do
+    admin = generate(user(role: :admin))
+    person = generate(user())
+    viewing = conn |> login(admin) |> post(~p"/admin/impersonations/#{person.id}")
+    token = get_session(viewing, :user_token)
+    conn = viewing |> recycle() |> put_req_header("authorization", "Bearer " <> token)
+    %{conn: conn, token: token}
+  end
+
+  test "a viewing cannot submit reports or change blocks through JSON:API", %{conn: conn} do
+    for {method, path} <- [
+          {:post, "/api/json/account_reports"},
+          {:post, "/api/json/account_reports/group"},
+          {:post, "/api/json/account_reports/organizer"},
+          {:post, "/api/json/blocks/group"},
+          {:post, "/api/json/blocks/organizer"},
+          {:delete, "/api/json/blocks/#{Ash.UUID.generate()}"}
+        ] do
+      assert dispatch(conn, @endpoint, method, path, %{}).status == 401
+    end
+  end
+
+  test "a viewing cannot report an account through GraphQL or MCP", %{conn: conn, token: token} do
+    assert ApiCase.gql_post(conn, "mutation { reportAccount(input: {}) { result { id } } }").status ==
+             401
+
+    for name <- ~w(report_account report_group report_organizer block_group_owner block_organizer unblock) do
+      assert McpCase.post_rpc(%{key: token}, "tools/call", %{name: name, arguments: %{}}).status ==
+               401
+    end
+  end
+end

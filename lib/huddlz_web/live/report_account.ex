@@ -34,7 +34,8 @@ defmodule HuddlzWeb.ReportAccount do
   the person is someone else whose account is not already suspended.
   """
   def offer?(%User{} = viewer, person_id, suspended?) when is_binary(person_id) do
-    not is_nil(viewer.confirmed_at) and not User.admin?(viewer) and
+    is_nil(Ash.Resource.get_metadata(viewer, :impersonation)) and
+      not is_nil(viewer.confirmed_at) and not User.admin?(viewer) and
       viewer.id != person_id and not suspended?
   end
 

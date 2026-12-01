@@ -120,3 +120,10 @@ Feature: Administrators troubleshoot as a user instead of editing as one
     Then I am asked to sign in
     When I visit "/agenda"
     Then I am asked to sign in
+
+  @viewing_personal_actions
+  Scenario: Reports and blocks belong to the person viewing their own account
+    Given I am viewing huddlz as "member554@example.com"
+    When I visit "/groups/impersonation-portland-elixir"
+    Then I should see "Only the account holder can report or block people."
+    And I should not see "Report account"
