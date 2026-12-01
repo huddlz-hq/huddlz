@@ -90,6 +90,40 @@ defmodule Huddlz.Notifications do
   end
 
   @doc """
+  `deliver/3` for a caller inside a transaction that must not commit unless
+  the person was told.
+
+  The inbox row is written and, unless `email?: false`, the email is queued;
+  if either fails, an error is returned for the caller to roll back with, so
+  the caller's change and the notification stand or fall together. The unread
+  badge is not refreshed here: call `unread_count_changed/1` after committing.
+  """
+  @spec deliver_in_transaction(User.t(), atom(), map(), keyword()) :: :ok | {:error, term()}
+  def deliver_in_transaction(%User{id: user_id} = user, trigger, payload, opts \\ [])
+      when is_atom(trigger) do
+    payload = stored_payload!(trigger, payload)
+
+    if reachable?(user, trigger) and HuddlAccess.readable?(payload, user) do
+      with {:ok, _notification} <- create_in_app_notification(user_id, trigger, payload) do
+        queue_email(user_id, trigger, payload, Keyword.get(opts, :email?, true))
+      end
+    else
+      :ok
+    end
+  end
+
+  defp queue_email(_user_id, _trigger, _payload, false), do: :ok
+
+  defp queue_email(user_id, trigger, payload, true) do
+    %{user_id: user_id, trigger: Atom.to_string(trigger), payload: payload}
+    |> notification_queue().enqueue()
+    |> case do
+      {:ok, _job} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
   `deliver/3`, saying why nothing was raised: `:unreachable` when the account
   takes no notifications of this kind, `:unreadable` when it cannot open a
   huddl the payload names. For callers that hold something on the delivery's
@@ -186,6 +220,21 @@ defmodule Huddlz.Notifications do
   # In-app feed persistence runs alongside the email enqueue. A failure here
   # logs but does not block the email path — the two channels are decoupled.
   defp persist_in_app_notification(user_id, trigger, payload) do
+    case create_in_app_notification(user_id, trigger, payload) do
+      {:ok, _notification} ->
+        broadcast_unread_count_changed(user_id)
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "Failed to persist #{inspect(trigger)} notification for user #{user_id}: #{inspect(reason)}"
+        )
+
+        :error
+    end
+  end
+
+  defp create_in_app_notification(user_id, trigger, payload) do
     summary = Summary.summarize(trigger, payload)
 
     Notification
@@ -202,18 +251,6 @@ defmodule Huddlz.Notifications do
       authorize?: false
     )
     |> Ash.create()
-    |> case do
-      {:ok, _notification} ->
-        broadcast_unread_count_changed(user_id)
-        :ok
-
-      {:error, reason} ->
-        Logger.warning(
-          "Failed to persist #{inspect(trigger)} notification for user #{user_id}: #{inspect(reason)}"
-        )
-
-        :error
-    end
   end
 
   @doc false
@@ -339,6 +376,13 @@ defmodule Huddlz.Notifications do
   def subscribe_to_unread_count(%User{id: user_id}) do
     Phoenix.PubSub.subscribe(@pubsub, unread_count_topic(user_id))
   end
+
+  @doc """
+  Tell a person's open pages that their unread count changed, for callers of
+  `deliver_in_transaction/4` once their transaction has committed.
+  """
+  @spec unread_count_changed(Ecto.UUID.t()) :: :ok | {:error, term()}
+  def unread_count_changed(user_id), do: broadcast_unread_count_changed(user_id)
 
   defp broadcast_unread_count_changed(user_id) do
     Phoenix.PubSub.broadcast(
