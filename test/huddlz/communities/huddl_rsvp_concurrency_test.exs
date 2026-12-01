@@ -383,32 +383,39 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end
     end
 
-    test "an owner archiving the group while a member deletes their account" do
-      Sandbox.unboxed_run(Repo, fn ->
-        for _round <- 1..5 do
-          owner = generate(user())
-          deleting = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
-          cleanup_on_exit([owner, deleting])
+    for {returning?, who} <- [{true, "a returning member"}, {false, "a member"}] do
+      @returning returning?
 
-          {group, [membership]} =
-            generate_group_with_members(
-              owner: owner,
-              group: [is_public: true],
-              members: [%{user: deleting, role: :member}]
-            )
+      test "an owner archiving the group while #{who} deletes their account" do
+        Sandbox.unboxed_run(Repo, fn ->
+          for _round <- 1..5 do
+            owner = generate(user())
+            deleting = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
+            cleanup_on_exit([owner, deleting])
 
-          # Someone who left and came back: their reminder for the group is
-          # already closed, so leaving again writes nothing new against it.
-          :ok = Communities.leave_group(membership, actor: deleting)
-          Communities.join_group!(group.id, actor: deleting)
+            {group, [membership]} =
+              generate_group_with_members(
+                owner: owner,
+                group: [is_public: true],
+                members: [%{user: deleting, role: :member}]
+              )
 
-          assert [{:ok, %{deleted_at: %DateTime{}}}, :ok] =
-                   run_simultaneously([
-                     fn -> Accounts.delete_account(deleting, @password, actor: deleting) end,
-                     fn -> Communities.archive_group(group, actor: owner) end
-                   ])
-        end
-      end)
+            # Someone who left and came back has a closed reminder for the
+            # group already, so leaving again writes nothing new against it.
+            # Someone leaving for the first time writes that reminder.
+            if @returning do
+              :ok = Communities.leave_group(membership, actor: deleting)
+              Communities.join_group!(group.id, actor: deleting)
+            end
+
+            assert [{:ok, %{deleted_at: %DateTime{}}}, :ok] =
+                     run_simultaneously([
+                       fn -> Accounts.delete_account(deleting, @password, actor: deleting) end,
+                       fn -> Communities.archive_group(group, actor: owner) end
+                     ])
+          end
+        end)
+      end
     end
 
     test "an organizer adding a member while deleting their own account" do
