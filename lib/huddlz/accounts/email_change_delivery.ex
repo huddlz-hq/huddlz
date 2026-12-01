@@ -2,10 +2,14 @@ defmodule Huddlz.Accounts.EmailChangeDelivery do
   @moduledoc "Delivers approval mail to the exact inbox captured by the request."
   use Oban.Worker, queue: :notifications, max_attempts: 5
 
-  alias Huddlz.Notifications.{Footer, Layout}
+  alias Huddlz.Notifications.{Footer, JobMail, Layout}
 
   @impl true
-  def perform(%Oban.Job{args: args}) do
+  def perform(job) do
+    with :ok <- JobMail.prepare(job), do: deliver(job)
+  end
+
+  defp deliver(%Oban.Job{args: args} = job) do
     url = HuddlzWeb.Endpoint.url() <> "/email-change/" <> args["token"]
 
     email =
@@ -26,9 +30,9 @@ defmodule Huddlz.Accounts.EmailChangeDelivery do
         footer: Footer.account()
       })
 
-    case Huddlz.Mailer.deliver(email) do
+    case JobMail.deliver(email, job) do
       {:ok, _} -> :ok
-      {:error, reason} -> {:error, reason}
+      other -> other
     end
   end
 end

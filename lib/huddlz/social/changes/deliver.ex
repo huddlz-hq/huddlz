@@ -7,8 +7,8 @@ defmodule Huddlz.Social.Changes.Deliver do
 
   A platform that refuses the post outright marks the post not sent and the
   connection as needing reconnecting, and the group owner is emailed once.
-  Any other failure fails the action so the job retries; the trigger
-  records the post as not sent once the retries run out, without an email.
+  An explicit temporary refusal retries with backoff. An interrupted or
+  unacknowledged handoff stays recorded as not sent.
   """
 
   use Ash.Resource.Change
@@ -16,8 +16,9 @@ defmodule Huddlz.Social.Changes.Deliver do
   require Ash.Query
 
   alias Huddlz.Communities
-  alias Huddlz.Communities.{Huddl, SocialConnection}
+  alias Huddlz.Communities.{Huddl, SocialConnection, SocialPost}
   alias Huddlz.Communities.SocialConnection.Kind
+  alias Huddlz.JobRecovery
   alias Huddlz.Notifications
   alias Huddlz.Social
   alias Huddlz.Social.{Post, Schedule}
@@ -27,18 +28,42 @@ defmodule Huddlz.Social.Changes.Deliver do
 
   @impl true
   def change(changeset, _opts, _context) do
-    Ash.Changeset.before_action(changeset, &deliver/1)
+    Ash.Changeset.before_transaction(changeset, &reserve_handoff/1)
   end
 
-  defp deliver(%{data: %{state: :scheduled} = post} = changeset) do
-    now = DateTime.utc_now()
+  # Reserve before opening the delivery transaction. A rollback after the
+  # webhook was accepted must not make the post eligible for a second send.
+  defp reserve_handoff(changeset) do
+    due_post =
+      SocialPost
+      |> Ash.Query.filter(id == ^changeset.data.id and state == :scheduled and due_at <= now())
 
-    if DateTime.after?(post.due_at, now),
-      do: changeset,
-      else: deliver_due(changeset, post, now)
+    case Ash.bulk_update!(due_post, :give_up, %{}, authorize?: false, return_records?: true) do
+      %{records: [_post]} ->
+        prepare_delivery(changeset)
+
+      %{records: []} ->
+        changeset
+    end
   end
 
-  defp deliver(changeset), do: changeset
+  defp prepare_delivery(changeset) do
+    if JobRecovery.interrupted?(changeset.context[:ash_oban][:job]) do
+      # An older release may already have posted before losing its connection.
+      changeset
+    else
+      changeset
+      |> Ash.Changeset.before_action(fn cs -> deliver_due(cs, cs.data, DateTime.utc_now()) end)
+      |> Ash.Changeset.after_transaction(&retry_rejection/2)
+    end
+  end
+
+  # The platform explicitly rejected this request. Release the claim before
+  # reporting failure to Oban so its ordinary backoff and attempt limit apply.
+  defp retry_rejection(_changeset, {:ok, %{state: :scheduled}}),
+    do: {:error, "The social platform temporarily refused delivery"}
+
+  defp retry_rejection(_changeset, result), do: result
 
   defp deliver_due(changeset, post, now) do
     connection = lock_connection(post.social_connection_id)
@@ -82,11 +107,11 @@ defmodule Huddlz.Social.Changes.Deliver do
           {:ok, post}
         end)
 
-      {:error, reason} ->
-        Ash.Changeset.add_error(
-          changeset,
-          "The social post didn't go through: #{inspect(reason)}"
-        )
+      {:error, {:status, _status}} ->
+        Ash.Changeset.force_change_attribute(changeset, :state, :scheduled)
+
+      {:error, _unknown_outcome} ->
+        Ash.Changeset.force_change_attribute(changeset, :state, :not_sent)
     end
   end
 

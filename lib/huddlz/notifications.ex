@@ -38,9 +38,9 @@ defmodule Huddlz.Notifications do
   require Logger
 
   alias Huddlz.Accounts.User
-  alias Huddlz.Mailer
   alias Huddlz.Notifications.Attribution
   alias Huddlz.Notifications.HuddlAccess
+  alias Huddlz.Notifications.JobMail
   alias Huddlz.Notifications.Notification
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
@@ -66,7 +66,7 @@ defmodule Huddlz.Notifications do
   # should share both the email job and the canonical in-app row.
   @deduplicated_in_app_triggers [:huddl_updated, :huddl_series_updated]
 
-  @type deliver_result :: :sent | :skipped | {:error, term()}
+  @type deliver_result :: :sent | :skipped | {:error, term()} | {:cancel, term()}
 
   @doc """
   Enqueue an Oban job that will deliver the email asynchronously.
@@ -220,16 +220,16 @@ defmodule Huddlz.Notifications do
   # `Huddlz.Notifications.DeliverWorker` should call this. App code uses
   # `deliver/3` so that delivery happens off the request path with retry.
   @spec deliver_now(User.t(), atom(), map()) :: deliver_result()
-  def deliver_now(user, trigger, payload \\ %{}) do
+  def deliver_now(user, trigger, payload \\ %{}, job \\ nil) do
     entry = Triggers.fetch!(trigger)
 
     if should_deliver?(user, trigger, entry) and eligible_for_payload?(user, trigger, payload) do
       ensure_sender_implemented!(trigger, entry.sender)
       email = entry.sender.build(user, Attribution.resolve(payload))
 
-      case Mailer.deliver(email) do
+      case JobMail.deliver(email, job) do
         {:ok, _result} -> :sent
-        {:error, reason} -> {:error, reason}
+        other -> other
       end
     else
       :skipped

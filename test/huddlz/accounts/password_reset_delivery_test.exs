@@ -13,6 +13,7 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
     @impl true
     def send(user, token, opts) do
       Kernel.send(opts[:probe], {:reset_link, user, token, opts})
+      if opts[:interrupt?], do: Process.exit(self(), :kill)
       :ok
     end
   end
@@ -61,6 +62,31 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
   end
 
   describe "the job" do
+    test "rescue after handoff preserves the mailed link and never sends a second one", %{
+      address: address
+    } do
+      request_reset(address)
+      [job] = all_enqueued(worker: PasswordResetDelivery)
+      strategy = probed(self(), interrupt?: true)
+      supervisor = start_supervised!(Task.Supervisor)
+
+      task =
+        Task.Supervisor.async_nolink(supervisor, fn ->
+          PasswordResetDelivery.deliver(job, strategy)
+        end)
+
+      assert {:exit, :killed} = Task.yield(task)
+      assert_received {:reset_link, _user, original, _opts}
+
+      rescued = %{Repo.reload!(job) | attempt: 2}
+
+      assert {:cancel, :mail_delivery_unconfirmed} =
+               PasswordResetDelivery.deliver(rescued, probed(self()))
+
+      refute_received {:reset_link, _, _, _}
+      assert {:ok, _} = reset_password(original)
+    end
+
     test "mails through the sender the password strategy is configured with", %{
       user: user,
       address: address

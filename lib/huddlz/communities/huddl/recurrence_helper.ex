@@ -4,9 +4,8 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   Two entry points:
 
-    * `regenerate_series/2` — used by the create-path worker. Clears and rebuilds
-      the future instances. Safe because freshly-created series have no
-      subscribers to lose.
+    * `regenerate_series/2` — used by the create-path worker. Fills missing future
+      instances while retaining existing reservations and cover images.
     * `reconcile_future_instances/3` — used by "edit all". Updates the existing
       future instances *in place* (preserving every RSVP/waitlist spot and
       notifying their subscribers), creates any newly-added dates, and removes
@@ -33,15 +32,18 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   ]
 
   @doc """
-  Clears every later instance in the series and regenerates them from `source`.
-  Idempotent, so a retried create-path Oban job rebuilds rather than duplicates.
-  Only appropriate when the instances have no subscribers (create path) — it
-  cascade-deletes RSVPs. "Edit all" uses `reconcile_future_instances/3` instead.
+  Fills missing occurrences during initial generation. A retry may run after
+  somebody has already reserved a spot on one of the generated huddlz.
   """
   def regenerate_series(source, template) do
-    with {:ok, _occurrences} <- desired_occurrences(template) do
-      source |> future_instances() |> Enum.each(&destroy_instance!(&1))
-      generate_huddlz_from_template(template, source)
+    with {:ok, occurrences} <- desired_occurrences(template) do
+      existing = MapSet.new(future_instances(source), &DateTime.to_unix(&1.starts_at))
+
+      for {start, finish} <- occurrences, not MapSet.member?(existing, DateTime.to_unix(start)) do
+        create_instance!(source, template, start, finish, [], {:series_slot, template.id, start})
+      end
+
+      :ok
     end
   end
 
@@ -207,7 +209,14 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     end
   end
 
-  defp create_instance!(source, template, starts_at, ends_at, opts \\ []) do
+  defp create_instance!(
+         source,
+         template,
+         starts_at,
+         ends_at,
+         opts \\ [],
+         cover_destination \\ nil
+       ) do
     context = Keyword.get(opts, :context, %{})
     metadata = Map.put(context[:paper_trail_metadata] || %{}, :automatic?, true)
 
@@ -232,24 +241,26 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       end)
       |> Ash.create!(authorize?: false)
 
-    copy_current_image!(source, instance, metadata, opts)
+    copy_current_image!(source, instance, metadata, opts, cover_destination)
     instance
   end
 
-  defp copy_current_image!(source, instance, metadata, opts) do
+  defp copy_current_image!(source, instance, metadata, opts, cover_destination) do
     context = Map.put(Keyword.get(opts, :context, %{}), :paper_trail_metadata, metadata)
 
-    case CoverCopy.copy_current(source.id, instance.id, Keyword.put(opts, :context, context)) do
+    case CoverCopy.copy_current(
+           source.id,
+           instance.id,
+           Keyword.put(opts, :context, context),
+           cover_destination
+         ) do
       :ok -> :ok
       {:error, %{__exception__: true} = error} -> raise error
       {:error, reason} -> raise "failed to copy recurring huddl image: #{inspect(reason)}"
     end
   end
 
-  defp destroy_instance!(
-         instance,
-         opts \\ [authorize?: false, context: %{paper_trail_metadata: %{automatic?: true}}]
-       ) do
+  defp destroy_instance!(instance, opts) do
     instance.id
     |> Communities.list_huddl_cover_images(authorize?: false)
     |> then(fn

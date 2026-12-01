@@ -14,10 +14,10 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   Copies `source_id`'s current cover onto `huddl_id`. A source without a
   cover copies nothing. `opts` are the options for creating the cover record.
   """
-  def copy_current(source_id, huddl_id, opts) do
+  def copy_current(source_id, huddl_id, opts, destination \\ nil) do
     case Communities.list_huddl_cover_images(source_id, authorize?: false) do
       {:ok, []} -> :ok
-      {:ok, [image | _older]} -> copy_image(image, huddl_id, opts)
+      {:ok, [image | _older]} -> copy_image(image, huddl_id, opts, destination || huddl_id)
       {:error, error} -> {:error, error}
     end
   end
@@ -32,13 +32,13 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   def copy(image_id, huddl_id, opts) do
     case Ash.get(HuddlCoverImage, image_id, authorize?: false, not_found_error?: false) do
       {:ok, nil} -> :ok
-      {:ok, image} -> copy_image(image, huddl_id, opts)
+      {:ok, image} -> copy_image(image, huddl_id, opts, huddl_id)
       {:error, error} -> {:error, error}
     end
   end
 
-  defp copy_image(image, huddl_id, opts) do
-    with {:ok, attrs} <- HuddlCoverImages.duplicate(image, huddl_id) do
+  defp copy_image(image, huddl_id, opts, destination) do
+    with {:ok, attrs} <- HuddlCoverImages.duplicate(image, destination) do
       HuddlCoverImage
       |> Ash.Changeset.for_create(:create, Map.put(attrs, :huddl_id, huddl_id), opts)
       |> Ash.create(authorize?: false)

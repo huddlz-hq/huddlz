@@ -42,6 +42,12 @@ defmodule Huddlz.Communities.HuddlBackgroundJobsTest do
       assert [{:ok, %Huddl{}}] = ObanTriggers.run!(Huddl, unquote(trigger))
       assert %DateTime{} = Map.fetch!(reload(huddl), unquote(stamp))
 
+      # A worker replay after the stamp committed must also skip the fan-out.
+      replay = AshOban.build_trigger(huddl, unquote(trigger)) |> Oban.insert!() |> Repo.reload!()
+      worker = AshOban.Info.oban_trigger(Huddl, unquote(trigger)).worker
+      assert {:cancel, :trigger_no_longer_applies} = worker.perform(replay)
+      Repo.delete!(replay)
+
       # Once stamped it is no longer due.
       assert [] = ObanTriggers.run!(Huddl, unquote(trigger))
     end

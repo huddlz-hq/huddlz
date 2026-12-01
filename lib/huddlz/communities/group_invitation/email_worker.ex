@@ -5,13 +5,17 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
   alias Huddlz.Accounts.User
   alias Huddlz.Communities.GroupInvitation
   alias Huddlz.Communities.GroupInvitation.EmailToken
-  alias Huddlz.Mailer
   alias Huddlz.Notifications.Footer
+  alias Huddlz.Notifications.JobMail
   alias Huddlz.Notifications.Layout
   alias HuddlzWeb.Endpoint
 
   @impl true
-  def perform(%Oban.Job{args: %{"invitation_id" => id}}) do
+  def perform(job) do
+    with :ok <- JobMail.prepare(job), do: deliver_pending(job)
+  end
+
+  defp deliver_pending(%Oban.Job{args: %{"invitation_id" => id}} = job) do
     case Ash.get(GroupInvitation, id,
            authorize?: false,
            not_found_error?: false,
@@ -19,7 +23,7 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
          ) do
       {:ok, %{status: :pending, invitee_id: nil} = invitation} ->
         if DateTime.compare(invitation.expires_at, DateTime.utc_now()) == :gt,
-          do: deliver_if_allowed(invitation),
+          do: deliver_if_allowed(invitation, job),
           else: :ok
 
       {:ok, _invitation} ->
@@ -55,7 +59,7 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
     })
   end
 
-  defp deliver_if_allowed(invitation) do
+  defp deliver_if_allowed(invitation, job) do
     # Registration may happen while this email waits. Confirmation makes the
     # invitation available in-app and queues the normal registered-user email,
     # which applies confirmation, preferences, and the activity footer.
@@ -63,16 +67,16 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
     |> Ash.Query.for_read(:get_by_email, %{email: invitation.email})
     |> Ash.read_one(authorize?: false)
     |> case do
-      {:ok, nil} -> deliver(invitation)
+      {:ok, nil} -> deliver(invitation, job)
       {:ok, %User{}} -> :ok
       {:error, reason} -> {:error, reason}
     end
   end
 
-  defp deliver(invitation) do
-    case invitation |> build() |> Mailer.deliver() do
+  defp deliver(invitation, job) do
+    case invitation |> build() |> JobMail.deliver(job) do
       {:ok, _result} -> :ok
-      {:error, reason} -> {:error, reason}
+      other -> other
     end
   end
 end

@@ -26,6 +26,13 @@ Feature: Reliable recurring huddl generation
     When its recurring occurrences are generated twice
     Then two future occurrences should exist
 
+  Scenario: Retrying generation preserves an attendee's reservation
+    Given a monthly huddl on January 31 in 2028
+    When its recurring occurrences are generated
+    And an attendee RSVPs to the March occurrence
+    And its recurring occurrences are generated
+    Then the attendee should retain their RSVP to the same March occurrence
+
   Scenario: A huddl cancelled before its occurrences are generated starts no series
     Given a weekly recurring huddl
     And the organizer cancels it before its occurrences are generated

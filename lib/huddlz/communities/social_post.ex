@@ -147,6 +147,7 @@ defmodule Huddlz.Communities.SocialPost do
       description "Send the post, or skip it if its connection or huddl can no longer post it"
       require_atomic? false
       accept []
+      atomic_upgrade? false
       change Huddlz.Social.Changes.Deliver
     end
 

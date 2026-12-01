@@ -25,18 +25,20 @@ defmodule Huddlz.Notifications.DeliverWorker do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.JobMail
 
   @impl true
-  def perform(%Oban.Job{args: args}) do
-    with {:ok, user_id} <- fetch_arg(args, "user_id"),
+  def perform(%Oban.Job{args: args} = job) do
+    with :ok <- JobMail.prepare(job),
+         {:ok, user_id} <- fetch_arg(args, "user_id"),
          {:ok, trigger} <- fetch_trigger(args),
          {:ok, user} <- fetch_user(user_id) do
       payload = Map.get(args, "payload", %{})
 
-      case Notifications.deliver_now(user, trigger, payload) do
+      case Notifications.deliver_now(user, trigger, payload, job) do
         :sent -> :ok
         :skipped -> :ok
-        {:error, reason} -> {:error, reason}
+        other -> other
       end
     end
   end

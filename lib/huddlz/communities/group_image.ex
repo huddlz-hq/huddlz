@@ -55,7 +55,7 @@ defmodule Huddlz.Communities.GroupImage do
         # No scheduler - triggered immediately via run_oban_trigger
         scheduler_cron false
         queue :group_image_cleanup
-        # Retry with exponential backoff (max_attempts defaults to 20)
+        max_attempts 3
         backoff :exponential
         log_final_error? true
         worker_module_name Huddlz.Workers.GroupImageCleanup

@@ -241,7 +241,8 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
     second_generation = future_instances(huddl)
     assert length(second_generation) == 2
 
-    refute Enum.any?(old_image_paths, &Storage.exists?/1)
+    assert Enum.all?(old_image_paths, &Storage.exists?/1)
+    assert MapSet.new(first_generation, & &1.id) == MapSet.new(second_generation, & &1.id)
 
     for occurrence <- second_generation do
       assert {:ok, image} =
@@ -249,6 +250,24 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
 
       assert Storage.exists?(image.storage_path)
     end
+  end
+
+  test "a retry reuses storage copies that outlived the generation transaction" do
+    %{owner: owner, huddl: huddl} = create_recurring()
+    attach_cover_image(huddl, owner)
+    [job] = all_enqueued(worker: RegenerateRecurringSeries)
+
+    generate_covers = fn ->
+      assert :ok = RegenerateRecurringSeries.perform(job)
+
+      for occurrence <- future_instances(huddl), into: %{} do
+        image = Communities.get_current_huddl_cover_image!(occurrence.id, authorize?: false)
+        {occurrence.starts_at, {image.storage_path, image.thumbnail_path}}
+      end
+    end
+
+    assert {:error, first_paths} = Repo.transaction(fn -> Repo.rollback(generate_covers.()) end)
+    assert generate_covers.() == first_paths
   end
 
   test "generated instances inherit the parent's coordinates without re-geocoding" do
@@ -309,22 +328,22 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
       set: [virtual_link: nil]
     )
 
-    job = %Oban.Job{
-      args: %{"huddl_id" => huddl.id},
-      attempt: 3,
-      max_attempts: 3
-    }
+    job = Repo.one!(from j in Oban.Job, where: j.args["huddl_id"] == ^huddl.id)
+    job = %{job | attempt: job.max_attempts}
 
-    assert_raise Ash.Error.Invalid, fn ->
-      RegenerateRecurringSeries.perform(job)
+    for _attempt <- 1..2 do
+      assert_raise Ash.Error.Invalid, fn ->
+        RegenerateRecurringSeries.perform(job)
+      end
     end
 
     assert {:ok, %{results: notifications}} =
              Notifications.list_for_user(actor: owner, page: [limit: 10])
 
-    assert Enum.any?(notifications, fn notification ->
-             notification.trigger == "recurring_huddl_generation_failed" and
-               notification.source_url =~ huddl.id
-           end)
+    assert 1 ==
+             Enum.count(notifications, fn notification ->
+               notification.trigger == "recurring_huddl_generation_failed" and
+                 notification.source_url =~ huddl.id
+             end)
   end
 end

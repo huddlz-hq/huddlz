@@ -35,6 +35,27 @@ defmodule Huddlz.Social.DeliveryTest do
     %{owner: owner, connection: connection, huddl: huddl}
   end
 
+  test "an interrupted acknowledgement never hands the same post to the platform again", %{
+    huddl: huddl
+  } do
+    test = self()
+
+    Req.Test.stub(Huddlz.Social, fn _conn ->
+      send(test, :platform_received_post)
+      raise "delivery acknowledgement interrupted"
+    end)
+
+    post = morning_of(huddl)
+    Ash.Seed.update!(post, %{due_at: DateTime.add(DateTime.utc_now(), -1, :second)})
+    AshOban.schedule(SocialPost, :deliver)
+    Oban.drain_queue(queue: :social)
+    Oban.drain_queue(queue: :social, with_safety: true)
+    assert_received :platform_received_post
+
+    Oban.drain_queue(queue: :social, with_safety: true, with_scheduled: true)
+    refute_received :platform_received_post
+  end
+
   test "a post queued before its huddl moved later waits for the new time", %{
     owner: owner,
     huddl: huddl

@@ -20,7 +20,8 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   that asked, so no caller can undo the stored row once the link is out.
   An email change that completes later finds that row and revokes it.
 
-  A send that fails is retried. The retry cannot mail the first link again,
+  An interrupted attempt with a minted link leaves that link valid and avoids
+  a second handoff. A send that reports failure is retried. The retry cannot mail the first link again,
   since it was not kept, so it mints another and revokes the one its own
   earlier attempt stored, by the id noted on the job: whether or not that
   attempt's mail got through, one request leaves one working link, and the
@@ -41,6 +42,7 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   alias AshAuthentication.Info
   alias Huddlz.Accounts.PasswordReset
   alias Huddlz.Accounts.User
+  alias Huddlz.JobRecovery
 
   require Logger
 
@@ -49,7 +51,11 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
 
   @doc false
   def deliver(%Oban.Job{} = job, strategy) do
-    attempt(job, strategy)
+    # Minting and remembering the link commit together. With no acknowledgement
+    # the link may already be in the inbox. Preserve it for the recipient.
+    if job.meta["link"] && JobRecovery.interrupted?(job),
+      do: {:cancel, :mail_delivery_unconfirmed},
+      else: attempt(job, strategy)
   rescue
     exception -> failed(exception.__struct__)
   catch

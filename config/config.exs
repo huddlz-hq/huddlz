@@ -38,6 +38,7 @@ config :huddlz, :notification_queue, Huddlz.Notifications.ObanQueue
 
 config :huddlz, Oban,
   engine: Oban.Engines.Basic,
+  lifeline: [rescue_after: {1, :hour}],
   notifier: Oban.Notifiers.PG,
   queues: [
     default: 10,
