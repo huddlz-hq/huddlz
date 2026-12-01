@@ -22,7 +22,10 @@ defmodule HuddlzWeb.Api.Json.GroupLocationTest do
         )
         |> Ash.create()
 
-      conn = get(conn, "/api/json/group_locations/by_group?group_id=#{g.id}")
+      conn =
+        conn
+        |> authenticated_conn(owner)
+        |> get("/api/json/group_locations/by_group?group_id=#{g.id}")
 
       assert %{"data" => data} = json_response(conn, 200)
       ids = Enum.map(data, & &1["id"])

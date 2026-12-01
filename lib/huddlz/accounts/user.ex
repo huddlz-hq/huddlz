@@ -14,7 +14,7 @@ defmodule Huddlz.Accounts.User do
     otp_app: :huddlz,
     domain: Huddlz.Accounts,
     authorizers: [Ash.Policy.Authorizer],
-    notifiers: [Huddlz.Accounts.SuspensionEvents],
+    notifiers: [Huddlz.Accounts.SuspensionEvents, Huddlz.Accounts.AccessEvents],
     extensions: [AshPaperTrail.Resource, AshAuthentication, AshGraphql.Resource, AshRateLimiter],
     data_layer: AshPostgres.DataLayer
 
