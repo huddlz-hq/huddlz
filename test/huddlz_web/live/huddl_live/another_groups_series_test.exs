@@ -145,6 +145,16 @@ defmodule HuddlzWeb.HuddlLive.AnotherGroupsSeriesTest do
     session
     |> visit(~p"/groups/#{series_group.slug}/huddlz/new?#{[copy: in_series.id]}")
     |> assert_has("*", text: "was part of a weekly series")
+
+    session
+    |> visit(~p"/groups/#{series_group.slug}/huddlz/#{in_series.id}")
+    |> assert_has("h1", text: "Thursday pairing")
+
+    # None of those pages gave the series a stored group.
+    assert %{rows: [[nil]]} =
+             Huddlz.Repo.query!("SELECT group_id FROM huddl_templates WHERE id = $1", [
+               Ecto.UUID.dump!(in_series.huddl_template_id)
+             ])
   end
 
   test "copying it says nothing of a series", %{

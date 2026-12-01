@@ -119,6 +119,12 @@ defmodule HuddlzWeb.SitemapControllerTest do
 
     assert Map.has_key?(entries, huddl_url(group, near))
     refute Map.has_key?(entries, huddl_url(group, later))
+
+    # Listing it stored nothing on the series.
+    assert %{rows: [[nil]]} =
+             Huddlz.Repo.query!("SELECT group_id FROM huddl_templates WHERE id = $1", [
+               Ecto.UUID.dump!(near.huddl_template_id)
+             ])
   end
 
   test "lastmod changes for content edits but not reminder delivery" do

@@ -399,10 +399,61 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
         )
 
       started_without_a_group(%{id: draft.huddl_template_id})
+      test = self()
+
+      Req.Test.stub(Huddlz.Social, fn conn ->
+        send(test, {:social_post, conn.body_params["text"]})
+        Req.Test.json(conn, %{"ok" => true})
+      end)
 
       Communities.publish_huddl!(draft, actor: owner)
+      deliver_social_posts()
 
       assert [:series] = announcements_of(draft)
+      assert_receive {:social_post, text}
+      assert text =~ "Thursday pairing"
+      assert text =~ ~r/Every \w+ at/
+      assert stored_group(%{id: draft.huddl_template_id}) == nil
+    end
+
+    test "gives one of its huddlz its time zone when that huddl moves online" do
+      # The group keeps Eastern time; the series meets at a place on Pacific time.
+      %{owner: owner, group: group} = owned_group(time_zone: "America/New_York")
+
+      location =
+        generate(
+          group_location(group_id: group.id, time_zone: "America/Los_Angeles", actor: owner)
+        )
+
+      today = eastern_today()
+
+      first =
+        generate(
+          huddl(
+            title: "Thursday pairing",
+            group_id: group.id,
+            actor: owner,
+            event_type: :in_person,
+            group_location_id: location.id,
+            date: Date.add(today, 7),
+            is_recurring: true,
+            frequency: "weekly",
+            repeat_until: Date.add(today, 21)
+          )
+        )
+
+      assert first.time_zone == "America/Los_Angeles"
+      started_without_a_group(%{id: first.huddl_template_id})
+
+      online =
+        Communities.update_huddl!(
+          first,
+          %{event_type: :virtual, virtual_link: "https://meet.example.com/online"},
+          actor: owner
+        )
+
+      assert online.time_zone == "America/Los_Angeles"
+      assert stored_group(%{id: first.huddl_template_id}) == nil
     end
 
     test "is not taken by a huddl of another group that names it" do
