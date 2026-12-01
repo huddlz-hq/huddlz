@@ -131,6 +131,8 @@ defmodule HuddlzWeb.ErrorHTML do
   defp home_destination(nil), do: {~p"/", "huddlz home"}
   defp home_destination(_current_user), do: {~p"/agenda", "Back to your agenda"}
 
+  # An empty href resolves against the browser’s current URL, including its query.
+  defp safe_retry_path(:current_url), do: ""
   defp safe_retry_path("//" <> _path), do: ~p"/"
   defp safe_retry_path("/\\" <> _path), do: ~p"/"
   defp safe_retry_path("/" <> path) when path != "", do: "/" <> path
