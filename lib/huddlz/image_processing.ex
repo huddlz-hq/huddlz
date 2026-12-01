@@ -2,7 +2,7 @@ defmodule Huddlz.ImageProcessing do
   @moduledoc """
   Turns an uploaded picture into the full-size picture and thumbnail that are
   stored upright at eight bits a channel, with camera metadata removed. Pictures
-  with an embedded colour profile are converted to sRGB.
+  in CMYK or with an embedded colour profile are converted to sRGB.
 
   A picture is read only when its leading bytes mark it as a JPEG, PNG or WebP,
   and only by that format's own loader, so no other loader libvips ships is
@@ -28,7 +28,8 @@ defmodule Huddlz.ImageProcessing do
   JPEG its coefficients, an interlaced PNG its pixels, a WebP its canvas. Those
   have pixel limits based on a 96 MiB decoder allowance, estimated
   from the bytes each kind holds for each pixel: 33 megapixels for a progressive
-  JPEG with 4:2:0 colour and 16 without, 33 for an interlaced PNG, 25 with
+  JPEG with 4:2:0 colour, 16 for full-chroma RGB and 12 for CMYK, 33 for an
+  interlaced PNG, 25 with
   transparency and 12 at sixteen bits a channel, 25 for a lossless WebP and 16
   for a lossy one with transparency. A lossy WebP without transparency holds
   little enough to have all 50. An animation kept as WebP is held to 25
@@ -132,15 +133,23 @@ defmodule Huddlz.ImageProcessing do
   defp keep_if_fitting({:error, _} = error, _fits?), do: {:halt, error}
 
   defp encode(image, suffix, quality) do
-    with {:ok, normalized} <- normalize_color(image) do
-      Image.write(normalized, :memory, suffix: suffix, quality: quality, strip_metadata: true)
-    end
+    Image.write(image, :memory, suffix: suffix, quality: quality, strip_metadata: true)
   end
 
+  # Resolve the profile on the decoded source, before resizing or cropping.
+  # Only libvips needs its contents.
   defp normalize_color(image) do
-    case VipsImage.header_value(image, "icc-profile-data") do
-      {:ok, _profile} -> Operation.icc_transform(image, "srgb", embedded: true)
-      {:error, _} -> {:ok, image}
+    with {:ok, fields} <- VipsImage.header_field_names(image) do
+      cond do
+        "icc-profile-data" in fields ->
+          Operation.icc_transform(image, "srgb", embedded: true)
+
+        VipsImage.interpretation(image) == :VIPS_INTERPRETATION_CMYK ->
+          Operation.icc_transform(image, "srgb", "input-profile": "cmyk")
+
+        true ->
+          {:ok, image}
+      end
     end
   end
 
@@ -237,7 +246,11 @@ defmodule Huddlz.ImageProcessing do
   defp megapixels(bytes),
     do: min(megapixels(0), div(@decoder_budget, bytes * 1_000_000))
 
-  defp decode(%{loader: loader}, options), do: opened(loader.(options ++ ["fail-on": @fail_on]))
+  defp decode(%{loader: loader}, options) do
+    with {:ok, image} <- opened(loader.(options ++ ["fail-on": @fail_on])) do
+      normalize_color(image)
+    end
+  end
 
   defp opened({:ok, {image, _flags}}), do: {:ok, image}
   defp opened({:error, _} = error), do: error

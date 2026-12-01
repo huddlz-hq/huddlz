@@ -104,6 +104,32 @@ defmodule Huddlz.ImageUploadTest do
   end
 
   @tag :tmp_dir
+  test "CMYK JPEGs without a profile are stored in sRGB", %{tmp_dir: tmp_dir} do
+    keep_stored_files(tmp_dir)
+    source = Path.join(tmp_dir, "print.jpg")
+
+    for width <- [640, 3200] do
+      red = Image.new!(width, 320, color: :red)
+      {:ok, print} = Operation.colourspace(red, :VIPS_INTERPRETATION_CMYK)
+      Image.write!(print, source, strip_metadata: true)
+
+      input = Image.open!(source)
+      assert VipsImage.interpretation(input) == :VIPS_INTERPRETATION_CMYK
+      assert {:ok, fields} = VipsImage.header_field_names(input)
+      refute "icc-profile-data" in fields
+
+      assert {:ok, saved} = ProfilePictures.store(source, "print.jpg", "image/jpeg", "owner")
+
+      for path <- [saved.storage_path, saved.thumbnail_path] do
+        image = Image.open!(Path.join(tmp_dir, Path.basename(path)))
+        assert VipsImage.interpretation(image) == :VIPS_INTERPRETATION_sRGB
+        [r, g, b] = Image.get_pixel!(image, 2, 2)
+        assert r > g + 100 and r > b + 100
+      end
+    end
+  end
+
+  @tag :tmp_dir
   test "an animated WebP declared as a JPEG is stored as a one-frame JPEG", %{tmp_dir: tmp_dir} do
     keep_stored_files(tmp_dir)
 
