@@ -5,6 +5,7 @@ defmodule HuddlzWeb.Router do
 
   import AshAuthentication.Plug.Helpers
 
+  alias AshJsonApi.Controllers.NoRouteFound
   alias Huddlz.Mcp.Arguments
 
   # Bound total GraphQL query cost, including alias amplification and the
@@ -72,7 +73,7 @@ defmodule HuddlzWeb.Router do
   end
 
   scope "/mcp" do
-    pipe_through :mcp
+    pipe_through [:validate_forwarded_path, :mcp]
 
     forward "/", AshAi.Mcp.Router,
       otp_app: :huddlz,
@@ -105,7 +106,7 @@ defmodule HuddlzWeb.Router do
   end
 
   scope "/gql" do
-    pipe_through [:graphql]
+    pipe_through [:validate_forwarded_path, :graphql]
 
     forward "/playground", Absinthe.Plug.GraphiQL,
       schema: Module.concat(["HuddlzWeb.GraphqlSchema"]),
@@ -121,7 +122,7 @@ defmodule HuddlzWeb.Router do
   end
 
   scope "/api/json" do
-    pipe_through [:api]
+    pipe_through [:validate_forwarded_path, :api]
 
     forward "/swaggerui", OpenApiSpex.Plug.SwaggerUI,
       path: "/api/json/open_api",
@@ -282,6 +283,20 @@ defmodule HuddlzWeb.Router do
   # scope "/api", HuddlzWeb do
   #   pipe_through :api
   # end
+
+  # Phoenix matches decoded segments, then strips the forward prefix from the raw
+  # segments. For the standalone GraphQL and MCP roots the entire path is known.
+  defp validate_forwarded_path(%{path_info: [root]} = conn, _opts) do
+    %{conn | path_info: [URI.decode(root)]}
+  end
+
+  defp validate_forwarded_path(conn, _opts) do
+    if String.contains?(conn.request_path, "%") do
+      NoRouteFound.call(conn, [])
+    else
+      conn
+    end
+  end
 
   defp prevent_authenticated_page_caching(
          %{assigns: %{current_user: current_user}} = conn,
