@@ -543,6 +543,79 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end
     end
 
+    test "anonymization can finish while another transaction references the account ID" do
+      Sandbox.unboxed_run(Repo, fn ->
+        %{person: person} = account_and_group()
+
+        Repo.transact(fn ->
+          # The same lock that PostgreSQL takes for a version's actor_id.
+          Ash.get!(Accounts.User, person.id, lock: "FOR KEY SHARE", authorize?: false)
+
+          task =
+            Task.async(fn ->
+              Sandbox.unboxed_run(Repo, fn ->
+                Repo.transact(fn ->
+                  Repo.query!("SET LOCAL lock_timeout = '1s'")
+                  Accounts.delete_account(person, @password, actor: person)
+                end)
+              end)
+            end)
+
+          assert {:ok, %{deleted_at: %DateTime{}}} = Task.await(task)
+          {:ok, :done}
+        end)
+      end)
+    end
+
+    test "account deletion retires the replacement picture that commits first" do
+      Sandbox.unboxed_run(Repo, fn ->
+        %{person: person} = account_and_group()
+
+        picture = %{
+          user_id: person.id,
+          filename: "avatar.jpg",
+          storage_path: "#{person.id}/first.jpg",
+          size_bytes: 100,
+          content_type: "image/jpeg"
+        }
+
+        Accounts.create_profile_picture!(picture, actor: person)
+
+        assert {:ok, %{deleted_at: %DateTime{}}} =
+                 commit_while_waiting(
+                   fn ->
+                     Accounts.replace_profile_picture!(
+                       %{picture | storage_path: "#{person.id}/next.jpg"},
+                       actor: person
+                     )
+                   end,
+                   fn -> Accounts.delete_account(person, @password, actor: person) end
+                 )
+
+        assert [] = Accounts.list_profile_pictures!(person.id, authorize?: false)
+      end)
+    end
+
+    test "account deletion revokes an API key whose creation commits first" do
+      Sandbox.unboxed_run(Repo, fn ->
+        %{person: person} = account_and_group()
+
+        assert {:ok, %{deleted_at: %DateTime{}}} =
+                 commit_while_waiting(
+                   fn ->
+                     Ash.create!(
+                       Accounts.ApiKey,
+                       %{name: "Laptop", expires_at: DateTime.add(DateTime.utc_now(), 7, :day)},
+                       actor: person
+                     )
+                   end,
+                   fn -> Accounts.delete_account(person, @password, actor: person) end
+                 )
+
+        refute Ash.exists?(Accounts.ApiKey, actor: person)
+      end)
+    end
+
     for write <- [:membership, :invitation_by_account, :invitation_by_email] do
       @write write
 
@@ -975,6 +1048,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     Repo.query!("DELETE FROM oban_jobs WHERE args->>'user_id' = ANY($1)", [ids])
     uuids = Enum.map(ids, &Ecto.UUID.dump!/1)
     Repo.query!("DELETE FROM groups WHERE owner_id = ANY($1::uuid[])", [uuids])
+    Repo.query!("DELETE FROM profile_pictures WHERE user_id = ANY($1::uuid[])", [uuids])
     Repo.query!("DELETE FROM users WHERE id = ANY($1::uuid[])", [uuids])
   end
 end

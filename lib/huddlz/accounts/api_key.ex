@@ -51,6 +51,7 @@ defmodule Huddlz.Accounts.ApiKey do
     defaults [:read, :destroy]
 
     create :create do
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       primary? true
       accept [:name, :expires_at]
 

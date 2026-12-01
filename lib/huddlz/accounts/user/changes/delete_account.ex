@@ -55,9 +55,6 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     |> Ash.Changeset.before_action(&cut_ties/1)
   end
 
-  # Anonymizing the unique email needs a stronger row lock. Finish the group
-  # and attendance work before asking for it. Membership, invitation and
-  # suspension actions coordinate on the account lifecycle lock up front.
   defp cut_ties(%{data: %User{} = user} = changeset) do
     opts = Huddlz.Audit.nested_opts(changeset)
 

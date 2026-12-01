@@ -143,6 +143,7 @@ defmodule Huddlz.Accounts.User do
   postgres do
     table "users"
     repo Huddlz.Repo
+    identity_wheres_to_sql unique_email: "email IS NOT NULL"
 
     custom_indexes do
       index "email gin_trgm_ops", name: "users_email_gin_index", using: "GIN"
@@ -449,8 +450,7 @@ defmodule Huddlz.Accounts.User do
       end
 
       # The lifecycle lock orders group ties, attendance and suspension.
-      # The row lock stabilizes the account and password during cleanup while
-      # allowing notifications and audit entries to reference the account.
+      # The partial email index lets anonymization use this same row lock.
       change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true}
       change get_and_lock("FOR NO KEY UPDATE")
 
@@ -1111,7 +1111,12 @@ defmodule Huddlz.Accounts.User do
   end
 
   identities do
-    identity :unique_email, [:email]
+    # Email is required. The predicate keeps the same unique addresses while
+    # excluding this index from PostgreSQL's candidate foreign keys. Updating
+    # email can then coexist with foreign keys to the immutable account ID.
+    identity :unique_email, [:email] do
+      where expr(not is_nil(email))
+    end
   end
 
   @doc """

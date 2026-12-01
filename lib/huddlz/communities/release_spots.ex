@@ -12,25 +12,33 @@ defmodule Huddlz.Communities.ReleaseSpots do
 
   ## Transaction lock order
 
-  | Action | Locks in acquisition order |
+  | Action | Locks and writes in acquisition order |
   | --- | --- |
-  | Leave | Own membership → first reminder's group reference → affected huddlz by ID |
-  | Remove or change role | Group → membership → for removal, reminder and affected huddlz by ID |
-  | RSVP or join waitlist | Shared account lifecycle lock → group → membership on members-only huddlz → huddl → spot |
-  | Cancel RSVP or promote | Group for a cancellation → huddl → affected spots |
-  | Edit all | Group → source and dates of the effective series by ID → template and reconciliation |
+  | Leave | Delete own membership → close reminder (first insert references group) → affected huddlz by ID → released and promoted spots |
+  | Remove member | Group → membership → removal notice → close reminder → affected huddlz by ID → released and promoted spots |
+  | Change role | Group → membership → role change and notice |
+  | RSVP or join waitlist | Shared account lifecycle lock → group → membership key share if members-only → huddl → spot |
+  | Cancel RSVP | Group → huddl → departing spot → promotion if a seat opens |
+  | Promote during release | Already-held huddl → next waitlisted spot → promotion notice |
+  | Edit all dates | Group → source and dates of the effective series by ID → template and date reconciliation |
   | Archive group | Group for update → archive and notify members |
-  | Delete group permanently | Group for update → memberships by ID → huddlz by ID → cascade |
-  | Invite, join or add | Shared lifecycle locks for the participating accounts → group → invitation or membership |
-  | Transfer ownership | Shared lifecycle locks for the actor and both owners → group update → previous and new owner memberships |
-  | Suspend | Target's exclusive and administrator's shared lifecycle locks in key order → target account and administrator reference → occupied huddlz by ID → spots |
-  | Delete account | Exclusive lifecycle lock → account for no key update → owned and joined groups by ID → own memberships by ID → affected huddlz by ID → cleanup → account email update |
+  | Delete group permanently | Group for update → memberships by ID → huddlz by ID → cascade and notify members |
+  | Invite by account or email | Resolve recipient → shared lifecycle locks for inviter and resolved account → active group → lock and expire matching expired pending invitations → insert invitation |
+  | Claim or accept invitation | Shared participant lifecycle locks → active group → pending invitation → bind recipient or grant membership on acceptance |
+  | Decline, revoke or expire invitation | Pending invitation for update → status update |
+  | Join or add member | Shared participant lifecycle locks → active group → insert membership |
+  | Create group | Creator’s shared lifecycle lock → insert group → insert owner membership |
+  | Transfer ownership | Shared lifecycle locks for actor and both owners → update group → demote previous owner if present → promote new owner |
+  | Suspend | Target’s exclusive and administrator’s shared lifecycle locks in key order → target account and administrator reference → tokens and API keys → occupied huddlz by ID → spots |
+  | Create or replace profile picture | Shared account lifecycle lock → insert picture → on replacement, retire previous pictures |
+  | Create API key | Actor’s shared lifecycle lock → insert key |
+  | Delete account | Exclusive lifecycle lock → account for no key update → owned and joined groups by ID → own memberships by ID → affected huddlz by ID → tokens, keys, pictures, notifications and invitations → archive owned groups, leave other groups and release remaining spots → anonymize account |
 
-  Lifecycle locks are transaction-scoped advisory locks. Multiple participants
-  are acquired in key order, with the strongest requested mode for each key.
+  Lifecycle locks are transaction-scoped advisory locks, acquired in key order.
   Group activity takes `FOR NO KEY UPDATE`. Account deletion takes that mode
-  on joined groups and `FOR UPDATE` on owned groups before their archival.
-  The email update takes its stronger row lock after group and spot cleanup.
+  on joined groups and `FOR UPDATE` on owned groups. Its account row stays
+  at `FOR NO KEY UPDATE` through anonymization. The partial unique index on
+  the required email keeps references to the account ID compatible with that write.
 
   An ordinary first-time leave still writes its reminder after deleting the
   membership. The group reference can contend with a concurrent permanent
