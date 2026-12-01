@@ -407,7 +407,7 @@ defmodule Huddlz.Accounts.User do
 
       change set_attribute(:suspension_reason, arg(:reason))
       change set_attribute(:suspended_at, &DateTime.utc_now/0)
-      change Huddlz.Accounts.AccountLifecycleLock
+      change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true, participants: [:actor]}
       change relate_actor(:suspended_by)
       change Huddlz.Accounts.User.Changes.Suspend
     end
@@ -454,7 +454,7 @@ defmodule Huddlz.Accounts.User do
       # that merely points at the account (a notice to them, a membership, an
       # audit entry) is not held up. Under `FOR UPDATE` such a writer waited
       # here while the deletion waited for a huddl or group that writer held.
-      change Huddlz.Accounts.AccountLifecycleLock
+      change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true}
       change get_and_lock("FOR NO KEY UPDATE")
 
       validate {AshAuthentication.Strategy.Password.PasswordValidation,

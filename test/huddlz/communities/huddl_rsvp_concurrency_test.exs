@@ -483,6 +483,23 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end
     end
 
+    test "suspension rechecks the administrator after their own deletion commits" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp)
+        Communities.rsvp_huddl!(ctx.huddl, actor: ctx.member)
+        Communities.add_member!(ctx.group.id, ctx.admin.id, "member", actor: ctx.owner)
+        Communities.rsvp_huddl!(ctx.huddl, actor: ctx.admin)
+
+        assert {:error, _} =
+                 commit_while_waiting(
+                   fn -> Accounts.delete_account!(ctx.admin, @password, actor: ctx.admin) end,
+                   fn -> Accounts.suspend_user(ctx.member, "Spam", actor: ctx.admin) end
+                 )
+
+        assert [_spot] = Communities.check_user_rsvp!(ctx.huddl.id, actor: ctx.member)
+      end)
+    end
+
     test "an organizer adding a member while deleting their own account" do
       Sandbox.unboxed_run(Repo, fn ->
         for _round <- 1..5 do
@@ -583,7 +600,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     owner = generate(user())
     member = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
     other_member = generate(user())
-    admin = generate(user(role: :admin))
+    admin = generate(user(role: :admin, hashed_password: Bcrypt.hash_pwd_salt(@password)))
     cleanup_on_exit([owner, member, other_member, admin])
 
     {group, [membership, _other]} =
