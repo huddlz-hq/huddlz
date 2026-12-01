@@ -1325,6 +1325,29 @@ defmodule Huddlz.Communities.Huddl do
       calculation expr(not is_nil(^actor(:id)) and creator_id == ^actor(:id))
     end
 
+    calculate :viewer_organizes_group, :boolean do
+      description "Whether the viewer owns or organizes the hosting group"
+
+      calculation expr(
+                    not is_nil(^actor(:id)) and
+                      (group.owner_id == ^actor(:id) or
+                         exists(
+                           group.group_members,
+                           user_id == ^actor(:id) and role == :organizer
+                         ))
+                  )
+    end
+
+    calculate :gallery_visible, :boolean do
+      description "Whether the viewer can open the completed huddl's gallery"
+
+      calculation expr(
+                    ended and
+                      (viewer_organizes_group or
+                         exists(attendees, user_id == ^actor(:id) and is_nil(waitlisted_at)))
+                  )
+    end
+
     calculate :published, :boolean do
       description "The huddl was published at some point. A cancelled huddl still was; a draft never has been."
 

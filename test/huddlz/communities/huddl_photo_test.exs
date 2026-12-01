@@ -7,9 +7,17 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
   alias Huddlz.Communities.HuddlAttendee
 
   describe "create action (upload)" do
-    test "the huddl creator can upload a photo after the huddl ends" do
-      owner = generate(user(role: :user))
-      group = generate(group(owner_id: owner.id, actor: owner))
+    test "an organizer can manage a private gallery for a huddl the owner created" do
+      owner = generate(user())
+      organizer = generate(user())
+
+      {group, _memberships} =
+        generate_group_with_members(
+          owner: owner,
+          group: [is_public: false],
+          members: [%{user: organizer, role: :organizer}]
+        )
+
       huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
 
       attrs = %{
@@ -21,8 +29,13 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
         huddl_id: huddl.id
       }
 
-      assert {:ok, photo} = Communities.create_huddl_photo(attrs, actor: owner)
-      assert photo.uploader_id == owner.id
+      owner_photo = Communities.create_huddl_photo!(attrs, actor: owner)
+      assert [%{id: shared_id}] = Communities.list_huddl_photos!(huddl.id, actor: organizer)
+      assert shared_id == owner_photo.id
+      assert :ok = Communities.destroy_huddl_photo(owner_photo, actor: organizer)
+
+      assert {:ok, photo} = Communities.create_huddl_photo(attrs, actor: organizer)
+      assert photo.uploader_id == organizer.id
       assert photo.huddl_id == huddl.id
     end
 
@@ -95,7 +108,7 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
       end
     end
 
-    test "the creator cannot upload a photo before the huddl ends" do
+    test "the group owner cannot upload a photo before the huddl ends" do
       owner = generate(user(role: :user))
       group = generate(group(owner_id: owner.id, actor: owner))
       huddl = generate(huddl(group_id: group.id, creator_id: owner.id, actor: owner))
@@ -113,7 +126,7 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
       end
     end
 
-    test "the creator cannot upload a photo to a cancelled huddl" do
+    test "the group owner cannot upload a photo to a cancelled huddl" do
       owner = generate(user(role: :user))
       group = generate(group(owner_id: owner.id, actor: owner))
 
@@ -207,6 +220,45 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
     end
   end
 
+  test "gallery actions follow the current role even for the person who created the huddl" do
+    owner = generate(user())
+    organizer = generate(user())
+
+    {group, [membership]} =
+      generate_group_with_members(owner: owner, members: [%{user: organizer, role: :organizer}])
+
+    huddl = generate(past_huddl(group_id: group.id, creator_id: organizer.id))
+
+    attrs = %{
+      filename: "photo.jpg",
+      content_type: "image/jpeg",
+      size_bytes: 1000,
+      storage_path: "/uploads/huddl_photos/#{huddl.id}/owner.jpg",
+      huddl_id: huddl.id
+    }
+
+    photo = Communities.create_huddl_photo!(attrs, actor: owner)
+    organizer_attrs = %{attrs | storage_path: "/uploads/huddl_photos/#{huddl.id}/organizer.jpg"}
+
+    Communities.change_member_role!(membership, :member, actor: owner)
+
+    assert {:error, %Ash.Error.Forbidden{}} =
+             Communities.create_huddl_photo(organizer_attrs, actor: organizer)
+
+    assert {:ok, []} = Communities.list_huddl_photos(huddl.id, actor: organizer)
+    refute Communities.can_destroy_huddl_photo?(organizer, photo)
+
+    attended!(huddl, organizer)
+    assert {:ok, own_photo} = Communities.create_huddl_photo(organizer_attrs, actor: organizer)
+    assert :ok = Communities.destroy_huddl_photo(own_photo, actor: organizer)
+
+    assert {:error, %Ash.Error.Forbidden{}} =
+             Communities.destroy_huddl_photo(photo, actor: organizer)
+
+    assert [%{id: id}] = Communities.list_huddl_photos!(huddl.id, actor: owner)
+    assert id == photo.id
+  end
+
   describe "destroy action" do
     test "the uploader can delete their own photo" do
       owner = generate(user(role: :user))
@@ -230,7 +282,7 @@ defmodule Huddlz.Communities.HuddlPhotoTest do
       assert :ok = Communities.destroy_huddl_photo(photo, actor: attendee)
     end
 
-    test "the huddl creator can delete any photo" do
+    test "the group owner can delete any photo" do
       owner = generate(user(role: :user))
       attendee = generate(user(role: :user))
       group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
