@@ -5,8 +5,8 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
   huddlz carrying another group's series.
 
   The group is established from evidence of the series' creation.
-  Every test migrates up, up again, then down and up, and requires the same
-  homes and the same links each time.
+  Repeated up preserves all settled homes. After down, only homes with
+  surviving founding evidence can be established again.
 
   Not async: the migration changes tables, and holds them until the test's
   transaction is rolled back.
@@ -169,8 +169,25 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     assert home_group(pairing.template_id) == nil
   end
 
-  # Up, up again, then down and up: the same homes and the same links each
-  # time, and no series or huddl removed.
+  test "rollback loses a settled home once its dates and creation evidence are gone", %{
+    pairing: pairing
+  } do
+    before_the_migration()
+    migrate(:up)
+    assert home_group(pairing.template_id) == pairing.group.id
+    Enum.each(pairing.huddlz, &delete_huddl/1)
+    Repo.query!("DELETE FROM oban_jobs")
+
+    migrate(:up)
+    assert home_group(pairing.template_id) == pairing.group.id
+    before_rollback = counts()
+    migrate(:down)
+    migrate(:up)
+    assert counts() == before_rollback
+    assert home_group(pairing.template_id) == nil
+  end
+
+  # These fixtures retain the same independent creation evidence across rollback.
   defp migrate_every_way do
     rows_before = counts()
 

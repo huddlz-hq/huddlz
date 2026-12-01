@@ -13,7 +13,11 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
   leaves the home unknown and every carrier untouched. Readers then see one-offs.
 
   A second up preserves settled homes and links. A detached huddl keeps its
-  RSVPs, waitlist, cover and schedule.
+  RSVPs, waitlist, cover and schedule. Down drops every stored home and the
+  transaction stamps. It cannot restore cleared series links. A later up can
+  recover only homes still established by a retained generation job and birth
+  snapshot. Even a previously settled series can come back without a home
+  after its last huddl is removed and its creation evidence expires.
   """
 
   use Ecto.Migration
