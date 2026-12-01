@@ -14,6 +14,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   alias Huddlz.Communities.Huddl
   alias Huddlz.Storage.HuddlCoverImages
   alias Huddlz.Storage.HuddlPhotos
+  alias Huddlz.Storage.ImageUpload
   alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.Avatar
   alias HuddlzWeb.Components.Modal
@@ -1122,6 +1123,14 @@ defmodule HuddlzWeb.HuddlLive.Show do
               "Invalid file type. Allowed: JPG, PNG, WebP"
             ],
        do: "Choose a JPG, PNG, or WebP image."
+
+  defp photo_upload_error_to_string({reason, _limit} = budget)
+       when reason in [:side_too_long, :too_many_pixels],
+       do: ImageUpload.budget_message(budget)
+
+  defp photo_upload_error_to_string(reason)
+       when reason in [:too_many_frames, :too_many_scans, :decode_timeout, :upload_busy],
+       do: ImageUpload.budget_message(reason)
 
   defp photo_upload_error_to_string(:too_many_files), do: "Choose up to 10 photos at a time."
   defp photo_upload_error_to_string(_), do: "Could not save this photo. Please try again."
