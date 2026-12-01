@@ -2,11 +2,10 @@ defmodule Huddlz.Communities.HuddlTemplate do
   @moduledoc """
   A recurring series: the schedule its huddlz repeat on.
 
-  A series belongs to the group of the huddl that started it. New series store
-  that group. For older writes, the founder's creation snapshot supplies the
-  group if its generation job or the series' creation transaction identifies
-  it. That evidence survives deletion of the starting draft. A later carrier
-  cannot supply a home. Without proof, every carrier reads as a one-off.
+  A series belongs to the group of the huddl that started it. New series
+  require that group. The migration stores the home of older series when
+  a retained generation job and creation snapshot establish it. A series
+  with no stored home has no recurring dates.
   """
 
   use Ash.Resource,
@@ -51,8 +50,7 @@ defmodule Huddlz.Communities.HuddlTemplate do
     create :create do
       primary? true
 
-      # Required here rather than by the column: while a release rolls out,
-      # servers of the one before still start series without a group.
+      # Historical series may have an unknown home.
       require_attributes [:group_id]
 
       accept [
@@ -104,8 +102,8 @@ defmodule Huddlz.Communities.HuddlTemplate do
     # A series is read through its home group, by the people who can read
     # that group. Carrying its id on a huddl elsewhere opens nothing.
     policy action_type(:read) do
-      authorize_if expr(home_group.is_public == true and is_nil(home_group.archived_at))
-      authorize_if relates_to_actor_via([:home_group, :members])
+      authorize_if expr(group.is_public == true and is_nil(group.archived_at))
+      authorize_if relates_to_actor_via([:group, :members])
     end
   end
 
@@ -153,24 +151,10 @@ defmodule Huddlz.Communities.HuddlTemplate do
       allow_nil? true
     end
 
-    has_one :home_group, Huddlz.Communities.Group do
-      read_action :read_with_archived
-      no_attributes? true
-      filter expr(id == parent(home_group_id))
-    end
-
     # Only huddlz of the series' home group; see Huddl's :huddl_template.
     has_many :huddlz, Huddlz.Communities.Huddl do
       destination_attribute :huddl_template_id
-      filter expr(group_id == parent(home_group_id))
-    end
-  end
-
-  calculations do
-    calculate :home_group_id, :uuid do
-      description "The group the series belongs to."
-
-      calculation expr(fragment("COALESCE(?, huddl_series_origin(?))", group_id, id))
+      filter expr(group_id == parent(group_id))
     end
   end
 

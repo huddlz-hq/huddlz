@@ -180,8 +180,6 @@ defmodule Huddlz.Communities.Huddl do
         name: "huddlz_location_gist_index",
         using: "GIST",
         where: "latitude IS NOT NULL AND longitude IS NOT NULL"
-
-      index [:huddl_template_id, :inserted_at, :id]
     end
   end
 
@@ -1264,7 +1262,7 @@ defmodule Huddlz.Communities.Huddl do
       attribute_type :uuid
       allow_nil? true
       primary_key? false
-      filter expr(home_group_id == parent(group_id))
+      filter expr(group_id == parent(group_id))
     end
 
     has_many :attendees, Huddlz.Communities.HuddlAttendee do

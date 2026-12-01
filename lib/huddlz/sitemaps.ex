@@ -37,9 +37,7 @@ defmodule Huddlz.Sitemaps do
 
     # The SQL projection is a documented exception to Ash resource reads; see
     # docs/sitemaps.md for its visibility contract and HTTP parity checks.
-    # A huddl recurs when the series its row names is its own group's
-    # (`Huddl`'s `in_series`, `HuddlTemplate`'s `home_group_id`), not whenever
-    # the row names one.
+    # Match Huddl.in_series: only dates in the series' stored group recur.
     # One cursor statement has a consistent MVCC snapshot, including both kinds
     # of page. The unique kind/id ordering keeps each UUID-prefix bucket together.
     sql = """
@@ -52,7 +50,7 @@ defmodule Huddlz.Sitemaps do
       AND (h.starts_at <= $1 OR NOT EXISTS (
         SELECT 1 FROM huddl_templates t
         WHERE t.id = h.huddl_template_id
-          AND h.group_id = COALESCE(t.group_id, huddl_series_origin(t.id))
+          AND h.group_id = t.group_id
       ))
       AND h.published_at IS NOT NULL
       AND (h.cancelled_at IS NULL OR h.ends_at > CURRENT_TIMESTAMP)

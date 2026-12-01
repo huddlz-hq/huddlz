@@ -21,7 +21,7 @@ defmodule Huddlz.Communities.Huddl.Validations.SeriesTemplateMatchesGroup do
         exists? =
           not is_nil(group_id) and
             HuddlTemplate
-            |> Ash.Query.filter(id == ^template_id and home_group_id == ^group_id)
+            |> Ash.Query.filter(id == ^template_id and group_id == ^group_id)
             |> Ash.exists?(authorize?: false)
 
         if exists? do

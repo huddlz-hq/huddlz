@@ -292,11 +292,8 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
     end
   end
 
-  # While a release rolls out, servers still running the one before it start
-  # series the old way. Every reader resolves the same founding group.
-  # No read writes anything: each test reads inside a read-only transaction.
-  describe "a series started without a group during a rollout" do
-    test "is never started that way by this release" do
+  describe "the stored home group" do
+    test "is required when creating a series" do
       %{template: template} = weekly_series()
 
       assert {:error, %Ash.Error.Invalid{}} =
@@ -308,201 +305,10 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
                |> Ash.create(authorize?: false)
     end
 
-    test "is a series of its first huddl's group for every reader" do
-      %{owner: owner, group: group, first: first, template: template} =
-        weekly_series(is_public: false)
-
-      member = generate(user())
-      generate(group_member(group_id: group.id, user_id: member.id, actor: owner))
-      %{owner: outsider} = owned_group()
-      started_without_a_group(template)
-
-      read_only(fn ->
-        dates = [first | RecurrenceHelper.future_instances(first)]
-        assert length(dates) == 3
-
-        for date <- dates, reader <- [[actor: owner], [actor: member], [authorize?: false]] do
-          loaded = Ash.load!(date, [:huddl_template, :in_series], reader)
-          assert loaded.huddl_template.id == template.id
-          assert loaded.in_series
-        end
-
-        assert %{home_group_id: home} =
-                 Ash.get!(HuddlTemplate, template.id, load: [:home_group_id], actor: member)
-
-        assert home == group.id
-        assert {:error, _not_found} = Ash.get(HuddlTemplate, template.id, actor: outsider)
-      end)
-
-      assert stored_group(template) == nil
-    end
-
-    test "has its dates generated, and is edited whole, by a server of this release" do
-      %{owner: owner, group: group} = owned_group()
-      today = eastern_today()
-
-      first =
-        generate(
-          huddl(
-            title: "Thursday pairing",
-            group_id: group.id,
-            actor: owner,
-            event_type: :virtual,
-            virtual_link: "https://meet.example.com/pairing",
-            date: Date.add(today, 7),
-            is_recurring: true,
-            frequency: "weekly",
-            repeat_until: Date.add(today, 21)
-          )
-        )
-
-      started_without_a_group(%{id: first.huddl_template_id})
-
-      assert %{success: 1} = Oban.drain_queue(queue: :default)
-      assert [second, third] = RecurrenceHelper.future_instances(first)
-      assert second.group_id == group.id and third.group_id == group.id
-
-      Communities.update_huddl!(
-        first,
-        %{
-          title: "Thursday pairing, renamed",
-          edit_type: "all",
-          frequency: "weekly",
-          repeat_until: Date.add(today, 21)
-        },
-        actor: owner
-      )
-
-      assert Ash.get!(Huddl, third.id, authorize?: false).title == "Thursday pairing, renamed"
-    end
-
-    test "is announced as a series" do
-      %{owner: owner, group: group} = owned_group()
-      generate(social_connection(group_id: group.id, moments: [:when_published], actor: owner))
-      today = eastern_today()
-
-      draft =
-        generate(
-          huddl(
-            title: "Thursday pairing",
-            group_id: group.id,
-            actor: owner,
-            event_type: :virtual,
-            virtual_link: "https://meet.example.com/pairing",
-            date: Date.add(today, 7),
-            is_recurring: true,
-            frequency: "weekly",
-            repeat_until: Date.add(today, 21),
-            draft: true
-          )
-        )
-
-      started_without_a_group(%{id: draft.huddl_template_id})
-      test = self()
-
-      Req.Test.stub(Huddlz.Social, fn conn ->
-        send(test, {:social_post, conn.body_params["text"]})
-        Req.Test.json(conn, %{"ok" => true})
-      end)
-
-      Communities.publish_huddl!(draft, actor: owner)
-      deliver_social_posts()
-
-      assert [:series] = announcements_of(draft)
-      assert_receive {:social_post, text}
-      assert text =~ "Thursday pairing"
-      assert text =~ ~r/Every \w+ at/
-      assert stored_group(%{id: draft.huddl_template_id}) == nil
-    end
-
-    test "gives one of its huddlz its time zone when that huddl moves online" do
-      # The group keeps Eastern time; the series meets at a place on Pacific time.
-      %{owner: owner, group: group} = owned_group(time_zone: "America/New_York")
-
-      location =
-        generate(
-          group_location(group_id: group.id, time_zone: "America/Los_Angeles", actor: owner)
-        )
-
-      today = eastern_today()
-
-      first =
-        generate(
-          huddl(
-            title: "Thursday pairing",
-            group_id: group.id,
-            actor: owner,
-            event_type: :in_person,
-            group_location_id: location.id,
-            date: Date.add(today, 7),
-            is_recurring: true,
-            frequency: "weekly",
-            repeat_until: Date.add(today, 21)
-          )
-        )
-
-      assert first.time_zone == "America/Los_Angeles"
-      started_without_a_group(%{id: first.huddl_template_id})
-
-      online =
-        Communities.update_huddl!(
-          first,
-          %{event_type: :virtual, virtual_link: "https://meet.example.com/online"},
-          actor: owner
-        )
-
-      assert online.time_zone == "America/Los_Angeles"
-      assert stored_group(%{id: first.huddl_template_id}) == nil
-    end
-
-    test "is not taken by a huddl of another group that names it" do
-      %{first: first, template: template} = weekly_series()
-      %{owner: owner, huddl: huddl} = huddl_naming(template)
-      started_without_a_group(template)
-
-      read_only(fn ->
-        for reader <- [[actor: owner], [authorize?: false]] do
-          loaded = Ash.load!(huddl, [:huddl_template, :in_series], reader)
-          assert loaded.huddl_template == nil
-          refute loaded.in_series
-        end
-
-        assert RecurrenceHelper.future_instances(huddl) == []
-        assert Ash.load!(first, :in_series, authorize?: false).in_series
-      end)
-    end
-
-    test "losing the starting huddl cannot give its series to another group" do
-      %{first: first, template: template} = weekly_series()
-      %{owner: owner, huddl: elsewhere} = huddl_naming(template)
-      started_without_a_group(template)
-
-      Huddlz.Repo.query!("DELETE FROM oban_jobs")
-
-      # Even without any surviving dates in the original group, another carrier
-      # cannot supply a home. Its creation record alone is also insufficient.
-      Huddlz.Repo.query!("DELETE FROM huddlz WHERE group_id = $1", [
-        Ecto.UUID.dump!(first.group_id)
-      ])
-
-      read_only(fn ->
-        refute Ash.load!(elsewhere, :in_series, actor: owner).in_series
-
-        assert Ash.load!(template, :home_group_id, authorize?: false).home_group_id ==
-                 first.group_id
-      end)
-    end
-
-    test "without founding evidence every carrier reads as a one-off" do
+    test "every carrier of a series with no stored home reads as a one-off" do
       %{first: first, template: template, owner: owner} = weekly_series()
       %{huddl: elsewhere} = huddl_naming(template)
-      started_without_a_group(template)
-      Huddlz.Repo.query!("DELETE FROM oban_jobs")
-
-      Huddlz.Repo.query!(
-        "UPDATE huddl_templates SET creation_xid = NULL WHERE id = $1",
-        [Ecto.UUID.dump!(template.id)]
-      )
+      clear_stored_home(template)
 
       read_only(fn ->
         for huddl <- [first, elsewhere] do
@@ -520,18 +326,6 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
 
       assert stored_group(template) == nil
     end
-
-    test "is untouched by a read of another group's huddl" do
-      %{template: template} = weekly_series()
-      started_without_a_group(template)
-      %{owner: owner, first: elsewhere} = weekly_series()
-
-      read_only(fn ->
-        assert Ash.load!(elsewhere, [:huddl_template, :in_series], actor: owner).in_series
-      end)
-
-      assert stored_group(template) == nil
-    end
   end
 
   test "reading a series writes nothing" do
@@ -543,7 +337,7 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
 
       # The transaction does refuse a write.
       assert_raise Postgrex.Error, ~r/read-only transaction/, fn ->
-        started_without_a_group(template)
+        clear_stored_home(template)
       end
     end)
   end
@@ -649,7 +443,7 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
     group_id
   end
 
-  defp started_without_a_group(%{id: template_id}) do
+  defp clear_stored_home(%{id: template_id}) do
     Huddlz.Repo.query!("UPDATE huddl_templates SET group_id = NULL WHERE id = $1", [
       Ecto.UUID.dump!(template_id)
     ])

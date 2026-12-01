@@ -89,7 +89,7 @@ defmodule HuddlzWeb.SitemapControllerTest do
     assert Map.has_key?(entries, huddl_url(other_group, naming_the_series))
   end
 
-  test "a series stored without a group keeps the recurring horizon" do
+  test "a date with no stored series home is listed beyond the recurring horizon" do
     host = generate(user())
     group = generate(group(actor: host, is_public: true))
 
@@ -109,7 +109,6 @@ defmodule HuddlzWeb.SitemapControllerTest do
 
     [later | _] = RecurrenceHelper.future_instances(near)
 
-    # As a server of the release before series had a group would write it.
     Huddlz.Repo.query!("UPDATE huddl_templates SET group_id = NULL WHERE id = $1", [
       Ecto.UUID.dump!(near.huddl_template_id)
     ])
@@ -118,7 +117,7 @@ defmodule HuddlzWeb.SitemapControllerTest do
     entries = sitemap_entries()
 
     assert Map.has_key?(entries, huddl_url(group, near))
-    refute Map.has_key?(entries, huddl_url(group, later))
+    assert Map.has_key?(entries, huddl_url(group, later))
 
     # Listing it stored nothing on the series.
     assert %{rows: [[nil]]} =
