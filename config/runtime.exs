@@ -132,12 +132,13 @@ if config_env() != :test and google_maps_embed_key not in [nil, ""] do
 end
 
 if config_env() == :prod do
+  # ReqS3 reads the endpoint and credentials from the environment. The uploads
+  # bucket must be private with public object ACLs and anonymous listing disabled.
+  required!("AWS_ENDPOINT_URL_S3")
   required!("AWS_ACCESS_KEY_ID")
   required!("AWS_SECRET_ACCESS_KEY")
 
-  config :huddlz, :storage,
-    bucket: required!("BUCKET_NAME"),
-    endpoint: required!("AWS_ENDPOINT_URL_S3")
+  config :huddlz, :storage, bucket: required!("BUCKET_NAME")
 
   cors_origins =
     "CORS_ORIGINS"

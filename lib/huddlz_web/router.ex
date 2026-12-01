@@ -40,6 +40,11 @@ defmodule HuddlzWeb.Router do
     plug :apply_assigned_robots_header
   end
 
+  pipeline :picture do
+    plug :picture_identity
+    plug HuddlzWeb.RejectSuspended, :api
+  end
+
   pipeline :noindex do
     plug :put_noindex_header
   end
@@ -103,6 +108,11 @@ defmodule HuddlzWeb.Router do
     get "/og/card.png", OgImageController, :site
     get "/og/huddlz/:id/card.png", OgImageController, :huddl
     get "/og/groups/:slug/card.png", OgImageController, :group
+  end
+
+  scope "/uploads", HuddlzWeb do
+    pipe_through :picture
+    get "/:kind/:directory/:filename", PictureController, :show
   end
 
   scope "/gql" do
@@ -310,6 +320,29 @@ defmodule HuddlzWeb.Router do
         conn
       end
     end)
+  end
+
+  # A browser image uses the effective viewing session. When an API client
+  # supplies credentials, only those credentials can authorize its request.
+  defp picture_identity(conn, _opts) do
+    case get_req_header(conn, "authorization") do
+      [] ->
+        conn
+        |> fetch_session()
+        |> load_from_session([])
+        |> HuddlzWeb.BrowserSession.call([])
+        # Picture responses can be shared. Never attach a session cookie.
+        |> configure_session(ignore: true)
+
+      _ ->
+        conn
+        |> forget_session_user([])
+        |> load_from_bearer([])
+        |> set_actor(:user)
+        |> HuddlzWeb.ApiAuth.call(
+          HuddlzWeb.ApiAuth.init(resource: Huddlz.Accounts.User, required?: false)
+        )
+    end
   end
 
   # Browser authentication strategies receive the same viewing restriction as

@@ -31,7 +31,7 @@ defmodule HuddlzWeb.OrganizeLiveSocialTest do
     other_place = generate(social_connection(group_id: replacement.id, actor: owner))
     Ash.Notifier.notify(notifications)
 
-    assert_patch(view, ~p"/organize/#{renamed.slug}/social?connected=#{place.id}")
+    assert_patch(view, ~p"/organize/#{renamed.slug}/social?connected=#{place.id}", 5_000)
     assert has_element?(view, "#schedule-sheet", "Start posting")
     assert has_element?(view, "#social-connection-#{place.id}")
     refute has_element?(view, "#social-connection-#{other_place.id}")

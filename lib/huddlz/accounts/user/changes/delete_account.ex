@@ -44,6 +44,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
       hashed_password: nil,
       pending_email_change: nil,
       email_change_resends: [],
+      confirmation_resends: [],
       confirmation_destination: nil,
       home_location: nil,
       home_latitude: nil,

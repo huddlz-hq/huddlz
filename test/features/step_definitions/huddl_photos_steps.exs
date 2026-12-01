@@ -9,6 +9,99 @@ defmodule HuddlPhotosSteps do
   alias Huddlz.Communities
   alias Huddlz.Storage.HuddlPhotos
 
+  step "I attend a finished private huddl with a shared photograph", context do
+    owner = generate(user())
+    member = generate(user())
+
+    {group, [membership]} =
+      generate_group_with_members(
+        owner: owner,
+        group: [is_public: false],
+        members: [%{user: member, role: :member}]
+      )
+
+    huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id, is_private: true))
+    attended!(huddl, member)
+
+    {:ok, attrs} =
+      HuddlPhotos.store("test/fixtures/test_image.jpg", "friends.jpg", "image/jpeg", huddl.id)
+
+    photo =
+      Communities.create_huddl_photo!(
+        Map.merge(attrs, %{
+          filename: "friends.jpg",
+          content_type: "image/jpeg",
+          huddl_id: huddl.id
+        }),
+        actor: owner
+      )
+
+    ExUnit.Callbacks.on_exit(fn ->
+      File.rm_rf!("priv/static/uploads/huddl_photos/#{huddl.id}")
+    end)
+
+    Map.merge(context, %{
+      member: member,
+      owner: owner,
+      photo: photo,
+      membership: membership,
+      links: [HuddlPhotos.url(photo.storage_path), HuddlPhotos.url(photo.thumbnail_path)]
+    })
+  end
+
+  step "I open the photograph and its small preview", context do
+    Map.put(
+      context,
+      :images,
+      Enum.map(context.links, &get(login(build_conn(), context.member), &1))
+    )
+  end
+
+  step "I receive both images for my private use", context do
+    for image <- context.images do
+      assert <<255, 216, _::binary>> = response(image, 200)
+      assert ["private, no-store"] == Plug.Conn.get_resp_header(image, "cache-control")
+    end
+
+    context
+  end
+
+  step "the owner removes me from the group", context do
+    Communities.remove_member!(context.membership, context.membership.group_id, context.member.id,
+      actor: context.owner
+    )
+
+    context
+  end
+
+  step "my saved photograph links are unavailable", context do
+    assert_unavailable(context.links, context.member)
+    context
+  end
+
+  step "visitors outside the group cannot open the photograph", context do
+    assert_unavailable(context.links, generate(user()))
+    assert_unavailable(context.links, nil)
+    context
+  end
+
+  step "the owner removes the photograph", context do
+    Communities.destroy_huddl_photo!(context.photo, actor: context.owner)
+    context
+  end
+
+  step "the owner's saved photograph links are unavailable", context do
+    assert_unavailable(context.links, context.owner)
+    context
+  end
+
+  defp assert_unavailable(links, user) do
+    for path <- links do
+      conn = if user, do: login(build_conn(), user), else: build_conn()
+      assert response(get(conn, path), 404) == ""
+    end
+  end
+
   step "a completed huddl with two shared photos", context do
     owner = generate(user(display_name: "Sam Rivera"))
     group = generate(group(owner_id: owner.id, actor: owner))

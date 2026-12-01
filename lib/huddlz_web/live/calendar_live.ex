@@ -451,8 +451,23 @@ defmodule HuddlzWeb.CalendarLive do
     end
   end
 
-  defp huddl_path(%{huddl: %{id: id, group: %{slug: slug}}}),
-    do: ~p"/groups/#{slug}/huddlz/#{id}"
+  attr :huddl, :map, required: true
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  defp calendar_entry(%{huddl: %{group: nil}} = assigns) do
+    ~H"""
+    <div role="group" {@rest}>{render_slot(@inner_block)}</div>
+    """
+  end
+
+  defp calendar_entry(assigns) do
+    ~H"""
+    <.link navigate={~p"/groups/#{@huddl.group.slug}/huddlz/#{@huddl.id}"} {@rest}>
+      {render_slot(@inner_block)}
+    </.link>
+    """
+  end
 
   defp entry_status(%{huddl: %{status: status}} = entry, %Date{} = today) do
     case HuddlStatus.contextual_override(status) do
@@ -785,10 +800,10 @@ defmodule HuddlzWeb.CalendarLive do
                       {Calendar.strftime(day, "%b")}
                     </span>
                   </div>
-                  <.link
+                  <.calendar_entry
                     :for={entry <- Map.get(@entries_by_day, day, [])}
                     id={"calendar-entry-#{entry.huddl.id}"}
-                    navigate={huddl_path(entry)}
+                    huddl={entry.huddl}
                     class={pill_class_for(entry, day, @focus_month, @today)}
                     aria-label={format_calendar_link_label(entry, @today)}
                     aria-describedby={"calendar-entry-tooltip-#{entry.huddl.id}"}
@@ -814,7 +829,7 @@ defmodule HuddlzWeb.CalendarLive do
                     >
                       {format_pill_tooltip(entry, @today)}
                     </span>
-                  </.link>
+                  </.calendar_entry>
                 </div>
               </td>
             </tr>
@@ -1079,21 +1094,23 @@ defmodule HuddlzWeb.CalendarLive do
     assigns = assign(assigns, :status, entry_status(assigns.entry, assigns.today))
 
     ~H"""
-    <.link
+    <.calendar_entry
       id={@id}
-      navigate={huddl_path(@entry)}
+      huddl={@entry.huddl}
       class="cal-agenda-entry"
       data-status={@status.key}
     >
       <div class="cal-agenda-thumb">
-        <%= if @entry.huddl.display_image_url do %>
+        <%= if @entry.huddl.group && @entry.huddl.display_image_url do %>
           <.cover_image
             id={"#{@id}-cover"}
             class="cal-agenda-thumb-img"
             image_url={@entry.huddl.display_image_url}
           />
         <% else %>
-          <.cover_fallback name={@entry.huddl.group.name} />
+          <.cover_fallback name={
+            if @entry.huddl.group, do: @entry.huddl.group.name, else: @entry.huddl.title
+          } />
         <% end %>
       </div>
       <div class="cal-agenda-body">
@@ -1101,7 +1118,7 @@ defmodule HuddlzWeb.CalendarLive do
           {HuddlSchedule.start_time(@entry.huddl)}
         </time>
         <span class="cal-agenda-title">{@entry.huddl.title}</span>
-        <span class="cal-agenda-meta">
+        <span :if={@entry.huddl.group} class="cal-agenda-meta">
           <span>{@entry.huddl.group.name}</span>
           <span class="dot" aria-hidden="true"></span>
           <span>{place_label(@entry.huddl)}</span>
@@ -1122,7 +1139,7 @@ defmodule HuddlzWeb.CalendarLive do
           )}
         </span>
       </div>
-    </.link>
+    </.calendar_entry>
     """
   end
 
