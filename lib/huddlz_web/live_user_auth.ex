@@ -47,7 +47,7 @@ defmodule HuddlzWeb.LiveUserAuth do
   end
 
   def on_mount(:confirmed_user_required, params, _session, socket) do
-    if ConfirmedActor.match?(socket.assigns[:current_user], %{}, []) do
+    if ConfirmedActor.confirmed?(socket.assigns[:current_user]) do
       {:cont, guard_participation(socket, :all)}
     else
       slug = params["group_slug"] || params["slug"]
@@ -310,11 +310,7 @@ defmodule HuddlzWeb.LiveUserAuth do
                                                                            _params,
                                                                            socket ->
       if (events == :all or event in events) and
-           not ConfirmedActor.match?(
-             socket.assigns[:current_user],
-             %{},
-             []
-           ) do
+           not ConfirmedActor.confirmed?(socket.assigns[:current_user]) do
         require_confirmation(socket)
       else
         {:cont, socket}

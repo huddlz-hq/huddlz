@@ -270,7 +270,14 @@ defmodule Huddlz.Communities do
   Loads the private invitation details after an invitation action has already
   authorized access to the invitation itself.
   """
+  def load_group_invitation_details(invitation) do
+    Ash.load(invitation, [:group, :invitee, :inviter, :invitee_confirmed?], authorize?: false)
+  end
+
   def load_group_invitation_details!(invitation) do
-    Ash.load!(invitation, [:group, :invitee, :inviter, :invitee_confirmed?], authorize?: false)
+    case load_group_invitation_details(invitation) do
+      {:ok, loaded} -> loaded
+      {:error, error} -> raise error
+    end
   end
 end

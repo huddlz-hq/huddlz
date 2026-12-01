@@ -136,11 +136,16 @@ defmodule HuddlzWeb.GroupInvitationLive do
          |> assign(:invitation, reloaded)
          |> put_flash(:error, message)}
 
-      _ ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "That invitation isn't available.")
-         |> push_navigate(to: ~p"/notifications?filter=invites")}
+      {:error, error} ->
+        if unavailable?(error) do
+          {:noreply,
+           socket
+           |> put_flash(:error, "That invitation isn't available.")
+           |> push_navigate(to: ~p"/notifications?filter=invites")}
+        else
+          {:noreply,
+           put_flash(socket, :error, "Couldn't refresh this invitation. Please try again.")}
+        end
     end
   end
 
@@ -180,8 +185,8 @@ defmodule HuddlzWeb.GroupInvitationLive do
 
   defp load_invitation(id, user) do
     with {:ok, %GroupInvitation{} = invitation} <-
-           Communities.get_group_invitation_for_actor(id, actor: user) do
-      {:ok, Communities.load_group_invitation_details!(invitation)}
+           Communities.get_group_invitation_for_actor(id, actor: user, not_found_error?: true) do
+      Communities.load_group_invitation_details(invitation)
     end
   end
 

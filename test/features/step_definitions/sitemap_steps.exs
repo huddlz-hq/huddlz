@@ -14,7 +14,7 @@ defmodule SitemapSteps do
   end
 
   step "the scheduled sitemap refresh finishes" do
-    assert :ok = Refresh.perform(%Oban.Job{})
+    refresh_sitemap()
   end
 
   step "a public group with recurring huddlz next week and next year", context do
@@ -70,7 +70,7 @@ defmodule SitemapSteps do
   end
 
   step "a crawler has cached the sitemap child containing that huddl", context do
-    assert :ok = Refresh.perform(%Oban.Job{})
+    refresh_sitemap()
 
     {child, body} =
       Enum.find(sitemap_children(), fn {_child, body} ->
@@ -82,7 +82,7 @@ defmodule SitemapSteps do
 
   step "another public group is published and the sitemap refreshes", context do
     group = generate(group(actor: context.sitemap_host, is_public: true))
-    assert :ok = Refresh.perform(%Oban.Job{})
+    refresh_sitemap()
 
     assert Enum.any?(sitemap_children(), fn {_child, body} ->
              body =~ "/groups/#{group.slug}</loc>"
@@ -93,7 +93,7 @@ defmodule SitemapSteps do
 
   step "that other group is deleted and the sitemap refreshes", context do
     Ash.destroy!(context.other_sitemap_group, actor: context.sitemap_host)
-    assert :ok = Refresh.perform(%Oban.Job{})
+    refresh_sitemap()
 
     refute Enum.any?(sitemap_children(), fn {_child, body} ->
              body =~ "/groups/#{context.other_sitemap_group.slug}</loc>"
@@ -121,6 +121,11 @@ defmodule SitemapSteps do
              "/groups/#{context.sitemap_group.slug}/huddlz/#{context.sitemap_huddl.id}</loc>"
 
     :ok
+  end
+
+  defp refresh_sitemap do
+    Huddlz.DataCase.lock_sitemap_refresh()
+    assert :ok = Refresh.perform(%Oban.Job{})
   end
 
   defp sitemap_children do

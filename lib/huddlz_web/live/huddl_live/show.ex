@@ -1465,14 +1465,21 @@ defmodule HuddlzWeb.HuddlLive.Show do
       {:ok, %{group: %{slug: slug}}} when slug != huddl.group.slug ->
         push_patch(socket, to: ~p"/groups/#{slug}/huddlz/#{huddl.id}", replace: true)
 
-      {:ok, %{group: %{}} = reloaded} ->
+      {:ok, %{group: %{slug: _slug}} = reloaded} ->
         assign_huddl(socket, reloaded)
 
-      _ ->
-        socket
-        |> put_flash(:error, "This huddl is no longer available.")
-        |> push_navigate(to: if(user, do: ~p"/agenda", else: ~p"/discover"))
+      {:ok, _hidden_group} ->
+        unavailable_huddl(socket, user)
+
+      {:error, error} ->
+        if unavailable?(error), do: unavailable_huddl(socket, user), else: socket
     end
+  end
+
+  defp unavailable_huddl(socket, user) do
+    socket
+    |> put_flash(:error, "This huddl is no longer available.")
+    |> push_navigate(to: if(user, do: ~p"/agenda", else: ~p"/discover"))
   end
 
   defp assign_huddl(socket, huddl) do
