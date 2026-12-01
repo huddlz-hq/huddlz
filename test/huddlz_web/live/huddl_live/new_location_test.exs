@@ -248,5 +248,40 @@ defmodule HuddlzWeb.HuddlLive.NewLocationTest do
       view |> element("a", "Add new address") |> render_click()
       assert_patch(view, ~p"/groups/#{group.slug}/huddlz/new/locations/new?copy=#{source.id}")
     end
+
+    test "a reconnect puts the address chosen for the copy back", context do
+      %{owner: owner, group: group, source: source} = context
+
+      chosen =
+        generate(group_location(group_id: group.id, actor: owner, name: "Beach meeting place"))
+
+      # The page as a reconnect mounts it again, with the address in its book.
+      {:ok, view, _html} = live(login(build_conn(), owner), context.copy_path)
+      refute has_element?(view, "[data-testid='saved-location-display']", "Beach meeting place")
+
+      render_change(view, "recover", %{
+        "copy" => source.id,
+        "location" => chosen.id,
+        "form" => %{"title" => "Hands-on, round two"}
+      })
+
+      assert has_element?(view, "[data-testid='saved-location-display']", "Beach meeting place")
+      assert has_element?(view, "h2", "Copied from “Hands-on with Ash”")
+    end
+
+    test "a reconnect takes back only an address from the group's address book", context do
+      %{view: view, owner: owner, source: source} = context
+
+      elsewhere = generate(group(is_public: true, owner_id: owner.id, actor: owner))
+      foreign = generate(group_location(group_id: elsewhere.id, actor: owner, name: "Elsewhere"))
+
+      render_change(view, "recover", %{
+        "copy" => source.id,
+        "location" => foreign.id,
+        "form" => %{"title" => "Hands-on, round two"}
+      })
+
+      refute render(view) =~ "Elsewhere"
+    end
   end
 end

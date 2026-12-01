@@ -20,6 +20,7 @@ Feature: Adding an address while copying a huddl
     When my browser loses its connection
     And my browser reconnects
     Then the form is still a copy titled "Pairing, round two"
+    And the copy meets in Saint Augustine
 
   Scenario: The huddl is deleted while a new address is being added
     Given I opened a copy of an in-person huddl as one of its group's organizers

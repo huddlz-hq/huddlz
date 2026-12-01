@@ -206,6 +206,16 @@ defmodule HuddlzWeb.HuddlLive.New do
   defp copy_token(nil), do: ""
   defp copy_token(%Huddl{id: id}), do: id
 
+  # The address chosen for the huddl is the page's own state, with no field
+  # in the form, so the form carries it along for a reconnect. Only an address
+  # from the group's address book, as this person may read it, is taken back.
+  defp recover_location(socket, id) when is_binary(id) do
+    location = Enum.find(socket.assigns.group_locations, &(&1.id == id))
+    assign(socket, :selected_location, location)
+  end
+
+  defp recover_location(socket, _none), do: socket
+
   defp copies?(%AshPhoenix.Form{source: changeset}, %Huddl{id: id}),
     do: CopyFromHuddl.source_id(changeset) == id
 
@@ -245,6 +255,7 @@ defmodule HuddlzWeb.HuddlLive.New do
         phx-auto-recover="recover"
       >
         <input type="hidden" name="copy" value={copy_token(@copy_source)} />
+        <input type="hidden" name="location" value={@selected_location && @selected_location.id} />
 
         <.cover_image_panel
           id="huddl-cover-upload"
@@ -372,7 +383,7 @@ defmodule HuddlzWeb.HuddlLive.New do
   @impl true
   def handle_event("recover", %{"copy" => copy} = params, socket) do
     if copy == copy_token(socket.assigns.copy_source) do
-      handle_event("validate", params, socket)
+      handle_event("validate", params, recover_location(socket, params["location"]))
     else
       {:noreply, socket}
     end
