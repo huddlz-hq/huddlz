@@ -24,8 +24,15 @@ defmodule Huddlz.Storage.ImageUpload do
   end
 
   @impl NimblePool
-  def init_worker(state) do
-    {:ok, Decoder.start_link(), state}
+  def init_worker(standby) when is_pid(standby) do
+    if Process.alive?(standby),
+      do: {:ok, Decoder.Standby.take(standby), standby},
+      else: init_worker(nil)
+  end
+
+  def init_worker(nil) do
+    {:ok, standby} = Decoder.Standby.start_link()
+    {:ok, Decoder.Standby.take(standby), standby}
   end
 
   @impl NimblePool

@@ -26,7 +26,16 @@ defmodule Huddlz.ImageProcessing.Decoder do
         args: ~w(+S 1:1 +SDcpu 1 +SDio 1 -noinput)c ++ boot_args() ++ [~c"-pa" | :code.get_path()]
       })
 
+    :ok = :peer.call(peer, __MODULE__, :warm, [], 15_000)
     %__MODULE__{peer: peer, original: temp_file(peer), thumbnail: temp_file(peer)}
+  end
+
+  @doc false
+  def warm do
+    ImageProcessing.configure_libvips()
+    sample = Image.new!(8, 8, color: :white) |> Image.write!(:memory, suffix: ".jpg")
+    {:ok, _original, _thumbnail} = ImageProcessing.prepare(sample, "image/jpeg", :square)
+    :ok
   end
 
   defp temp_file(owner) do
@@ -87,7 +96,6 @@ defmodule Huddlz.ImageProcessing.Decoder do
 
   @doc false
   def write(source, type, shape, limits, {original_path, thumbnail_path}) do
-    ImageProcessing.configure_libvips()
     fits? = &(limits.validate_file_size(&1) == :ok)
 
     with {:ok, binary} <- File.read(source),

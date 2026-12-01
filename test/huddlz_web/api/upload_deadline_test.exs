@@ -46,13 +46,23 @@ defmodule HuddlzWeb.Api.UploadDeadlineTest do
     actor = generate(user())
     Mox.stub(Huddlz.MockStorage, :put, fn _source, path, _type -> {:ok, path} end)
 
-    peer =
-      NimblePool.checkout!(ImageUpload, :upload, fn _from, decoder -> {decoder.peer, decoder} end)
-
+    peer = decoder_peer()
     :ok = :peer.stop(peer)
 
     assert %{"data" => %{"type" => "profile_picture"}} =
              conn |> authenticated_conn(actor) |> upload() |> json_response(201)
+  end
+
+  test "a replacement is ready to process pictures before its first upload" do
+    peer = decoder_peer()
+    :ok = :peer.stop(peer)
+    replacement = decoder_peer()
+    assert replacement != peer
+    assert {:file, _} = :peer.call(replacement, :code, :is_loaded, [Vix.Vips.Operation])
+  end
+
+  defp decoder_peer do
+    NimblePool.checkout!(ImageUpload, :upload, fn _from, decoder -> {decoder.peer, decoder} end)
   end
 
   test "an upload waiting behind another picture receives a retry message", %{conn: conn} do
