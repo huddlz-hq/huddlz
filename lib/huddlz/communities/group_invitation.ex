@@ -103,6 +103,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       end
 
       change Huddlz.Communities.GroupInvitation.Changes.ResolveRecipient
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :invitee_id]}
       change ExpirePrevious
       change manage_relationship(:group_id, :group, type: :append)
       change relate_actor(:inviter)
@@ -122,6 +123,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     update :claim do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       description "Bind an email invitation to its recipient before they respond."
       accept []
       require_atomic? false
@@ -182,6 +184,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     update :accept do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :invitee_id]}
       description "Accept a current pending invitation and grant membership once."
       accept []
       require_atomic? false

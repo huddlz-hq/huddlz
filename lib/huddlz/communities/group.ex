@@ -206,6 +206,7 @@ defmodule Huddlz.Communities.Group do
     end
 
     create :create_group do
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       description "Create a new group; the owner is always the current actor."
       accept [:name, :description, :location, :latitude, :longitude, :time_zone, :is_public]
 
@@ -370,7 +371,11 @@ defmodule Huddlz.Communities.Group do
     end
 
     update :transfer_ownership do
+      change {Huddlz.Accounts.AccountLifecycleLock,
+              participants: [:actor, :owner_id, :new_owner_id]}
+
       description "Transfer the group ownership to another user; demotes the previous owner to organizer."
+
       accept []
       require_atomic? false
 

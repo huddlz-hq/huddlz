@@ -32,7 +32,9 @@ defmodule Huddlz.Accounts.AccountLifecycleLock do
   end
 
   defp participant_id(cs, :actor), do: get_in(cs.context, [:private, :actor, Access.key(:id)])
-  defp participant_id(cs, field), do: Ash.Changeset.get_argument_or_attribute(cs, field)
+
+  defp participant_id(cs, field),
+    do: Ash.Changeset.get_argument(cs, field) || Ash.Changeset.get_attribute(cs, field)
 
   defp check_participants(cs, []), do: cs
 

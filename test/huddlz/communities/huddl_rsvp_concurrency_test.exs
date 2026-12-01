@@ -483,6 +483,38 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end
     end
 
+    for write <- [:membership, :invitation_by_account, :invitation_by_email] do
+      @write write
+
+      test "account deletion cleans up a #{write} that commits first" do
+        Sandbox.unboxed_run(Repo, fn ->
+          ctx = account_and_group()
+
+          assert {:ok, %{deleted_at: %DateTime{}}} =
+                   commit_while_waiting(
+                     fn -> assert {:ok, _} = add_to_group(@write, ctx) end,
+                     fn -> Accounts.delete_account(ctx.person, @password, actor: ctx.person) end
+                   )
+
+          assert_no_group_ties(ctx)
+        end)
+      end
+
+      test "a #{write} queued for an account being deleted rechecks its recipient" do
+        Sandbox.unboxed_run(Repo, fn ->
+          ctx = account_and_group()
+
+          assert {:error, _} =
+                   commit_while_waiting(
+                     fn -> Accounts.delete_account!(ctx.person, @password, actor: ctx.person) end,
+                     fn -> add_to_group(@write, ctx) end
+                   )
+
+          assert_no_group_ties(ctx)
+        end)
+      end
+    end
+
     test "suspension rechecks the administrator after their own deletion commits" do
       Sandbox.unboxed_run(Repo, fn ->
         ctx = members_only_huddl(:rsvp)
@@ -628,6 +660,36 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       membership: membership,
       huddl: huddl
     }
+  end
+
+  defp account_and_group do
+    owner = generate(user())
+    person = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
+    cleanup_on_exit([owner, person])
+    group = generate(group(owner_id: owner.id, is_public: false, actor: owner))
+    %{owner: owner, person: person, group: group}
+  end
+
+  defp add_to_group(:membership, ctx),
+    do: Communities.add_member(ctx.group.id, ctx.person.id, "member", actor: ctx.owner)
+
+  defp add_to_group(:invitation_by_account, ctx),
+    do: Communities.invite_to_group(ctx.group.id, ctx.person.id, :member, actor: ctx.owner)
+
+  defp add_to_group(:invitation_by_email, ctx),
+    do:
+      Communities.invite_to_group_by_email(ctx.group.id, ctx.person.email, :member,
+        actor: ctx.owner
+      )
+
+  defp assert_no_group_ties(ctx) do
+    assert {:ok, nil} =
+             Communities.get_group_member(ctx.group.id, ctx.person.id,
+               authorize?: false,
+               not_found_error?: false
+             )
+
+    assert [] = Communities.list_group_invitations!(ctx.group.id, actor: ctx.owner)
   end
 
   defp take_spot(:rsvp, ctx), do: Communities.rsvp_huddl(ctx.huddl, actor: ctx.member)
