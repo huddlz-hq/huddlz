@@ -133,8 +133,10 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
       assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = earlier}
 
       request_reset(address)
+      [%Oban.Job{args: %{"ticket" => waiting}}] = all_enqueued(worker: PasswordResetDelivery)
       assert {:ok, _} = reset_password(link_token(earlier))
 
+      assert ["revocation", _subject] = stored(waiting)
       assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
       assert ["completed", "completed"] = delivery_outcomes(user)
       refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
@@ -161,6 +163,23 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
 
     assert ["completed"] = delivery_outcomes(user)
     assert_received {:email, %Swoosh.Email{subject: "Reset your password", to: [{"", ^address}]}}
+  end
+
+  test "a request left waiting longer than a link lasts is mailed nothing", %{
+    user: user,
+    address: address
+  } do
+    request_reset(address)
+    [%Oban.Job{args: %{"ticket" => ticket}}] = all_enqueued(worker: PasswordResetDelivery)
+
+    %{num_rows: 1} =
+      Repo.query!("UPDATE tokens SET expires_at = now() - interval '1 second' WHERE jti = $1", [
+        ticket
+      ])
+
+    assert %{success: 1, failure: 0} = Oban.drain_queue(queue: :notifications)
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    assert stored_links(user) == 0
   end
 
   test "a request is spent once its link is mailed", %{user: user, address: address} do

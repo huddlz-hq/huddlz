@@ -279,7 +279,7 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
       assert %{rows: [[0]]} =
                Repo.query!("SELECT count(*) FROM oban_jobs WHERE args->>'user_id' = $1", [user.id])
 
-      deliver_reset_mail()
+      assert %{success: 0, failure: 0} = deliver_reset_mail()
       refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
     end)
   end
@@ -288,7 +288,7 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
     Sandbox.unboxed_run(Repo, fn ->
       {user, original, replacement, final_approval} = change_awaiting_final_approval("redeemed")
       request_reset(original)
-      deliver_reset_mail()
+      assert %{success: 1, failure: 0} = deliver_reset_mail()
 
       assert_received {:email,
                        %Swoosh.Email{subject: "Reset your password", to: [{"", ^original}]} =
