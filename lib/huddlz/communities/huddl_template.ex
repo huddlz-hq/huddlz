@@ -2,15 +2,11 @@ defmodule Huddlz.Communities.HuddlTemplate do
   @moduledoc """
   A recurring series: the schedule its huddlz repeat on.
 
-  A series belongs to one group, its home: the group of the earliest-created
-  huddl that carries it. The huddl that starts a series is created with it and
-  its later dates are created after it in the same group, so that is the group
-  the series started in.
-
-  The home is stored in `group_id` when the series starts. `home_group_id`
-  reads it, and works it out by the rule for a series written without one (by
-  a server of the release before `group_id`, while a release rolls out).
-  Everything that asks whose a series is asks `home_group_id`.
+  A series belongs to the group of the huddl that started it. New series store
+  that group. For older writes, the founder's creation snapshot supplies the
+  group if its generation job or the series' creation transaction identifies
+  it. That evidence survives deletion of the starting draft. A later carrier
+  cannot supply a home. Without proof, every carrier reads as a one-off.
   """
 
   use Ash.Resource,
@@ -174,23 +170,7 @@ defmodule Huddlz.Communities.HuddlTemplate do
     calculate :home_group_id, :uuid do
       description "The group the series belongs to."
 
-      # COALESCE stops at the stored group, so the search for the earliest
-      # huddl runs only for a series written without one.
-      calculation expr(
-                    fragment(
-                      """
-                      COALESCE(?, (
-                        SELECT h.group_id
-                        FROM huddlz AS h
-                        WHERE h.huddl_template_id = ?
-                        ORDER BY h.inserted_at ASC, h.id ASC
-                        LIMIT 1
-                      ))
-                      """,
-                      group_id,
-                      id
-                    )
-                  )
+      calculation expr(fragment("COALESCE(?, huddl_series_origin(?))", group_id, id))
     end
   end
 

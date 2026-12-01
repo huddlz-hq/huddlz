@@ -1,20 +1,19 @@
 defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
   @moduledoc """
-  Gives every recurring series (`huddl_templates`) the one group it belongs to
-  (`group_id`), and makes a one-off of any huddl that carries a series of a
-  group other than its own.
+  Stores the founding group of a recurring series when its origin is known.
+  AddHuddlTemplate creates a fresh series, its starting huddl and a generation
+  job naming that huddl in one transaction. The huddl creation snapshot records
+  the series id and group at birth, even if the draft is later hard-deleted.
 
-  A series' home is the group of the earliest-created huddl that carries it.
-  The huddl that starts a series is created with it, and its later dates are
-  created after it in the same group, so the earliest is in the group the
-  series started in; a huddl attached from another group came later.
+  For older rows, the generation job identifies the founder's creation snapshot.
+  During rollout, database defaults also identify snapshots written in the series'
+  own creation transaction. A caller who receives an existing series id writes
+  in a later transaction. Neither deleting the founder nor generating later dates
+  can make another group's huddl its founder. Missing or conflicting evidence
+  leaves the home unknown and every carrier untouched. Readers then see one-offs.
 
-  Nothing is deleted. A detached huddl keeps everything but its place in the
-  series: its RSVPs, waitlist, cover and schedule are untouched. A series no
-  huddl carries is left as it is, without a home; nothing reads it.
-
-  Safe to run again, and to roll back and run again: the earliest huddl of a
-  series is never detached, so the same home is picked every time.
+  A second up preserves settled homes and links. A detached huddl keeps its
+  RSVPs, waitlist, cover and schedule.
   """
 
   use Ecto.Migration
@@ -24,20 +23,49 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
       add_if_not_exists :group_id, :uuid
     end
 
-    # Finds a series' earliest huddl, here and wherever a series written
-    # without a group is read.
+    # Separate ADD and SET DEFAULT so pre-migration rows keep NULL and no
+    # historical rows get stamped with the migration's transaction.
+    for table <- ["huddl_templates", "huddlz_versions"] do
+      execute "ALTER TABLE #{table} ADD COLUMN IF NOT EXISTS creation_xid xid8"
+      execute "ALTER TABLE #{table} ALTER COLUMN creation_xid SET DEFAULT pg_current_xact_id()"
+    end
+
     create_if_not_exists index(:huddlz, [:huddl_template_id, :inserted_at, :id])
 
     execute """
-    UPDATE huddl_templates AS t
-    SET group_id = (
-      SELECT h.group_id
-      FROM huddlz AS h
-      WHERE h.huddl_template_id = t.id
-      ORDER BY h.inserted_at ASC, h.id ASC
-      LIMIT 1
-    )
-    WHERE t.group_id IS NULL
+    CREATE INDEX IF NOT EXISTS huddlz_versions_series_creation_index
+    ON huddlz_versions ((changes->>'huddl_template_id'))
+    WHERE version_action_type = 'create' AND changes->>'huddl_template_id' IS NOT NULL
+    """
+
+    execute """
+    CREATE INDEX IF NOT EXISTS oban_series_founder_index ON oban_jobs ((args->>'huddl_id'))
+    WHERE worker = 'Huddlz.Communities.Workers.RegenerateRecurringSeries'
+    """
+
+    execute """
+    CREATE OR REPLACE FUNCTION huddl_series_origin(series_id uuid)
+    RETURNS uuid LANGUAGE sql STABLE AS $origin$
+      SELECT g.id
+      FROM groups g
+      WHERE g.id = (
+        SELECT min(v.changes->>'group_id')::uuid
+        FROM huddl_templates t
+        JOIN huddlz_versions v ON v.changes->>'huddl_template_id' = t.id::text
+        WHERE t.id = series_id AND v.version_action_type = 'create'
+          AND (v.creation_xid = t.creation_xid OR EXISTS (
+            SELECT 1 FROM oban_jobs j
+            WHERE j.worker = 'Huddlz.Communities.Workers.RegenerateRecurringSeries'
+              AND j.args->>'huddl_id' = v.version_source_id::text
+          ))
+        HAVING count(DISTINCT v.changes->>'group_id') = 1
+      )
+    $origin$
+    """
+
+    execute """
+    UPDATE huddl_templates SET group_id = huddl_series_origin(id)
+    WHERE group_id IS NULL
     """
 
     # A huddl in any other group becomes a one-off.
@@ -87,6 +115,14 @@ defmodule Huddlz.Repo.Migrations.GiveHuddlTemplatesAHomeGroup do
   # The huddlz detached on the way up stay one-offs: nothing records which
   # series they carried.
   def down do
+    execute "DROP FUNCTION IF EXISTS huddl_series_origin(uuid)"
+    execute "DROP INDEX IF EXISTS huddlz_versions_series_creation_index"
+    execute "DROP INDEX IF EXISTS oban_series_founder_index"
+
+    for table <- ["huddl_templates", "huddlz_versions"] do
+      execute "ALTER TABLE #{table} DROP COLUMN IF EXISTS creation_xid"
+    end
+
     drop_if_exists constraint(:huddlz, "huddlz_huddl_template_id_fkey")
 
     alter table(:huddlz) do

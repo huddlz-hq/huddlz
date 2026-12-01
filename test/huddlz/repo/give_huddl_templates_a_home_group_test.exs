@@ -4,7 +4,7 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
   rows as they could stand before it: series with no group of their own, and
   huddlz carrying another group's series.
 
-  A series' home is the group of the earliest-created huddl that carries it.
+  The group is established from evidence of the series' creation.
   Every test migrates up, up again, then down and up, and requires the same
   homes and the same links each time.
 
@@ -30,7 +30,7 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     %{pairing: weekly_series("Thursday pairing"), others: owned_group()}
   end
 
-  test "a series goes to the group of its earliest huddl, however many joined it since", %{
+  test "a series stays with its founding group, however many joined it since", %{
     pairing: pairing,
     others: others
   } do
@@ -45,7 +45,10 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     assert Enum.all?(joined, &(series_of(&1) == nil))
   end
 
-  test "the audit history has no say", %{pairing: pairing, others: others} do
+  test "missing creation evidence leaves the series and every carrier untouched", %{
+    pairing: pairing,
+    others: others
+  } do
     later = one_off(others)
     Communities.rsvp_huddl!(later, actor: Generator.generate(Generator.user()))
     before_the_migration()
@@ -62,9 +65,8 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
 
     migrate_every_way()
 
-    assert home_group(pairing.template_id) == pairing.group.id
-    assert Enum.all?(pairing.huddlz, &(series_of(&1) == pairing.template_id))
-    assert series_of(later) == nil
+    assert home_group(pairing.template_id) == nil
+    assert Enum.all?([later | pairing.huddlz], &(series_of(&1) == pairing.template_id))
     assert Enum.map([later | pairing.huddlz], &rsvps/1) == rsvps_before
   end
 
@@ -76,33 +78,23 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     later = one_off(others)
     before_the_migration()
     created_into_series(later, pairing.template_id)
-    # The starting huddl and the record of its creation are both gone.
     delete_huddl(started)
-
-    Repo.query!("DELETE FROM huddlz_versions WHERE version_source_id = $1", [
-      Ecto.UUID.dump!(started.id)
-    ])
-
-    # The later huddl's creation record is now the earliest naming the series.
-    # Its group has since been deleted, and the huddl with it.
-    Repo.query!(
-      """
-      UPDATE huddlz_versions
-      SET version_inserted_at = version_inserted_at - interval '1 year'
-      WHERE version_source_id = $1
-      """,
-      [Ecto.UUID.dump!(later.id)]
-    )
-
-    Repo.query!("DELETE FROM groups WHERE id = $1", [Ecto.UUID.dump!(others.id)])
+    # The other group's huddl was created before the worker's later dates.
+    Enum.each(remaining, fn huddl ->
+      Repo.query!(
+        "UPDATE huddlz SET inserted_at = inserted_at + interval '1 day' WHERE id = $1",
+        [Ecto.UUID.dump!(huddl.id)]
+      )
+    end)
 
     migrate_every_way()
 
     assert home_group(pairing.template_id) == pairing.group.id
     assert Enum.all?(remaining, &(series_of(&1) == pairing.template_id))
+    assert series_of(later) == nil
   end
 
-  test "a series carried only by another group's huddlz is theirs, and stays theirs", %{
+  test "unprovable carriers stay linked even when only one group remains", %{
     pairing: pairing,
     others: others
   } do
@@ -110,14 +102,15 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     before_the_migration()
     Enum.each(dates, &carry_series(&1, pairing.template_id))
     Enum.each(pairing.huddlz, &delete_huddl/1)
+    Repo.query!("DELETE FROM oban_jobs")
 
     migrate_every_way()
 
-    assert home_group(pairing.template_id) == others.id
+    assert home_group(pairing.template_id) == nil
     assert Enum.all?(dates, &(series_of(&1) == pairing.template_id))
   end
 
-  test "huddlz created at the same instant: the one with the lower id is the earliest", %{
+  test "matching creation times cannot change the founding group", %{
     pairing: pairing,
     others: others
   } do
@@ -130,10 +123,9 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
 
     migrate_every_way()
 
-    [earliest, other] = Enum.sort_by([first, joined], & &1.id)
-    assert home_group(pairing.template_id) == earliest.group_id
-    assert series_of(earliest) == pairing.template_id
-    assert series_of(other) == nil
+    assert home_group(pairing.template_id) == first.group_id
+    assert series_of(first) == pairing.template_id
+    assert series_of(joined) == nil
   end
 
   test "a huddl taken out of another group's series keeps everything else", %{
@@ -167,8 +159,9 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
     assert Enum.map(rsvps(huddl), & &1["user_id"]) == Enum.map(rsvps_before, & &1["user_id"])
   end
 
-  test "a series no huddl carries is left alone, without a home", %{pairing: pairing} do
+  test "an empty series without creation evidence is left alone", %{pairing: pairing} do
     before_the_migration()
+    Repo.query!("DELETE FROM oban_jobs")
     Enum.each(pairing.huddlz, &delete_huddl/1)
 
     migrate_every_way()

@@ -181,9 +181,6 @@ defmodule Huddlz.Communities.Huddl do
         using: "GIST",
         where: "latitude IS NOT NULL AND longitude IS NOT NULL"
 
-      # A series' huddlz in the order they were created: its later dates, and
-      # the earliest of them, which decides the home of a series stored
-      # without one.
       index [:huddl_template_id, :inserted_at, :id]
     end
   end

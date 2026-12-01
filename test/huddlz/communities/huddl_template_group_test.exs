@@ -293,8 +293,7 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
   end
 
   # While a release rolls out, servers still running the one before it start
-  # series the old way, with no group. Such a series is, for every reader at
-  # once, a series of the group of the earliest-created huddl that carries it.
+  # series the old way. Every reader resolves the same founding group.
   # No read writes anything: each test reads inside a read-only transaction.
   describe "a series started without a group during a rollout" do
     test "is never started that way by this release" do
@@ -471,6 +470,55 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
         assert RecurrenceHelper.future_instances(huddl) == []
         assert Ash.load!(first, :in_series, authorize?: false).in_series
       end)
+    end
+
+    test "losing the starting huddl cannot give its series to another group" do
+      %{first: first, template: template} = weekly_series()
+      %{owner: owner, huddl: elsewhere} = huddl_naming(template)
+      started_without_a_group(template)
+
+      Huddlz.Repo.query!("DELETE FROM oban_jobs")
+
+      # Even without any surviving dates in the original group, another carrier
+      # cannot supply a home. Its creation record alone is also insufficient.
+      Huddlz.Repo.query!("DELETE FROM huddlz WHERE group_id = $1", [
+        Ecto.UUID.dump!(first.group_id)
+      ])
+
+      read_only(fn ->
+        refute Ash.load!(elsewhere, :in_series, actor: owner).in_series
+
+        assert Ash.load!(template, :home_group_id, authorize?: false).home_group_id ==
+                 first.group_id
+      end)
+    end
+
+    test "without founding evidence every carrier reads as a one-off" do
+      %{first: first, template: template, owner: owner} = weekly_series()
+      %{huddl: elsewhere} = huddl_naming(template)
+      started_without_a_group(template)
+      Huddlz.Repo.query!("DELETE FROM oban_jobs")
+
+      Huddlz.Repo.query!(
+        "UPDATE huddl_templates SET creation_xid = NULL WHERE id = $1",
+        [Ecto.UUID.dump!(template.id)]
+      )
+
+      read_only(fn ->
+        for huddl <- [first, elsewhere] do
+          loaded = Ash.load!(huddl, [:in_series, :huddl_template], authorize?: false)
+          refute loaded.in_series
+          assert loaded.huddl_template == nil
+          assert RecurrenceHelper.future_instances(huddl) == []
+
+          assert :ok =
+                   RegenerateRecurringSeries.perform(%Oban.Job{args: %{"huddl_id" => huddl.id}})
+        end
+
+        assert {:error, _} = Ash.get(HuddlTemplate, template.id, actor: owner)
+      end)
+
+      assert stored_group(template) == nil
     end
 
     test "is untouched by a read of another group's huddl" do

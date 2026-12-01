@@ -52,11 +52,7 @@ defmodule Huddlz.Sitemaps do
       AND (h.starts_at <= $1 OR NOT EXISTS (
         SELECT 1 FROM huddl_templates t
         WHERE t.id = h.huddl_template_id
-          AND h.group_id = COALESCE(t.group_id, (
-            SELECT first.group_id FROM huddlz first
-            WHERE first.huddl_template_id = t.id
-            ORDER BY first.inserted_at, first.id LIMIT 1
-          ))
+          AND h.group_id = COALESCE(t.group_id, huddl_series_origin(t.id))
       ))
       AND h.published_at IS NOT NULL
       AND (h.cancelled_at IS NULL OR h.ends_at > CURRENT_TIMESTAMP)
