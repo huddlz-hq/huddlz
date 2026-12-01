@@ -71,6 +71,113 @@ defmodule Huddlz.Communities.GroupTest do
 
       assert group.slug == Slug.slugify("Blank Slug Test")
     end
+
+    test "refuses a caller-supplied slug with other characters" do
+      actor = generate(user())
+
+      for slug <- ["Under_Score", "UPPER", "has space", "a/b", "a.b", "café", "a%2Fb", "🔥"] do
+        assert {:error, error} = create_group(actor, %{name: "Refused #{slug}", slug: slug})
+
+        assert slug_messages(error) == ["Use only lowercase letters, numbers, and hyphens"],
+               "expected #{inspect(slug)} to be refused"
+      end
+    end
+
+    test "limits a caller-supplied slug to 255 characters" do
+      actor = generate(user())
+      longest = String.duplicate("a", 255)
+
+      assert {:ok, group} = create_group(actor, %{name: "Longest Slug", slug: longest})
+      assert group.slug == longest
+
+      assert {:error, error} =
+               create_group(actor, %{name: "Too Long Slug", slug: longest <> "a"})
+
+      assert slug_messages(error) == ["Must be at most 255 characters"]
+    end
+
+    test "a slug derived from a name always follows the rule" do
+      actor = generate(user())
+
+      names = [
+        # Each character transliterates to several letters.
+        String.duplicate("壮", 100),
+        String.duplicate("щ", 100),
+        # Three code points that read as a single character.
+        "กำำ",
+        # Control characters pass through transliteration untouched.
+        "Bell\aClub\e",
+        "\a Ring \a Circle",
+        "  --Hyphens--  and__underscores  "
+      ]
+
+      for name <- names do
+        assert {:ok, group} = create_group(actor, %{name: name})
+        assert group.slug =~ ~r/\A[a-z0-9]+(-[a-z0-9]+)*\z/, "derived #{inspect(group.slug)}"
+        assert String.length(group.slug) <= 255
+      end
+    end
+
+    test "a name with nothing to derive a slug from is refused on the name" do
+      actor = generate(user())
+
+      for name <- ["🔥🔥🔥", "!!!", "\a\a\a"] do
+        assert {:error, error} = create_group(actor, %{name: name})
+        assert "Must include a letter or number" in messages(error, :name)
+      end
+
+      assert {:ok, group} = create_group(actor, %{name: "🔥🔥🔥", slug: "fire"})
+      assert group.slug == "fire"
+    end
+  end
+
+  describe "group slug on update" do
+    test "applies the same rule" do
+      owner = generate(user())
+      group = generate(group(actor: owner))
+
+      assert {:error, error} = update_details(group, %{slug: "Not_Allowed"}, owner)
+
+      assert slug_messages(error) == ["Use only lowercase letters, numbers, and hyphens"]
+
+      assert {:error, error} =
+               update_details(group, %{slug: String.duplicate("a", 256)}, owner)
+
+      assert slug_messages(error) == ["Must be at most 255 characters"]
+
+      assert {:ok, updated} = update_details(group, %{slug: "an-allowed-slug"}, owner)
+
+      assert updated.slug == "an-allowed-slug"
+    end
+  end
+
+  defp create_group(actor, attrs) do
+    Group
+    |> Ash.Changeset.for_create(
+      :create_group,
+      Map.merge(
+        %{
+          description: "x",
+          location: "Saint Augustine, FL",
+          time_zone: "America/New_York",
+          is_public: true
+        },
+        attrs
+      )
+    )
+    |> Ash.create(actor: actor)
+  end
+
+  defp update_details(group, attrs, actor) do
+    group
+    |> Ash.Changeset.for_update(:update_details, attrs, actor: actor)
+    |> Ash.update()
+  end
+
+  defp slug_messages(error), do: messages(error, :slug)
+
+  defp messages(%Ash.Error.Invalid{errors: errors}, field) do
+    for %{field: ^field, message: message} <- errors, do: message
   end
 
   describe "group creation" do
@@ -864,5 +971,28 @@ defmodule Huddlz.Communities.GroupTest do
 
       assert Communities.get_joined_groups!(actor: lonely) == []
     end
+  end
+
+  test "a group named for the page that creates groups takes the next address" do
+    owner = generate(user())
+
+    group =
+      Huddlz.Communities.Group
+      |> Ash.Changeset.for_create(
+        :create_group,
+        %{
+          name: "New",
+          description: "A group with an awkward name",
+          location: "Tucson",
+          latitude: 32.2226,
+          longitude: -110.9747,
+          time_zone: "America/Phoenix",
+          is_public: true
+        },
+        actor: owner
+      )
+      |> Ash.create!()
+
+    assert group.slug == "new-group"
   end
 end

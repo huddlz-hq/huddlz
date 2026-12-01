@@ -44,6 +44,42 @@ defmodule Huddlz.Notifications.HuddlLifecycleNotificationsTest do
     |> is_struct()
   end
 
+  defp publish_access_queries(draft, owner, members) do
+    counter = :counters.new(1, [])
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:huddlz, :repo, :query],
+        &__MODULE__.count_access_read/4,
+        {self(), counter}
+      )
+
+    try do
+      Communities.publish_huddl!(draft, actor: owner)
+    after
+      :telemetry.detach(handler)
+    end
+
+    recipients =
+      for job <- all_enqueued(worker: DeliverWorker),
+          job.args["trigger"] == "huddl_new" and job.args["payload"]["huddl_id"] == draft.id,
+          do: job.args["user_id"]
+
+    assert Enum.sort(recipients) == Enum.sort(members)
+    :counters.get(counter, 1)
+  end
+
+  # Count reads of huddl visibility, attendance and roster data. Persisting each
+  # in-app row separately also validates its user relationship.
+  def count_access_read(_, _, %{source: source, query: "SELECT" <> _}, {pid, counter})
+      when pid == self() and source in ["groups", "huddlz", "group_members", "huddl_attendees"] do
+    :counters.add(counter, 1, 1)
+  end
+
+  def count_access_read(_, _, _, _), do: :ok
+
   describe "C1: huddl_new" do
     test "emails every non-actor group member when a huddl is created" do
       owner = generate(user(role: :user, display_name: "Owner"))
@@ -88,6 +124,30 @@ defmodule Huddlz.Notifications.HuddlLifecycleNotificationsTest do
                    email.to == [{"", to_string(recipient.email)}]
                end)
       end
+    end
+
+    test "publishing reads access in a constant number of queries for one or fifty recipients" do
+      owner = generate(user())
+      group = generate(group(owner_id: owner.id, actor: owner, is_public: false))
+
+      [first, second] =
+        for _ <- 1..2, do: generate(huddl(group_id: group.id, actor: owner, draft: true))
+
+      add_members = fn count ->
+        for _ <- 1..count do
+          member = generate(user())
+          generate(group_member(group_id: group.id, user_id: member.id, actor: owner))
+          member.id
+        end
+      end
+
+      first_member = add_members.(1)
+      one = publish_access_queries(first, owner, first_member)
+      all_members = first_member ++ add_members.(49)
+      fifty = publish_access_queries(second, owner, all_members)
+
+      assert one > 0
+      assert fifty == one
     end
 
     test "skips the actor (creator) even when they are also a member" do
@@ -186,6 +246,11 @@ defmodule Huddlz.Notifications.HuddlLifecycleNotificationsTest do
             max_attendees: 10
           )
         )
+
+      # Only a member can still open the huddl once it is members-only.
+      generate(
+        group_member(group_id: group.id, user_id: attendee.id, role: :member, actor: owner)
+      )
 
       huddl
       |> Ash.Changeset.for_update(:rsvp, %{}, actor: attendee)

@@ -45,6 +45,8 @@ defmodule BrowserSignInReturnSteps do
       |> click_button("Send reset instructions")
       |> assert_has("h2", text: "Check your email")
 
+    Oban.drain_queue(queue: :notifications)
+
     token =
       receive do
         {:email,

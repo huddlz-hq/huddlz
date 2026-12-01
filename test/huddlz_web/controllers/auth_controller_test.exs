@@ -1,6 +1,7 @@
 defmodule HuddlzWeb.AuthControllerTest do
   use HuddlzWeb.ConnCase, async: true
 
+  alias Huddlz.Accounts.PasswordReset
   alias Huddlz.Accounts.User
   alias HuddlzWeb.AuthController
 
@@ -81,12 +82,10 @@ defmodule HuddlzWeb.AuthControllerTest do
 
     earlier = login(build_conn(), member)
 
-    {:ok, reset_token, _} =
-      AshAuthentication.Jwt.token_for_user(
-        member,
-        %{"act" => "reset_password_with_token"},
-        domain: Huddlz.Accounts
-      )
+    :ok = PasswordReset.request(to_string(member.email))
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = mail}
+    [_, reset_token] = Regex.run(~r{/reset/([^\s"'<>]+)}, mail.html_body)
 
     conn =
       post(conn, "/auth/user/password/reset", %{
@@ -102,6 +101,22 @@ defmodule HuddlzWeb.AuthControllerTest do
     assert conn |> recycle() |> get("/profile/api-keys") |> html_response(200) =~ "API keys"
     old = earlier |> recycle() |> get("/profile/api-keys")
     assert URI.parse(redirected_to(old)).path == "/sign-in"
+  end
+
+  test "the strategy's own reset request route queues the mail like the reset page does", %{
+    conn: conn
+  } do
+    member = generate(user_with_password())
+    address = to_string(member.email)
+
+    conn = post(conn, "/auth/user/password/reset_request", %{"user" => %{"email" => address}})
+
+    assert conn.status in 200..399
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+
+    Oban.drain_queue(queue: :notifications)
+
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password", to: [{"", ^address}]}}
   end
 
   defp create_test_user do

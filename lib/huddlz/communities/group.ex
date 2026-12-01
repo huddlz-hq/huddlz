@@ -5,6 +5,13 @@ defmodule Huddlz.Communities.Group do
 
   @name_length 3..100
 
+  # A slug is the address of a group's pages and travels in every link
+  # huddlz sends. 255 characters is two and a half times the longest name,
+  # so a name keeps its whole slug unless transliteration stretches it a
+  # long way (see `Group.Changes.GenerateSlug`).
+  @slug_format ~r/\A[a-z0-9-]+\z/
+  @slug_max_length 255
+
   require Ash.Query
 
   use Ash.Resource,
@@ -214,7 +221,8 @@ defmodule Huddlz.Communities.Group do
 
       validate present(:description), message: "is required"
 
-      argument :slug, :string, allow_nil?: true
+      # Not trimmed: a slug is judged exactly as it was given.
+      argument :slug, :string, allow_nil?: true, constraints: [trim?: false]
       argument :provided_latitude, :float, allow_nil?: true, public?: false
       argument :provided_longitude, :float, allow_nil?: true, public?: false
 
@@ -462,9 +470,20 @@ defmodule Huddlz.Communities.Group do
       message "Must be between 3 and 100 characters"
     end
 
-    validate match(:slug, ~r/^[a-z0-9-]+$/) do
-      where action_is(:update_details)
+    validate match(:slug, @slug_format) do
+      where changing(:slug, touching?: true)
       message "Use only lowercase letters, numbers, and hyphens"
+    end
+
+    validate string_length(:slug, max: @slug_max_length) do
+      where changing(:slug, touching?: true)
+      message "Must be at most #{@slug_max_length} characters"
+    end
+
+    # /groups/new is the page that creates a group.
+    validate attribute_does_not_equal(:slug, "new") do
+      where changing(:slug, touching?: true)
+      message "That address is taken by huddlz"
     end
 
     validate Huddlz.TimeZone.Validation do
@@ -475,10 +494,14 @@ defmodule Huddlz.Communities.Group do
   def active?(%{archived_at: nil}), do: true
   def active?(_group), do: false
 
+  # Counts code points, as the name's length validation does.
   @doc false
   def valid_name_length?(name) do
-    String.length(to_string(name)) in @name_length
+    length(String.codepoints(to_string(name))) in @name_length
   end
+
+  @doc false
+  def slug_max_length, do: @slug_max_length
 
   attributes do
     attribute :archived_at, :utc_datetime_usec, public?: true
@@ -517,6 +540,8 @@ defmodule Huddlz.Communities.Group do
     attribute :slug, :string do
       allow_nil? false
       public? true
+      # Not trimmed: a slug is judged exactly as it was given.
+      constraints trim?: false
     end
 
     attribute :latitude, :float do

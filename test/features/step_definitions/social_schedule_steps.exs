@@ -10,7 +10,9 @@ defmodule SocialScheduleSteps do
   require Ash.Query
 
   alias Huddlz.Accounts.User
+  alias Huddlz.Communities
   alias Huddlz.Communities.Group
+  alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.SocialPost
 
@@ -311,6 +313,31 @@ defmodule SocialScheduleSteps do
     assert [{_, ^email}] = sent.to
     assert sent.text_body =~ title
     assert sent.html_body =~ "/organize/#{context.group.slug}/social"
+    context
+  end
+
+  step "{string} hands {string} to {string} and is removed from it",
+       %{args: [email, group_name, new_owner_email]} = context do
+    group = lookup_group(group_name)
+    former_owner = lookup_user(email)
+    new_owner = lookup_user(new_owner_email)
+
+    generate(
+      group_member(
+        group_id: group.id,
+        user_id: new_owner.id,
+        role: :organizer,
+        actor: former_owner
+      )
+    )
+
+    Communities.transfer_group_ownership!(group, new_owner.id, actor: former_owner)
+
+    GroupMember
+    |> Ash.Query.filter(group_id == ^group.id and user_id == ^former_owner.id)
+    |> Ash.read_one!(authorize?: false)
+    |> Communities.remove_member!(group.id, former_owner.id, actor: new_owner)
+
     context
   end
 
@@ -655,6 +682,10 @@ defmodule SocialScheduleSteps do
   end
 
   defp refute_other_posts, do: refute_received({:social_post, _})
+
+  defp lookup_user(email) do
+    User |> Ash.Query.filter(email == ^email) |> Ash.read_one!(authorize?: false)
+  end
 
   defp lookup_group(name) do
     Group

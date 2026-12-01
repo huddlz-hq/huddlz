@@ -37,7 +37,9 @@ defmodule HuddlzWeb.BasicPasswordResetTest do
       # Should show success message
       assert_has(session, "*", text: "If an account exists for that email")
 
-      # Should have sent reset email
+      # The reset email goes out through the queue
+      Oban.drain_queue(queue: :notifications)
+
       assert_email_sent(fn email ->
         email.to == [{"", "test+password-reset@example.com"}] &&
           email.subject == "Reset your password" &&
@@ -70,6 +72,8 @@ defmodule HuddlzWeb.BasicPasswordResetTest do
       |> fill_in("Email", with: "form.test@example.com")
       |> click_button("Send reset instructions")
 
+      Oban.drain_queue(queue: :notifications)
+
       # Get reset link
       reset_link =
         assert_email_sent(fn email ->
@@ -92,6 +96,14 @@ defmodule HuddlzWeb.BasicPasswordResetTest do
       assert_has(session, "h1", text: "Set a new password")
       assert_has(session, "input[type='password']")
       assert_has(session, "button", text: "Reset password")
+
+      # Once the account is at another address, the link is for nobody
+      Ash.Seed.update!(user, %{email: "form.moved@example.com"})
+
+      conn
+      |> visit(reset_path)
+      |> refute_has("h1", text: "Set a new password")
+      |> refute_has("input[type='password']")
     end
 
     test "invalid token shows error immediately", %{conn: conn} do

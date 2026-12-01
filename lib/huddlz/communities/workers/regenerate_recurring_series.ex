@@ -8,6 +8,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
   use Oban.Worker, queue: :default, max_attempts: 3
 
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlTemplate
   alias Huddlz.Notifications
@@ -59,7 +60,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
     with {:ok, %Huddl{} = huddl} <- get_huddl_for_failure_notification(huddl_id),
          {:ok, _job} <-
            Notifications.deliver(
-             huddl.creator,
+             failure_recipient(huddl),
              :recurring_huddl_generation_failed,
              failure_payload(huddl)
            ) do
@@ -84,8 +85,18 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
   defp get_huddl_for_failure_notification(huddl_id) do
     Huddl
     |> Ash.Query.for_read(:get_for_recurrence, %{id: huddl_id})
-    |> Ash.Query.load([:creator, :group])
+    |> Ash.Query.load([:creator, group: :owner])
     |> Ash.read_one(authorize?: false)
+  end
+
+  # Whoever scheduled the series hears about it while they can still fix it.
+  # Once they no longer own or organize the group, the owner does instead.
+  defp failure_recipient(%Huddl{creator: creator, group: group}) do
+    if creator && creator.id in RecipientHelpers.group_organizer_user_ids(group.id) do
+      creator
+    else
+      group.owner
+    end
   end
 
   defp failure_payload(huddl) do

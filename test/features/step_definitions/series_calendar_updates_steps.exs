@@ -204,12 +204,19 @@ defmodule SeriesCalendarUpdatesSteps do
           &String.starts_with?(&1.subject, "Recurring series updated:")
         )
 
-      entries =
-        email_for(series_emails, attendee).attachments
-        |> Enum.flat_map(&ICal.from_ics(&1.data).events)
-
       retained =
         Enum.filter(held, &(DateTime.compare(&1.starts_at, ~U[2030-11-05 00:00:00Z]) == :lt))
+
+      # Someone left with no date hears that theirs was cancelled, not about
+      # a series they no longer have a date in.
+      entries =
+        series_emails
+        |> Enum.filter(&(&1.to == [{"", to_string(attendee.email)}]))
+        |> Enum.flat_map(& &1.attachments)
+        |> Enum.flat_map(&ICal.from_ics(&1.data).events)
+
+      assert length(Enum.filter(series_emails, &(&1.to == [{"", to_string(attendee.email)}]))) ==
+               min(length(retained), 1)
 
       assert Enum.sort(Enum.map(entries, & &1.uid)) ==
                Enum.sort(Enum.map(retained, &"huddl-#{&1.id}@huddlz.com"))

@@ -10,9 +10,13 @@ defmodule Huddlz.Notifications.AttributionTest do
     reported = generate(user(display_name: "Jordan"))
     other = generate(user(display_name: "Jordan"))
 
+    group = generate(group(owner_id: recipient.id, actor: recipient, is_public: true))
+    huddl = generate(huddl(group_id: group.id, actor: recipient))
+
     for {person, title} <- [{reported, "First huddl"}, {other, "Second huddl"}] do
       {:ok, _} =
         Notifications.deliver(recipient, :rsvp_received, %{
+          "huddl_id" => huddl.id,
           "rsvper_id" => person.id,
           "rsvper_display_name" => "Jordan",
           "huddl_title" => title
