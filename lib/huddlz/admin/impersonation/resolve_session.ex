@@ -14,7 +14,13 @@ defmodule Huddlz.Admin.Impersonation.ResolveSession do
            authorize?: false
          ) do
       {:ok, %Impersonation{user_id: ^user_id, ended_at: nil} = record} ->
-        {:ok, record}
+        if User.admin?(record.admin) and not User.suspended?(record.admin) and
+             not User.admin?(record.user) and not User.suspended?(record.user) do
+          {:ok, record}
+        else
+          Impersonation.close_if_open!(record.id)
+          {:ok, nil}
+        end
 
       _ ->
         {:ok, nil}

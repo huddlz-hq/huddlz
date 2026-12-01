@@ -53,6 +53,18 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
       %{conn: conn, id: get_session(conn, :impersonation_id)}
     end
 
+    test "demotion closes the viewing and revokes its token on a fresh request", ctx do
+      token = get_session(ctx.conn, :user_token)
+      reviewer = generate(user(role: :admin))
+      Huddlz.Accounts.update_role!(ctx.admin, :user, actor: reviewer)
+
+      response = ctx.conn |> recycle() |> get(~p"/help")
+      refute response.assigns.current_user
+      refute get_session(response, :impersonator_token)
+      assert Tokens.token_revoked?(Token, token)
+      assert Ash.get!(Impersonation, ctx.id, actor: reviewer).ended_at
+    end
+
     test "is nobody's sign-in on the next request", ctx do
       target_token = get_session(ctx.conn, :user_token)
       admin_token = get_session(ctx.conn, :impersonator_token)

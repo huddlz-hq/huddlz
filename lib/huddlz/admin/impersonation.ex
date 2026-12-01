@@ -14,7 +14,18 @@ defmodule Huddlz.Admin.Impersonation do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer]
 
+  require Ash.Query
+
   alias Huddlz.Accounts.User
+
+  @doc false
+  def close_if_open!(id) do
+    __MODULE__
+    |> Ash.Query.filter(id == ^id and is_nil(ended_at))
+    |> Ash.bulk_update!(:stop, %{}, authorize?: false, strategy: [:atomic], return_errors?: true)
+
+    :ok
+  end
 
   postgres do
     table "impersonations"

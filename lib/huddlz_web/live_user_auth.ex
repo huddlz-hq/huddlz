@@ -16,6 +16,7 @@ defmodule HuddlzWeb.LiveUserAuth do
   alias Huddlz.Communities.MembershipEvents
   alias Huddlz.Notifications
   alias HuddlzWeb.AuthReturnTo
+  alias HuddlzWeb.BrowserSession
 
   # This is used for nested liveviews to fetch the current user.
   # To use, place the following at the top of that liveview:
@@ -354,8 +355,34 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   # The signed browser session supplies attribution for both activity and PaperTrail.
   defp assign_impersonation(socket, session) do
-    {user, record} = HuddlzWeb.BrowserSession.resolve(socket.assigns[:current_user], session)
+    {user, record} = BrowserSession.resolve(socket.assigns[:current_user], session)
 
+    if record && Phoenix.LiveView.connected?(socket) do
+      admin_id = record.admin_id
+      :ok = AccessEvents.subscribe(admin_id)
+      :ok = SuspensionEvents.subscribe(admin_id)
+
+      # A change between resolution and subscription must reach this mount too.
+      {user, record} = BrowserSession.resolve(user, session)
+
+      socket
+      |> Phoenix.LiveView.attach_hook(:viewing_access, :handle_info, fn
+        {signal, ^admin_id}, socket when signal in [:access_changed, :account_suspended] ->
+          case BrowserSession.resolve(socket.assigns.current_user, session) do
+            {nil, nil} -> {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/agenda")}
+            _active -> {:halt, socket}
+          end
+
+        _message, socket ->
+          {:cont, socket}
+      end)
+      |> put_viewing(user, record)
+    else
+      put_viewing(socket, user, record)
+    end
+  end
+
+  defp put_viewing(socket, user, record) do
     socket
     |> assign(:current_user, user)
     |> assign(:impersonation, record)

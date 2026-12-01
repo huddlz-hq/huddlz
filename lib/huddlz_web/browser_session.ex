@@ -37,8 +37,12 @@ defmodule HuddlzWeb.BrowserSession do
 
   def resolve(user, session) do
     case identity(user, session) do
-      {:inactive_viewing, _token} -> {nil, nil}
-      resolved -> resolved
+      {:inactive_viewing, token} ->
+        :ok = revoke(token)
+        {nil, nil}
+
+      resolved ->
+        resolved
     end
   end
 

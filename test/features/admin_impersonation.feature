@@ -135,3 +135,11 @@ Feature: Administrators troubleshoot as a user instead of editing as one
     Then I should see "Only the account holder can change sign-in settings."
     And I should not see "Set password"
     And I should not see "Change email"
+
+  @viewing_demotion
+  Scenario: Losing administrator access ends a viewing on the open page
+    Given I am viewing huddlz as "member554@example.com"
+    And I visit "/profile"
+    When the admin "other554@example.com" updates "admin554@example.com" to role "user"
+    Then the page I have open says "Sign in"
+    And the record shows "admin554@example.com" viewed as "member554@example.com" and stopped
