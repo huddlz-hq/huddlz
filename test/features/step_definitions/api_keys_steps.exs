@@ -2,7 +2,7 @@ defmodule ApiKeysSteps do
   use Cucumber.StepDefinition
 
   import ExUnit.Assertions
-  import Phoenix.ConnTest, only: [build_conn: 0, get: 2]
+  import Phoenix.ConnTest, only: [build_conn: 0, delete: 2, get: 2, json_response: 2, post: 3]
   import PhoenixTest
 
   require Ash.Query
@@ -75,6 +75,59 @@ defmodule ApiKeysSteps do
     context
   end
 
+  step "software holding {string} asks for a new key", %{args: [name]} = context do
+    response =
+      post(key_conn(context, name), "/api/auth/api_keys", %{
+        "name" => "Successor",
+        "expires_in_days" => 365
+      })
+
+    Map.put(context, :api_response, response)
+  end
+
+  step "software holding {string} asks for a new key with no name", %{args: [name]} = context do
+    response = post(key_conn(context, name), "/api/auth/api_keys", %{"expires_in_days" => 30})
+    Map.put(context, :api_response, response)
+  end
+
+  step "software holding {string} asks for a new key that never expires",
+       %{args: [name]} = context do
+    response =
+      post(key_conn(context, name), "/api/auth/api_keys", %{
+        "name" => "Successor",
+        "expires_in_days" => 0
+      })
+
+    Map.put(context, :api_response, response)
+  end
+
+  step "software holding {string} tries to revoke a key that is not there",
+       %{args: [name]} = context do
+    Map.put(context, :api_response, delete(key_conn(context, name), "/api/auth/api_keys/nothing"))
+  end
+
+  step "software holding {string} asks for my keys", %{args: [name]} = context do
+    Map.put(context, :api_response, get(key_conn(context, name), "/api/auth/api_keys"))
+  end
+
+  step "software holding {string} tries to revoke {string}", %{args: [name, other]} = context do
+    %ApiKey{id: id} = Enum.find(keys_of(context.current_user), &(&1.name == other))
+    Map.put(context, :api_response, delete(key_conn(context, name), "/api/auth/api_keys/#{id}"))
+  end
+
+  step "it is told to sign in to manage API keys", context do
+    assert %{"error" => "Sign in to manage API keys" <> _} =
+             json_response(context.api_response, 403)
+
+    context
+  end
+
+  step "my keys are {string} and {string}", %{args: [first, second]} = context do
+    names = context.current_user |> keys_of() |> Enum.map(& &1.name)
+    assert Enum.sort(names) == Enum.sort([first, second])
+    context
+  end
+
   step "I click {string} for {string}", %{args: [action, name]} = context do
     session =
       within(context.session, "##{row_id(context.session, name)}", &click_button(&1, action))
@@ -117,6 +170,10 @@ defmodule ApiKeysSteps do
     |> Plug.Conn.put_req_header("authorization", "Bearer " <> key)
     |> get("/api/auth/me")
     |> Map.fetch!(:status)
+  end
+
+  defp key_conn(context, name) do
+    Plug.Conn.put_req_header(build_conn(), "authorization", "Bearer " <> context.keys[name])
   end
 
   # Each key is one item in the "Your keys" list; find it by its name.

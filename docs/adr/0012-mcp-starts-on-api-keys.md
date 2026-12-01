@@ -11,4 +11,4 @@ OAuth was the first plan (#517), but the OAuth server library requires the Ash A
 
 ## Consequences
 
-An API key acts as the whole account, so a key given to an agent can do anything the JSON API allows, not only what the MCP tools offer. The setup guide says so. When OAuth lands it becomes a second way to put the same person behind `/mcp`; the tools do not change.
+An API key acts as the whole account, so a key given to an agent can do anything the JSON API allows, not only what the MCP tools offer. The one exception is keys themselves: a key cannot create, list or revoke keys, so a key that leaks ends at its expiry or when its owner revokes it. The setup guide says so. When OAuth lands it becomes a second way to put the same person behind `/mcp`; the tools do not change.

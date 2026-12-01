@@ -71,7 +71,7 @@ defmodule Huddlz.Accounts.ApiKeyTest do
     test "keeps a key's lifecycle without its name, hash or last use" do
       user = generate(user())
       key = build_key!(user, in_days(7))
-      key |> Ash.Changeset.for_update(:mark_used, %{}, actor: user) |> Ash.update!()
+      Ash.update!(key, %{}, action: :mark_used, actor: signed_in_with(key))
       :ok = Ash.destroy(key, actor: user)
 
       versions =
@@ -91,27 +91,41 @@ defmodule Huddlz.Accounts.ApiKeyTest do
 
   describe ":mark_used action" do
     test "stamps the first use and skips repeats within a minute" do
-      user = generate(user())
-      key = build_key!(user, in_days(7))
+      key = build_key!(generate(user()), in_days(7))
+      with_key = signed_in_with(key)
       assert key.last_used_at == nil
 
-      used = key |> Ash.Changeset.for_update(:mark_used, %{}, actor: user) |> Ash.update!()
+      used = Ash.update!(key, %{}, action: :mark_used, actor: with_key)
       assert %DateTime{} = used.last_used_at
 
-      again = used |> Ash.Changeset.for_update(:mark_used, %{}, actor: user) |> Ash.update!()
+      again = Ash.update!(used, %{}, action: :mark_used, actor: with_key)
       assert again.last_used_at == used.last_used_at
 
       stale = Ash.Seed.update!(again, %{last_used_at: DateTime.add(again.last_used_at, -120)})
-      later = stale |> Ash.Changeset.for_update(:mark_used, %{}, actor: user) |> Ash.update!()
+      later = Ash.update!(stale, %{}, action: :mark_used, actor: with_key)
       assert DateTime.after?(later.last_used_at, stale.last_used_at)
     end
 
-    test "only the owner's use is recorded" do
-      key = build_key!(generate(user()), in_days(7))
-      stranger = generate(user())
+    test "a key records only its own use" do
+      user = generate(user())
+      own = build_key!(user, in_days(7))
+      sibling = build_key!(user, in_days(7))
+      strangers = build_key!(generate(user()), in_days(7))
+
+      for key <- [sibling, strangers] do
+        assert {:error, %Ash.Error.Forbidden{}} =
+                 Ash.update(key, %{}, action: :mark_used, actor: signed_in_with(own))
+
+        assert Ash.get!(ApiKey, key.id, authorize?: false).last_used_at == nil
+      end
+    end
+
+    test "a sign-in records no key's use" do
+      user = generate(user())
+      key = build_key!(user, in_days(7))
 
       assert {:error, %Ash.Error.Forbidden{}} =
-               key |> Ash.Changeset.for_update(:mark_used, %{}, actor: stranger) |> Ash.update()
+               Ash.update(key, %{}, action: :mark_used, actor: user)
     end
 
     test "an existing key with more than a year left can still be used and revoked" do
@@ -121,9 +135,53 @@ defmodule Huddlz.Accounts.ApiKeyTest do
       assert %{valid: true} = load_valid(key)
 
       assert {:ok, %{last_used_at: %DateTime{}}} =
-               Ash.update(key, %{}, action: :mark_used, actor: user)
+               Ash.update(key, %{}, action: :mark_used, actor: signed_in_with(key))
 
       assert :ok = Ash.destroy(key, actor: user)
+    end
+  end
+
+  describe "managing keys takes a sign-in" do
+    test "a key can't create, read or revoke keys, its own included" do
+      user = generate(user())
+      other = build_key!(user, in_days(7))
+      own = build_key!(user, in_days(7))
+      with_key = signed_in_with(own)
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Ash.create(ApiKey, %{name: "Successor", expires_at: in_days(365)}, actor: with_key)
+
+      assert {:error, %Ash.Error.Forbidden{}} = Ash.read(ApiKey, actor: with_key)
+
+      for key <- [other, own] do
+        assert {:error, %Ash.Error.Forbidden{}} = Ash.get(ApiKey, key.id, actor: with_key)
+        assert {:error, %Ash.Error.Forbidden{}} = Ash.destroy(key, actor: with_key)
+      end
+
+      assert length(Ash.read!(ApiKey, actor: user)) == 2
+    end
+
+    test "a key still records its own use" do
+      own = build_key!(generate(user()), in_days(7))
+
+      assert {:ok, %{last_used_at: %DateTime{}}} =
+               Ash.update(own, %{}, action: :mark_used, actor: signed_in_with(own))
+    end
+
+    test "an administrator viewing as someone can't create a key for them" do
+      admin = generate(user(role: :admin))
+      user = generate(user())
+      key = build_key!(user, in_days(7))
+
+      impersonation = Huddlz.Admin.start_impersonation!(user.id, actor: admin)
+      viewed_as = Ash.Resource.put_metadata(user, :impersonation, impersonation)
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Ash.create(ApiKey, %{name: "Planted", expires_at: in_days(7)}, actor: viewed_as)
+
+      assert [%{id: id}] = Ash.read!(ApiKey, actor: viewed_as)
+      assert id == key.id
+      assert :ok = Ash.destroy(key, actor: viewed_as)
     end
   end
 
@@ -207,6 +265,13 @@ defmodule Huddlz.Accounts.ApiKeyTest do
       actor: user
     )
     |> Ash.create!()
+  end
+
+  # The person as a request authenticated with this key sees them.
+  defp signed_in_with(key) do
+    User
+    |> Ash.Query.for_read(:sign_in_with_api_key, %{api_key: key.__metadata__.plaintext_api_key})
+    |> Ash.read_one!()
   end
 
   defp load_valid(record) do
