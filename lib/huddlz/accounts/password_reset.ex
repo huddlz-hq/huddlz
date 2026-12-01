@@ -16,7 +16,6 @@ defmodule Huddlz.Accounts.PasswordReset do
   """
 
   alias AshAuthentication.{Info, Jwt, Utils}
-  alias AshAuthentication.TokenResource.Actions, as: Tokens
   alias Huddlz.Accounts.{PasswordResetDelivery, Token, User}
 
   require Ash.Query
@@ -116,8 +115,10 @@ defmodule Huddlz.Accounts.PasswordReset do
     end
   end
 
+  # The link's own row becomes its revocation, keeping the expiry it was
+  # stored with, so it is cleaned up when the link would have expired.
   defp revoke_link(%User{} = user, jti) when is_binary(jti) do
-    Tokens.revoke_jti(Token, jti, AshAuthentication.user_to_subject(user))
+    Token |> Ash.Query.filter(jti == ^jti) |> revoke(user)
   end
 
   defp revoke_link(_user, _none), do: :ok
@@ -174,14 +175,19 @@ defmodule Huddlz.Accounts.PasswordReset do
   def revoke_links(%User{} = user) do
     earlier_lifetime = reset_lifetime() + @storage_slack
 
+    Token
+    |> Ash.Query.filter(
+      purpose == ^@purpose or
+        (purpose == "user" and
+           expires_at <= datetime_add(created_at, ^earlier_lifetime, :second))
+    )
+    |> revoke(user)
+  end
+
+  defp revoke(query, %User{} = user) do
     %{status: :success} =
-      Token
-      |> Ash.Query.filter(
-        purpose == ^@purpose or
-          (purpose == "user" and
-             expires_at <= datetime_add(created_at, ^earlier_lifetime, :second))
-      )
-      |> Ash.bulk_update(
+      Ash.bulk_update(
+        query,
         :revoke_all_stored_for_subject,
         %{subject: AshAuthentication.user_to_subject(user)},
         authorize?: false,

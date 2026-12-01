@@ -134,6 +134,7 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
     Application.put_env(:huddlz, Huddlz.Mailer, adapter: RefusingMailer, probe: self())
     assert %{failure: 1, success: 0} = Oban.drain_queue(queue: :notifications)
     assert_received {:refused, %Swoosh.Email{to: [{"", ^address}]} = refused}
+    assert ["password_reset", expiry] = stored_row(link_token(refused))
 
     Application.put_env(:huddlz, Huddlz.Mailer, mailer)
     assert %{success: 1} = Oban.drain_queue(queue: :notifications, with_scheduled: true)
@@ -141,6 +142,9 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
     assert_received {:email,
                      %Swoosh.Email{subject: "Reset your password", to: [{"", ^address}]} = mailed}
 
+    # The refused link's own row is what is revoked, and it still expires
+    # when the link would have, so the usual cleanup removes it.
+    assert ["revocation", ^expiry] = stored_row(link_token(refused))
     assert {:error, _} = reset_password(link_token(refused))
     assert {:ok, _} = reset_password(link_token(mailed))
   end
@@ -164,6 +168,15 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
       "password" => "Replaced123!",
       "password_confirmation" => "Replaced123!"
     })
+  end
+
+  defp stored_row(token) do
+    {:ok, %{"jti" => jti}} = AshAuthentication.Jwt.peek(token)
+
+    %{rows: [row]} =
+      Huddlz.Repo.query!("SELECT purpose, expires_at FROM tokens WHERE jti = $1", [jti])
+
+    row
   end
 
   defp link_token(email) do
