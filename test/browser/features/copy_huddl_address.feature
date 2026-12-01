@@ -31,3 +31,13 @@ Feature: Adding an address while copying a huddl
     And my browser reconnects
     Then the form is no longer a copy
     And no field of the form holds anything from that huddl
+
+  @address_removed_recovery
+  Scenario: An address removed while my copy reconnects is no longer selected
+    Given I opened a copy of an in-person huddl as one of its group's organizers
+    When I add a new address in Saint Augustine
+    Then the copy meets in Saint Augustine
+    When my browser loses its connection
+    And the owner removes that address as my form reopens
+    And my browser reconnects
+    Then I must choose a physical location again

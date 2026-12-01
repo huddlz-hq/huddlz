@@ -52,7 +52,6 @@ defmodule HuddlzWeb.HuddlLive.New do
   defp init_create_form_socket(socket, group, user) do
     socket
     |> assign_create_form(group, user)
-    |> assign(:group_locations, load_group_locations(group.id, user))
     |> assign(:selected_location, nil)
     |> CoverUpload.init()
     |> assign(:copy_source, nil)
@@ -110,7 +109,7 @@ defmodule HuddlzWeb.HuddlLive.New do
          {:ok, socket} <- open_copy(socket, source) do
       {:noreply, socket}
     else
-      _no_copy -> {:noreply, socket}
+      _no_copy -> {:noreply, refresh_location(socket, nil)}
     end
   end
 
@@ -138,8 +137,8 @@ defmodule HuddlzWeb.HuddlLive.New do
     start_time = CopyDefaults.local_start_time(source)
     duration = CopyDefaults.duration_minutes(source)
 
-    location =
-      Enum.find(socket.assigns.group_locations, &(&1.id == source.group_location_id))
+    socket = refresh_location(socket, source.group_location_id)
+    location = socket.assigns.selected_location
 
     params =
       source
@@ -165,7 +164,6 @@ defmodule HuddlzWeb.HuddlLive.New do
        socket
        |> assign(:copy_source, source)
        |> assign(:copy_cover?, not is_nil(source.current_image_url))
-       |> assign(:selected_location, location)
        |> assign(:form, to_form(form))
        |> update_event_type_visibility(params)}
     else
@@ -206,15 +204,32 @@ defmodule HuddlzWeb.HuddlLive.New do
   defp copy_token(nil), do: ""
   defp copy_token(%Huddl{id: id}), do: id
 
-  # The address chosen for the huddl is the page's own state, with no field
-  # in the form, so the form carries it along for a reconnect. Only an address
-  # from the group's address book, as this person may read it, is taken back.
-  defp recover_location(socket, id) when is_binary(id) do
-    location = Enum.find(socket.assigns.group_locations, &(&1.id == id))
-    assign(socket, :selected_location, location)
+  defp refresh_location(socket, id) do
+    %{group: group, current_user: actor} = socket.assigns
+    locations = load_group_locations(group.id, actor)
+
+    assign(socket,
+      group_locations: locations,
+      selected_location: Enum.find(locations, &(&1.id == id))
+    )
   end
 
-  defp recover_location(socket, _none), do: socket
+  defp choose_location(socket, id) do
+    socket = refresh_location(socket, id)
+
+    case socket.assigns.selected_location do
+      nil -> clear_saved_location(socket)
+      location -> apply_saved_location_to_form(socket, location)
+    end
+  end
+
+  defp recover_location(socket, id) when is_binary(id), do: refresh_location(socket, id)
+  defp recover_location(socket, _missing), do: socket
+
+  defp refresh_selected_location(%{assigns: %{selected_location: %{id: id}}} = socket),
+    do: refresh_location(socket, id)
+
+  defp refresh_selected_location(socket), do: socket
 
   defp copies?(%AshPhoenix.Form{source: changeset}, %Huddl{id: id}),
     do: CopyFromHuddl.source_id(changeset) == id
@@ -411,6 +426,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   @impl true
   def handle_event("save", %{"form" => params} = event_params, socket) do
+    socket = refresh_selected_location(socket)
     draft? = event_params["intent"] == "draft"
 
     params =
@@ -475,10 +491,7 @@ defmodule HuddlzWeb.HuddlLive.New do
   def handle_info(_message, %{assigns: %{leaving?: true}} = socket), do: {:noreply, socket}
 
   def handle_info({:address_book_location_created, location}, socket) do
-    group_locations = load_group_locations(socket.assigns.group.id, socket.assigns.current_user)
-    socket = assign(socket, :group_locations, group_locations)
-
-    case settle_copy(socket, apply_saved_location_to_form(socket, location)) do
+    case settle_copy(socket, choose_location(socket, location.id)) do
       %{assigns: %{leaving?: true}} = leaving -> {:noreply, leaving}
       kept -> {:noreply, push_patch(kept, to: new_huddl_path(kept.assigns))}
     end
@@ -490,7 +503,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   @impl true
   def handle_info({:saved_location_selected, "saved-location-picker", location}, socket) do
-    {:noreply, settle_copy(socket, apply_saved_location_to_form(socket, location))}
+    {:noreply, settle_copy(socket, choose_location(socket, location.id))}
   end
 
   @impl true

@@ -284,4 +284,113 @@ defmodule HuddlzWeb.HuddlLive.NewLocationTest do
       refute render(view) =~ "Elsewhere"
     end
   end
+
+  # Which address a new huddl meets at is settled against the address book as
+  # it is when the choice is made, not as it was when the page opened.
+  describe "an address that left the address book after the page opened" do
+    setup %{conn: conn} do
+      owner = generate(user(role: :user))
+      group = generate(group(is_public: true, owner_id: owner.id, actor: owner))
+      organizer = generate(user(role: :user))
+
+      membership =
+        generate(
+          group_member(group_id: group.id, user_id: organizer.id, role: "organizer", actor: owner)
+        )
+
+      address =
+        generate(group_location(group_id: group.id, actor: owner, name: "Beach meeting place"))
+
+      source = generate(huddl(title: "Hands-on with Ash", group_id: group.id, actor: owner))
+      conn = login(conn, organizer)
+
+      %{
+        conn: conn,
+        owner: owner,
+        group: group,
+        membership: membership,
+        address: address,
+        source: source
+      }
+    end
+
+    for {form, copy?} <- [{"the ordinary form", false}, {"a copy", true}] do
+      @copy? copy?
+
+      test "a reconnect does not put a deleted address back on #{form}", context do
+        {view, token} = open_form(context, @copy?)
+        Ash.destroy!(context.address, authorize?: false)
+
+        recover(view, token, context.address)
+
+        refute has_element?(view, "[data-testid='saved-location-display']", "Beach meeting place")
+      end
+
+      test "saving with a deleted address asks for a location on #{form}", context do
+        {view, _token} = open_form(context, @copy?)
+        select_saved_location(view, context.address)
+        Ash.destroy!(context.address, actor: context.owner)
+
+        render_submit(view, "save", %{
+          "intent" => "draft",
+          "form" => %{
+            "title" => "Round two",
+            "description" => "Our regular meeting",
+            "event_type" => "in_person",
+            "date" => Date.to_iso8601(Date.add(Date.utc_today(), 5)),
+            "start_time" => "12:00",
+            "duration_minutes" => "60"
+          }
+        })
+
+        assert has_element?(view, "#saved-location-picker-input")
+        refute Huddlz.Repo.get_by(Huddlz.Communities.Huddl, title: "Round two")
+      end
+
+      test "choosing a deleted address chooses nothing on #{form}", context do
+        {view, _token} = open_form(context, @copy?)
+        Ash.destroy!(context.address, authorize?: false)
+
+        select_saved_location(view, context.address)
+
+        refute has_element?(view, "[data-testid='saved-location-display']", "Beach meeting place")
+      end
+    end
+
+    test "a reconnect does not put back an address the person may no longer read", context do
+      {view, token} = open_form(context, false)
+
+      Huddlz.Communities.change_member_role!(context.membership, :member, actor: context.owner)
+
+      recover(view, token, context.address)
+
+      refute has_element?(view, "[data-testid='saved-location-display']", "Beach meeting place")
+    end
+
+    test "a reconnect puts an address still in the book back", context do
+      {view, token} = open_form(context, false)
+
+      recover(view, token, context.address)
+
+      assert has_element?(view, "[data-testid='saved-location-display']", "Beach meeting place")
+    end
+
+    defp open_form(%{conn: conn, group: group}, false) do
+      {:ok, view, _html} = live(conn, ~p"/groups/#{group.slug}/huddlz/new")
+      {view, ""}
+    end
+
+    defp open_form(%{conn: conn, group: group, source: source}, true) do
+      {:ok, view, _html} = live(conn, ~p"/groups/#{group.slug}/huddlz/new?copy=#{source.id}")
+      {view, source.id}
+    end
+
+    defp recover(view, token, address) do
+      render_change(view, "recover", %{
+        "copy" => token,
+        "location" => address.id,
+        "form" => %{"title" => "Round two", "event_type" => "in_person"}
+      })
+    end
+  end
 end

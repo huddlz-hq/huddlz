@@ -135,6 +135,43 @@ defmodule BrowserCopyHuddlSteps do
     Map.put(context, :conn, conn)
   end
 
+  step "the owner removes that address as my form reopens", context do
+    locations = Communities.list_group_locations!(context.source.group_id, actor: context.owner)
+    assert address = Enum.find(locations, &String.contains?(&1.address, "Saint Augustine"))
+    handler = make_ref()
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:phoenix, :live_view, :handle_params, :stop],
+        &__MODULE__.remove_address_on_remount/4,
+        {handler, address, context.owner}
+      )
+
+    ExUnit.Callbacks.on_exit(fn -> :telemetry.detach(handler) end)
+    context
+  end
+
+  def remove_address_on_remount(
+        _name,
+        _measurements,
+        %{socket: %{view: HuddlzWeb.HuddlLive.New}},
+        {handler, address, owner}
+      ) do
+    :telemetry.detach(handler)
+    Ash.destroy!(address, actor: owner)
+  end
+
+  def remove_address_on_remount(_, _, _, _), do: :ok
+
+  step "I must choose a physical location again", context do
+    context.conn
+    |> refute_has("[data-testid='saved-location-display']")
+    |> assert_has("input", label: "Physical Location")
+
+    context
+  end
+
   step "the copy meets in Saint Augustine", context do
     Map.update!(
       context,
