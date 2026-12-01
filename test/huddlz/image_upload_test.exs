@@ -268,12 +268,13 @@ defmodule Huddlz.ImageUploadTest do
   ]
 
   describe "decoding budgets" do
-    # The fixtures are a few kilobytes each and decode to more than the budget:
-    # 8000x6500 pixels, 301 frames, and four 4000x3300 frames.
+    # The fixtures are a few kilobytes each and would cost more to decode than
+    # is allowed: 8000x6500 pixels, 301 frames, and four 4000x3300 frames. A
+    # refusal names the megapixels that kind of picture may have.
     for {fixture, type, reason} <- [
-          {"too_many_pixels.png", "image/png", :too_many_pixels},
+          {"too_many_pixels.png", "image/png", {:too_many_pixels, 50}},
           {"too_many_frames.webp", "image/webp", :too_many_frames},
-          {"too_many_frame_pixels.webp", "image/webp", :too_many_pixels}
+          {"too_many_frame_pixels.webp", "image/webp", {:too_many_pixels, 16}}
         ] do
       @tag :tmp_dir
       test "#{fixture} is refused at every entry point before anything is stored", %{
@@ -285,10 +286,81 @@ defmodule Huddlz.ImageUploadTest do
 
         for {storage, action, owner_args} <- @entry_points do
           args = [source, unquote(fixture), unquote(type)] ++ owner_args
-          assert {:error, unquote(reason)} = apply(storage, action, args)
+          assert {:error, unquote(Macro.escape(reason))} == apply(storage, action, args)
         end
 
         refute_received {:stored, _path, _type}
+      end
+    end
+
+    # A decoder that must hold the whole picture is allowed fewer megapixels, by
+    # what it holds for each pixel. Each kind is stored just under its limit and
+    # refused just over it; a picture decoded a few rows at a time may have fifty.
+    for {kind, megapixels, type, suffix, bands, options} <- [
+          {"baseline JPEG", 50, "image/jpeg", ".jpg", 3, []},
+          {"progressive JPEG", 33, "image/jpeg", ".jpg", 3, [interlace: true]},
+          {"progressive JPEG without chroma subsampling", 16, "image/jpeg", ".jpg", 3,
+           [interlace: true, "subsample-mode": :VIPS_FOREIGN_SUBSAMPLE_OFF]},
+          {"PNG", 50, "image/png", ".png", 3, []},
+          {"interlaced PNG", 33, "image/png", ".png", 3, [interlace: true]},
+          {"interlaced PNG with transparency", 25, "image/png", ".png", 4, [interlace: true]},
+          {"interlaced PNG with sixteen bits a channel", 12, "image/png", ".png", 4,
+           [interlace: true, bitdepth: 16]},
+          {"WebP", 50, "image/webp", ".webp", 3, [lossless: true]},
+          {"WebP with transparency", 25, "image/webp", ".webp", 4, [lossless: true]}
+        ] do
+      @tag :tmp_dir
+      test "a #{kind} may have #{megapixels} megapixels", %{tmp_dir: tmp_dir} do
+        keep_stored_files(tmp_dir)
+        megapixels = unquote(megapixels)
+        side = megapixels |> Kernel.*(1_000_000) |> :math.sqrt() |> floor()
+
+        for {width, expected} <- [{side - 40, :stored}, {side + 40, :refused}] do
+          source = Path.join(tmp_dir, "#{expected}#{unquote(suffix)}")
+          blank = blank(width, side, unquote(bands), unquote(options)[:bitdepth])
+          options = Keyword.delete(unquote(options), :bitdepth)
+          :ok = VipsImage.write_to_file(blank, source, options)
+          assert File.stat!(source).size < 5_000_000
+
+          result = HuddlPhotos.store(source, Path.basename(source), unquote(type), "owner")
+
+          case expected do
+            :stored -> assert {:ok, _stored} = result
+            :refused -> assert result == {:error, {:too_many_pixels, megapixels}}
+          end
+        end
+      end
+    end
+
+    defp blank(width, height, bands, 16) do
+      {:ok, deep} =
+        Operation.colourspace(blank(width, height, bands, nil), :VIPS_INTERPRETATION_RGB16)
+
+      deep
+    end
+
+    defp blank(width, height, 3, _depth), do: Image.new!(width, height, color: [0, 0, 0])
+    defp blank(width, height, 4, _depth), do: Image.new!(width, height, color: [0, 0, 0, 0])
+
+    @tag :tmp_dir
+    test "an animation may have 25 megapixels across its frames and 4 in each", %{
+      tmp_dir: tmp_dir
+    } do
+      keep_stored_files(tmp_dir)
+
+      for {width, height, frames, expected} <- [
+            {1900, 1000, 13, :stored},
+            {2000, 1000, 13, {:too_many_pixels, 25}},
+            {2100, 2000, 3, {:too_many_pixels, 12}}
+          ] do
+        source = Path.join(tmp_dir, "animation.webp")
+        File.write!(source, animation(width, height, frames))
+        result = HuddlPhotos.store(source, "animation.webp", "image/webp", "owner")
+
+        case expected do
+          :stored -> assert {:ok, _stored} = result
+          refusal -> assert result == {:error, refusal}
+        end
       end
     end
 
@@ -304,11 +376,11 @@ defmodule Huddlz.ImageUploadTest do
       wider = Path.join(tmp_dir, "wider.png")
       Image.write!(Image.new!(7072, 7071, bands: 1), wider)
 
-      assert {:error, :too_many_pixels} =
+      assert {:error, {:too_many_pixels, 50}} =
                HuddlPhotos.store(wider, "wider.png", "image/png", "owner")
 
       longest = Path.join(tmp_dir, "longest.webp")
-      File.write!(longest, animation(300))
+      File.write!(longest, animation(2, 2, 300))
       assert {:ok, stored} = HuddlPhotos.store(longest, "longest.webp", "image/webp", "owner")
       kept = Image.open!(Path.join(tmp_dir, Path.basename(stored.storage_path)), pages: :all)
       assert Image.pages(kept) == 300
@@ -331,24 +403,108 @@ defmodule Huddlz.ImageUploadTest do
       assert stored_loader(tmp_dir, stored.storage_path) == "pngload"
     end
 
-    defp animation(frames) do
+    defp animation(width, height, frames) do
       # Neighbouring frames differ, or the encoder would merge them.
-      shades = for frame <- 1..frames, do: Image.new!(2, 2, color: [rem(frame * 37, 255), 0, 0])
+      shades =
+        for frame <- 1..frames,
+            do: Image.new!(width, height, color: [rem(frame * 37, 255), 0, 0])
+
       {:ok, strip} = Operation.arrayjoin(shades, across: 1)
 
       {:ok, paged} =
-        VipsImage.mutate(strip, &MutableImage.set(&1, "page-height", :gint, 2))
+        VipsImage.mutate(strip, &MutableImage.set(&1, "page-height", :gint, height))
 
-      Image.write!(paged, :memory, suffix: ".webp")
+      {:ok, encoded} = VipsImage.write_to_buffer(paged, ".webp", lossless: true)
+      encoded
+    end
+  end
+
+  describe "the stored picture's dimensions" do
+    # The gallery viewer is the one place a full-size picture is shown, at most
+    # 65% of the screen's height, so nothing is kept larger than 2560 pixels a side.
+    @tag :tmp_dir
+    test "a larger picture is scaled down to 2560 pixels, upright and in its own colours", %{
+      tmp_dir: tmp_dir
+    } do
+      keep_stored_files(tmp_dir)
+
+      # The camera fixture fifty times larger: 4800x3200 as stored, 3200x4800 upright.
+      camera = Image.resize!(Image.open!("test/fixtures/camera_orientation.jpg"), 50)
+
+      for {storage, action, owner_args} <- @entry_points,
+          {filename, type} <- [
+            {"large.jpg", "image/jpeg"},
+            {"large.png", "image/png"},
+            {"large.webp", "image/webp"}
+          ] do
+        source = Path.join(tmp_dir, filename)
+        Image.write!(camera, source)
+        assert {:ok, stored} = apply(storage, action, [source, filename, type] ++ owner_args)
+
+        original = Image.open!(Path.join(tmp_dir, Path.basename(stored.storage_path)))
+        assert Image.shape(original) == {1707, 2560, 3}
+        assert_upright_and_private(original)
+
+        thumbnail = Image.open!(Path.join(tmp_dir, Path.basename(stored.thumbnail_path)))
+        assert_upright_and_private(thumbnail)
+      end
+    end
+
+    @tag :tmp_dir
+    test "a larger picture keeps its transparency when it is scaled down", %{tmp_dir: tmp_dir} do
+      keep_stored_files(tmp_dir)
+
+      # Opaque red on the left half, fully transparent on the right.
+      red = Image.new!(2000, 2000, color: [255, 0, 0, 255])
+      clear = Image.new!(2000, 2000, color: [0, 0, 255, 0])
+      {:ok, halves} = Operation.join(red, clear, :VIPS_DIRECTION_HORIZONTAL)
+
+      for {filename, type} <- [{"clear.png", "image/png"}, {"clear.webp", "image/webp"}] do
+        source = Path.join(tmp_dir, filename)
+        Image.write!(halves, source)
+        assert {:ok, stored} = HuddlPhotos.store(source, filename, type, "owner")
+
+        original = Image.open!(Path.join(tmp_dir, Path.basename(stored.storage_path)))
+        assert Image.shape(original) == {2560, 1280, 4}
+        assert [red, green, blue, 255] = Image.get_pixel!(original, 640, 640)
+        assert red > 245 and green < 10 and blue < 10
+        assert [_, _, _, 0] = Image.get_pixel!(original, 1920, 640)
+      end
+    end
+
+    @tag :tmp_dir
+    test "a picture with sixteen bits a channel is stored with eight", %{tmp_dir: tmp_dir} do
+      keep_stored_files(tmp_dir)
+
+      {:ok, deep} =
+        Operation.colourspace(Image.new!(64, 64, color: :red), :VIPS_INTERPRETATION_RGB16)
+
+      source = Path.join(tmp_dir, "deep.png")
+      Image.write!(deep, source)
+      assert VipsImage.format(Image.open!(source)) == :VIPS_FORMAT_USHORT
+
+      assert {:ok, stored} = HuddlPhotos.store(source, "deep.png", "image/png", "owner")
+      original = Image.open!(Path.join(tmp_dir, Path.basename(stored.storage_path)))
+      assert VipsImage.format(original) == :VIPS_FORMAT_UCHAR
+      assert [255, 0, 0] = Image.get_pixel!(original, 32, 32)
     end
   end
 
   describe "the stored size limit" do
-    # Noise saved at a low quality grows when it is written at a higher one.
-    defp noisy_jpeg(path, width, height) do
-      {:ok, noise} = Operation.gaussnoise(width, height, sigma: 60.0, mean: 128.0)
-      {:ok, bytes} = Operation.cast(noise, :VIPS_FORMAT_UCHAR)
-      Image.write!(Image.join_bands!([bytes, bytes, bytes]), path, quality: 30)
+    # Noise as large as a stored picture may be. Saved at a middling quality, it
+    # grows past the limit when it is written at a higher one.
+    defp noisy_jpeg(path) do
+      bands =
+        for _band <- 1..3 do
+          {:ok, noise} = Operation.gaussnoise(2560, 2560, sigma: 70.0, mean: 128.0)
+          {:ok, bytes} = Operation.cast(noise, :VIPS_FORMAT_UCHAR)
+          bytes
+        end
+
+      File.write!(
+        path,
+        Image.write!(Image.join_bands!(bands), :memory, suffix: ".jpg", quality: 60)
+      )
     end
 
     @tag :tmp_dir
@@ -357,11 +513,11 @@ defmodule Huddlz.ImageUploadTest do
     } do
       keep_stored_files(tmp_dir)
       source = Path.join(tmp_dir, "grows.jpg")
-      noisy_jpeg(source, 3600, 2400)
+      noisy_jpeg(source)
       assert File.stat!(source).size < 5_000_000
 
-      {:ok, at_full_quality} =
-        ImageProcessing.create_original(File.read!(source), "image/jpeg")
+      {:ok, at_full_quality, _thumbnail} =
+        ImageProcessing.prepare(File.read!(source), "image/jpeg", :square)
 
       assert byte_size(at_full_quality) > 5_242_880
 
@@ -371,21 +527,22 @@ defmodule Huddlz.ImageUploadTest do
         assert stored.size_bytes <= storage.max_file_size()
         kept = Path.join(tmp_dir, Path.basename(stored.storage_path))
         assert File.stat!(kept).size == stored.size_bytes
-        assert Image.shape(Image.open!(kept)) == {3600, 2400, 3}
+        assert Image.shape(Image.open!(kept)) == {2560, 2560, 3}
       end
     end
 
+    # PNG is lossless, so there is no lower quality to write it at.
     @tag :tmp_dir
     test "a picture that cannot be written within the limit is refused unstored", %{
       tmp_dir: tmp_dir
     } do
       keep_stored_files(tmp_dir)
-      source = Path.join(tmp_dir, "outgrows.jpg")
-      noisy_jpeg(source, 4800, 3200)
+      source = Path.join(tmp_dir, "outgrows.png")
+      noisy_jpeg(source)
       assert File.stat!(source).size < 5_000_000
 
       for {storage, action, owner_args} <- @entry_points do
-        args = [source, "outgrows.jpg", "image/jpeg"] ++ owner_args
+        args = [source, "outgrows.png", "image/png"] ++ owner_args
         assert {:error, reason} = apply(storage, action, args)
         assert reason in [:too_large, "File too large. Maximum size: 5MB"]
       end
@@ -454,7 +611,7 @@ defmodule Huddlz.ImageUploadTest do
                "photo.jpg",
                "image/jpeg",
                destination,
-               &ImageProcessing.create_thumbnail/1
+               :square
              )
 
     refute Storage.exists?(destination)

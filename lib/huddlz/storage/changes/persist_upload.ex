@@ -102,8 +102,10 @@ defmodule Huddlz.Storage.Changes.PersistUpload do
   defp format_error(:invalid_image), do: "That file could not be read as an image."
   defp format_error(:too_large), do: "File too large. Maximum size: 5MB"
 
-  defp format_error(budget) when budget in [:too_many_pixels, :too_many_frames],
+  defp format_error({:too_many_pixels, _megapixels} = budget),
     do: ImageUpload.budget_message(budget)
+
+  defp format_error(:too_many_frames), do: ImageUpload.budget_message(:too_many_frames)
 
   defp format_error(:enoent), do: "Uploaded file is missing or unreadable"
   defp format_error({:image_processing_failed, _}), do: "Could not process image"

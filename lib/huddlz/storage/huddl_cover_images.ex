@@ -7,7 +7,6 @@ defmodule Huddlz.Storage.HuddlCoverImages do
   in card layouts and hero sections.
   """
 
-  alias Huddlz.ImageProcessing
   alias Huddlz.Storage
   alias Huddlz.Storage.ImageUpload
 
@@ -30,7 +29,7 @@ defmodule Huddlz.Storage.HuddlCoverImages do
       original_filename,
       content_type,
       generate_path(huddl_id, original_filename),
-      &ImageProcessing.create_banner_thumbnail/1
+      :banner
     )
   end
 
@@ -50,7 +49,7 @@ defmodule Huddlz.Storage.HuddlCoverImages do
       original_filename,
       content_type,
       generate_pending_path(original_filename),
-      &ImageProcessing.create_banner_thumbnail/1
+      :banner
     )
   end
 

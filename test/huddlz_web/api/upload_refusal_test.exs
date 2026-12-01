@@ -5,6 +5,8 @@ defmodule HuddlzWeb.Api.UploadRefusalTest do
   """
   use HuddlzWeb.ApiCase, async: true
 
+  alias Vix.Vips.Image, as: VipsImage
+
   # A complete one-pixel GIF: a real picture in a format the app does not accept.
   @gif Base.decode64!("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 
@@ -29,6 +31,25 @@ defmodule HuddlzWeb.Api.UploadRefusalTest do
 
     assert refusals(conn, "test/fixtures/too_many_pixels.png", "big.png", "image/png") ==
              {message, message}
+  end
+
+  # A progressive JPEG without chroma subsampling makes its decoder hold six
+  # bytes for each pixel, so it is allowed fewer megapixels than a baseline one.
+  @tag :tmp_dir
+  test "a picture whose kind costs more to decode names its own limit", %{
+    conn: conn,
+    tmp_dir: tmp_dir
+  } do
+    path = Path.join(tmp_dir, "progressive.jpg")
+
+    :ok =
+      VipsImage.write_to_file(Image.new!(4100, 4000, color: [0, 0, 0]), path,
+        interlace: true,
+        "subsample-mode": :VIPS_FOREIGN_SUBSAMPLE_OFF
+      )
+
+    message = "That picture is too big. Choose one with 16 megapixels or fewer in total."
+    assert refusals(conn, path, "progressive.jpg", "image/jpeg") == {message, message}
   end
 
   test "an animation with more frames than the budget", %{conn: conn} do

@@ -7,7 +7,6 @@ defmodule Huddlz.Storage.GroupImages do
   in card layouts and hero sections.
   """
 
-  alias Huddlz.ImageProcessing
   alias Huddlz.Storage
   alias Huddlz.Storage.ImageUpload
 
@@ -31,7 +30,7 @@ defmodule Huddlz.Storage.GroupImages do
       original_filename,
       content_type,
       generate_path(group_id, original_filename),
-      &ImageProcessing.create_banner_thumbnail/1,
+      :banner,
       &validate_file_size/1
     )
   end
@@ -52,7 +51,7 @@ defmodule Huddlz.Storage.GroupImages do
       original_filename,
       content_type,
       generate_pending_path(original_filename),
-      &ImageProcessing.create_banner_thumbnail/1,
+      :banner,
       &validate_file_size/1
     )
   end

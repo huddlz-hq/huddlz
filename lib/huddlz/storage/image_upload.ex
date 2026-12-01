@@ -6,7 +6,7 @@ defmodule Huddlz.Storage.ImageUpload do
   The declared type chooses the format the original is written in, and the stored
   extension follows that format, whatever the filename says.
 
-  Nothing is stored for a picture over a decoding budget (see
+  Nothing is stored for a picture that would cost too much to decode (see
   `Huddlz.ImageProcessing`) or one whose re-encoded original is over the size
   limit the upload itself was held to.
   """
@@ -24,11 +24,9 @@ defmodule Huddlz.Storage.ImageUpload do
   def validate_file_size(size) when size <= @max_file_size, do: :ok
   def validate_file_size(_), do: {:error, :too_large}
 
-  @doc "What to tell someone whose picture is over a decoding budget."
-  def budget_message(:too_many_pixels) do
-    megapixels = div(ImageProcessing.max_pixels(), 1_000_000)
-    "That picture is too big. Choose one with #{megapixels} megapixels or fewer in total."
-  end
+  @doc "What to tell someone whose picture would cost too much to decode."
+  def budget_message({:too_many_pixels, megapixels}),
+    do: "That picture is too big. Choose one with #{megapixels} megapixels or fewer in total."
 
   def budget_message(:too_many_frames) do
     "That animation is too long. Choose one with #{ImageProcessing.max_frames()} frames or fewer."
@@ -36,12 +34,16 @@ defmodule Huddlz.Storage.ImageUpload do
 
   def thumbnail_path(path), do: String.replace(path, ~r/\.\w+$/, "_thumb.jpg")
 
+  @doc """
+  Stores the picture at `source` and its thumbnail, cropped to `shape` (`:square`
+  or `:banner`), and returns where they are and the size of the full-size picture.
+  """
   def store(
         source,
         filename,
         type,
         destination,
-        thumbnail,
+        shape,
         validate_size \\ &validate_file_size/1
       ) do
     with :ok <- validate_extension(filename),
@@ -49,9 +51,8 @@ defmodule Huddlz.Storage.ImageUpload do
          {:ok, %{size: size}} <- File.stat(source),
          :ok <- validate_size.(size),
          {:ok, binary} <- File.read(source),
-         {:ok, original} <- encode_original(binary, type, validate_size),
+         {:ok, original, preview} <- prepare(binary, type, shape, validate_size),
          :ok <- validate_size.(byte_size(original)),
-         {:ok, preview} <- readable(thumbnail.(binary)),
          {:ok, extension} <- ImageProcessing.extension(type),
          destination = Path.rootname(destination) <> extension,
          {:ok, _} <- put_binary(original, destination, type) do
@@ -65,17 +66,23 @@ defmodule Huddlz.Storage.ImageUpload do
       else: {:error, :invalid_extension}
   end
 
-  defp encode_original(binary, type, validate_size) do
-    readable(ImageProcessing.create_original(binary, type, &(validate_size.(&1) == :ok)))
-  end
-
   # A budget refusal keeps its reason; anything else that could not be read is not a picture.
-  defp readable({:ok, _} = encoded), do: encoded
+  #
+  # The picture is prepared in a process of its own. What libvips decoded is
+  # freed only when the process holding it next collects garbage, and a LiveView
+  # storing a batch of photos could hold several pictures' worth by then. A
+  # process that exits frees it at once.
+  defp prepare(binary, type, shape, validate_size) do
+    fits? = &(validate_size.(&1) == :ok)
+    preparing = Task.async(fn -> ImageProcessing.prepare(binary, type, shape, fits?) end)
 
-  defp readable({:error, budget}) when budget in [:too_many_pixels, :too_many_frames],
-    do: {:error, budget}
-
-  defp readable({:error, _}), do: {:error, :invalid_image}
+    case Task.await(preparing, :infinity) do
+      {:ok, _original, _preview} = prepared -> prepared
+      {:error, {:too_many_pixels, _megapixels}} = refusal -> refusal
+      {:error, :too_many_frames} = refusal -> refusal
+      {:error, _} -> {:error, :invalid_image}
+    end
+  end
 
   defp save_thumbnail(binary, destination, size) do
     path = thumbnail_path(destination)

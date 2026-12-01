@@ -4,7 +4,6 @@ defmodule Huddlz.Storage.ProfilePictures do
   Handles path generation, validation, thumbnail creation, and storage.
   """
 
-  alias Huddlz.ImageProcessing
   alias Huddlz.Storage
   alias Huddlz.Storage.ImageUpload
 
@@ -28,7 +27,7 @@ defmodule Huddlz.Storage.ProfilePictures do
       original_filename,
       content_type,
       generate_path(user_id, original_filename),
-      &ImageProcessing.create_thumbnail/1,
+      :square,
       &validate_file_size/1
     )
   end

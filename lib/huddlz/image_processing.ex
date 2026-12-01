@@ -1,41 +1,72 @@
 defmodule Huddlz.ImageProcessing do
   @moduledoc """
-  Decodes, re-encodes and resizes uploaded pictures.
+  Turns an uploaded picture into the full-size picture and thumbnail that are
+  stored: upright, in sRGB, eight bits a channel, with camera metadata removed.
 
   A picture is read only when its leading bytes mark it as a JPEG, PNG or WebP,
   and only by that format's own loader, so no other loader libvips ships is
   reachable from an upload.
 
+  ## What is kept
+
+  The gallery viewer is the one place a full-size picture is shown, at most 65%
+  of the screen's height, so the full-size picture is scaled to fit 2560x2560
+  pixels. Nothing larger is ever displayed, and encoding costs memory in
+  proportion to what is encoded.
+
+  ## What is refused
+
   A few kilobytes can describe billions of pixels, so every picture is measured
   from its header, which libvips reads without decoding, and refused before any
-  pixel is decoded if it is over a budget:
+  pixel is decoded when decoding it would hold too much in memory.
 
-    * 50 megapixels in all, counting every frame that will be decoded. That
-      admits the 48 and 50 megapixel photos phones take and keeps one decode to
-      150 MB of 8-bit RGB (200 MB with transparency), which libvips holds in a
-      temporary file instead of memory once it passes 100 MB.
-    * 300 frames, a ten second loop at 30 frames a second. Each frame is turned
-      upright on its own, so a long run of tiny frames costs time the pixel
-      budget does not count.
+  A baseline JPEG and a PNG that is not interlaced are decoded a few rows at a
+  time and scaled as they go, so they are held to 50 megapixels, the largest
+  photos phones take. Every other kind makes its decoder hold the whole picture
+  before the first row comes out, however small it will be stored: a progressive
+  JPEG its coefficients, an interlaced PNG its pixels, a WebP its canvas. Those
+  are held to the megapixels that keep the decoder within 96 MB, worked out
+  from the bytes each kind holds for each pixel: 33 megapixels for a progressive
+  JPEG with 4:2:0 colour and 16 without, 33 for an interlaced PNG, 25 with
+  transparency and 12 at sixteen bits a channel, 25 for a WebP with
+  transparency. An animation kept as WebP is held to 25 megapixels across its
+  frames, 4 in each, and 300 frames.
+
+  The byte counts and the budget come from measuring the largest accepted
+  picture of each kind in a 1 GB Linux container with the application running.
+  They assume libvips runs one worker with no operation cache, which
+  `configure_libvips/0` sets when the application starts.
   """
 
   alias Vix.Vips.Image, as: VipsImage
   alias Vix.Vips.Operation
 
-  @thumbnail_size 256
-  @banner_width 1280
-  @banner_height 720
+  @stored_side 2560
+  @thumbnails %{square: 256, banner: "1280x720"}
 
   @max_pixels 50_000_000
   @max_frames 300
+  @decoder_budget 96 * 1024 * 1024
+  @animation_frame_bytes 24
 
   # The full-size picture is written at the first of these that fits.
   @original_qualities [92, 84, 76]
 
   @suffixes %{"image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp"}
 
-  @doc "The most pixels a picture may decode to, counting every frame decoded."
-  def max_pixels, do: @max_pixels
+  # A picture that is cut short or that its decoder reports as damaged fails to
+  # decode instead of coming back with the missing rows filled in. Decoder
+  # warnings do not fail it: cameras write JPEGs that decode whole with warnings.
+  @fail_on :VIPS_FAIL_ON_ERROR
+
+  @doc """
+  Holds libvips to what the budgets were measured with: one worker, and no cache
+  of finished operations, which would keep decoded pictures alive after an upload.
+  """
+  def configure_libvips do
+    Vix.Vips.concurrency_set(1)
+    Vix.Vips.cache_set_max(0)
+  end
 
   @doc "The most frames an animation may have when all of them are kept."
   def max_frames, do: @max_frames
@@ -44,21 +75,27 @@ defmodule Huddlz.ImageProcessing do
   def extension(type), do: Map.fetch(@suffixes, type)
 
   @doc """
-  Encodes the full-size picture as `type`, whatever format the source is in, with
-  its orientation baked in and camera metadata removed.
+  Returns `{:ok, original, thumbnail}`: the full-size picture encoded as `type`,
+  whatever format the source is in, and a JPEG thumbnail cropped to `shape`
+  (`:square` or `:banner`).
 
   A picture saved at a low quality grows when it is written at a higher one, so
   `fits?` is asked about each encoding's size in bytes and the quality is lowered
   until it agrees. PNG is lossless and is written once. When nothing fits, the
   smallest encoding is returned for the caller to refuse.
 
-  Returns `{:error, :too_many_pixels}` or `{:error, :too_many_frames}` for a
-  picture over a decoding budget.
+  Returns `{:error, {:too_many_pixels, megapixels}}`, naming the most this kind
+  of picture may have, or `{:error, :too_many_frames}`, for a picture that would
+  cost too much to decode.
   """
-  def create_original(binary, type, fits? \\ fn _bytes -> true end) do
+  def prepare(binary, type, shape, fits? \\ fn _bytes -> true end) do
     with {:ok, suffix} <- extension(type),
-         {:ok, upright} <- upright_original(binary, type) do
-      encode_to_fit(upright, suffix, fits?)
+         {:ok, upright} <- upright(binary, type),
+         {:ok, original} <- encode_to_fit(upright, suffix, fits?),
+         {:ok, first_frame} <- first_frame(upright),
+         {:ok, thumbnail} <- Image.thumbnail(first_frame, @thumbnails[shape], crop: :center),
+         {:ok, thumbnail} <- encode(thumbnail, ".jpg", 85) do
+      {:ok, original, thumbnail}
     else
       :error -> {:error, :unsupported_type}
       {:error, _} = error -> error
@@ -78,74 +115,10 @@ defmodule Huddlz.ImageProcessing do
 
   defp keep_if_fitting({:error, _} = error, _fits?), do: {:halt, error}
 
-  # Preserve all frames only when both the source and destination support animation.
-  defp upright_original(<<"RIFF", _size::32, "WEBP", _::binary>> = binary, "image/webp") do
-    with {:ok, image} <- load(binary, -1) do
-      Image.map_join_pages(image, &autorotate/1)
+  defp encode(image, suffix, quality) do
+    with {:ok, normalized} <- normalize_color(image) do
+      Image.write(normalized, :memory, suffix: suffix, quality: quality, strip_metadata: true)
     end
-  end
-
-  defp upright_original(binary, _type) do
-    with {:ok, image} <- load(binary, 1), do: autorotate(image)
-  end
-
-  # A picture that is cut short or that its decoder reports as damaged fails to
-  # decode instead of coming back with the missing rows filled in. Decoder
-  # warnings do not fail it: cameras write JPEGs that decode whole with warnings.
-  @fail_on :VIPS_FAIL_ON_ERROR
-
-  # `frames` is the number of WebP frames to read, -1 for all of them.
-  #
-  # A picture must also reach its own end. The JPEG decoder fails without the
-  # end-of-image marker, but the PNG decoder stops at the last row of pixels and
-  # never looks for the closing chunk, so that is checked here, as is the length
-  # a WebP declares for itself. Bytes after the end are left unread: phones append
-  # a video or a depth map to a complete JPEG.
-  defp load(<<0xFF, 0xD8, 0xFF, _::binary>> = binary, _frames),
-    do: loaded(Operation.jpegload_buffer(binary, "fail-on": @fail_on))
-
-  defp load(<<0x89, "PNG\r\n", 0x1A, "\n", chunks::binary>> = binary, _frames) do
-    if png_closed?(chunks),
-      do: loaded(Operation.pngload_buffer(binary, "fail-on": @fail_on)),
-      else: {:error, :incomplete}
-  end
-
-  defp load(<<"RIFF", size::little-32, "WEBP", _::binary>> = binary, frames)
-       when byte_size(binary) >= size + 8,
-       do: loaded(Operation.webpload_buffer(binary, n: frames, "fail-on": @fail_on))
-
-  defp load(<<"RIFF", _size::32, "WEBP", _::binary>>, _frames), do: {:error, :incomplete}
-  defp load(_binary, _frames), do: {:error, :unsupported_format}
-
-  # Walks the chunks to a well-formed IEND: no data, and the checksum of its name.
-  defp png_closed?(<<0::32, "IEND", 0xAE, 0x42, 0x60, 0x82, _appended::binary>>), do: true
-
-  defp png_closed?(<<length::32, _type::32, _data::binary-size(length), _crc::32, rest::binary>>),
-    do: png_closed?(rest)
-
-  defp png_closed?(_cut_short), do: false
-
-  # Loading reads the header alone, so the budgets are checked before any decoding.
-  defp loaded({:ok, {image, _flags}}) do
-    height = VipsImage.height(image)
-
-    frames =
-      case VipsImage.header_value(image, "page-height") do
-        {:ok, frame_height} -> div(height, frame_height)
-        {:error, _} -> 1
-      end
-
-    cond do
-      frames > @max_frames -> {:error, :too_many_frames}
-      VipsImage.width(image) * height > @max_pixels -> {:error, :too_many_pixels}
-      true -> {:ok, image}
-    end
-  end
-
-  defp loaded({:error, _} = error), do: error
-
-  defp autorotate(image) do
-    with {:ok, {upright, _flags}} <- Image.autorotate(image), do: {:ok, upright}
   end
 
   defp normalize_color(image) do
@@ -155,41 +128,192 @@ defmodule Huddlz.ImageProcessing do
     end
   end
 
-  @doc """
-  Creates a square thumbnail from the given image binary.
-  Returns {:ok, thumbnail_binary} or {:error, reason}.
-
-  The thumbnail is always output as JPEG at 85% quality for optimal file size.
-  Used for profile pictures and other square avatar-style images.
-  """
-  def create_thumbnail(image_binary) do
-    thumbnail(image_binary, @thumbnail_size)
-  end
-
-  @doc """
-  Creates a banner thumbnail (16:9 aspect ratio) from the given image binary.
-  Returns {:ok, thumbnail_binary} or {:error, reason}.
-
-  Default size is 1280x720 (720p) which provides good quality for retina displays
-  while keeping file sizes reasonable (~80-150KB).
-
-  The thumbnail is always output as JPEG at 85% quality for optimal file size.
-  Used for group images, huddl banners, and other wide-format images.
-  """
-  def create_banner_thumbnail(image_binary, width \\ @banner_width, height \\ @banner_height) do
-    thumbnail(image_binary, "#{width}x#{height}")
-  end
-
-  defp thumbnail(binary, dimensions) do
-    with {:ok, image} <- load(binary, 1),
-         {:ok, thumbnail} <- Image.thumbnail(image, dimensions, crop: :center) do
-      encode(thumbnail, ".jpg", 85)
+  defp first_frame(image) do
+    case VipsImage.header_value(image, "page-height") do
+      {:ok, height} -> Operation.extract_area(image, 0, 0, VipsImage.width(image), height)
+      {:error, _} -> {:ok, image}
     end
   end
 
-  defp encode(image, suffix, quality) do
-    with {:ok, normalized} <- normalize_color(image) do
-      Image.write(normalized, :memory, suffix: suffix, quality: quality, strip_metadata: true)
+  # The picture in memory, turned upright. An animation keeps its frames only
+  # when both the source and the format written can hold them.
+  defp upright(binary, type) do
+    with {:ok, source} <- source(binary) do
+      if source.frames > 1 and type == "image/webp",
+        do: upright_animation(source),
+        else: upright_still(source)
     end
   end
+
+  # Decoded a few rows at a time where the format allows it, at a fraction of
+  # its size where the decoder can scale, and held in memory only once it is no
+  # larger than what is stored. Turning it needs every row at once, so that
+  # comes last.
+  defp upright_still(source) do
+    with :ok <- within_budget(source, 1),
+         {:ok, image} <- decode(source, [access: :VIPS_ACCESS_SEQUENTIAL] ++ source.shrink),
+         {:ok, image} <- eight_bits(image),
+         {:ok, image} <- fit_stored_side(image),
+         {:ok, image} <- VipsImage.copy_memory(image) do
+      autorotate(image)
+    end
+  end
+
+  # Frames are turned one at a time, and almost no animation asks to be turned.
+  defp upright_animation(source) do
+    with :ok <- within_budget(source, source.frames),
+         {:ok, image} <- decode(source, n: -1) do
+      if flag(image, "orientation") in [0, 1],
+        do: {:ok, image},
+        else: Image.map_join_pages(image, &autorotate/1)
+    end
+  end
+
+  defp autorotate(image) do
+    with {:ok, {upright, _flags}} <- Image.autorotate(image), do: {:ok, upright}
+  end
+
+  defp eight_bits(image) do
+    case VipsImage.interpretation(image) do
+      :VIPS_INTERPRETATION_RGB16 -> Operation.colourspace(image, :VIPS_INTERPRETATION_sRGB)
+      :VIPS_INTERPRETATION_GREY16 -> Operation.colourspace(image, :VIPS_INTERPRETATION_B_W)
+      _eight_bits -> {:ok, image}
+    end
+  end
+
+  defp fit_stored_side(image) do
+    if max(VipsImage.width(image), VipsImage.height(image)) > @stored_side do
+      Operation.thumbnail_image(image, @stored_side,
+        height: @stored_side,
+        size: :VIPS_SIZE_DOWN,
+        "no-rotate": true
+      )
+    else
+      {:ok, image}
+    end
+  end
+
+  defp within_budget(source, 1), do: within(megapixels(source.held), source, 1)
+
+  defp within_budget(%{frames: frames}, _all) when frames > @max_frames,
+    do: {:error, :too_many_frames}
+
+  # Every frame of an animation is held at four bytes a pixel, and the encoder
+  # holds more for each pixel of one frame, so its frames must be small as well as few.
+  defp within_budget(source, frames) do
+    within(min(megapixels(4), megapixels(@animation_frame_bytes) * frames), source, frames)
+  end
+
+  defp within(megapixels, source, frames) do
+    if source.width * source.height * frames > megapixels * 1_000_000,
+      do: {:error, {:too_many_pixels, megapixels}},
+      else: :ok
+  end
+
+  # The megapixels that keep a decoder holding `bytes` for each pixel within its
+  # budget. A decoder that holds only a few rows is limited by the pixel budget alone.
+  defp megapixels(0), do: div(@max_pixels, 1_000_000)
+
+  defp megapixels(bytes),
+    do: min(megapixels(0), div(@decoder_budget, bytes * 1_000_000))
+
+  defp decode(%{loader: loader}, options), do: opened(loader.(options ++ ["fail-on": @fail_on]))
+
+  defp opened({:ok, {image, _flags}}), do: {:ok, image}
+  defp opened({:error, _} = error), do: error
+
+  # Reads the header alone: the size, the frames, and what the decoder will hold.
+  #
+  # A picture must also reach its own end. The JPEG decoder fails without the
+  # end-of-image marker, but the PNG decoder stops at the last row of pixels and
+  # never looks for the closing chunk, so that is checked here, as is the length
+  # a WebP declares for itself. Bytes after the end are left unread: phones append
+  # a video or a depth map to a complete JPEG.
+  defp source(<<0xFF, 0xD8, 0xFF, _::binary>> = binary) do
+    with {:ok, header, source} <- header(&Operation.jpegload_buffer(binary, &1)) do
+      # Scaled by the decoder to the smallest power of two that still covers what is stored.
+      shrink = Enum.find([8, 4, 2], 1, &(max(source.width, source.height) >= @stored_side * &1))
+      {:ok, %{source | held: jpeg_held(header), shrink: [shrink: shrink]}}
+    end
+  end
+
+  defp source(<<0x89, "PNG\r\n", 0x1A, "\n", chunks::binary>> = binary) do
+    with true <- png_closed?(chunks),
+         {:ok, header, source} <- header(&Operation.pngload_buffer(binary, &1)) do
+      {:ok, %{source | held: png_held(header)}}
+    else
+      false -> {:error, :incomplete}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp source(<<"RIFF", size::little-32, "WEBP", _::binary>> = binary)
+       when byte_size(binary) >= size + 8 do
+    with {:ok, header, source} <- header(&Operation.webpload_buffer(binary, &1)) do
+      scale = min(1.0, @stored_side / max(source.width, source.height))
+      {:ok, %{source | held: webp_held(header), shrink: [scale: scale]}}
+    end
+  end
+
+  defp source(<<"RIFF", _size::32, "WEBP", _::binary>>), do: {:error, :incomplete}
+  defp source(_binary), do: {:error, :unsupported_format}
+
+  defp header(loader) do
+    with {:ok, header} <- opened(loader.("fail-on": @fail_on)) do
+      frames =
+        case VipsImage.header_value(header, "n-pages") do
+          {:ok, frames} -> frames
+          {:error, _} -> 1
+        end
+
+      {:ok, header,
+       %{
+         loader: loader,
+         width: VipsImage.width(header),
+         height: VipsImage.height(header),
+         frames: frames,
+         held: 0,
+         shrink: []
+       }}
+    end
+  end
+
+  # A progressive JPEG is decoded from every coefficient at once: two bytes for
+  # each sample, and without 4:2:0 subsampling every channel has one for each pixel.
+  defp jpeg_held(header) do
+    case {flag(header, "jpeg-multiscan"), VipsImage.header_value(header, "jpeg-chroma-subsample")} do
+      {0, _subsampling} -> 0
+      {_progressive, {:ok, "4:2:0"}} -> 3
+      {_progressive, _full_chroma} -> 2 * VipsImage.bands(header)
+    end
+  end
+
+  # An interlaced PNG arrives in seven passes, so every pixel is held at its own depth.
+  defp png_held(header) do
+    case flag(header, "interlaced") do
+      0 -> 0
+      _interlaced -> VipsImage.bands(header) * div(flag(header, "bits-per-sample") + 7, 8)
+    end
+  end
+
+  # A WebP is decoded whole. Measured, that is under two bytes for each pixel,
+  # and four when it has transparency.
+  defp webp_held(header) do
+    if VipsImage.bands(header) == 4, do: 4, else: 2
+  end
+
+  defp flag(header, name) do
+    case VipsImage.header_value(header, name) do
+      {:ok, value} -> value
+      {:error, _} -> 0
+    end
+  end
+
+  # Walks the chunks to a well-formed IEND: no data, and the checksum of its name.
+  defp png_closed?(<<0::32, "IEND", 0xAE, 0x42, 0x60, 0x82, _appended::binary>>), do: true
+
+  defp png_closed?(<<length::32, _type::32, _data::binary-size(length), _crc::32, rest::binary>>),
+    do: png_closed?(rest)
+
+  defp png_closed?(_cut_short), do: false
 end
