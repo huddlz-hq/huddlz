@@ -240,7 +240,8 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
 
       <ul
         id="api-keys"
-        class={["row-list api-key-list", @key_count == 0 && "hidden"]}
+        class="row-list api-key-list"
+        hidden={@key_count == 0}
         aria-label="Your keys"
         phx-update="stream"
       >
