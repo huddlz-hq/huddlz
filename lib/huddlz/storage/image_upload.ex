@@ -86,21 +86,26 @@ defmodule Huddlz.Storage.ImageUpload do
          :ok <- validate_file_type(type),
          {:ok, %{size: size}} <- File.stat(source),
          :ok <- limits.validate_file_size(size) do
-      # Queued callers hold only a file path. The slot covers both storage writes
-      # so a slow store cannot leave several encoded pictures waiting in memory.
-      NimblePool.checkout!(
-        __MODULE__,
-        :upload,
-        fn _from, decoder ->
-          case store_picture(decoder, source, type, destination, shape, limits) do
-            {:error, :decode_timeout} = refusal -> {refusal, :discard}
-            {:error, :decoder_stopped} -> {{:error, :invalid_image}, :discard}
-            result -> {result, decoder}
-          end
-        end,
-        Application.get_env(:huddlz, :picture_checkout_timeout, 3_000)
-      )
+      checkout(fn decoder -> store_picture(decoder, source, type, destination, shape, limits) end)
     end
+  end
+
+  # Queued callers hold only a file path. The slot covers both storage writes.
+  defp checkout(store) do
+    timeout = Application.get_env(:huddlz, :picture_checkout_timeout, 3_000)
+
+    NimblePool.checkout!(
+      __MODULE__,
+      :upload,
+      fn _from, decoder ->
+        case store.(decoder) do
+          {:error, :decode_timeout} = refusal -> {refusal, :discard}
+          {:error, :decoder_stopped} -> {{:error, :invalid_image}, :discard}
+          result -> {result, decoder}
+        end
+      end,
+      timeout
+    )
   catch
     :exit, {:timeout, {NimblePool, :checkout, [__MODULE__]}} -> {:error, :upload_busy}
   end

@@ -1,7 +1,7 @@
 defmodule HuddlzWeb.Api.UploadDeadlineTest do
   use HuddlzWeb.ApiCase, async: false
 
-  alias Huddlz.Storage.ProfilePictures
+  alias Huddlz.Storage.{ImageUpload, ProfilePictures}
 
   test "a decode that misses its deadline writes nothing and the next picture can be saved", %{
     conn: conn
@@ -63,7 +63,7 @@ defmodule HuddlzWeb.Api.UploadDeadlineTest do
 
     first =
       Task.async(fn ->
-        Huddlz.Storage.ImageUpload.store(
+        ImageUpload.store(
           "test/fixtures/test_image.jpg",
           "first.jpg",
           "image/jpeg",

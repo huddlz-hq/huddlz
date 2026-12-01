@@ -22,6 +22,7 @@ defmodule Huddlz.ImageProcessing.Decoder do
       :peer.start_link(%{
         exec: to_charlist(executable),
         connection: :standard_io,
+        shutdown: :close,
         args: ~w(+S 1:1 +SDcpu 1 +SDio 1 -noinput)c ++ boot_args() ++ [~c"-pa" | :code.get_path()]
       })
 
@@ -59,6 +60,11 @@ defmodule Huddlz.ImageProcessing.Decoder do
 
     receive do
       {:DOWN, ^monitor, :process, ^peer, _reason} -> :ok
+    after
+      1_000 ->
+        # Closing the controlling pipe independently halts a stdio peer.
+        Process.demonitor(monitor, [:flush])
+        :peer.stop(peer)
     end
   end
 

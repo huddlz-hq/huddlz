@@ -39,6 +39,7 @@ defmodule Huddlz.ImageProcessing do
   `configure_libvips/0` sets one libvips worker and disables the operation cache.
   """
 
+  alias Huddlz.ImageProcessing.JPEG
   alias Vix.Vips.Image, as: VipsImage
   alias Vix.Vips.Operation
 
@@ -249,7 +250,7 @@ defmodule Huddlz.ImageProcessing do
   # a WebP declares for itself. Complete JPEGs and PNGs may have trailing bytes.
   # Phones append a video or a depth map to some JPEGs.
   defp source(<<0xFF, 0xD8, 0xFF, _::binary>> = binary) do
-    with :ok <- Huddlz.ImageProcessing.JPEG.check_scans(binary),
+    with :ok <- JPEG.check_scans(binary),
          {:ok, header, source} <- header(&Operation.jpegload_buffer(binary, &1)) do
       # Scaled by the decoder to the smallest power of two that still covers what is stored.
       shrink = Enum.find([8, 4, 2], 1, &(max(source.width, source.height) >= @stored_side * &1))
