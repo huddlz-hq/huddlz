@@ -23,9 +23,10 @@ defmodule Huddlz.Communities.ReleaseSpots do
   | Edit all dates | Check series membership → active group `FOR NO KEY UPDATE` → reread source series and select source and all same-group series date IDs → those huddlz `FOR UPDATE` by ID → update source → load and update its group’s template → reconcile later dates in that group |
   | Archive group | Group for update → archive and notify members |
   | Delete group permanently | Group for update → memberships by ID → huddlz by ID → cascade and notify members |
-  | Invite by account or email | Resolve recipient → shared lifecycle locks for inviter and resolved account → active group → lock and expire matching expired pending invitations → insert invitation |
-  | Claim or accept invitation | Shared participant lifecycle locks → active group → pending invitation → bind recipient or grant membership on acceptance |
-  | Decline, revoke or expire invitation | Pending invitation for update → status update |
+  | Invite by account or email | Look up the addressed account ID → inviter and candidate account rows `FOR SHARE` by ID → active group → resolve the confirmed recipient → expire matching expired pending invitations → insert invitation |
+  | Claim or accept invitation | Shared participant lifecycle locks → actor account `FOR SHARE` → active group → pending invitation `FOR UPDATE` → record link opening and bind if confirmed, or accept and grant membership |
+  | Decline, revoke or expire invitation | Actor account `FOR SHARE` when present → pending invitation `FOR UPDATE` → status update |
+  | Deliver invitation to account | Recipient account `FOR SHARE` → group `FOR NO KEY UPDATE` → invitation `FOR UPDATE` → bind and announce when eligible |
   | Join or add member | Shared participant lifecycle locks → active group → insert membership |
   | Create group | Creator’s shared lifecycle lock → insert group → insert owner membership |
   | Transfer ownership | Shared lifecycle locks for actor and both owners → update group → demote previous owner if present → promote new owner |

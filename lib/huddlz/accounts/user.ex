@@ -782,6 +782,10 @@ defmodule Huddlz.Accounts.User do
 
       # Generates an authentication token for the user
       change AshAuthentication.GenerateTokenChange
+
+      # A reset link proves the inbox and confirms the account, like a
+      # confirmation link, so waiting email invitations become available.
+      change Huddlz.Accounts.User.Changes.QueueConfirmedInvitations
     end
 
     read :sign_in_with_api_key do

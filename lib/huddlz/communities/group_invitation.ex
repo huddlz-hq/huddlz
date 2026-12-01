@@ -45,9 +45,10 @@ defmodule Huddlz.Communities.GroupInvitation do
   end
 
   alias Huddlz.Communities.GroupInvitation.Changes.Accept
+  alias Huddlz.Communities.GroupInvitation.Changes.Announce
   alias Huddlz.Communities.GroupInvitation.Changes.ExpirePrevious
+  alias Huddlz.Communities.GroupInvitation.Changes.LockAccounts
   alias Huddlz.Communities.GroupInvitation.Changes.LockPending
-  alias Huddlz.Communities.GroupInvitation.Changes.NotifyInvitee
   alias Huddlz.Communities.GroupInvitation.Changes.SetExpiration
   alias Huddlz.Communities.GroupInvitation.Checks.InviteeIsNotMember
   alias Huddlz.Communities.GroupInvitation.Preparations.LoadPendingDetails
@@ -75,6 +76,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     create :invite do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change LockAccounts
       description "Invite a person by account or email to a private group."
 
       argument :group_id, :uuid, allow_nil?: false
@@ -103,16 +105,15 @@ defmodule Huddlz.Communities.GroupInvitation do
       end
 
       change Huddlz.Communities.GroupInvitation.Changes.ResolveRecipient
-      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :invitee_id]}
       change ExpirePrevious
       change manage_relationship(:group_id, :group, type: :append)
       change relate_actor(:inviter)
       change set_attribute(:role, arg(:role))
       change SetExpiration
       validate GroupIsPrivate, only_when_valid?: true
-      validate InviteeIsNotMember, only_when_valid?: true
+      validate InviteeIsNotMember, only_when_valid?: true, before_action?: true
       change Huddlz.Communities.GroupInvitation.Changes.QueueEmail
-      change NotifyInvitee
+      change Announce
     end
 
     action :open_email_invitation, :struct do
@@ -123,6 +124,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     update :claim do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change LockAccounts
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       description "Bind an email invitation to its recipient before they respond."
       accept []
@@ -131,12 +133,26 @@ defmodule Huddlz.Communities.GroupInvitation do
       validate PendingAndCurrent
       change {LockPending, expiration: :future}
       change Huddlz.Communities.GroupInvitation.Changes.Claim
-      change NotifyInvitee
+      change Announce
+    end
+
+    update :deliver_to_account do
+      description """
+      Bring a pending invitation to the actor's account once the actor has
+      confirmed the address it was sent to: bind it if it is not bound, and
+      tell the account about it if it has not been told. An invitation that
+      cannot reach the actor is left as it is.
+      """
+
+      accept []
+      require_atomic? false
+      change Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount
+      change Announce
     end
 
     read :mine do
       description "List invitations addressed to the current actor."
-      filter expr(invitee_id == ^actor(:id))
+      filter expr(invitee_id == ^actor(:id) and invitee_confirmed?)
       prepare build(sort: [inserted_at: :desc])
     end
 
@@ -145,7 +161,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       get? true
 
       argument :id, :uuid, allow_nil?: false
-      filter expr(id == ^arg(:id) and invitee_id == ^actor(:id))
+      filter expr(id == ^arg(:id) and invitee_id == ^actor(:id) and invitee_confirmed?)
     end
 
     read :for_group do
@@ -159,7 +175,10 @@ defmodule Huddlz.Communities.GroupInvitation do
     read :pending_for_user do
       description "Pending, current invitations addressed to the actor — backs the Invites tab."
 
-      filter expr(invitee_id == ^actor(:id) and status == :pending and expires_at > now())
+      filter expr(
+               invitee_id == ^actor(:id) and invitee_confirmed? and status == :pending and
+                 expires_at > now()
+             )
 
       prepare build(sort: [inserted_at: :desc])
 
@@ -184,6 +203,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     update :accept do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change LockAccounts
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :invitee_id]}
       description "Accept a current pending invitation and grant membership once."
       accept []
@@ -195,6 +215,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     end
 
     update :decline do
+      change LockAccounts
       description "Decline a current pending invitation."
       accept []
       require_atomic? false
@@ -206,6 +227,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     end
 
     update :revoke do
+      change LockAccounts
       description "Revoke a pending invitation before it is accepted."
       accept []
       require_atomic? false
@@ -220,6 +242,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     end
 
     update :expire do
+      change LockAccounts
       description "Record that a pending invitation has reached its expiration time."
       accept []
       require_atomic? false
@@ -248,7 +271,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       forbid_if always()
     end
 
-    policy action([:accept, :decline, :invite, :revoke]) do
+    policy action([:accept, :decline, :deliver_to_account, :invite, :revoke]) do
       authorize_if Huddlz.Accounts.Checks.ConfirmedActor
     end
 
@@ -310,7 +333,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     end
 
     policy action(:read) do
-      authorize_if expr(invitee_id == ^actor(:id))
+      authorize_if expr(invitee_id == ^actor(:id) and invitee_confirmed?)
       authorize_if expr(group.owner_id == ^actor(:id))
 
       authorize_if expr(
@@ -354,6 +377,14 @@ defmodule Huddlz.Communities.GroupInvitation do
       public? true
     end
 
+    attribute :announced_at, :utc_datetime_usec do
+      description "When the bound account was told about the invitation in the app."
+    end
+
+    attribute :link_opened_at, :utc_datetime_usec do
+      description "When an account opened the link emailed to the invited address."
+    end
+
     create_timestamp :inserted_at
     update_timestamp :updated_at
   end
@@ -374,6 +405,15 @@ defmodule Huddlz.Communities.GroupInvitation do
       read_action :read_for_others
       attribute_type :uuid
       allow_nil? false
+    end
+  end
+
+  calculations do
+    calculate :invitee_confirmed?, :boolean, expr(not is_nil(invitee.confirmed_at)) do
+      description """
+      Whether the bound account has confirmed its address. An account sees
+      its invitations, and organizers see it as the recipient, only once it has.
+      """
     end
   end
 end

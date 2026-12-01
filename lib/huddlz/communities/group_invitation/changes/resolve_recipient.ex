@@ -1,36 +1,45 @@
 defmodule Huddlz.Communities.GroupInvitation.Changes.ResolveRecipient do
-  @moduledoc false
+  @moduledoc "Binds a new invitation only to an account with a confirmed address."
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts.User
-
   @impl true
-  def change(changeset, _opts, _context) do
-    case recipient(changeset) do
-      {:ok, user} ->
-        changeset
-        |> Ash.Changeset.force_change_attribute(:invitee_id, user && user.id)
-        |> Ash.Changeset.force_change_attribute(:email, email(changeset, user))
+  def change(changeset, _opts, _context), do: Ash.Changeset.before_action(changeset, &resolve/1)
 
-      {:error, error} ->
-        Ash.Changeset.add_error(changeset, error)
-    end
-  end
+  defp resolve(changeset) do
+    accounts = changeset.context.invitation_accounts
 
-  defp recipient(changeset) do
     case Ash.Changeset.get_argument(changeset, :invitee_id) do
       nil ->
-        User
-        |> Ash.Query.for_read(:get_by_email, %{
-          email: Ash.Changeset.get_argument(changeset, :email)
-        })
-        |> Ash.read_one(authorize?: false)
+        email = Ash.Changeset.get_argument(changeset, :email)
+
+        account =
+          Enum.find(
+            accounts,
+            &(Ash.CiString.compare(&1.email, email) == :eq and &1.confirmed_at != nil)
+          )
+
+        set_recipient(changeset, account, email)
 
       id ->
-        Ash.get(User, id, authorize?: false)
+        case Enum.find(accounts, &(&1.id == id)) do
+          %{confirmed_at: %DateTime{}} = account ->
+            set_recipient(changeset, account, account.email)
+
+          nil ->
+            Ash.Changeset.add_error(changeset, field: :invitee_id, message: "was not found")
+
+          _ ->
+            Ash.Changeset.add_error(changeset,
+              field: :invitee_id,
+              message: "has not confirmed their email address"
+            )
+        end
     end
   end
 
-  defp email(changeset, nil), do: Ash.Changeset.get_argument(changeset, :email)
-  defp email(_changeset, user), do: user.email
+  defp set_recipient(changeset, account, email) do
+    changeset
+    |> Ash.Changeset.force_change_attribute(:invitee_id, account && account.id)
+    |> Ash.Changeset.force_change_attribute(:email, email)
+  end
 end
