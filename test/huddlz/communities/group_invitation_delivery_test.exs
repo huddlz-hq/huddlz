@@ -1,17 +1,20 @@
 defmodule Huddlz.Communities.GroupInvitationDeliveryTest do
   @moduledoc """
   How an invitation reaches a confirmed account when a step fails part-way or
-  the two workers overlap. Failures are injected in the database, so the
-  module runs alone.
+  the two workers overlap.
   """
   use Huddlz.DataCase, async: false
 
-  alias Ecto.Adapters.SQL
+  use Mimic
+
+  alias AshPostgres.DataLayer
   alias Huddlz.Communities
+  alias Huddlz.Communities.GroupInvitation
   alias Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker
   alias Huddlz.Communities.GroupInvitation.EmailToken
   alias Huddlz.Communities.GroupInvitation.EmailWorker
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.Notification
   alias Huddlz.Notifications.ObanQueue
 
   @address "recipient@example.com"
@@ -53,21 +56,19 @@ defmodule Huddlz.Communities.GroupInvitationDeliveryTest do
     setup :confirmed_recipient
 
     test "while binding leaves the invitation for the confirmation worker's retry", context do
-      fail_on("UPDATE", "group_invitations", "lock_not_available")
+      fail_binding(context.invitation)
       assert {:error, _reason} = ConfirmedRecipientWorker.perform(context.confirmation)
       assert [] = invitations(context.recipient)
 
-      stop_failing("group_invitations")
       assert :ok = ConfirmedRecipientWorker.perform(context.confirmation)
       assert [_invitation] = invitations(context.recipient)
     end
 
     test "while binding leaves the invitation for the email worker's retry", context do
-      fail_on("UPDATE", "group_invitations", "lock_not_available")
+      fail_binding(context.invitation)
       assert {:error, _reason} = EmailWorker.perform(context.email)
       assert [] = invitations(context.recipient)
 
-      stop_failing("group_invitations")
       assert :ok = EmailWorker.perform(context.email)
       assert [_invitation] = invitations(context.recipient)
     end
@@ -75,7 +76,7 @@ defmodule Huddlz.Communities.GroupInvitationDeliveryTest do
     test "for one invitation does not hold back another's announcement", context do
       opened = open_link_from_another_group_before_confirming(context)
 
-      fail_on("UPDATE", "group_invitations", "serialization_failure", context.invitation.id)
+      fail_binding(context.invitation)
       assert {:error, _reason} = ConfirmedRecipientWorker.perform(context.confirmation)
       assert [notification] = Notifications.list_for_user!(actor: context.recipient)
       assert notification.payload["invitation_id"] == opened.id
@@ -84,11 +85,13 @@ defmodule Huddlz.Communities.GroupInvitationDeliveryTest do
     test "while writing to the inbox is retried until the account is told", context do
       open_link_before_confirming(context.invitation, context.recipient)
 
-      fail_on("INSERT", "notifications", "serialization_failure")
+      expect(DataLayer, :create, fn Notification, _changeset ->
+        {:error, DBConnection.ConnectionError.exception("inbox temporarily unavailable")}
+      end)
+
       assert {:error, _reason} = ConfirmedRecipientWorker.perform(context.confirmation)
       assert [] = Notifications.list_for_user!(actor: context.recipient)
 
-      stop_failing("notifications")
       assert :ok = ConfirmedRecipientWorker.perform(context.confirmation)
       assert [_notification] = Notifications.list_for_user!(actor: context.recipient)
     end
@@ -181,22 +184,9 @@ defmodule Huddlz.Communities.GroupInvitationDeliveryTest do
     end
   end
 
-  defp fail_on(event, table, condition, id \\ nil) do
-    only = if id, do: "WHEN (OLD.id = '#{id}')", else: ""
-
-    SQL.query!(Huddlz.Repo, """
-    CREATE OR REPLACE FUNCTION fail_for_test() RETURNS trigger AS $$
-    BEGIN
-      RAISE EXCEPTION 'injected failure' USING ERRCODE = '#{condition}';
-    END $$ LANGUAGE plpgsql
-    """)
-
-    SQL.query!(Huddlz.Repo, """
-    CREATE TRIGGER fail_for_test BEFORE #{event} ON #{table}
-    FOR EACH ROW #{only} EXECUTE FUNCTION fail_for_test()
-    """)
+  defp fail_binding(%{id: id}) do
+    expect(DataLayer, :update, fn GroupInvitation, %{data: %{id: ^id}} ->
+      {:error, DBConnection.ConnectionError.exception("invitation temporarily unavailable")}
+    end)
   end
-
-  defp stop_failing(table),
-    do: SQL.query!(Huddlz.Repo, "DROP TRIGGER fail_for_test ON #{table}")
 end

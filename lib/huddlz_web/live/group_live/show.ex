@@ -157,11 +157,15 @@ defmodule HuddlzWeb.GroupLive.Show do
         |> refresh_huddlz()
         |> assign(:leave_dialog_open, false)
 
-      {:error, _reason} ->
-        handle_error(socket, :not_found,
-          resource_name: "Group",
-          fallback_path: ~p"/discover?#{[scope: "groups"]}"
-        )
+      {:error, error} ->
+        if unavailable?(error) do
+          handle_error(socket, :not_found,
+            resource_name: "Group",
+            fallback_path: ~p"/discover?#{[scope: "groups"]}"
+          )
+        else
+          socket
+        end
     end
   end
 
@@ -693,12 +697,11 @@ defmodule HuddlzWeb.GroupLive.Show do
   defp group_tab(_group, _params), do: "past"
 
   defp get_group_by_slug(slug, actor) do
-    case Communities.get_visible_group_by_slug(slug, actor: actor, load: @group_loads) do
-      {:ok, nil} -> {:error, :not_found}
-      {:ok, group} -> {:ok, group}
-      {:error, %Ash.Error.Query.NotFound{}} -> {:error, :not_found}
-      {:error, _} -> {:error, :not_found}
-    end
+    Communities.get_visible_group_by_slug(slug,
+      actor: actor,
+      load: @group_loads,
+      not_found_error?: true
+    )
   end
 
   # Someone who can schedule for this group gets the organizer's version of

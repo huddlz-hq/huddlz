@@ -1479,10 +1479,14 @@ defmodule HuddlzWeb.HuddlLive.Show do
       {:ok, reloaded} ->
         assign_huddl(socket, reloaded)
 
-      {:error, _} ->
-        socket
-        |> put_flash(:error, "This huddl is no longer available.")
-        |> push_navigate(to: ~p"/groups/#{huddl.group.slug}")
+      {:error, error} ->
+        if unavailable?(error) do
+          socket
+          |> put_flash(:error, "This huddl is no longer available.")
+          |> push_navigate(to: ~p"/groups/#{huddl.group.slug}")
+        else
+          socket
+        end
     end
   end
 
