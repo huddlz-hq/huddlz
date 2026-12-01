@@ -218,10 +218,12 @@ defmodule AdminImpersonationSteps do
     admin = find_user(admin_email)
     user = find_user(email)
 
+    reviewer = find_user("other554@example.com")
+
     record =
       Huddlz.Admin.Impersonation
       |> Ash.Query.filter(admin_id == ^admin.id and user_id == ^user.id)
-      |> Ash.read_one!(actor: admin)
+      |> Ash.read_one!(actor: reviewer)
 
     assert record.ended_at
     assert DateTime.compare(record.ended_at, record.started_at) != :lt

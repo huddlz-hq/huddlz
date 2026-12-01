@@ -40,14 +40,14 @@ defmodule Huddlz.Accounts.EmailChange do
     end
   end
 
-  def approve(token), do: apply_token(token, :approve_email_change)
-  def report(token), do: apply_token(token, :report_email_change)
+  def approve(token, actor \\ nil), do: apply_token(token, :approve_email_change, actor)
+  def report(token, actor \\ nil), do: apply_token(token, :report_email_change, actor)
 
-  defp apply_token(token, action) do
+  defp apply_token(token, action, actor) do
     with {:ok, {user_id, _request_id, _side}} <- verify(token),
          {:ok, user} <- Ash.get(User, user_id, authorize?: false) do
       user
-      |> Ash.Changeset.for_update(action, %{token: token})
+      |> Ash.Changeset.for_update(action, %{token: token}, actor: actor)
       |> Ash.update()
     end
   end

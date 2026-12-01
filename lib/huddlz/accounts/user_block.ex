@@ -107,6 +107,11 @@ defmodule Huddlz.Accounts.UserBlock do
   end
 
   policies do
+    policy action([:block_organizer, :block_group_owner, :unblock]) do
+      forbid_if Huddlz.Accounts.Checks.ImpersonatedActor
+      authorize_if always()
+    end
+
     policy action([:block_organizer, :block_group_owner]) do
       description "Anyone signed in may block an organizer or group owner they can see"
       authorize_if actor_present()

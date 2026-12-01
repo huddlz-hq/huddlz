@@ -181,6 +181,11 @@ defmodule Huddlz.Accounts.AccountReport do
   end
 
   policies do
+    policy action([:report, :report_group, :report_organizer]) do
+      forbid_if Huddlz.Accounts.Checks.ImpersonatedActor
+      authorize_if always()
+    end
+
     policy action([:report_organizer, :report_group]) do
       description "Signed-in people may ask; reporting the account itself decides the rest"
       authorize_if actor_present()
