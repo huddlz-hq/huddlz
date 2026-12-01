@@ -116,14 +116,7 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
           Ecto.UUID.dump!(ctx.user.id)
         ])
 
-        waiter =
-          Task.async(fn ->
-            Sandbox.unboxed_run(Repo, fn ->
-              %{rows: [[pid]]} = Repo.query!("SELECT pg_backend_pid()")
-              send(parent, {:backend, pid})
-              invitation_action.()
-            end)
-          end)
+        waiter = start_waiter(parent, invitation_action)
 
         assert_receive {:backend, pid}, 5_000
         await_account_wait(pid, System.monotonic_time(:millisecond) + 5_000)
@@ -141,6 +134,16 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
       end)
 
     Task.await(waiter, 10_000)
+  end
+
+  defp start_waiter(parent, invitation_action) do
+    Task.async(fn ->
+      Sandbox.unboxed_run(Repo, fn ->
+        %{rows: [[pid]]} = Repo.query!("SELECT pg_backend_pid()")
+        send(parent, {:backend, pid})
+        invitation_action.()
+      end)
+    end)
   end
 
   defp await_account_wait(pid, deadline) do
