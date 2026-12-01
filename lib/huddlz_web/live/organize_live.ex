@@ -232,7 +232,7 @@ defmodule HuddlzWeb.OrganizeLive do
     group.id
     |> Communities.list_group_invitations!(
       actor: user,
-      load: [:invitee, :inviter]
+      load: [:invitee, :inviter, :invitee_confirmed?]
     )
     |> Enum.map(&normalize_invitation_expiration(&1, user))
   end
@@ -977,7 +977,7 @@ defmodule HuddlzWeb.OrganizeLive do
       id={"organize-huddl-#{@huddl.id}"}
       class="org-huddl"
       data-status={@huddl.status}
-      data-series={@huddl.huddl_template_id}
+      data-series={@huddl.huddl_template && @huddl.huddl_template.id}
     >
       <.organizer_thumb huddl={@huddl} group={@group} />
       <div class="org-huddl-body">
@@ -1471,13 +1471,16 @@ defmodule HuddlzWeb.OrganizeLive do
     """
   end
 
-  defp invitation_person(%{invitee: nil, email: email}),
+  # An account stands in for the invited address only once it has confirmed it.
+  defp invitation_person(%{invitee_confirmed?: true, invitee: invitee}), do: invitee
+
+  defp invitation_person(%{email: email}),
     do: %{id: to_string(email), display_name: to_string(email)}
 
-  defp invitation_person(%{invitee: invitee}), do: invitee
+  defp invitation_recipient(%{invitee_confirmed?: true} = invitation),
+    do: member_name(%{user: invitation.invitee})
 
-  defp invitation_recipient(%{invitee: nil, email: email}), do: to_string(email)
-  defp invitation_recipient(invitation), do: member_name(%{user: invitation.invitee})
+  defp invitation_recipient(%{email: email}), do: to_string(email)
 
   defp invitation_role_options(group, user) when group.owner_id == user.id,
     do: [{"Member", "member"}, {"Organizer", "organizer"}]

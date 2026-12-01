@@ -122,6 +122,54 @@ defmodule HuddlzWeb.Api.Json.GroupTest do
       assert attributes["description"] == "A community for readers"
     end
 
+    test "a description edit validates a legacy slug only when it is supplied", %{conn: conn} do
+      owner = generate(user())
+      group = generate(group(actor: owner)) |> Ash.Seed.update!(%{slug: "Legacy Slug"})
+      conn = authenticated_conn(conn, owner)
+
+      update = fn attributes ->
+        conn
+        |> put_req_header("content-type", "application/vnd.api+json")
+        |> patch("/api/json/groups/#{group.id}", %{
+          "data" => %{"type" => "group", "attributes" => attributes}
+        })
+      end
+
+      response = update.(%{"description" => "Saved description"})
+      assert %{"data" => %{"attributes" => attributes}} = json_response(response, 200)
+      assert attributes["description"] == "Saved description"
+      assert attributes["slug"] == "Legacy Slug"
+
+      response = update.(%{"description" => "Another description", "slug" => group.slug})
+      assert %{"errors" => [error]} = json_response(response, 400)
+      assert error["source"]["pointer"] == "/data/attributes/slug"
+
+      response = get(conn, "/api/json/groups/#{group.id}")
+
+      assert %{"data" => %{"attributes" => %{"description" => "Saved description"}}} =
+               json_response(response, 200)
+    end
+
+    test "refuses a slug of more than 255 characters", %{conn: conn} do
+      owner = generate(user())
+      group = generate(group(actor: owner))
+
+      response =
+        conn
+        |> authenticated_conn(owner)
+        |> put_req_header("content-type", "application/vnd.api+json")
+        |> patch("/api/json/groups/#{group.id}", %{
+          "data" => %{
+            "type" => "group",
+            "attributes" => %{"slug" => String.duplicate("a", 256)}
+          }
+        })
+
+      assert %{"errors" => [error]} = json_response(response, 400)
+      assert error["source"]["pointer"] == "/data/attributes/slug"
+      assert error["detail"] == "Must be at most 255 characters"
+    end
+
     test "legacy groups allow unrelated edits but reject resubmitting a missing description", %{
       conn: conn
     } do
@@ -281,6 +329,50 @@ defmodule HuddlzWeb.Api.Json.GroupTest do
 
       assert %{"data" => data} = json_response(conn, 201)
       assert data["attributes"]["slug"] == "my-custom-slug"
+    end
+
+    test "refuses a slug with other characters or more than 255 characters", %{conn: conn} do
+      me = generate(user())
+
+      refused = [
+        {"Under_Score", "Use only lowercase letters, numbers, and hyphens"},
+        {"has space", "Use only lowercase letters, numbers, and hyphens"},
+        {"a/b", "Use only lowercase letters, numbers, and hyphens"},
+        {String.duplicate("a", 256), "Must be at most 255 characters"},
+        {"trailing-newline\n", "Use only lowercase letters, numbers, and hyphens"},
+        {" leading-space", "Use only lowercase letters, numbers, and hyphens"},
+        {"new", "That address is taken by huddlz"}
+      ]
+
+      for {slug, message} <- refused do
+        response =
+          conn
+          |> authenticated_conn(me)
+          |> put_req_header("content-type", "application/vnd.api+json")
+          |> post("/api/json/groups", %{
+            "data" => %{
+              "type" => "group",
+              "attributes" => %{
+                "name" => "Refused Slug",
+                "description" => "tries a slug outside the rule",
+                "location" => "Tucson",
+                "latitude" => 32.2226,
+                "longitude" => -110.9747,
+                "time_zone" => "America/Phoenix",
+                "is_public" => true,
+                "slug" => slug
+              }
+            }
+          })
+
+        assert %{"errors" => [error]} = json_response(response, 400)
+        assert error["source"]["pointer"] == "/data/attributes/slug"
+        assert error["detail"] == message
+      end
+
+      refute Huddlz.Communities.Group
+             |> Ash.Query.filter(name == "Refused Slug")
+             |> Ash.exists?(authorize?: false)
     end
   end
 

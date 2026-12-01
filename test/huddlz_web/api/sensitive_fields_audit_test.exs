@@ -19,6 +19,42 @@ defmodule HuddlzWeb.Api.SensitiveFieldsAuditTest do
   @forbidden_self_fields ~w(role hashedPassword hashed_password)
   @forbidden_others_fields ~w(email role hashedPassword hashed_password homeLatitude homeLongitude)
 
+  describe "huddl photo gallery" do
+    test "the GraphQL catalog has no gallery type or mutations", %{conn: conn} do
+      query = """
+      {
+        __type(name: "HuddlPhoto") { name }
+        __schema { mutationType { fields { name } } }
+      }
+      """
+
+      assert %{
+               "data" => %{
+                 "__type" => nil,
+                 "__schema" => %{"mutationType" => %{"fields" => fields}}
+               }
+             } =
+               conn |> gql_post(query) |> json_response(200)
+
+      names = Enum.map(fields, & &1["name"])
+      assert "createHuddl" in names
+      refute Enum.any?(names, &String.contains?(&1, "HuddlPhoto"))
+    end
+
+    test "the JSON:API catalog has no gallery routes", %{conn: conn} do
+      paths =
+        conn
+        |> get("/api/json/open_api")
+        |> response(200)
+        |> Jason.decode!()
+        |> Map.fetch!("paths")
+        |> Map.keys()
+
+      assert "/api/json/huddlz" in paths
+      refute Enum.any?(paths, &String.contains?(&1, ["huddl_photos", "/photos"]))
+    end
+  end
+
   describe "Huddl GraphQL type" do
     test "exposes the hosting group without exposing raw account or group identifiers", %{
       conn: conn

@@ -6,6 +6,7 @@ defmodule HuddlzWeb.AuthLive.ResetPasswordConfirm do
   use HuddlzWeb, :live_view
 
   alias AshPhoenix.Form
+  alias Huddlz.Accounts.PasswordReset
   alias Huddlz.Accounts.User
   alias HuddlzWeb.AuthReturnSession
   alias HuddlzWeb.AuthReturnTo
@@ -22,8 +23,10 @@ defmodule HuddlzWeb.AuthLive.ResetPasswordConfirm do
       |> assign(:body_class, "is-auth")
       |> assign(:return_to, AuthReturnSession.destination(session))
 
-    with {:ok, %{"sub" => subject}, _resource} <- AshAuthentication.Jwt.verify(token, User),
-         {:ok, user} <- AshAuthentication.subject_to_user(subject, User) do
+    with {:ok, %{"sub" => subject} = claims, _resource} <-
+           AshAuthentication.Jwt.verify(token, User),
+         {:ok, user} <- AshAuthentication.subject_to_user(subject, User),
+         true <- PasswordReset.for_current_address?(claims, user) do
       form =
         Form.for_update(user, :reset_password_with_token,
           params: %{"reset_token" => token},

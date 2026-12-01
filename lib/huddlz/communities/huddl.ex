@@ -166,6 +166,7 @@ defmodule Huddlz.Communities.Huddl do
     references do
       reference :group, on_delete: :delete
       reference :group_location, on_delete: :nilify
+      reference :huddl_template, on_delete: :nilify
       reference :published_by, on_delete: :nilify
       reference :cancelled_by, on_delete: :nilify
     end
@@ -248,6 +249,31 @@ defmodule Huddlz.Communities.Huddl do
       prepare Huddlz.Communities.Huddl.Preparations.FilterByVisibility
     end
 
+    read :copy_source do
+      description """
+      Fetch a single huddl the actor may copy: a confirmed owner or organizer
+      of its active group. Evaluates role, email confirmation, group status,
+      and field access, and names the current cover, in one database snapshot
+      so none can interleave.
+      """
+
+      get? true
+      argument :id, :uuid, allow_nil?: false
+
+      prepare build(load: [:current_cover_image_id])
+
+      filter expr(
+               id == ^arg(:id) and
+                 is_nil(group.archived_at) and
+                 ((group.owner_id == ^actor(:id) and not is_nil(group.owner.confirmed_at)) or
+                    exists(
+                      group.group_members,
+                      user_id == ^actor(:id) and role == :organizer and
+                        not is_nil(user.confirmed_at)
+                    ))
+             )
+    end
+
     create :create do
       # Copying fills the group and schedule inputs, so it runs first.
       change Huddlz.Communities.Huddl.Changes.CopyFromHuddl
@@ -271,8 +297,7 @@ defmodule Huddlz.Communities.Huddl do
         :thumbnail_url,
         :max_attendees,
         :group_id,
-        :group_location_id,
-        :huddl_template_id
+        :group_location_id
       ]
 
       argument :draft, :boolean do
@@ -294,6 +319,11 @@ defmodule Huddlz.Communities.Huddl do
       argument :frequency, :string, allow_nil?: true
 
       argument :pending_image_id, :uuid, allow_nil?: true, public?: false
+
+      # Which series a huddl belongs to is never a caller's choice. The series
+      # code names it here for the dates it generates; AddHuddlTemplate starts
+      # a new one.
+      argument :series_template_id, :uuid, allow_nil?: true, public?: false
 
       argument :copied_from_id, :uuid do
         allow_nil? true
@@ -317,6 +347,8 @@ defmodule Huddlz.Communities.Huddl do
         message "is required for recurring huddlz"
       end
 
+      validate Huddlz.Communities.Huddl.Validations.SeriesTemplateMatchesGroup
+      change set_attribute(:huddl_template_id, arg(:series_template_id), set_when_nil?: false)
       change Huddlz.Communities.Huddl.Changes.SetCreatorToActor
       change Huddlz.Communities.Huddl.Changes.AddCreatorAsAttendee
       change Huddlz.Communities.Huddl.Changes.DefaultTimeZoneFromGroup
@@ -409,8 +441,7 @@ defmodule Huddlz.Communities.Huddl do
         :is_private,
         :thumbnail_url,
         :max_attendees,
-        :group_location_id,
-        :huddl_template_id
+        :group_location_id
       ]
 
       argument :pending_image_id, :uuid, public?: false
@@ -440,6 +471,16 @@ defmodule Huddlz.Communities.Huddl do
       end
 
       require_atomic? false
+
+      change fn changeset, _context ->
+        if Ash.load!(changeset.data, :in_series, authorize?: false).in_series do
+          changeset
+        else
+          Ash.Changeset.set_argument(changeset, :edit_type, "instance")
+        end
+      end do
+        where argument_equals(:edit_type, "all")
+      end
 
       validate present(:frequency) do
         where argument_equals(:edit_type, "all")
@@ -629,13 +670,21 @@ defmodule Huddlz.Communities.Huddl do
       FilterByVisibility preparation: series regeneration must find every
       instance, including future private occurrences. Invoke only with
       `authorize?: false` after authorizing the series edit.
+
+      A series belongs to one group, so the read is held to the group of the
+      huddl being edited and to huddlz that are in that series: whatever id
+      the edited huddl's row names, the read never reaches another group's
+      huddlz, nor a one-off whose row names the same series.
       """
 
       argument :huddl_template_id, :uuid, allow_nil?: false
+      argument :group_id, :uuid, allow_nil?: false
       argument :starting_after, :utc_datetime, allow_nil?: false
 
       filter expr(
                huddl_template_id == ^arg(:huddl_template_id) and
+                 group_id == ^arg(:group_id) and
+                 in_series and
                  starts_at > ^arg(:starting_after)
              )
     end
@@ -740,7 +789,7 @@ defmodule Huddlz.Communities.Huddl do
         |> Ash.Query.for_read(:huddlz_for_organizer, %{state: :past}, actor: context.actor)
         |> Ash.Query.filter(
           group_id == ^input.arguments.group_id and is_nil(group.archived_at) and
-            ends_at > ^cutoff and is_nil(turnout_recorded_at) and is_nil(turnout_skipped_at)
+            ends_at > ^cutoff and turnout_pending
         )
         |> Ash.Query.sort(ends_at: :desc)
         |> Ash.Query.limit(1)
@@ -867,6 +916,11 @@ defmodule Huddlz.Communities.Huddl do
     policy action(:create) do
       description "Only group owners and organizers can create huddls"
       authorize_if Huddlz.Communities.Huddl.Checks.GroupOwnerOrOrganizer
+    end
+
+    policy action(:copy_source) do
+      description "Only a signed-in actor may read a huddl as a copy source"
+      authorize_if actor_present()
     end
 
     # Read policies - visibility filtering is handled by the FilterByVisibility preparation
@@ -1061,6 +1115,8 @@ defmodule Huddlz.Communities.Huddl do
     attribute :virtual_link, :string do
       allow_nil? true
       sensitive? true
+      sortable? false
+      filterable? false
       constraints max_length: 2048
     end
 
@@ -1097,6 +1153,8 @@ defmodule Huddlz.Communities.Huddl do
     attribute :cancellation_reason, :string do
       allow_nil? true
       public? true
+      sortable? false
+      filterable? false
       constraints max_length: 1000
     end
 
@@ -1115,6 +1173,8 @@ defmodule Huddlz.Communities.Huddl do
     attribute :turnout_in_room, :integer do
       allow_nil? true
       public? true
+      sortable? false
+      filterable? false
       constraints min: 0
       description "Organizer's count of people in the room. See ADR 0003."
     end
@@ -1122,6 +1182,8 @@ defmodule Huddlz.Communities.Huddl do
     attribute :turnout_on_call, :integer do
       allow_nil? true
       public? true
+      sortable? false
+      filterable? false
       constraints min: 0
       description "Organizer's count of people on the call. See ADR 0003."
     end
@@ -1129,12 +1191,16 @@ defmodule Huddlz.Communities.Huddl do
     attribute :turnout_recorded_at, :utc_datetime_usec do
       allow_nil? true
       public? true
+      sortable? false
+      filterable? false
       description "When turnout was last recorded; nil until an organizer records it."
     end
 
     attribute :turnout_skipped_at, :utc_datetime_usec do
       allow_nil? true
       public? true
+      sortable? false
+      filterable? false
       description "When an organizer dismissed the turnout prompt without recording."
     end
 
@@ -1200,10 +1266,15 @@ defmodule Huddlz.Communities.Huddl do
       primary_key? false
     end
 
+    # A huddl's series is a series of its own group. Every action that links
+    # the two keeps them in one group, and nothing in the database does, so
+    # the series is also read by its home group: a row naming a series of any
+    # other group has none.
     belongs_to :huddl_template, Huddlz.Communities.HuddlTemplate do
       attribute_type :uuid
       allow_nil? true
       primary_key? false
+      filter expr(group_id == parent(group_id))
     end
 
     has_many :attendees, Huddlz.Communities.HuddlAttendee do
@@ -1222,6 +1293,14 @@ defmodule Huddlz.Communities.Huddl do
   end
 
   calculations do
+    calculate :in_series, :boolean do
+      description "Whether the huddl is part of a recurring series of its own group."
+
+      # Asked of the series, never of the id on the huddl's row: a row can
+      # name a series its group does not have, and that huddl is a one-off.
+      calculation expr(exists(huddl_template, true))
+    end
+
     calculate :attendance_state, :string do
       public? true
       description "The current caller's attendance: none, waitlisted, or confirmed"
@@ -1244,6 +1323,29 @@ defmodule Huddlz.Communities.Huddl do
       public? true
       description "Whether the current caller organized this huddl"
       calculation expr(not is_nil(^actor(:id)) and creator_id == ^actor(:id))
+    end
+
+    calculate :viewer_organizes_group, :boolean do
+      description "Whether the viewer owns or organizes the hosting group"
+
+      calculation expr(
+                    not is_nil(^actor(:id)) and
+                      (group.owner_id == ^actor(:id) or
+                         exists(
+                           group.group_members,
+                           user_id == ^actor(:id) and role == :organizer
+                         ))
+                  )
+    end
+
+    calculate :gallery_visible, :boolean do
+      description "Whether the viewer can open the completed huddl's gallery"
+
+      calculation expr(
+                    ended and
+                      (viewer_organizes_group or
+                         exists(attendees, user_id == ^actor(:id) and is_nil(waitlisted_at)))
+                  )
     end
 
     calculate :published, :boolean do
@@ -1313,6 +1415,8 @@ defmodule Huddlz.Communities.Huddl do
       """
 
       public? true
+      sortable? false
+      filterable? false
 
       calculation expr(
                     if live and
@@ -1339,14 +1443,25 @@ defmodule Huddlz.Communities.Huddl do
       calculation expr(not is_nil(max_attendees) and rsvp_count >= max_attendees)
     end
 
+    calculate :turnout_pending, :boolean do
+      description "Whether the organizer should still be prompted to record turnout"
+      public? false
+      sortable? false
+      calculation expr(is_nil(turnout_recorded_at) and is_nil(turnout_skipped_at))
+    end
+
     calculate :turnout_total, :integer do
       public? true
+      sortable? false
+      filterable? false
       description "People in the room plus people on the call; nil until turnout is recorded"
       calculation {Huddlz.Communities.Huddl.Calculations.Turnout, field: :total}
     end
 
     calculate :show_rate, :integer do
       public? true
+      sortable? false
+      filterable? false
 
       description "Turnout as a whole-number percentage of RSVPs (waitlist excluded); can exceed 100"
 
@@ -1360,6 +1475,8 @@ defmodule Huddlz.Communities.Huddl do
 
     calculate :image_url, :string do
       public? true
+      sortable? false
+      filterable? false
 
       description "Absolute artwork URL using the huddl image, then group image; null without artwork"
 
@@ -1378,6 +1495,15 @@ defmodule Huddlz.Communities.Huddl do
 
     first :current_image_url, :huddl_cover_images, :thumbnail_path do
       description "Returns the thumbnail path of the huddl's current image"
+      sort inserted_at: :desc
+      filter expr(is_nil(deleted_at))
+    end
+
+    # Read only by `:copy_source`, whose own filter is the permission: the
+    # cover a copy duplicates is named by the statement that allows the copy.
+    first :current_cover_image_id, :huddl_cover_images, :id do
+      description "The huddl's current cover image"
+      authorize? false
       sort inserted_at: :desc
       filter expr(is_nil(deleted_at))
     end

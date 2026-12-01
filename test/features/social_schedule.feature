@@ -187,6 +187,14 @@ Feature: Huddlz are posted on each connection's social schedule
     And it lists the morning-of post of "Hack night" as not sent
     And "owner@example.com" is emailed that posts to "#general" stopped while posting "Hack night"
 
+  Scenario: A refused post is not emailed to a former owner who can no longer open the huddl
+    Given "Elixir Nashville" posts to the Slack channel "#general" the morning of
+    And "Elixir Nashville" has a public huddl "Hack night" in ten days at 6:00 PM
+    When Slack refuses the morning-of post of "Hack night" because the connection was revoked
+    And the owner makes "Elixir Nashville" private
+    And "owner@example.com" hands "Elixir Nashville" to "organizer@example.com" and is removed from it
+    Then nobody is emailed about "#general"
+
   Scenario: A passing failure does not break the connection
     Given "Elixir Nashville" posts to the Slack channel "#general" the morning of
     And "Elixir Nashville" has a public huddl "Hack night" in ten days at 6:00 PM
@@ -204,3 +212,22 @@ Feature: Huddlz are posted on each connection's social schedule
     Then the Social tab of "Elixir Nashville" shows "#general" as posting
     And it lists the morning-of post of "Hack night" as not sent
     And nobody is emailed about "#general"
+
+  @detached_announcement
+  Scenario: A queued announcement follows the huddl it will announce
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I publish "Hack night" every Thursday at 6:00 PM for four weeks
+    When the first "Hack night" becomes a one-off with one spot left before its announcement
+    Then "#general" receives one post saying "1 spot left" and linking to the first "Hack night"
+    And the organizer sees the announcement listed as "When published" in recent posts
+
+  @detached_announcement
+  Scenario: A failed announcement keeps the occasion of the one-off it describes
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I publish "Hack night" every Thursday at 6:00 PM for four weeks
+    When the first "Hack night" becomes a one-off with one spot left before its announcement
+    And Slack keeps failing the announcement
+    Then the organizer sees the announcement listed as "When published" in recent posts
+    And the organizer sees the announcement listed as "Didn't send" in recent posts

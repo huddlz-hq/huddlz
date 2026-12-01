@@ -18,6 +18,7 @@ defmodule Huddlz.Social.Changes.Deliver do
   alias Huddlz.Communities
   alias Huddlz.Communities.{Huddl, SocialConnection}
   alias Huddlz.Communities.SocialConnection.Kind
+  alias Huddlz.Communities.SocialPost
   alias Huddlz.Notifications
   alias Huddlz.Social
   alias Huddlz.Social.{Post, Schedule}
@@ -29,6 +30,24 @@ defmodule Huddlz.Social.Changes.Deliver do
   def change(changeset, _opts, _context) do
     Ash.Changeset.before_action(changeset, &deliver/1)
   end
+
+  @doc false
+  def give_up(%{data: %{occasion: :series} = post} = changeset, _context) do
+    # A failed delivery rolls back the claim on the ordinary announcement.
+    # Take the same lock and claim it again when recording the final outcome.
+    lock_connection(post.social_connection_id)
+
+    state =
+      case resolve_announcement(post, load_huddl(post.huddl_id)) do
+        {:ok, _post} -> :not_sent
+        :already_planned -> :skipped
+      end
+
+    Ash.Changeset.force_change_attribute(changeset, :state, state)
+  end
+
+  def give_up(changeset, _context),
+    do: Ash.Changeset.force_change_attribute(changeset, :state, :not_sent)
 
   defp deliver(%{data: %{state: :scheduled} = post} = changeset) do
     now = DateTime.utc_now()
@@ -44,12 +63,33 @@ defmodule Huddlz.Social.Changes.Deliver do
     connection = lock_connection(post.social_connection_id)
     huddl = load_huddl(post.huddl_id)
 
-    if sendable?(post, connection, huddl, now) do
+    with true <- sendable?(post, connection, huddl, now),
+         {:ok, post} <- resolve_announcement(post, huddl) do
       send_post(changeset, post, connection, huddl, now)
     else
-      Ash.Changeset.force_change_attribute(changeset, :state, :skipped)
+      _skip ->
+        Ash.Changeset.force_change_attribute(changeset, :state, :skipped)
     end
   end
+
+  # Claim the ordinary announcement's unique slot before contacting the
+  # provider. A concurrent schedule can therefore only conflict before send.
+  defp resolve_announcement(%{occasion: :series} = post, %{huddl_template: nil}) do
+    ordinary =
+      Ash.Query.filter(
+        SocialPost,
+        social_connection_id == ^post.social_connection_id and huddl_id == ^post.huddl_id and
+          occasion == :when_published
+      )
+
+    if Ash.exists?(ordinary, authorize?: false) do
+      :already_planned
+    else
+      {:ok, Ash.update!(post, %{}, action: :announce_one_off, authorize?: false)}
+    end
+  end
+
+  defp resolve_announcement(post, _huddl), do: {:ok, post}
 
   defp sendable?(post, connection, huddl, now) do
     connection.state == :posting and huddl != nil and
@@ -66,7 +106,9 @@ defmodule Huddlz.Social.Changes.Deliver do
     do: Schedule.postable?(huddl) and DateTime.after?(huddl.starts_at, now)
 
   defp send_post(changeset, post, connection, huddl, now) do
-    case Social.post(connection, text(post, connection, huddl)) do
+    {body, link} = parts(post, connection, huddl)
+
+    case Social.post(connection, body, link) do
       :ok ->
         changeset
         |> Ash.Changeset.force_change_attribute(:state, :sent)
@@ -103,6 +145,7 @@ defmodule Huddlz.Social.Changes.Deliver do
           "group_slug" => to_string(huddl.group.slug),
           "channel_name" => connection.channel_name,
           "platform" => Kind.label(connection.kind),
+          "huddl_id" => huddl.id,
           "huddl_title" => huddl.title
         })
     end
@@ -110,8 +153,8 @@ defmodule Huddlz.Social.Changes.Deliver do
     :ok
   end
 
-  defp text(post, connection, huddl) do
-    Post.text(huddl,
+  defp parts(post, connection, huddl) do
+    Post.parts(huddl,
       moment: post.occasion,
       opening_line: connection.opening_line,
       link: Social.huddl_link(huddl),

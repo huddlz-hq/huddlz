@@ -71,6 +71,7 @@ defmodule Huddlz.Admin.Impersonation do
     update :stop do
       description "Stop viewing as the person and stamp when"
       accept []
+      change filter(expr(is_nil(ended_at)))
       change set_attribute(:ended_at, &DateTime.utc_now/0)
     end
   end

@@ -14,6 +14,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
   alias Huddlz.Communities.Huddl.Changes.SeriesRsvpTarget
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlTemplate
+  alias Huddlz.Notifications
 
   def change(changeset, _opts, context) do
     actor = context.actor
@@ -38,8 +39,8 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
 
     case huddl.huddl_template do
       nil ->
-        # Not part of a series; nothing to reconcile.
-        {:ok, huddl}
+        # Membership can change between form validation and the accepted update.
+        NotifyMeaningfulUpdate.notify_one(changeset, huddl, changed_fields)
 
       huddl_template ->
         changed_fields =
@@ -132,11 +133,11 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
 
     huddl
     |> RecipientHelpers.series_rsvp_targets(exclude: actor_id)
-    |> Enum.each(fn %SeriesRsvpTarget{
-                      user_id: user_id,
-                      next_huddl: target,
-                      calendar_huddlz: targets
-                    } ->
+    |> Map.new(fn %SeriesRsvpTarget{
+                    user_id: user_id,
+                    next_huddl: target,
+                    calendar_huddlz: targets
+                  } ->
       calendar_huddlz =
         targets
         |> Enum.map(&NotifyMeaningfulUpdate.payload(&1, huddl.group, changed_fields))
@@ -144,9 +145,11 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
       payload =
         target
         |> NotifyMeaningfulUpdate.payload(huddl.group, changed_fields)
+        |> Map.put("series_id", huddl.huddl_template_id)
         |> Map.put("calendar_huddlz", calendar_huddlz)
 
-      RecipientHelpers.deliver_each([user_id], :huddl_series_updated, payload)
+      {user_id, payload}
     end)
+    |> Notifications.deliver_series_summaries()
   end
 end

@@ -10,7 +10,9 @@ defmodule SocialScheduleSteps do
   require Ash.Query
 
   alias Huddlz.Accounts.User
+  alias Huddlz.Communities
   alias Huddlz.Communities.Group
+  alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.SocialPost
 
@@ -106,6 +108,21 @@ defmodule SocialScheduleSteps do
   step "I publish {string} every Thursday at 6:00 PM for four weeks",
        %{args: [title]} = context do
     publish_series(context, title, 4)
+  end
+
+  step "the first {string} becomes a one-off with one spot left before its announcement",
+       %{args: [title]} = context do
+    title |> nth_huddl(1) |> Ash.Seed.update!(%{huddl_template_id: nil, max_attendees: 2})
+    context
+  end
+
+  step "the organizer sees the announcement listed as {string} in recent posts",
+       %{args: [occasion]} = context do
+    context.session
+    |> visit("/organize/#{context.group.slug}/social")
+    |> assert_has("#recent-social-posts", text: occasion)
+
+    context
   end
 
   step "{string} receives one post saying {string} and linking to the first {string}",
@@ -264,6 +281,12 @@ defmodule SocialScheduleSteps do
     Map.put(context, :session, session)
   end
 
+  step "Slack keeps failing the announcement", context do
+    Req.Test.stub(Huddlz.Social, fn conn -> Plug.Conn.resp(conn, 500, "server_error") end)
+    run_scheduler()
+    context
+  end
+
   step "Slack keeps failing the morning-of post of {string}", %{args: [title]} = context do
     Req.Test.stub(Huddlz.Social, fn conn -> Plug.Conn.resp(conn, 500, "server_error") end)
     moment_arrives(title, :morning_of)
@@ -296,6 +319,31 @@ defmodule SocialScheduleSteps do
     assert [{_, ^email}] = sent.to
     assert sent.text_body =~ title
     assert sent.html_body =~ "/organize/#{context.group.slug}/social"
+    context
+  end
+
+  step "{string} hands {string} to {string} and is removed from it",
+       %{args: [email, group_name, new_owner_email]} = context do
+    group = lookup_group(group_name)
+    former_owner = lookup_user(email)
+    new_owner = lookup_user(new_owner_email)
+
+    generate(
+      group_member(
+        group_id: group.id,
+        user_id: new_owner.id,
+        role: :organizer,
+        actor: former_owner
+      )
+    )
+
+    Communities.transfer_group_ownership!(group, new_owner.id, actor: former_owner)
+
+    GroupMember
+    |> Ash.Query.filter(group_id == ^group.id and user_id == ^former_owner.id)
+    |> Ash.read_one!(authorize?: false)
+    |> Communities.remove_member!(group.id, former_owner.id, actor: new_owner)
+
     context
   end
 
@@ -640,6 +688,10 @@ defmodule SocialScheduleSteps do
   end
 
   defp refute_other_posts, do: refute_received({:social_post, _})
+
+  defp lookup_user(email) do
+    User |> Ash.Query.filter(email == ^email) |> Ash.read_one!(authorize?: false)
+  end
 
   defp lookup_group(name) do
     Group

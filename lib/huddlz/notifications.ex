@@ -12,6 +12,12 @@ defmodule Huddlz.Notifications do
   Email preferences gate email delivery only — every triggered notification
   is recorded in the in-app feed regardless of pref state.
 
+  A notification about a huddl reaches only a person who can open that huddl:
+  `deliver/3` checks before anything is recorded or queued, and the queued
+  email is checked again when it is sent. Fan-out checks the batch together,
+  so callers resolve who signed up and leave who can still see it to this
+  module. See `Huddlz.Notifications.HuddlAccess`.
+
   See `docs/notifications.md` for the system spec and `Huddlz.Notifications.Triggers`
   for the registry of trigger codes.
   """
@@ -34,7 +40,9 @@ defmodule Huddlz.Notifications do
   alias Huddlz.Accounts.User
   alias Huddlz.Mailer
   alias Huddlz.Notifications.Attribution
+  alias Huddlz.Notifications.HuddlAccess
   alias Huddlz.Notifications.Notification
+  alias Huddlz.Notifications.SeriesReference
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
   alias HuddlzWeb.Endpoint
@@ -66,23 +74,120 @@ defmodule Huddlz.Notifications do
 
   Returns `{:ok, %Oban.Job{}}` when the job is inserted, `{:error, reason}`
   if Oban refuses it. The trigger is validated up front so callers find out
-  about typos at enqueue time rather than after a job is already scheduled.
+  about typos at enqueue time rather than after a job is already scheduled,
+  and so is a payload that carries a huddl's details without its `"huddl_id"`.
 
-  This is the only entry point app code should use. It avoids holding
+  Use this for an individual recipient and `deliver_many/3` for fan-out. It avoids holding
   request handlers open while SMTP completes and lets failed deliveries
   retry on the worker's backoff schedule.
   """
   @spec deliver(User.t(), atom(), map()) ::
           {:ok, Oban.Job.t() | :skipped} | {:error, term()}
-  def deliver(%User{id: user_id} = user, trigger, payload \\ %{}) when is_atom(trigger) do
-    _ = Triggers.fetch!(trigger)
-    payload = Map.delete(payload, "virtual_link")
-
-    if reachable?(user, trigger) do
-      enqueue(user_id, trigger, payload)
-    else
+  def deliver(%User{} = user, trigger, payload \\ %{}) when is_atom(trigger) do
+    with {:skipped, _reason} <- deliver_or_reason(user, trigger, payload) do
       {:ok, :skipped}
     end
+  end
+
+  @doc """
+  `deliver/3` for a caller inside a transaction that must not commit unless
+  the person was told.
+
+  The inbox row is written and, unless `email?: false`, the email is queued;
+  if either fails, an error is returned for the caller to roll back with, so
+  the caller's change and the notification stand or fall together. The unread
+  badge is not refreshed here: call `unread_count_changed/1` after committing.
+  """
+  @spec deliver_in_transaction(User.t(), atom(), map(), keyword()) :: :ok | {:error, term()}
+  def deliver_in_transaction(%User{id: user_id} = user, trigger, payload, opts \\ [])
+      when is_atom(trigger) do
+    payload = stored_payload!(trigger, payload)
+
+    if reachable?(user, trigger) and HuddlAccess.readable?(payload, user) do
+      with {:ok, _notification} <- create_in_app_notification(user_id, trigger, payload) do
+        queue_email(user_id, trigger, payload, Keyword.get(opts, :email?, true))
+      end
+    else
+      :ok
+    end
+  end
+
+  defp queue_email(_user_id, _trigger, _payload, false), do: :ok
+
+  defp queue_email(user_id, trigger, payload, true) do
+    %{user_id: user_id, trigger: Atom.to_string(trigger), payload: payload}
+    |> notification_queue().enqueue()
+    |> case do
+      {:ok, _job} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  `deliver/3`, saying why nothing was raised: `:unreachable` when the account
+  takes no notifications of this kind, `:unreadable` when it cannot open a
+  huddl the payload names. For callers that hold something on the delivery's
+  behalf and must know whether to keep it.
+  """
+  @spec deliver_or_reason(User.t(), atom(), map()) ::
+          {:ok, Oban.Job.t()} | {:skipped, :unreachable | :unreadable} | {:error, term()}
+  def deliver_or_reason(%User{id: user_id} = user, trigger, payload \\ %{})
+      when is_atom(trigger) do
+    payload = stored_payload!(trigger, payload)
+
+    cond do
+      not reachable?(user, trigger) -> {:skipped, :unreachable}
+      not HuddlAccess.readable?(payload, user) -> {:skipped, :unreadable}
+      true -> enqueue(user_id, trigger, payload)
+    end
+  end
+
+  @doc "Raises a shared notification for each eligible recipient, stopping on enqueue failure."
+  def deliver_many([], _trigger, _payload), do: :ok
+
+  def deliver_many(user_ids, trigger, payload) do
+    payload = stored_payload!(trigger, payload)
+
+    user_ids
+    |> Map.new(&{&1, payload})
+    |> eligible_deliveries(trigger)
+    |> Enum.reduce_while(:ok, fn {id, payload}, :ok ->
+      case enqueue(id, trigger, payload) do
+        {:ok, _job} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  @doc "Raises each person's series summary. An enqueue failure does not stop the remaining summaries."
+  def deliver_series_summaries(payloads_by_user) do
+    trigger = :huddl_series_updated
+
+    payloads_by_user
+    |> Map.new(fn {id, payload} -> {id, stored_payload!(trigger, payload)} end)
+    |> eligible_deliveries(trigger)
+    |> Enum.each(fn {id, payload} -> enqueue(id, trigger, payload) end)
+  end
+
+  defp eligible_deliveries(payloads, _trigger) when map_size(payloads) == 0, do: []
+
+  defp eligible_deliveries(payloads, trigger) do
+    User
+    |> Ash.Query.filter(id in ^Map.keys(payloads))
+    |> Ash.Query.select([:id, :deleted_at, :suspended_at])
+    |> Ash.read!(authorize?: false)
+    |> Enum.filter(&reachable?(&1, trigger))
+    |> Enum.map(&{&1.id, Map.fetch!(payloads, &1.id)})
+    |> HuddlAccess.readable_deliveries()
+  end
+
+  defp stored_payload!(trigger, payload) do
+    _ = Triggers.fetch!(trigger)
+    # The payload is checked in the shape it is stored and sent in: string
+    # keys all the way down, whatever the caller built it with.
+    payload = payload |> Jason.encode!() |> Jason.decode!()
+    :ok = HuddlAccess.require_huddl_id!(payload, trigger)
+    Map.delete(payload, "virtual_link")
   end
 
   defp enqueue(user_id, trigger, payload) do
@@ -115,6 +220,21 @@ defmodule Huddlz.Notifications do
   # In-app feed persistence runs alongside the email enqueue. A failure here
   # logs but does not block the email path — the two channels are decoupled.
   defp persist_in_app_notification(user_id, trigger, payload) do
+    case create_in_app_notification(user_id, trigger, payload) do
+      {:ok, _notification} ->
+        broadcast_unread_count_changed(user_id)
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "Failed to persist #{inspect(trigger)} notification for user #{user_id}: #{inspect(reason)}"
+        )
+
+        :error
+    end
+  end
+
+  defp create_in_app_notification(user_id, trigger, payload) do
     summary = Summary.summarize(trigger, payload)
 
     Notification
@@ -131,18 +251,6 @@ defmodule Huddlz.Notifications do
       authorize?: false
     )
     |> Ash.create()
-    |> case do
-      {:ok, _notification} ->
-        broadcast_unread_count_changed(user_id)
-        :ok
-
-      {:error, reason} ->
-        Logger.warning(
-          "Failed to persist #{inspect(trigger)} notification for user #{user_id}: #{inspect(reason)}"
-        )
-
-        :error
-    end
   end
 
   @doc false
@@ -151,10 +259,15 @@ defmodule Huddlz.Notifications do
   # `deliver/3` so that delivery happens off the request path with retry.
   @spec deliver_now(User.t(), atom(), map()) :: deliver_result()
   def deliver_now(user, trigger, payload \\ %{}) do
-    entry = Triggers.fetch!(trigger)
-
-    if should_deliver?(user, trigger, entry) and eligible_for_payload?(user, trigger, payload) do
-      ensure_sender_implemented!(trigger, entry.sender)
+    # Check every huddl named when the message was queued, including dates that
+    # series resolution may remove from its calendar.
+    with true <- reachable?(user, trigger),
+         true <- HuddlAccess.readable?(payload, user),
+         [{actual, payload}] <- SeriesReference.resolve_many([{trigger, payload}], user),
+         entry = Triggers.fetch!(actual),
+         true <- should_deliver?(user, actual, entry),
+         true <- still_relevant?(user, actual, payload) do
+      ensure_sender_implemented!(actual, entry.sender)
       email = entry.sender.build(user, Attribution.resolve(payload))
 
       case Mailer.deliver(email) do
@@ -162,22 +275,21 @@ defmodule Huddlz.Notifications do
         {:error, reason} -> {:error, reason}
       end
     else
-      :skipped
+      _ -> :skipped
     end
   end
 
-  # Queued suggestions can outlive membership or reminder changes, and a
+  # Queued suggestions can also outlive membership or reminder changes, and a
   # delivery held up for long enough is about a huddl too old to mention.
-  # Recheck on every attempt, including retries after a mail provider failure.
-  defp eligible_for_payload?(user, :group_join_suggestion, %{
+  defp still_relevant?(user, :group_join_suggestion, %{
          "group_id" => group_id,
          "huddl_id" => huddl_id
        }) do
     join_suggestion_timely?(huddl_id) and Huddlz.Communities.drop_in?(group_id, actor: user)
   end
 
-  defp eligible_for_payload?(_user, :group_join_suggestion, _payload), do: false
-  defp eligible_for_payload?(_user, _trigger, _payload), do: true
+  defp still_relevant?(_user, :group_join_suggestion, _payload), do: false
+  defp still_relevant?(_user, _trigger, _payload), do: true
 
   # Raises when the lookup itself fails, so the delivery is retried instead
   # of being counted as skipped: the person's one suggestion is already claimed.
@@ -264,6 +376,13 @@ defmodule Huddlz.Notifications do
   def subscribe_to_unread_count(%User{id: user_id}) do
     Phoenix.PubSub.subscribe(@pubsub, unread_count_topic(user_id))
   end
+
+  @doc """
+  Tell a person's open pages that their unread count changed, for callers of
+  `deliver_in_transaction/4` once their transaction has committed.
+  """
+  @spec unread_count_changed(Ecto.UUID.t()) :: :ok | {:error, term()}
+  def unread_count_changed(user_id), do: broadcast_unread_count_changed(user_id)
 
   defp broadcast_unread_count_changed(user_id) do
     Phoenix.PubSub.broadcast(

@@ -2,20 +2,24 @@ defmodule Huddlz.Accounts.User.Changes.ApproveEmailChange do
   @moduledoc false
   use Ash.Resource.Change
   alias Huddlz.Accounts.EmailChange
+  alias Huddlz.Accounts.PasswordReset
   alias Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker
 
   @impl true
   def change(changeset, _opts, _context) do
     changeset
     |> Ash.Changeset.before_action(&approve/1)
-    |> Ash.Changeset.after_action(&queue_confirmed_invitations/2)
+    |> Ash.Changeset.after_action(&leave_original_address/2)
   end
 
-  defp queue_confirmed_invitations(%{data: %{email: email}}, %{email: email} = user),
+  defp leave_original_address(%{data: %{email: email}}, %{email: email} = user),
     do: {:ok, user}
 
-  defp queue_confirmed_invitations(_changeset, user) do
-    with {:ok, _} <-
+  # A reset link names the account, not the inbox it was mailed to, so the
+  # ones already sent to the original address are revoked with the move.
+  defp leave_original_address(_changeset, user) do
+    with :ok <- PasswordReset.revoke_links(user),
+         {:ok, _} <-
            Oban.insert(
              ConfirmedRecipientWorker.new(%{
                user_id: user.id,

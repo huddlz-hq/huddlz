@@ -735,11 +735,14 @@ defmodule Huddlz.Accounts.User do
         message "Enter a valid email address."
       end
 
-      # creates a reset token and invokes the relevant senders
-      run {AshAuthentication.Strategy.Password.RequestPasswordReset, action: :get_by_email}
+      # queues the reset mail; see Huddlz.Accounts.PasswordReset
+      run Huddlz.Accounts.User.Actions.RequestPasswordReset
     end
 
     update :reset_password_with_token do
+      # the link is checked again under a row lock, which an atomic update cannot take
+      require_atomic? false
+
       argument :reset_token, :string do
         allow_nil? false
         sensitive? true
@@ -761,6 +764,11 @@ defmodule Huddlz.Accounts.User do
       # validates the provided reset token
       validate AshAuthentication.Strategy.Password.ResetTokenValidation
 
+      # ...and again under the account's row lock, where an email change that
+      # revoked the link in the meantime is visible
+      change get_and_lock(:for_update)
+      change Huddlz.Accounts.User.Changes.RevalidateResetLink
+
       # validates that the password matches the confirmation
       validate AshAuthentication.Strategy.Password.PasswordConfirmationValidation
 
@@ -769,6 +777,10 @@ defmodule Huddlz.Accounts.User do
 
       # Generates an authentication token for the user
       change AshAuthentication.GenerateTokenChange
+
+      # A reset link proves the inbox and confirms the account, like a
+      # confirmation link, so waiting email invitations become available.
+      change Huddlz.Accounts.User.Changes.QueueConfirmedInvitations
     end
 
     read :sign_in_with_api_key do

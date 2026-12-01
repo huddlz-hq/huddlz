@@ -14,6 +14,7 @@ defmodule Huddlz.Communities do
   resources do
     resource Huddlz.Communities.Huddl do
       define :get_huddl, action: :read, get_by: [:id]
+      define :get_copy_source, action: :copy_source, args: [:id], not_found_error?: false
       define :create_huddl, action: :create
 
       define :location_deletion_blockers,
@@ -162,6 +163,7 @@ defmodule Huddlz.Communities do
       define :dismiss_join_suggestion, action: :dismiss, args: [:group_id]
       define :close_drop_in_reminder, action: :close
       define :mark_join_suggestion_emailed, action: :mark_emailed
+      define :release_join_suggestion, action: :release_claim
       define :get_drop_in_reminder, action: :for_group, args: [:group_id], get?: true
     end
 
@@ -175,6 +177,7 @@ defmodule Huddlz.Communities do
         args: [:group_id, :email, {:optional, :role}]
 
       define :open_email_group_invitation, action: :open_email_invitation, args: [:token]
+      define :deliver_group_invitation_to_account, action: :deliver_to_account
       define :group_invitations_for_actor, action: :mine
       define :get_group_invitation, action: :read, get_by: [:id]
       define :get_group_invitation_for_actor, action: :get_mine, args: [:id], get?: true
@@ -268,6 +271,6 @@ defmodule Huddlz.Communities do
   authorized access to the invitation itself.
   """
   def load_group_invitation_details!(invitation) do
-    Ash.load!(invitation, [:group, :invitee, :inviter], authorize?: false)
+    Ash.load!(invitation, [:group, :invitee, :inviter, :invitee_confirmed?], authorize?: false)
   end
 end
