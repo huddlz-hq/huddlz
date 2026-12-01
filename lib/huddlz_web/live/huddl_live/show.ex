@@ -72,8 +72,8 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   @impl true
   def handle_params(%{"group_slug" => group_slug, "id" => id}, _, socket) do
-    case get_huddl(id, group_slug, socket.assigns.current_user) do
-      {:ok, huddl} ->
+    case Communities.get_huddl(id, load: @huddl_loads, actor: socket.assigns.current_user) do
+      {:ok, %{group: %{slug: ^group_slug}} = huddl} ->
         ConfirmationDestination.remember(
           socket.assigns.current_user,
           ~p"/groups/#{group_slug}/huddlz/#{id}"
@@ -81,10 +81,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
         {:noreply, assign_huddl(socket, huddl)}
 
-      {:error, :not_found} ->
-        not_found!()
-
-      {:error, :not_authorized} ->
+      _ ->
         not_found!()
     end
   end
@@ -1433,22 +1430,6 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   def handle_info({:huddl_ended, _id}, socket), do: {:noreply, socket}
 
-  defp get_huddl(id, group_slug, user) do
-    case Communities.get_huddl(id, load: @huddl_loads, actor: user) do
-      {:ok, %{group: %{slug: ^group_slug}} = huddl} ->
-        {:ok, huddl}
-
-      {:ok, _} ->
-        {:error, :not_found}
-
-      {:error, %Ash.Error.Query.NotFound{}} ->
-        {:error, :not_found}
-
-      {:error, _} ->
-        {:error, :not_authorized}
-    end
-  end
-
   # Nothing is written when a huddl ends, so no change is broadcast. A page
   # that is open across the end time reloads itself: the RSVP controls and
   # the meeting link go, and the photos and the turnout prompt arrive.
@@ -1470,19 +1451,18 @@ defmodule HuddlzWeb.HuddlLive.Show do
     assign(socket, :end_refresh_timer, timer)
   end
 
-  defp reload_huddl(huddl, user) do
-    Communities.get_huddl(huddl.id, load: @huddl_loads, actor: user)
-  end
-
   defp refresh_attendance(socket, huddl, user) do
-    case reload_huddl(huddl, user) do
-      {:ok, reloaded} ->
+    case Communities.get_huddl(huddl.id, load: @huddl_loads, actor: user) do
+      {:ok, %{group: %{slug: slug}}} when slug != huddl.group.slug ->
+        push_patch(socket, to: ~p"/groups/#{slug}/huddlz/#{huddl.id}", replace: true)
+
+      {:ok, %{group: %{}} = reloaded} ->
         assign_huddl(socket, reloaded)
 
-      {:error, _} ->
+      _ ->
         socket
         |> put_flash(:error, "This huddl is no longer available.")
-        |> push_navigate(to: ~p"/groups/#{huddl.group.slug}")
+        |> push_navigate(to: if(user, do: ~p"/agenda", else: ~p"/discover"))
     end
   end
 

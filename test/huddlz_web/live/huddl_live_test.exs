@@ -478,6 +478,18 @@ defmodule HuddlzWeb.HuddlLiveTest do
       %{host: host, attendee: attendee, hosted: hosted, foreign: foreign}
     end
 
+    test "a readable cancellation stays in Hosting and Attending", ctx do
+      Huddlz.Communities.rsvp_huddl!(ctx.hosted, actor: ctx.attendee)
+      Huddlz.Communities.cancel_huddl!(ctx.hosted, nil, actor: ctx.host)
+
+      for {viewer, scope} <- [{ctx.host, "hosting"}, {ctx.attendee, "attending"}] do
+        ctx.conn
+        |> login(viewer)
+        |> visit("/discover?yours=#{scope}")
+        |> assert_has("a", text: ctx.hosted.title)
+      end
+    end
+
     test "?yours=hosting shows only hosted huddlz", %{conn: conn, host: host, hosted: hosted} do
       conn
       |> login(host)
