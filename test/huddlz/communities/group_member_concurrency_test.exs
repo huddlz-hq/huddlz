@@ -10,8 +10,9 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
   import Huddlz.Generator
 
   alias Ecto.Adapters.SQL.Sandbox
+  alias Huddlz.Accounts.AccessEvents
   alias Huddlz.{Audit, Communities, Repo}
-  alias Huddlz.Communities.GroupMember
+  alias Huddlz.Communities.{GroupMember, MembershipEvents}
 
   require Ash.Query
 
@@ -72,6 +73,11 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
     Sandbox.unboxed_run(Repo, fn ->
       ctx = roster()
       as_loaded = membership(ctx.group, ctx.member)
+      %{group: %{id: group_id}, member: %{id: member_id}} = ctx
+
+      # What the member's own open pages and an open roster listen for.
+      :ok = AccessEvents.subscribe(member_id)
+      :ok = MembershipEvents.subscribe(group_id)
 
       promotion =
         held_open(self(), :promoted, fn ->
@@ -79,18 +85,40 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
         end)
 
       assert_receive :promoted, 5_000
+      refute_received {:access_changed, _}
+      refute_received {:group_membership_changed, _}
 
-      # Asked of a member, to stay a member: no change when it was asked.
+      # Asked of a member, to stay a member: no change when it was asked. It
+      # is held open as well, so each change's announcement can be told apart
+      # from the other's: two senders are not ordered against each other.
       kept =
-        on_its_own_connection(fn ->
+        held_open(self(), :kept, fn ->
           Communities.change_member_role(as_loaded, :member, actor: ctx.owner)
         end)
 
-      refute Task.yield(kept, 500)
+      wait_until_blocked_by(kept, promotion)
+
+      # The promotion commits and is announced: the member's pages, then the roster.
       send(promotion.pid, :commit)
       assert {:ok, _} = Task.await(promotion, 10_000)
 
-      assert {:ok, %GroupMember{role: :member}} = Task.await(kept, 10_000)
+      assert announcements(2) == [
+               {:access_changed, member_id},
+               {:group_membership_changed, group_id}
+             ]
+
+      # The second request has now made its change, and says nothing until it commits.
+      assert_receive :kept, 5_000
+      assert announcements(1, 300) == []
+
+      send(kept.pid, :commit)
+      assert {:ok, {:ok, %GroupMember{role: :member}}} = Task.await(kept, 10_000)
+
+      assert announcements(2) == [
+               {:access_changed, member_id},
+               {:group_membership_changed, group_id}
+             ]
+
       assert %GroupMember{role: :member} = membership(ctx.group, ctx.member)
 
       assert [%{"previous_role" => "organizer", "new_role" => "member"} | _] =
@@ -163,6 +191,47 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
     end)
   end
 
+  defp announcements(count, wait \\ 2_000)
+  defp announcements(0, _wait), do: []
+
+  defp announcements(count, wait) do
+    receive do
+      {name, _id} = announcement when name in [:access_changed, :group_membership_changed] ->
+        [announcement | announcements(count - 1, wait)]
+    after
+      wait -> []
+    end
+  end
+
+  # The database itself says who is waiting for whom.
+  defp wait_until_blocked_by(waiter, blocker, attempts \\ 100)
+  defp wait_until_blocked_by(_waiter, _blocker, 0), do: flunk("The wait never began")
+
+  defp wait_until_blocked_by(waiter, blocker, attempts) do
+    %{rows: [[blockers]]} =
+      Repo.query!("SELECT pg_blocking_pids($1)", [backend(waiter)])
+
+    if backend(blocker) in blockers do
+      :ok
+    else
+      Process.sleep(50)
+      wait_until_blocked_by(waiter, blocker, attempts - 1)
+    end
+  end
+
+  # The database connection a task is working on, which it reports as it starts.
+  defp backend(%Task{pid: pid}) do
+    case Process.get({:backend, pid}) do
+      nil ->
+        assert_receive {:backend, ^pid, backend}, 5_000
+        Process.put({:backend, pid}, backend)
+        backend
+
+      backend ->
+        backend
+    end
+  end
+
   # Newest first.
   defp role_notices(user) do
     uuid = Ecto.UUID.dump!(user.id)
@@ -198,14 +267,24 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
   end
 
   defp on_its_own_connection(fun) do
-    Task.async(fn -> Sandbox.unboxed_run(Repo, fun) end)
+    parent = self()
+
+    Task.async(fn ->
+      Sandbox.unboxed_run(Repo, fn ->
+        %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+        send(parent, {:backend, self(), backend})
+        fun.()
+      end)
+    end)
   end
 
   # Runs `fun` on its own connection inside a transaction that stays open
-  # until the task is told to commit.
+  # until the task is told to commit. The transaction is Ash's, as every
+  # caller's is: a change is announced once the transaction that holds it
+  # commits, and Ash cannot see a bare repo transaction commit.
   defp held_open(parent, done, fun) do
     on_its_own_connection(fn ->
-      Repo.transaction(fn ->
+      Ash.transact(GroupMember, fn ->
         result = fun.()
         send(parent, done)
 
