@@ -19,7 +19,10 @@ defmodule Huddlz.Storage do
   @doc "Delete a file by its storage path"
   @callback delete(path) :: :ok | {:error, term()}
 
-  @doc "Generate a public URL for the stored file"
+  @doc "Read stored picture bytes after access has been checked"
+  @callback read(path) :: {:ok, binary()} | {:error, term()}
+
+  @doc "Generate an application URL for the stored file"
   @callback url(path) :: url
 
   @doc "Check if a file exists at the given path"
@@ -46,8 +49,10 @@ defmodule Huddlz.Storage do
   """
   def delete(path), do: @adapter.delete(path)
 
+  def read(path), do: @adapter.read(path)
+
   @doc """
-  Get the public URL for a file.
+  Get the application URL for a file.
   """
   def url(path), do: @adapter.url(path)
 
