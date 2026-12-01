@@ -37,14 +37,7 @@ config :phoenix_test, :endpoint, HuddlzWeb.Endpoint
 config :swoosh, :api_client, false
 
 # Adapters (compile-time)
-# Chromium reads the uploaded files through the running endpoint. LiveViews
-# may serve a final update while the scenario process is shutting down.
-storage =
-  if System.get_env("HUDDLZ_BROWSER_TEST") == "1",
-    do: Huddlz.Storage.Local,
-    else: Huddlz.MockStorage
-
-config :huddlz, :storage, adapter: storage
+config :huddlz, :storage, adapter: Huddlz.MockStorage
 config :huddlz, :geocoding, adapter: Huddlz.MockGeocoding
 config :huddlz, :places, adapter: Huddlz.MockPlaces
 config :huddlz, geocoding_req_plug: {Req.Test, Huddlz.Geocoding.Google}
