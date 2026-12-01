@@ -1,6 +1,11 @@
 defmodule Huddlz.Communities.HuddlTemplate do
   @moduledoc """
-  A huddl template contains core information for recurring huddlz
+  A recurring series: the schedule its huddlz repeat on.
+
+  A series belongs to the group of the huddl that started it. New series
+  require that group. The migration stores the home of older series when
+  a retained generation job and creation snapshot establish it. A series
+  with no stored home has no recurring dates.
   """
 
   use Ash.Resource,
@@ -13,6 +18,14 @@ defmodule Huddlz.Communities.HuddlTemplate do
   postgres do
     table "huddl_templates"
     repo Huddlz.Repo
+
+    references do
+      reference :group, on_delete: :delete
+    end
+
+    custom_indexes do
+      index [:group_id]
+    end
   end
 
   paper_trail do
@@ -37,7 +50,11 @@ defmodule Huddlz.Communities.HuddlTemplate do
     create :create do
       primary? true
 
+      # Historical series may have an unknown home.
+      require_attributes [:group_id]
+
       accept [
+        :group_id,
         :repeat_until,
         :interval,
         :unit,
@@ -82,9 +99,11 @@ defmodule Huddlz.Communities.HuddlTemplate do
       forbid_if always()
     end
 
+    # A series is read through its home group, by the people who can read
+    # that group. Carrying its id on a huddl elsewhere opens nothing.
     policy action_type(:read) do
-      authorize_if expr(exists(huddlz, group.is_public == true and is_nil(group.archived_at)))
-      authorize_if expr(exists(huddlz, exists(group.members, id == ^actor(:id))))
+      authorize_if expr(group.is_public == true and is_nil(group.archived_at))
+      authorize_if relates_to_actor_via([:group, :members])
     end
   end
 
@@ -126,8 +145,16 @@ defmodule Huddlz.Communities.HuddlTemplate do
   end
 
   relationships do
+    belongs_to :group, Huddlz.Communities.Group do
+      read_action :read_with_archived
+      attribute_type :uuid
+      allow_nil? true
+    end
+
+    # Only huddlz of the series' home group; see Huddl's :huddl_template.
     has_many :huddlz, Huddlz.Communities.Huddl do
       destination_attribute :huddl_template_id
+      filter expr(group_id == parent(group_id))
     end
   end
 

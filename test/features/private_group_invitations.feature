@@ -95,6 +95,15 @@ Feature: Private group invitations
     Then I should see "Could not send that invitation. They may already be a member"
     And I should see "No invitations yet."
 
+  Scenario: An organizer is told when the person is a member who has not confirmed their address
+    Given "invitee+private-group-invitations@example.com" is a member of "Quiet Makers"
+    And "invitee+private-group-invitations@example.com" has not confirmed their address
+    And I am signed in as "owner+private-group-invitations@example.com"
+    When I open the member workspace for "Quiet Makers"
+    And I submit a member invitation for "invitee+private-group-invitations@example.com"
+    Then I should see "Could not send that invitation. They may already be a member"
+    And I should see "No invitations yet."
+
   Scenario: An organizer is told what is wrong with the email they entered
     Given I am signed in as "owner+private-group-invitations@example.com"
     When I open the member workspace for "Quiet Makers"
@@ -183,16 +192,16 @@ Feature: Private group invitations
     And I click "Accept invitation"
     Then I should see "Welcome to Quiet Makers."
 
-  Scenario: Queued invitations respect preferences chosen after independent registration
+  Scenario: Invitations respect preferences chosen after independent registration
     Given I am signed in as "owner+private-group-invitations@example.com"
     When I open the member workspace for "Quiet Makers"
     And I submit a member invitation for "new-maker@example.com"
-    And I start registration without an invitation link
+    Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
+    When I start registration without an invitation link
     And I complete registration as "new-maker@example.com"
     And I visit "/profile/notifications"
     And I turn off "I was invited to a group"
     Then the page confirms the change was saved
-    And no invitation email should be sent to "new-maker@example.com"
 
     When I confirm the registration email sent to "new-maker@example.com"
     And I visit "/notifications?filter=invites"
@@ -202,17 +211,59 @@ Feature: Private group invitations
     Then I should see "Welcome to Quiet Makers."
     And no invitation email should be sent to "new-maker@example.com"
 
-  Scenario: Independently registered recipients confirm their email before invitation delivery
+  Scenario: Independently registered recipients confirm their email before the invitation reaches their account
     Given I am signed in as "owner+private-group-invitations@example.com"
     When I open the member workspace for "Quiet Makers"
     And I submit a member invitation for "new-maker@example.com"
-    And I start registration without an invitation link
+    Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
+    When I start registration without an invitation link
     And I complete registration as "new-maker@example.com"
-    Then no invitation email should be sent to "new-maker@example.com"
-    When I visit "/notifications?filter=invites"
+    And I visit "/notifications?filter=invites"
     Then I should see "No pending invitations"
     When I confirm the registration email sent to "new-maker@example.com"
     Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
     And that invitation email includes notification preferences and unsubscribe links
     When I visit "/notifications?filter=invites"
     Then I should see "Invitation to Quiet Makers"
+
+  Scenario: An invitation waits until the account holding its address confirms it
+    Given I start registration without an invitation link
+    And I complete registration as "new-maker@example.com"
+    And I am signed in as "owner+private-group-invitations@example.com"
+    When I open the member workspace for "Quiet Makers"
+    And I submit a member invitation for "new-maker@example.com"
+    Then I should see "Invitation sent to new-maker@example.com."
+    And I should see "Awaiting response"
+    And I should not see "New Maker"
+    And an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
+    When I return to the browser where I registered
+    And I visit "/notifications"
+    Then I should see "Inbox 0 unread"
+    And I should see "Invites 0"
+    When I visit "/notifications?filter=invites"
+    Then I should see "No pending invitations"
+    When I confirm the registration email sent to "new-maker@example.com"
+    And I visit "/notifications?filter=invites"
+    Then I should see "Invitation to Quiet Makers"
+    When I click "Open"
+    And I click "Accept invitation"
+    Then I should see "Welcome to Quiet Makers."
+
+  Scenario: An invitation opened from its email reaches the inbox once the address is confirmed
+    Given I am signed in as "owner+private-group-invitations@example.com"
+    When I open the member workspace for "Quiet Makers"
+    And I submit a member invitation for "new-maker@example.com"
+    Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
+    When I follow that invitation email while signed out
+    And I click "Sign up"
+    And I complete registration as "new-maker@example.com"
+    Then I should see "Group invitation"
+    And I should see "Quiet Makers"
+    When I visit "/notifications"
+    Then I should see "Inbox 0 unread"
+    And I should not see "Quiet Makers"
+    When I confirm the registration email sent to "new-maker@example.com"
+    And I visit "/notifications"
+    Then I should see "Inbox 1 unread"
+    And I should see "Invitation to Quiet Makers"
+    And no invitation email should be sent to "new-maker@example.com"

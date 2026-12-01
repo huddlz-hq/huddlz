@@ -181,7 +181,7 @@ defmodule Huddlz.Accounts.ApiKeyTest do
 
       assert [%{id: id}] = Ash.read!(ApiKey, actor: viewed_as)
       assert id == key.id
-      assert :ok = Ash.destroy(key, actor: viewed_as)
+      assert {:error, %Ash.Error.Forbidden{}} = Ash.destroy(key, actor: viewed_as)
     end
   end
 

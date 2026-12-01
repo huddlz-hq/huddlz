@@ -611,6 +611,8 @@ defmodule Huddlz.Communities.Group do
 
     calculate :image_url, :string do
       public? true
+      sortable? false
+      filterable? false
       description "Absolute URL for the group's current image; null without one"
       calculation Huddlz.Communities.Group.Calculations.ImageUrl
     end

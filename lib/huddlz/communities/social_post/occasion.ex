@@ -17,6 +17,10 @@ defmodule Huddlz.Communities.SocialPost.Occasion do
   @doc "The follow-ups, which go out whatever the schedule says."
   def follow_ups, do: @follow_ups
 
+  @doc "How the planned announcement applies to the huddl now."
+  def current(:series, false), do: :when_published
+  def current(occasion, _in_series?), do: occasion
+
   @doc "The occasion as the Social tab lists it."
   def label(:series), do: "New series"
   def label(:cancelled), do: "Cancelled"

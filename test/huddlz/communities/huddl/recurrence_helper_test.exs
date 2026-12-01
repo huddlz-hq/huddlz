@@ -38,6 +38,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelperTest do
       template =
         HuddlTemplate
         |> Ash.Changeset.for_create(:create, %{
+          group_id: ctx.group.id,
           frequency: :weekly,
           repeat_until: ~D[2030-03-17],
           starts_at_local: ~N[2030-03-03 02:30:00],
@@ -188,6 +189,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelperTest do
       template =
         HuddlTemplate
         |> Ash.Changeset.for_create(:create, %{
+          group_id: ctx.group.id,
           frequency: :monthly,
           repeat_until: ~D[2028-05-01],
           starts_at_local: ~N[2028-01-31 23:30:00],
@@ -316,6 +318,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelperTest do
 
   defp template_attrs(huddl, attrs) do
     HuddlTemplate.wall_clock_schedule(huddl)
+    |> Map.put(:group_id, huddl.group_id)
     |> Map.merge(attrs)
   end
 end

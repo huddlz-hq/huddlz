@@ -34,6 +34,7 @@ defmodule Huddlz.Communities.Huddl.Changes.AddHuddlTemplate do
       |> Ash.Changeset.for_create(
         :create,
         Map.merge(schedule, %{
+          group_id: Ash.Changeset.get_attribute(changeset, :group_id),
           repeat_until: Ash.Changeset.get_argument(changeset, :repeat_until),
           frequency: Ash.Changeset.get_argument(changeset, :frequency)
         }),

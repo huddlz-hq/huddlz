@@ -26,3 +26,10 @@ Feature: Calendar entries after a recurring series update
     Given attendees hold different dates of a weekly series across daylight saving time
     When an attendee tries to edit the whole series
     Then the edit is forbidden and no update email is sent
+
+  @detached_calendar
+  Scenario: A queued update uses the dates that still belong to the series
+    Given attendees hold different dates of a weekly series across daylight saving time
+    When the organizer renames the series and one date becomes a one-off before delivery
+    Then each attendee hears the update for their huddl with only the matching calendar entries
+    And the attendee of the one-off sees an ordinary huddl update in their inbox

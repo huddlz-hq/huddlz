@@ -13,10 +13,31 @@ defmodule Huddlz.Notifications.HuddlAccessTest do
     attendee = generate(user(role: :user))
     group = generate(group(owner_id: owner.id, actor: owner, is_public: true))
 
-    [open, closed] =
-      for title <- ["Open Date", "Closed Date"] do
-        generate(huddl(title: title, group_id: group.id, actor: owner))
-      end
+    start = Date.add(eastern_today(), 7)
+
+    open =
+      generate(
+        huddl(
+          title: "Open Date",
+          group_id: group.id,
+          actor: owner,
+          date: start,
+          is_recurring: true,
+          frequency: "weekly",
+          repeat_until: Date.add(start, 7)
+        )
+      )
+
+    closed =
+      generate(
+        huddl(
+          title: "Closed Date",
+          group_id: group.id,
+          actor: owner,
+          date: Date.add(start, 7),
+          huddl_template_id: open.huddl_template_id
+        )
+      )
 
     %{owner: owner, attendee: attendee, group: group, open: open, closed: closed}
   end
@@ -130,7 +151,57 @@ defmodule Huddlz.Notifications.HuddlAccessTest do
       Communities.update_huddl!(ctx.closed, %{is_private: true}, actor: ctx.owner)
 
       assert :ok = perform_job(DeliverWorker, job.args)
-      refute_received {:email, %{subject: "Recurring series updated: " <> _}}
+      refute_received {:email, _}
+    end
+
+    test "a closed group leaves an unavailable inbox item and suppresses the queued email", ctx do
+      Ash.Seed.seed!(HuddlAttendee, %{huddl_id: ctx.open.id, user_id: ctx.attendee.id})
+      payload = summary(ctx)
+
+      assert {:ok, %Oban.Job{}} =
+               Notifications.deliver(ctx.attendee, :huddl_series_updated, payload)
+
+      Ash.Seed.update!(ctx.open, %{cancelled_at: DateTime.utc_now()})
+      Ash.Seed.update!(ctx.group, %{is_public: false})
+
+      assert [
+               %{
+                 title: "Huddl update",
+                 description: nil,
+                 source_url: nil,
+                 payload: payload_in_inbox
+               }
+             ] =
+               Notifications.list_for_user!(actor: ctx.attendee)
+
+      assert payload_in_inbox == %{}
+      assert :skipped = Notifications.deliver_now(ctx.attendee, :huddl_series_updated, payload)
+    end
+
+    test "a detached date follows the recipient's ordinary huddl preference", ctx do
+      payload = summary(ctx)
+      Ash.Seed.update!(ctx.open, %{huddl_template_id: nil})
+
+      for {ordinary?, expected} <- [{true, :sent}, {false, :skipped}] do
+        user = %{
+          ctx.attendee
+          | notification_preferences: %{
+              "huddl_updated" => ordinary?,
+              "huddl_series_updated" => not ordinary?
+            }
+        }
+
+        assert Notifications.deliver_now(user, :huddl_series_updated, payload) == expected
+      end
+
+      assert_received {:email, %{subject: "Updated: Open Date"}}
+      refute_received {:email, _}
+    end
+
+    test "a summary without calendar dates can be delivered", ctx do
+      payload = Map.put(summary(ctx), "calendar_huddlz", nil)
+      assert :sent = Notifications.deliver_now(ctx.attendee, :huddl_series_updated, payload)
+      assert_received {:email, %{subject: "Recurring series updated: Open Date", attachments: []}}
     end
 
     test "is emailed while every date it names can be opened", ctx do

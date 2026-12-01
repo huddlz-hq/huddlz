@@ -57,15 +57,20 @@ defmodule TurnoutSteps do
     attributes = json["data"]["attributes"]
     assert is_nil(attributes["turnout_in_room"])
     assert is_nil(attributes["turnout_on_call"])
+    assert is_nil(attributes["turnout_total"])
     assert is_nil(attributes["show_rate"])
 
     gql =
       build_conn()
       |> authenticated_conn(viewer)
-      |> gql_post(~s|{ getHuddl(id: "#{huddl.id}") { id turnoutInRoom turnoutOnCall showRate } }|)
+      |> gql_post(
+        ~s|{ getHuddl(id: "#{huddl.id}") { id turnoutInRoom turnoutOnCall turnoutTotal showRate } }|
+      )
       |> json_response(200)
 
+    assert gql["data"]["getHuddl"]["id"] == huddl.id
     assert is_nil(gql["data"]["getHuddl"]["turnoutInRoom"])
+    assert is_nil(gql["data"]["getHuddl"]["turnoutTotal"])
     assert is_nil(gql["data"]["getHuddl"]["showRate"])
     context
   end

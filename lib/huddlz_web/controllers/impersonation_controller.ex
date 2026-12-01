@@ -12,7 +12,6 @@ defmodule HuddlzWeb.ImpersonationController do
 
   alias Huddlz.Accounts
   alias Huddlz.Accounts.User
-  alias Huddlz.Admin
   alias HuddlzWeb.BrowserSession
 
   def create(conn, %{"user_id" => user_id}) do
@@ -41,8 +40,8 @@ defmodule HuddlzWeb.ImpersonationController do
 
   defp start(conn, admin, user_id) do
     with {:ok, %User{} = target} <- Accounts.get_user(user_id, authorize?: false),
-         {:ok, record} <- Admin.start_impersonation(target.id, actor: admin),
-         {:ok, token, _claims} <- BrowserSession.viewing_token(target, record) do
+         {:ok, {record, token}} <-
+           BrowserSession.start_viewing(admin, target, get_session(conn, :user_token)) do
       conn
       |> BrowserSession.disconnect_live_views()
       |> put_session(:impersonation_id, record.id)

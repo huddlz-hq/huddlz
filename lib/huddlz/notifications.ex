@@ -42,6 +42,7 @@ defmodule Huddlz.Notifications do
   alias Huddlz.Notifications.Attribution
   alias Huddlz.Notifications.HuddlAccess
   alias Huddlz.Notifications.Notification
+  alias Huddlz.Notifications.SeriesReference
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
   alias HuddlzWeb.Endpoint
@@ -85,6 +86,40 @@ defmodule Huddlz.Notifications do
   def deliver(%User{} = user, trigger, payload \\ %{}) when is_atom(trigger) do
     with {:skipped, _reason} <- deliver_or_reason(user, trigger, payload) do
       {:ok, :skipped}
+    end
+  end
+
+  @doc """
+  `deliver/3` for a caller inside a transaction that must not commit unless
+  the person was told.
+
+  The inbox row is written and, unless `email?: false`, the email is queued;
+  if either fails, an error is returned for the caller to roll back with, so
+  the caller's change and the notification stand or fall together. The unread
+  badge is not refreshed here: call `unread_count_changed/1` after committing.
+  """
+  @spec deliver_in_transaction(User.t(), atom(), map(), keyword()) :: :ok | {:error, term()}
+  def deliver_in_transaction(%User{id: user_id} = user, trigger, payload, opts \\ [])
+      when is_atom(trigger) do
+    payload = stored_payload!(trigger, payload)
+
+    if reachable?(user, trigger) and HuddlAccess.readable?(payload, user) do
+      with {:ok, _notification} <- create_in_app_notification(user_id, trigger, payload) do
+        queue_email(user_id, trigger, payload, Keyword.get(opts, :email?, true))
+      end
+    else
+      :ok
+    end
+  end
+
+  defp queue_email(_user_id, _trigger, _payload, false), do: :ok
+
+  defp queue_email(user_id, trigger, payload, true) do
+    %{user_id: user_id, trigger: Atom.to_string(trigger), payload: payload}
+    |> notification_queue().enqueue()
+    |> case do
+      {:ok, _job} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -185,6 +220,21 @@ defmodule Huddlz.Notifications do
   # In-app feed persistence runs alongside the email enqueue. A failure here
   # logs but does not block the email path — the two channels are decoupled.
   defp persist_in_app_notification(user_id, trigger, payload) do
+    case create_in_app_notification(user_id, trigger, payload) do
+      {:ok, _notification} ->
+        broadcast_unread_count_changed(user_id)
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "Failed to persist #{inspect(trigger)} notification for user #{user_id}: #{inspect(reason)}"
+        )
+
+        :error
+    end
+  end
+
+  defp create_in_app_notification(user_id, trigger, payload) do
     summary = Summary.summarize(trigger, payload)
 
     Notification
@@ -201,18 +251,6 @@ defmodule Huddlz.Notifications do
       authorize?: false
     )
     |> Ash.create()
-    |> case do
-      {:ok, _notification} ->
-        broadcast_unread_count_changed(user_id)
-        :ok
-
-      {:error, reason} ->
-        Logger.warning(
-          "Failed to persist #{inspect(trigger)} notification for user #{user_id}: #{inspect(reason)}"
-        )
-
-        :error
-    end
   end
 
   @doc false
@@ -221,10 +259,15 @@ defmodule Huddlz.Notifications do
   # `deliver/3` so that delivery happens off the request path with retry.
   @spec deliver_now(User.t(), atom(), map()) :: deliver_result()
   def deliver_now(user, trigger, payload \\ %{}) do
-    entry = Triggers.fetch!(trigger)
-
-    if should_deliver?(user, trigger, entry) and eligible_for_payload?(user, trigger, payload) do
-      ensure_sender_implemented!(trigger, entry.sender)
+    # Check every huddl named when the message was queued, including dates that
+    # series resolution may remove from its calendar.
+    with true <- reachable?(user, trigger),
+         true <- HuddlAccess.readable?(payload, user),
+         [{actual, payload}] <- SeriesReference.resolve_many([{trigger, payload}], user),
+         entry = Triggers.fetch!(actual),
+         true <- should_deliver?(user, actual, entry),
+         true <- still_relevant?(user, actual, payload) do
+      ensure_sender_implemented!(actual, entry.sender)
       email = entry.sender.build(user, Attribution.resolve(payload))
 
       case Mailer.deliver(email) do
@@ -232,15 +275,8 @@ defmodule Huddlz.Notifications do
         {:error, reason} -> {:error, reason}
       end
     else
-      :skipped
+      _ -> :skipped
     end
-  end
-
-  # A queued notification can outlive the access it was raised with: a
-  # membership ends, a role changes, a huddl becomes members-only. Recheck on
-  # every attempt, including retries after a mail provider failure.
-  defp eligible_for_payload?(user, trigger, payload) do
-    HuddlAccess.readable?(payload, user) and still_relevant?(user, trigger, payload)
   end
 
   # Queued suggestions can also outlive membership or reminder changes, and a
@@ -340,6 +376,13 @@ defmodule Huddlz.Notifications do
   def subscribe_to_unread_count(%User{id: user_id}) do
     Phoenix.PubSub.subscribe(@pubsub, unread_count_topic(user_id))
   end
+
+  @doc """
+  Tell a person's open pages that their unread count changed, for callers of
+  `deliver_in_transaction/4` once their transaction has committed.
+  """
+  @spec unread_count_changed(Ecto.UUID.t()) :: :ok | {:error, term()}
+  def unread_count_changed(user_id), do: broadcast_unread_count_changed(user_id)
 
   defp broadcast_unread_count_changed(user_id) do
     Phoenix.PubSub.broadcast(
