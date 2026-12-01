@@ -2,6 +2,7 @@ defmodule Huddlz.Communities.InvitationMigrationTest do
   use Huddlz.DataCase, async: false
 
   alias Ecto.Migration.Runner
+  alias Huddlz.Accounts.Confirmation
   alias Huddlz.Communities
   alias Huddlz.Communities.GroupInvitation
   alias Huddlz.Notifications
@@ -55,7 +56,7 @@ defmodule Huddlz.Communities.InvitationMigrationTest do
     assert [] = Communities.group_invitations_for_actor!(actor: waiting)
     assert [] = notices(waiting)
 
-    {:ok, token} = Huddlz.Accounts.Confirmation.mint(waiting)
+    {:ok, token} = Confirmation.mint(waiting)
 
     confirmed =
       waiting

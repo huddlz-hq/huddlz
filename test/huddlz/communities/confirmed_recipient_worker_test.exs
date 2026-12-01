@@ -1,6 +1,7 @@
 defmodule Huddlz.Communities.ConfirmedRecipientWorkerTest do
   use Huddlz.DataCase, async: true
 
+  alias Huddlz.Accounts.PasswordReset
   alias Huddlz.Communities
   alias Huddlz.Communities.Group
   alias Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker
@@ -51,7 +52,7 @@ defmodule Huddlz.Communities.ConfirmedRecipientWorkerTest do
     assert is_nil(invitation.invitee_id)
     assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
 
-    :ok = Huddlz.Accounts.PasswordReset.request(account.email)
+    :ok = PasswordReset.request(account.email)
     assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
     assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = email}
     [_, reset_token] = Regex.run(~r{/reset/([^\s"'<>]+)}, email.html_body)
