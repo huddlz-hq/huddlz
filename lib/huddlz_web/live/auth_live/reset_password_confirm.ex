@@ -15,6 +15,8 @@ defmodule HuddlzWeb.AuthLive.ResetPasswordConfirm do
   @impl true
   def mount(%{"token" => token}, session, socket) do
     strategy = AshAuthentication.Info.strategy!(User, :password)
+    reset_action = strategy.resettable.password_reset_action_name
+    token_action = Atom.to_string(reset_action)
     domain = AshAuthentication.Info.authentication_domain!(User)
 
     socket =
@@ -23,12 +25,12 @@ defmodule HuddlzWeb.AuthLive.ResetPasswordConfirm do
       |> assign(:body_class, "is-auth")
       |> assign(:return_to, AuthReturnSession.destination(session))
 
-    with {:ok, %{"sub" => subject} = claims, _resource} <-
+    with {:ok, %{"act" => ^token_action, "sub" => subject} = claims, _resource} <-
            AshAuthentication.Jwt.verify(token, User),
          {:ok, user} <- AshAuthentication.subject_to_user(subject, User),
          true <- PasswordReset.for_current_address?(claims, user) do
       form =
-        Form.for_update(user, :reset_password_with_token,
+        Form.for_update(user, reset_action,
           params: %{"reset_token" => token},
           domain: domain,
           as: "user",
