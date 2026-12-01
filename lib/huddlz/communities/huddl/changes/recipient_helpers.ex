@@ -7,7 +7,6 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
 
   require Ash.Query
 
-  alias Huddlz.Accounts.User
   alias Huddlz.Communities
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
@@ -46,10 +45,7 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   """
   @spec readers([Ecto.UUID.t()], Ecto.UUID.t()) :: [Ecto.UUID.t()]
   def readers(user_ids, huddl_id) do
-    user_ids
-    |> users()
-    |> Enum.filter(&MapSet.member?(HuddlAccess.readable_ids([huddl_id], &1), huddl_id))
-    |> Enum.map(& &1.id)
+    user_ids |> HuddlAccess.readable_pairs([huddl_id]) |> Enum.map(&elem(&1, 0))
   end
 
   @doc """
@@ -76,8 +72,10 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
       |> live_attendances(huddlz_by_id)
       |> Enum.group_by(& &1.user_id)
 
-    for user <- users(Map.keys(attendances_by_user)),
-        attendances = readable_attendances(Map.fetch!(attendances_by_user, user.id), user),
+    readable = HuddlAccess.readable_pairs(Map.keys(attendances_by_user), huddl_ids)
+
+    for {user_id, spots} <- attendances_by_user,
+        attendances = Enum.filter(spots, &MapSet.member?(readable, {user_id, &1.huddl_id})),
         attendances != [] do
       targets =
         attendances
@@ -97,16 +95,11 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
         |> Enum.sort_by(& &1.starts_at, DateTime)
 
       %SeriesRsvpTarget{
-        user_id: user.id,
+        user_id: user_id,
         next_huddl: hd(targets),
         calendar_huddlz: calendar_huddlz
       }
     end
-  end
-
-  defp readable_attendances(attendances, user) do
-    readable = HuddlAccess.readable_ids(Enum.map(attendances, & &1.huddl_id), user)
-    Enum.filter(attendances, &MapSet.member?(readable, &1.huddl_id))
   end
 
   # A cancelled date has had its own notice and is not part of what the series
@@ -161,24 +154,5 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   (e.g. raced deletion). Used by the C/E-series fanout notifiers.
   """
   @spec deliver_each([Ecto.UUID.t()], atom(), map()) :: :ok | {:error, term()}
-  def deliver_each([], _trigger, _payload), do: :ok
-
-  def deliver_each(user_ids, trigger, payload) do
-    user_ids
-    |> users()
-    |> Enum.reduce_while(:ok, fn user, :ok ->
-      case Notifications.deliver(user, trigger, payload) do
-        {:ok, _job} -> {:cont, :ok}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
-    end)
-  end
-
-  defp users([]), do: []
-
-  defp users(user_ids) do
-    User
-    |> Ash.Query.filter(id in ^user_ids)
-    |> Ash.read!(authorize?: false)
-  end
+  defdelegate deliver_each(user_ids, trigger, payload), to: Notifications, as: :deliver_many
 end

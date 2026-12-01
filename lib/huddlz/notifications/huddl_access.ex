@@ -4,8 +4,8 @@ defmodule Huddlz.Notifications.HuddlAccess do
 
   Holding an RSVP or waitlist row says who signed up, not who can still open
   the huddl: a membership ends, a role changes, a huddl becomes members-only.
-  Everything here reads the huddl as the recipient, the way the huddl page
-  does, so a notification never says more than the page would.
+  Single deliveries use the authorized page reads. Fan-out checks the same
+  huddl and group visibility for all recipients in a single query.
   Queued payloads are never trusted as a source of meeting links.
 
   A payload that carries anything about a huddl says which one: any
@@ -13,12 +13,16 @@ defmodule Huddlz.Notifications.HuddlAccess do
   what the check reads, so details without it could never be checked.
   """
 
+  import Ecto.Query, only: [from: 2, dynamic: 1, dynamic: 2]
   require Ash.Query
 
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
   alias Huddlz.Communities.Group
+  alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.HuddlAttendee
+  alias Huddlz.Repo
 
   @doc """
   Whether `user` can open the page of every huddl the payload names: its own
@@ -52,6 +56,81 @@ defmodule Huddlz.Notifications.HuddlAccess do
     |> Ash.read!(actor: user)
     |> Enum.filter(&match?(%Huddl{group: %Group{}}, &1))
     |> MapSet.new(& &1.id)
+  end
+
+  @doc "Keeps recipients who can open every huddl in their stored payload."
+  def readable_deliveries(deliveries) do
+    required = Enum.map(deliveries, fn {_, payload} -> named_huddl_ids(payload) end)
+    user_ids = Enum.map(deliveries, &elem(&1, 0))
+    readable = readable_pairs(user_ids, required |> List.flatten() |> Enum.uniq())
+
+    for {{user_id, _payload} = delivery, ids} <- Enum.zip(deliveries, required),
+        Enum.all?(ids, &MapSet.member?(readable, {user_id, &1})),
+        do: delivery
+  end
+
+  @doc """
+  Reads the visible {person, huddl} pairs for a fan-out in one query.
+  The group must admit the person as well as the huddl. The parity test
+  compares this join with the two authorized resource reads across lifecycle
+  states, group visibility, roster roles and RSVP history.
+  """
+  def readable_pairs([], _huddl_ids), do: MapSet.new()
+  def readable_pairs(_user_ids, []), do: MapSet.new()
+
+  def readable_pairs(user_ids, huddl_ids) do
+    published = published_access()
+    organizer = organizer_access()
+    cancelled = cancelled_access()
+    huddl_visible = dynamic(^published or ^organizer or ^cancelled)
+
+    from(h in Huddl,
+      as: :huddl,
+      join: g in Group,
+      as: :group,
+      on: g.id == h.group_id,
+      cross_join: u in User,
+      as: :person,
+      left_join: m in GroupMember,
+      as: :membership,
+      on: m.group_id == g.id and m.user_id == u.id,
+      left_join: a in HuddlAttendee,
+      as: :attendance,
+      on: a.huddl_id == h.id and a.user_id == u.id,
+      where: h.id in ^huddl_ids and u.id in ^user_ids,
+      # Group.read_with_archived admits active public groups and current members.
+      where: (g.is_public and is_nil(g.archived_at)) or not is_nil(m.id),
+      where: ^huddl_visible,
+      select: {u.id, h.id}
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  defp published_access do
+    dynamic(
+      [huddl: h, group: g, membership: m],
+      not is_nil(h.published_at) and
+        ((not h.is_private and g.is_public and is_nil(g.archived_at)) or
+           (is_nil(h.cancelled_at) and not is_nil(m.id)))
+    )
+  end
+
+  defp organizer_access do
+    dynamic(
+      [huddl: h, group: g, person: u, membership: m],
+      (is_nil(h.published_at) or not is_nil(h.cancelled_at)) and
+        (g.owner_id == u.id or m.role == :organizer)
+    )
+  end
+
+  defp cancelled_access do
+    dynamic(
+      [huddl: h, group: g, attendance: a],
+      not is_nil(h.cancelled_at) and
+        (not is_nil(a.id) or
+           (not h.is_private and g.is_public and not is_nil(g.archived_at)))
+    )
   end
 
   @doc """

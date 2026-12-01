@@ -3,8 +3,10 @@ defmodule Huddlz.Notifications.HuddlAccessTest do
   use Oban.Testing, repo: Huddlz.Repo
 
   alias Huddlz.Communities
+  alias Huddlz.Communities.HuddlAttendee
   alias Huddlz.Notifications
   alias Huddlz.Notifications.DeliverWorker
+  alias Huddlz.Notifications.HuddlAccess
 
   setup do
     owner = generate(user(role: :user))
@@ -17,6 +19,98 @@ defmodule Huddlz.Notifications.HuddlAccessTest do
       end
 
     %{owner: owner, attendee: attendee, group: group, open: open, closed: closed}
+  end
+
+  test "the batch agrees with authorized page reads across roles and lifecycle states", ctx do
+    organizer = generate(user())
+    member = generate(user())
+    waitlisted = generate(user())
+    outsider = generate(user())
+    people = [ctx.owner, organizer, member, ctx.attendee, waitlisted, outsider]
+
+    for {person, role} <- [{organizer, :organizer}, {member, :member}] do
+      generate(
+        group_member(group_id: ctx.group.id, user_id: person.id, role: role, actor: ctx.owner)
+      )
+    end
+
+    now = DateTime.utc_now()
+
+    ids =
+      for private <- [false, true],
+          {published, cancelled} <- [{nil, nil}, {now, nil}, {now, now}] do
+        huddl =
+          generate(
+            huddl(group_id: ctx.group.id, actor: ctx.owner, draft: true, is_private: private)
+          )
+
+        Ash.Seed.update!(huddl, %{published_at: published, cancelled_at: cancelled})
+        Ash.Seed.seed!(HuddlAttendee, %{huddl_id: huddl.id, user_id: ctx.attendee.id})
+
+        Ash.Seed.seed!(HuddlAttendee, %{
+          huddl_id: huddl.id,
+          user_id: waitlisted.id,
+          waitlisted_at: now
+        })
+
+        huddl.id
+      end
+
+    for public <- [true, false], archived_at <- [nil, now] do
+      Repo.get!(Huddlz.Communities.Group, ctx.group.id)
+      |> Ash.Seed.update!(%{is_public: public, archived_at: archived_at})
+
+      expected =
+        for person <- people,
+            id <- HuddlAccess.readable_ids(ids, person),
+            into: MapSet.new(),
+            do: {person.id, id}
+
+      assert HuddlAccess.readable_pairs(Enum.map(people, & &1.id), ids) == expected
+    end
+  end
+
+  test "a batch skips suspended and deleted accounts and checks each stored calendar entry",
+       ctx do
+    suspended = generate(user())
+    deleted = generate(user())
+    Ash.Seed.update!(suspended, %{suspended_at: DateTime.utc_now()})
+    Ash.Seed.update!(deleted, %{deleted_at: DateTime.utc_now()})
+    Communities.update_huddl!(ctx.closed, %{is_private: true}, actor: ctx.owner)
+
+    payload =
+      ctx
+      |> summary()
+      |> Map.delete("calendar_huddlz")
+      |> Map.put(:calendar_huddlz, [%{huddl_id: ctx.closed.id}])
+
+    assert :ok =
+             Notifications.deliver_many(
+               [ctx.owner.id, ctx.attendee.id, suspended.id, deleted.id],
+               :huddl_series_updated,
+               payload
+             )
+
+    assert [job] =
+             Enum.filter(
+               all_enqueued(worker: DeliverWorker),
+               &(&1.args["trigger"] == "huddl_series_updated")
+             )
+
+    assert job.args["user_id"] == ctx.owner.id
+    assert job.args["payload"]["calendar_huddlz"] == [%{"huddl_id" => ctx.closed.id}]
+
+    assert :ok =
+             Notifications.deliver_many(
+               [suspended.id, deleted.id],
+               :huddl_updated,
+               entry(ctx.open, ctx.group)
+             )
+
+    refute Enum.any?(
+             all_enqueued(worker: DeliverWorker),
+             &(&1.args["trigger"] == "huddl_updated")
+           )
   end
 
   describe "a series summary" do
