@@ -19,6 +19,7 @@ defmodule Huddlz.Communities.SocialPost do
     extensions: [AshOban, AshGraphql.Resource, AshJsonApi.Resource]
 
   alias Huddlz.Communities.SocialPost.Occasion
+  alias Huddlz.Social.Changes.Deliver
 
   @states [:scheduled, :sent, :not_sent, :skipped]
 
@@ -149,7 +150,7 @@ defmodule Huddlz.Communities.SocialPost do
       description "Send the post, or skip it if its connection or huddl can no longer post it"
       require_atomic? false
       accept []
-      change Huddlz.Social.Changes.Deliver
+      change Deliver
     end
 
     update :announce_one_off do
@@ -167,7 +168,7 @@ defmodule Huddlz.Communities.SocialPost do
       description "Record that the post could not be sent after its retries"
       accept []
       require_atomic? false
-      change before_action(&Huddlz.Social.Changes.Deliver.give_up/2)
+      change before_action(&Deliver.give_up/2)
     end
   end
 
