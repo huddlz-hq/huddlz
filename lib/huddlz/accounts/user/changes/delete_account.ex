@@ -148,12 +148,16 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     owned_groups =
       Group
       |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
-      |> Ash.Query.filter(owner_id == ^user.id)
-      |> Ash.Query.select(:id)
+      |> Ash.Query.filter(owner_id == ^user.id or exists(group_members, user_id == ^user.id))
+      |> Ash.Query.select([:id, :owner_id])
       |> Ash.Query.sort(id: :asc)
       |> Ash.read!(authorize?: false)
-      |> Enum.map(&GroupLock.take(&1.id))
-      |> Enum.reject(&is_nil/1)
+      |> Enum.map(fn group ->
+        if group.owner_id == user.id,
+          do: GroupLock.take(group.id),
+          else: GroupLock.for_departure(group.id)
+      end)
+      |> Enum.filter(&match?(%Group{owner_id: owner_id} when owner_id == user.id, &1))
 
     GroupMember
     |> Ash.Query.filter(user_id == ^user.id)

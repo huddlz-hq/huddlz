@@ -313,6 +313,30 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end)
     end
 
+    test "permanent group deletion can finish before a first-time member deletes their account" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp)
+        Communities.rsvp_huddl!(ctx.huddl, actor: ctx.member)
+
+        assert :ok =
+                 commit_while_waiting(
+                   fn -> Communities.GroupLock.take(ctx.group.id) end,
+                   fn -> end_it(:account_deletion, ctx) end,
+                   fn ->
+                     assert {:ok, %{num_rows: 1}} =
+                              Repo.query(
+                                "SELECT id FROM group_members WHERE id = $1 FOR UPDATE NOWAIT",
+                                [Ecto.UUID.dump!(ctx.membership.id)]
+                              )
+
+                     assert :ok = Communities.destroy_group(ctx.group, actor: ctx.owner)
+                   end
+                 )
+
+        assert_membership_and_spot_gone(ctx)
+      end)
+    end
+
     # A returning member: leaving for the first time writes the person's
     # reminder for the group after the membership is deleted, and that write
     # waits for the group's row while the deletion waits for the membership.
