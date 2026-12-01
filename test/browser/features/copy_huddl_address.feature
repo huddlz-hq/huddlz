@@ -54,3 +54,14 @@ Feature: Adding an address while copying a huddl
     And I must choose the place again before I can save the address
     When I cancel the new address
     Then the form is still a copy titled "Pairing, round two"
+
+  @address_removed_edit
+  Scenario: Editing a copy after its chosen address is removed asks for a new venue
+    Given I opened a copy of an in-person huddl as one of its group's organizers
+    When I add a new address in Saint Augustine
+    Then the copy meets in Saint Augustine
+    When the owner removes the Saint Augustine address
+    And I retitle the copy "Pairing, round two"
+    Then I must choose a physical location again
+    When I try to save this draft without choosing a venue
+    Then the group has no draft titled "Pairing, round two"

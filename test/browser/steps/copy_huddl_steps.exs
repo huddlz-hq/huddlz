@@ -11,6 +11,7 @@ defmodule BrowserCopyHuddlSteps do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Storage.Local
 
   # A copy's fields are found by name: their ids name the huddl copied.
   @title "input[name='form[title]']"
@@ -181,7 +182,7 @@ defmodule BrowserCopyHuddlSteps do
 
     ExUnit.Callbacks.on_exit(fn ->
       for path <- [pending.storage_path, pending.thumbnail_path],
-          do: Huddlz.Storage.Local.delete(path)
+          do: Local.delete(path)
     end)
 
     Map.put(context, :conn, conn)
@@ -302,8 +303,7 @@ defmodule BrowserCopyHuddlSteps do
   end
 
   step "the owner removes that address as my form reopens", context do
-    locations = Communities.list_group_locations!(context.source.group_id, actor: context.owner)
-    assert address = Enum.find(locations, &String.contains?(&1.address, "Saint Augustine"))
+    address = saint_augustine_address(context)
     handler = make_ref()
 
     :ok =
@@ -315,6 +315,30 @@ defmodule BrowserCopyHuddlSteps do
       )
 
     ExUnit.Callbacks.on_exit(fn -> :telemetry.detach(handler) end)
+    context
+  end
+
+  step "the owner removes the Saint Augustine address", context do
+    Ash.destroy!(saint_augustine_address(context), actor: context.owner)
+    context
+  end
+
+  defp saint_augustine_address(context) do
+    locations = Communities.list_group_locations!(context.source.group_id, actor: context.owner)
+    Enum.find(locations, &String.contains?(&1.address, "Saint Augustine"))
+  end
+
+  step "I try to save this draft without choosing a venue", context do
+    conn =
+      context.conn
+      |> click_button("Save as draft")
+      |> assert_has("#saved-location-picker", text: "is required for in-person and hybrid huddlz")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "the group has no draft titled {string}", %{args: [title]} = context do
+    refute Huddlz.Repo.get_by(Huddl, group_id: context.source.group_id, title: title)
     context
   end
 

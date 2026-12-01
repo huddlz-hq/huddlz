@@ -401,14 +401,14 @@ defmodule HuddlzWeb.HuddlLive.New do
   end
 
   @impl true
-  def handle_event("recover", %{"copy" => copy} = params, socket) do
+  def handle_event("recover", %{"copy" => copy, "form" => fields} = params, socket) do
     if copy == copy_token(socket.assigns.copy_source) do
       socket =
         socket
         |> recover_location(params["location"])
         |> recover_cover(params["cover_choice"])
 
-      handle_event("validate", params, socket)
+      {:noreply, validate_form(socket, fields)}
     else
       {:noreply, socket}
     end
@@ -418,20 +418,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   @impl true
   def handle_event("validate", %{"form" => params}, socket) do
-    params =
-      params
-      |> Map.put("group_id", socket.assigns.group.id)
-      |> put_copy_source(socket.assigns)
-      |> inject_saved_location_params(socket.assigns.selected_location, socket.assigns.form)
-
-    form = AshPhoenix.Form.validate(socket.assigns.form, params)
-
-    updated =
-      socket
-      |> update_event_type_visibility(params)
-      |> assign(:form, to_form(form))
-
-    {:noreply, socket |> settle_copy(updated) |> CoverUpload.drop_invalid_entries()}
+    {:noreply, socket |> refresh_selected_location() |> validate_form(params)}
   end
 
   @impl true
@@ -473,6 +460,23 @@ defmodule HuddlzWeb.HuddlLive.New do
       {:error, form} ->
         {:noreply, save_failed(socket, form)}
     end
+  end
+
+  defp validate_form(socket, params) do
+    params =
+      params
+      |> Map.put("group_id", socket.assigns.group.id)
+      |> put_copy_source(socket.assigns)
+      |> inject_saved_location_params(socket.assigns.selected_location, socket.assigns.form)
+
+    form = AshPhoenix.Form.validate(socket.assigns.form, params)
+
+    updated =
+      socket
+      |> update_event_type_visibility(params)
+      |> assign(:form, to_form(form))
+
+    socket |> settle_copy(updated) |> CoverUpload.drop_invalid_entries()
   end
 
   # Someone who stopped organizing the group while the form was open leaves

@@ -116,7 +116,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
     end
   end
 
-  defp missing_location_message(%{event_type: event_type} = source)
+  defp missing_location_message(%{group_location_id: nil, event_type: event_type} = source)
        when event_type in [:in_person, :hybrid],
        do: "#{removed_location_name(source)} was removed from the address book; choose a location"
 
