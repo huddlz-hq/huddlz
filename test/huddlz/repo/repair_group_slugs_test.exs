@@ -64,6 +64,24 @@ defmodule Huddlz.Repo.RepairGroupSlugsTest do
     end
   end
 
+  test "repairs all 30,000 legacy addresses in one transaction" do
+    assert %{num_rows: 30_000} =
+             Repo.query!("""
+             INSERT INTO groups (name, slug, owner_id, location, latitude, longitude, time_zone)
+             SELECT 'Club ' || n, ' Legacy Club ' || n || ' ', gen_random_uuid(),
+                    'Tucson', 32.2, -110.9, 'America/Phoenix'
+             FROM generate_series(1, 30000) AS n
+             """)
+
+    assert :ok = repair()
+
+    assert %{rows: [[30_000]]} =
+             Repo.query!("""
+             SELECT count(*) FROM groups
+             WHERE slug = 'legacy-' || replace(lower(name::text), ' ', '-')
+             """)
+  end
+
   test "keeps repaired slugs unique" do
     taken = group_with_slug("readers")
     first = group_with_slug("Readers")

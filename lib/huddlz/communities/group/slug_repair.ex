@@ -36,6 +36,7 @@ defmodule Huddlz.Communities.Group.SlugRepair do
 
   @max_length 255
   @lock_wait "500ms"
+  @repair_timeout :timer.minutes(2)
 
   @broken "slug !~ '^[a-z0-9-]+$' OR char_length(slug) > #{@max_length} OR slug = 'new'"
 
@@ -55,12 +56,14 @@ defmodule Huddlz.Communities.Group.SlugRepair do
   defp anything_broken?(repo) do
     match?(
       %{rows: [[true]]},
-      repo.query!("SELECT EXISTS (SELECT 1 FROM groups WHERE #{@broken})")
+      repo.query!("SELECT EXISTS (SELECT 1 FROM groups WHERE #{@broken})", [],
+        timeout: @repair_timeout
+      )
     )
   end
 
   defp repair(repo) do
-    case repo.transaction(fn -> under_lock(repo) end) do
+    case repo.transaction(fn -> under_lock(repo) end, timeout: @repair_timeout) do
       {:ok, :ok} -> :ok
       {:error, :busy} -> {:error, :busy}
     end
@@ -76,8 +79,7 @@ defmodule Huddlz.Communities.Group.SlugRepair do
     case repo.query("LOCK TABLE groups IN EXCLUSIVE MODE") do
       {:ok, _} ->
         repo.query!("SELECT set_config('lock_timeout', $1, true)", [wait_before])
-        for [id, slug] <- broken(repo), do: settle(repo, id, slug)
-        :ok
+        rewrite_slugs(repo)
 
       {:error, %Postgrex.Error{postgres: %{code: :lock_not_available}}} ->
         repo.rollback(:busy)
@@ -87,32 +89,44 @@ defmodule Huddlz.Communities.Group.SlugRepair do
     end
   end
 
-  defp broken(repo) do
-    repo.query!("SELECT id, slug FROM groups WHERE #{@broken} ORDER BY created_at, id").rows
+  defp rewrite_slugs(repo) do
+    # Every replacement is valid, so only valid stored slugs and earlier
+    # replacements can occupy a candidate. The table lock keeps this set current.
+    %{rows: valid} =
+      repo.query!("SELECT slug FROM groups WHERE NOT (#{@broken})", [], timeout: @repair_timeout)
+
+    occupied = MapSet.new(valid, fn [slug] -> slug end)
+
+    broken =
+      repo.query!("SELECT id, slug FROM groups WHERE #{@broken} ORDER BY created_at, id", [],
+        timeout: @repair_timeout
+      )
+
+    {changes, _occupied} = Enum.map_reduce(broken.rows, occupied, &choose_slug/2)
+    {ids, slugs} = Enum.unzip(changes)
+
+    repo.query!(
+      """
+      UPDATE groups AS g SET slug = repair.slug, updated_at = (now() AT TIME ZONE 'utc')
+      FROM unnest($1::uuid[], $2::text[]) AS repair(id, slug)
+      WHERE g.id = repair.id
+      """,
+      [ids, slugs],
+      timeout: @repair_timeout,
+      log: false
+    )
+
+    :ok
   end
 
-  defp settle(repo, id, slug) do
+  defp choose_slug([id, slug], occupied) do
     candidate =
       slug
       |> base()
       |> candidates(Ecto.UUID.load!(id))
-      |> Enum.find(&free?(repo, id, &1))
+      |> Enum.find(&(not MapSet.member?(occupied, &1)))
 
-    repo.query!(
-      "UPDATE groups SET slug = $1, updated_at = (now() AT TIME ZONE 'utc') WHERE id = $2",
-      [candidate, id]
-    )
-  end
-
-  # Under the table lock every slug there is has been committed.
-  defp free?(repo, id, candidate) do
-    match?(
-      %{rows: [[false]]},
-      repo.query!("SELECT EXISTS (SELECT 1 FROM groups WHERE slug = $1 AND id <> $2)", [
-        candidate,
-        id
-      ])
-    )
+    {{id, candidate}, MapSet.put(occupied, candidate)}
   end
 
   defp base(slug) do
