@@ -1129,7 +1129,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
        do: ImageUpload.budget_message(budget)
 
   defp photo_upload_error_to_string(reason)
-       when reason in [:too_many_frames, :too_many_scans, :decode_timeout],
+       when reason in [:too_many_frames, :too_many_scans, :decode_timeout, :upload_busy],
        do: ImageUpload.budget_message(reason)
 
   defp photo_upload_error_to_string(:too_many_files), do: "Choose up to 10 photos at a time."

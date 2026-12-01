@@ -42,6 +42,48 @@ defmodule HuddlzWeb.Api.UploadDeadlineTest do
     assert_received {:write, path} when path == saved.thumbnail_path
   end
 
+  test "an upload waiting behind another picture receives a retry message", %{conn: conn} do
+    actor = generate(user())
+    conn = authenticated_conn(conn, actor)
+    parent = self()
+
+    Mox.stub(Huddlz.MockStorage, :put, fn _source, path, _type ->
+      if path == "/occupied.jpg" do
+        send(parent, :occupied)
+
+        receive do
+          :release -> :ok
+        after
+          2_000 -> :ok
+        end
+      end
+
+      {:ok, path}
+    end)
+
+    first =
+      Task.async(fn ->
+        Huddlz.Storage.ImageUpload.store(
+          "test/fixtures/test_image.jpg",
+          "first.jpg",
+          "image/jpeg",
+          "/occupied.jpg",
+          :square
+        )
+      end)
+
+    assert_receive :occupied, 5_000
+    Application.put_env(:huddlz, :picture_checkout_timeout, 20)
+    on_exit(fn -> Application.delete_env(:huddlz, :picture_checkout_timeout) end)
+
+    response = upload(conn)
+    send(first.pid, :release)
+    assert {:ok, _} = Task.await(first)
+
+    assert %{"errors" => [%{"detail" => "Picture uploads are busy. Please try again."}]} =
+             json_response(response, 400)
+  end
+
   defp upload(conn) do
     multipart_post(conn, "/api/json/profile_pictures/upload", %{"file" => "the_file"},
       type: "profile_picture",

@@ -66,6 +66,8 @@ defmodule Huddlz.Storage.ImageUpload do
   def budget_message(:decode_timeout),
     do: "That picture took too long to process. Try a smaller picture."
 
+  def budget_message(:upload_busy), do: "Picture uploads are busy. Please try again."
+
   def thumbnail_path(path), do: String.replace(path, ~r/\.\w+$/, "_thumb.jpg")
 
   @doc """
@@ -96,9 +98,11 @@ defmodule Huddlz.Storage.ImageUpload do
             result -> {result, decoder}
           end
         end,
-        :infinity
+        Application.get_env(:huddlz, :picture_checkout_timeout, 3_000)
       )
     end
+  catch
+    :exit, {:timeout, {NimblePool, :checkout, [__MODULE__]}} -> {:error, :upload_busy}
   end
 
   defp store_picture(decoder, source, type, destination, shape, limits) do

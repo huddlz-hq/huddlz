@@ -43,7 +43,7 @@ defmodule HuddlzWeb.Live.Helpers.UploadHelpers do
       do: ImageUpload.budget_message(budget)
 
   def format_upload_error(reason)
-      when reason in [:too_many_frames, :too_many_scans, :decode_timeout],
+      when reason in [:too_many_frames, :too_many_scans, :decode_timeout, :upload_busy],
       do: ImageUpload.budget_message(reason)
 
   def format_upload_error(:too_large), do: upload_error_to_string(:too_large)
