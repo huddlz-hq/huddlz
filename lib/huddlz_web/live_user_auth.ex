@@ -368,10 +368,7 @@ defmodule HuddlzWeb.LiveUserAuth do
       socket
       |> Phoenix.LiveView.attach_hook(:viewing_access, :handle_info, fn
         {signal, ^admin_id}, socket when signal in [:access_changed, :account_suspended] ->
-          case BrowserSession.resolve(socket.assigns.current_user, session) do
-            {nil, nil} -> {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/agenda")}
-            _active -> {:halt, socket}
-          end
+          refresh_viewing(socket, session)
 
         _message, socket ->
           {:cont, socket}
@@ -379,6 +376,13 @@ defmodule HuddlzWeb.LiveUserAuth do
       |> put_viewing(user, record)
     else
       put_viewing(socket, user, record)
+    end
+  end
+
+  defp refresh_viewing(socket, session) do
+    case BrowserSession.resolve(socket.assigns.current_user, session) do
+      {nil, nil} -> {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/agenda")}
+      _active -> {:halt, socket}
     end
   end
 

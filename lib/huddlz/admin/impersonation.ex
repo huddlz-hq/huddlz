@@ -16,12 +16,34 @@ defmodule Huddlz.Admin.Impersonation do
 
   require Ash.Query
 
-  alias Huddlz.Accounts.User
+  alias Huddlz.Accounts.{Token, User}
 
   @doc false
   def close_if_open!(id) do
     __MODULE__
     |> Ash.Query.filter(id == ^id and is_nil(ended_at))
+    |> Ash.bulk_update!(:stop, %{}, authorize?: false, strategy: [:atomic], return_errors?: true)
+
+    :ok
+  end
+
+  @doc false
+  def close_expired! do
+    # Older records have no token identifiers. After a full token lifetime
+    # neither the original viewing nor its saved sign-in can still be active.
+    lifetime =
+      User
+      |> AshAuthentication.Info.authentication_tokens_token_lifetime!()
+      |> AshAuthentication.Utils.lifetime_to_seconds()
+
+    cutoff = DateTime.add(DateTime.utc_now(), -lifetime, :second)
+
+    __MODULE__
+    |> Ash.Query.filter(
+      is_nil(ended_at) and
+        ((is_nil(viewing_jti) and started_at < ^cutoff) or
+           (not is_nil(viewing_jti) and not credentials_active))
+    )
     |> Ash.bulk_update!(:stop, %{}, authorize?: false, strategy: [:atomic], return_errors?: true)
 
     :ok
@@ -50,7 +72,7 @@ defmodule Huddlz.Admin.Impersonation do
 
     create :start do
       description "Begin viewing huddlz as the given person"
-      accept [:user_id]
+      accept [:user_id, :viewing_jti, :admin_jti]
 
       change relate_actor(:admin)
 
@@ -108,10 +130,22 @@ defmodule Huddlz.Admin.Impersonation do
   attributes do
     uuid_primary_key :id
     create_timestamp :started_at
+    attribute :viewing_jti, :string, sensitive?: true
+    attribute :admin_jti, :string, sensitive?: true
     attribute :ended_at, :utc_datetime_usec
   end
 
   relationships do
+    has_one :viewing_token, Token do
+      source_attribute :viewing_jti
+      destination_attribute :jti
+    end
+
+    has_one :admin_token, Token do
+      source_attribute :admin_jti
+      destination_attribute :jti
+    end
+
     belongs_to :admin, User do
       allow_nil? false
     end
@@ -119,5 +153,14 @@ defmodule Huddlz.Admin.Impersonation do
     belongs_to :user, User do
       allow_nil? false
     end
+  end
+
+  calculations do
+    calculate :credentials_active,
+              :boolean,
+              expr(
+                exists(viewing_token, purpose == "user" and expires_at > now()) and
+                  exists(admin_token, purpose == "user" and expires_at > now())
+              )
   end
 end
