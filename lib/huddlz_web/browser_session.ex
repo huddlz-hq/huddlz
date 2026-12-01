@@ -14,7 +14,11 @@ defmodule HuddlzWeb.BrowserSession do
   def init(opts), do: opts
 
   def call(conn, _opts) do
-    case identity(conn.assigns[:current_user], get_session(conn)) do
+    session = get_session(conn)
+    # The authentication plug removes a dead token before we get the request.
+    session = Map.put_new(session, "user_token", conn.private[:session_token_before_load])
+
+    case identity(conn.assigns[:current_user], session) do
       {:inactive_viewing, token} ->
         :ok = revoke(token)
 
@@ -28,17 +32,39 @@ defmodule HuddlzWeb.BrowserSession do
     end
   end
 
-  def viewing_token(user, %Impersonation{id: id}) do
-    # Session loaders require a stored user token. Its signed purpose excludes
-    # bearer authentication, and the record ID binds it to this viewing.
-    claims = %{"purpose" => @viewing_purpose, "impersonation_id" => id}
-    Jwt.token_for_user(user, claims, domain: Accounts)
+  def start_viewing(admin, user, admin_token) do
+    {:ok, %{"jti" => admin_jti}} = Jwt.peek(admin_token)
+    viewing_jti = Ash.UUID.generate()
+
+    Ash.transact([Impersonation, Token], fn ->
+      with {:ok, record} <-
+             Admin.start_impersonation(
+               user.id,
+               %{viewing_jti: viewing_jti, admin_jti: admin_jti},
+               actor: admin
+             ),
+           claims = %{
+             "purpose" => @viewing_purpose,
+             "impersonation_id" => record.id,
+             "jti" => viewing_jti
+           },
+           {:ok, token, _claims} <- Jwt.token_for_user(user, claims, domain: Accounts) do
+        {record, token}
+      else
+        :error -> {:error, :token_not_issued}
+        {:error, reason} -> {:error, reason}
+      end
+    end)
   end
 
   def resolve(user, session) do
     case identity(user, session) do
-      {:inactive_viewing, _token} -> {nil, nil}
-      resolved -> resolved
+      {:inactive_viewing, token} ->
+        :ok = revoke(token)
+        {nil, nil}
+
+      resolved ->
+        resolved
     end
   end
 
@@ -47,9 +73,9 @@ defmodule HuddlzWeb.BrowserSession do
 
     # AshAuthentication already verified this session token and loaded its user.
     # A viewing credential also requires its own active troubleshooting record.
-    case Jwt.peek(token) do
+    case peek(token) do
       {:ok, %{"purpose" => @viewing_purpose, "impersonation_id" => ^id}} when is_binary(id) ->
-        active_viewing(user, id, token)
+        active_viewing(user, id, token, session["impersonator_token"])
 
       {:ok, %{"purpose" => @viewing_purpose}} ->
         {nil, nil}
@@ -62,7 +88,7 @@ defmodule HuddlzWeb.BrowserSession do
             _ -> nil
           end
 
-        active_viewing(user, id, viewing_token)
+        active_viewing(user, id, viewing_token, session["impersonator_token"])
 
       {:ok, _claims} ->
         {user, nil}
@@ -72,18 +98,79 @@ defmodule HuddlzWeb.BrowserSession do
     end
   end
 
-  defp identity(nil, %{"impersonation_id" => id}) when is_binary(id), do: {:inactive_viewing, nil}
+  defp identity(nil, %{"impersonation_id" => id} = session) when is_binary(id) do
+    # A failed session load cannot supply an actor. This lookup can only
+    # retire an open record whose own credentials have ended.
+    case Ash.get(Impersonation, id, load: [:credentials_active, :admin, :user], authorize?: false) do
+      {:ok, %Impersonation{ended_at: nil, viewing_jti: nil} = legacy} ->
+        bound_credentials?(legacy, session["user_token"], session["impersonator_token"])
+
+      {:ok, %Impersonation{ended_at: nil, credentials_active: false}} ->
+        Impersonation.close_if_open!(id)
+
+      _ ->
+        :ok
+    end
+
+    {:inactive_viewing, nil}
+  end
+
   defp identity(user, _session), do: {user, nil}
 
-  defp active_viewing(user, id, token) do
+  defp active_viewing(user, id, token, admin_token) do
     case Admin.resolve_impersonation_session(id, actor: user) do
       {:ok, %Impersonation{} = record} ->
-        {Ash.Resource.put_metadata(user, :impersonation, record), record}
+        if bound_credentials?(record, token, admin_token) do
+          {Ash.Resource.put_metadata(user, :impersonation, record), record}
+        else
+          {:inactive_viewing, token}
+        end
 
       _ ->
         {:inactive_viewing, token}
     end
   end
+
+  # The resolver checks the stored credentials together with the record and
+  # both accounts. The signed browser session must carry that exact pair.
+  defp bound_credentials?(%Impersonation{viewing_jti: nil} = record, token, admin_token) do
+    user_subject = AshAuthentication.user_to_subject(record.user)
+    admin_subject = AshAuthentication.user_to_subject(record.admin)
+
+    with {:ok, %{"sub" => ^user_subject} = claims} <- peek(token),
+         true <- Map.get(claims, "impersonation_id", record.id) == record.id,
+         {:ok, %{"sub" => ^admin_subject}} <- peek(admin_token) do
+      if legacy_sign_in?(token) and legacy_sign_in?(admin_token) do
+        true
+      else
+        Impersonation.close_if_open!(record.id)
+        false
+      end
+    else
+      _ -> false
+    end
+  end
+
+  defp bound_credentials?(record, token, admin_token) do
+    with {:ok, %{"jti" => viewing_jti}} <- peek(token),
+         {:ok, %{"jti" => admin_jti}} <- peek(admin_token) do
+      viewing_jti == record.viewing_jti and admin_jti == record.admin_jti
+    else
+      _ -> false
+    end
+  end
+
+  defp legacy_sign_in?(token) do
+    with {:ok, %{"jti" => jti}, _} <- Jwt.verify(token, User),
+         {:ok, [_]} <- Tokens.get_token(Token, %{jti: jti, purpose: "user"}) do
+      true
+    else
+      _ -> false
+    end
+  end
+
+  defp peek(token) when is_binary(token), do: Jwt.peek(token)
+  defp peek(_token), do: :error
 
   @doc "End an active viewing before sign-out or reauthentication."
   def finalize_impersonation(conn) do

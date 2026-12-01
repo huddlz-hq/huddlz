@@ -32,7 +32,9 @@ defmodule HuddlPhotosSteps do
           filename: "friends.jpg",
           content_type: "image/jpeg",
           huddl_id: huddl.id
-        }), actor: owner)
+        }),
+        actor: owner
+      )
 
     ExUnit.Callbacks.on_exit(fn ->
       File.rm_rf!("priv/static/uploads/huddl_photos/#{huddl.id}")

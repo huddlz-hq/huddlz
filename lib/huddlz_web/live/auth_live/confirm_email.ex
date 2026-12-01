@@ -10,6 +10,7 @@ defmodule HuddlzWeb.AuthLive.ConfirmEmail do
   """
   use HuddlzWeb, :live_view
 
+  alias AshAuthentication.Jwt
   alias Huddlz.Accounts.Confirmation
 
   on_mount {HuddlzWeb.LiveUserAuth, :app}
@@ -21,8 +22,19 @@ defmodule HuddlzWeb.AuthLive.ConfirmEmail do
      |> assign(:page_title, "Confirm your email")
      |> assign(:body_class, "is-auth")
      |> assign(:token, token)
-     |> assign(:state, Confirmation.link_state(token))}
+     |> assign(:state, confirmation_state(token, socket.assigns))}
   end
+
+  defp confirmation_state(token, %{impersonation: %{user: person}}) do
+    subject = AshAuthentication.user_to_subject(person)
+
+    case Jwt.peek(token) do
+      {:ok, %{"sub" => ^subject}} -> :viewing
+      _ -> Confirmation.link_state(token)
+    end
+  end
+
+  defp confirmation_state(token, _assigns), do: Confirmation.link_state(token)
 
   @impl true
   def render(assigns) do
@@ -51,15 +63,20 @@ defmodule HuddlzWeb.AuthLive.ConfirmEmail do
           <div class="icon-mark">
             <Layouts.auth_state_icon name="warn" />
           </div>
-          <%= if @state == :previous_address do %>
-            <h2>This link was for a previous address</h2>
-            <p>
-              The account has moved on to another email address since this link was sent.
-              Confirm from the email sent to the current address instead.
-            </p>
-          <% else %>
-            <h2>This confirmation link no longer works</h2>
-            <p>It may have expired or already been used. If your email is confirmed, just sign in.</p>
+          <%= cond do %>
+            <% @state == :viewing -> %>
+              <h2>Only the account holder can confirm their email.</h2>
+            <% @state == :previous_address -> %>
+              <h2>This link was for a previous address</h2>
+              <p>
+                The account has moved on to another email address since this link was sent.
+                Confirm from the email sent to the current address instead.
+              </p>
+            <% true -> %>
+              <h2>This confirmation link no longer works</h2>
+              <p>
+                It may have expired or already been used. If your email is confirmed, just sign in.
+              </p>
           <% end %>
           <.link navigate={~p"/sign-in"} class="btn-primary">Sign in</.link>
         </div>

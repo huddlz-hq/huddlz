@@ -32,6 +32,7 @@ defmodule HuddlzWeb.Router do
     plug HuddlzWeb.JoinSourceTag
     plug :load_from_session_unless_loaded
     plug HuddlzWeb.BrowserSession
+    plug :set_viewing_actor
     plug HuddlzWeb.AuthReturnSession
     plug HuddlzWeb.RejectSuspended, :browser
     plug HuddlzWeb.MarkActive
@@ -341,6 +342,15 @@ defmodule HuddlzWeb.Router do
         |> HuddlzWeb.ApiAuth.call(
           HuddlzWeb.ApiAuth.init(resource: Huddlz.Accounts.User, required?: false)
         )
+    end
+  end
+
+  # Browser authentication strategies receive the same viewing restriction as
+  # profile actions. An ordinary reauthentication supplies its own identity.
+  defp set_viewing_actor(conn, _opts) do
+    case conn.assigns[:current_user] do
+      %{__metadata__: %{impersonation: %Huddlz.Admin.Impersonation{}}} -> set_actor(conn, :user)
+      _ -> conn
     end
   end
 

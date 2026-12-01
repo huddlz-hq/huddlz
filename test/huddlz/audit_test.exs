@@ -79,7 +79,7 @@ defmodule Huddlz.AuditTest do
                args: %{"user_id" => recipient.id, "email" => email}
              })
 
-    row = invitation_claim(invitation)
+    row = invitation_version(invitation, :deliver_to_account)
     assert row.automatic?
     assert is_nil(row.actor_id)
     assert row.changes["invitee_id"] == recipient.id
@@ -98,15 +98,15 @@ defmodule Huddlz.AuditTest do
       context: %{paper_trail_metadata: %{impersonation_id: id, impersonator_id: admin.id}}
     )
 
-    row = invitation_claim(invitation)
+    row = invitation_version(invitation, :claim)
     assert row.actor_id == recipient.id
     assert row.impersonation_id == id
     assert row.impersonator_id == admin.id
   end
 
-  defp invitation_claim(invitation) do
+  defp invitation_version(invitation, action) do
     GroupInvitation.Version
-    |> Ash.Query.filter(version_source_id == ^invitation.id and version_action_name == :claim)
+    |> Ash.Query.filter(version_source_id == ^invitation.id and version_action_name == ^action)
     |> Ash.read_one!(authorize?: false)
   end
 

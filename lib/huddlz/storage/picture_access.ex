@@ -84,7 +84,8 @@ defmodule Huddlz.Storage.PictureAccess do
     if match?(
          {:ok, %{user_id: ^id}},
          Communities.get_membership_in_group(group_id, actor: actor)
-       ), do: :private
+       ),
+       do: :private
   end
 
   defp pending_access(_picture, _actor), do: :unavailable

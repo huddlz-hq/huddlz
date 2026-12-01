@@ -7,6 +7,7 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
   alias AshAuthentication.TokenResource.Actions, as: Tokens
   alias Huddlz.Accounts.Token
   alias Huddlz.Admin.Impersonation
+  alias Huddlz.Admin.Impersonation.Expire
   alias HuddlzWeb.ApiCase
 
   setup do
@@ -51,6 +52,124 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
     setup ctx do
       conn = build_conn() |> login(ctx.admin) |> post(~p"/admin/impersonations/#{ctx.target.id}")
       %{conn: conn, id: get_session(conn, :impersonation_id)}
+    end
+
+    for credential <- [:user_token, :impersonator_token] do
+      test "discovering a revoked #{credential} closes only its own viewing", ctx do
+        other =
+          build_conn() |> login(ctx.admin) |> post(~p"/admin/impersonations/#{ctx.target.id}")
+
+        assert :ok = Tokens.revoke(Token, get_session(ctx.conn, unquote(credential)))
+        response = ctx.conn |> recycle() |> get(~p"/help")
+        refute response.assigns.current_user
+        assert Ash.get!(Impersonation, ctx.id, actor: ctx.admin).ended_at
+        assert Tokens.token_revoked?(Token, get_session(ctx.conn, :user_token))
+        assert get(recycle(other), ~p"/help").assigns.current_user.id == ctx.target.id
+      end
+    end
+
+    test "the sweep closes expired and revoked viewings without another visit", ctx do
+      start = fn ->
+        build_conn() |> login(ctx.admin) |> post(~p"/admin/impersonations/#{ctx.target.id}")
+      end
+
+      expired = start.()
+
+      expired_record =
+        Ash.get!(Impersonation, get_session(expired, :impersonation_id), actor: ctx.admin)
+
+      token = Ash.get!(Token, expired_record.viewing_jti, authorize?: false)
+      Ash.Seed.update!(token, %{expires_at: DateTime.add(DateTime.utc_now(), -60, :second)})
+
+      revoked = start.()
+      :ok = Tokens.revoke(Token, get_session(revoked, :impersonator_token))
+      revoked_id = get_session(revoked, :impersonation_id)
+
+      legacy = Huddlz.Admin.start_impersonation!(ctx.target.id, actor: ctx.admin)
+      Ash.Seed.update!(legacy, %{started_at: DateTime.add(DateTime.utc_now(), -365, :day)})
+
+      assert :ok = Expire.perform(%Oban.Job{})
+
+      for id <- [expired_record.id, revoked_id, legacy.id] do
+        assert Ash.get!(Impersonation, id, actor: ctx.admin).ended_at
+      end
+
+      ended_at = Ash.get!(Impersonation, expired_record.id, actor: ctx.admin).ended_at
+      assert :ok = Expire.perform(%Oban.Job{})
+      assert Ash.get!(Impersonation, expired_record.id, actor: ctx.admin).ended_at == ended_at
+      refute Ash.get!(Impersonation, ctx.id, actor: ctx.admin).ended_at
+    end
+
+    test "a connected mount discovers the administrator's dead session", ctx do
+      page = get(recycle(ctx.conn), ~p"/profile")
+      assert :ok = Tokens.revoke(Token, get_session(ctx.conn, :impersonator_token))
+      assert {:error, {:redirect, %{to: path}}} = live(page)
+      assert path =~ "/sign-in"
+      assert Ash.get!(Impersonation, ctx.id, actor: ctx.admin).ended_at
+    end
+
+    for party <- [:admin, :target] do
+      test "a password change by the #{party} ends the viewing", ctx do
+        person = Map.fetch!(ctx, unquote(party))
+
+        Ash.update!(
+          person,
+          %{password: "New password 123!", password_confirmation: "New password 123!"},
+          action: :set_password,
+          actor: person
+        )
+
+        response = ctx.conn |> recycle() |> get(~p"/help")
+        refute response.assigns.current_user
+        assert Ash.get!(Impersonation, ctx.id, actor: ctx.admin).ended_at
+      end
+    end
+
+    test "suspending the viewed account closes the audit record", ctx do
+      Huddlz.Accounts.suspend_user!(ctx.target, "Under review", actor: ctx.admin)
+      response = ctx.conn |> recycle() |> get(~p"/help")
+      refute response.assigns.current_user
+      assert Ash.get!(Impersonation, ctx.id, actor: ctx.admin).ended_at
+    end
+
+    test "older browser viewings close when their saved sign-in is revoked", ctx do
+      for bound? <- [false, true] do
+        record = Huddlz.Admin.start_impersonation!(ctx.target.id, actor: ctx.admin)
+
+        claims =
+          if bound?,
+            do: %{"purpose" => "impersonation", "impersonation_id" => record.id},
+            else: %{}
+
+        {:ok, token, _} = AshAuthentication.Jwt.token_for_user(ctx.target, claims)
+        admin = build_conn() |> login(ctx.admin)
+        saved = get_session(admin, :user_token)
+
+        browser =
+          admin
+          |> put_session(:impersonation_id, record.id)
+          |> put_session(:impersonator_token, saved)
+          |> put_session(:user_token, token)
+
+        active = get(browser, ~p"/help")
+        assert active.assigns.current_user.id == ctx.target.id
+
+        :ok = Tokens.revoke(Token, saved)
+        refute get(recycle(active), ~p"/help").assigns.current_user
+        assert Ash.get!(Impersonation, record.id, actor: ctx.admin).ended_at
+      end
+    end
+
+    test "demotion closes the viewing and revokes its token on a fresh request", ctx do
+      token = get_session(ctx.conn, :user_token)
+      reviewer = generate(user(role: :admin))
+      Huddlz.Accounts.update_role!(ctx.admin, :user, actor: reviewer)
+
+      response = ctx.conn |> recycle() |> get(~p"/help")
+      refute response.assigns.current_user
+      refute get_session(response, :impersonator_token)
+      assert Tokens.token_revoked?(Token, token)
+      assert Ash.get!(Impersonation, ctx.id, actor: reviewer).ended_at
     end
 
     test "is nobody's sign-in on the next request", ctx do

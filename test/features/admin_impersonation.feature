@@ -120,3 +120,26 @@ Feature: Administrators troubleshoot as a user instead of editing as one
     Then I am asked to sign in
     When I visit "/agenda"
     Then I am asked to sign in
+
+  @viewing_personal_actions
+  Scenario: Reports and blocks belong to the person viewing their own account
+    Given I am viewing huddlz as "member554@example.com"
+    When I visit "/groups/impersonation-portland-elixir"
+    Then I should see "Only the account holder can report or block people."
+    And I should not see "Report account"
+
+  @viewing_credentials
+  Scenario: A member's sign-in settings belong to them
+    Given I am viewing huddlz as "member554@example.com"
+    When I visit "/profile"
+    Then I should see "Only the account holder can change sign-in settings."
+    And I should not see "Set password"
+    And I should not see "Change email"
+
+  @viewing_demotion
+  Scenario: Losing administrator access ends a viewing on the open page
+    Given I am viewing huddlz as "member554@example.com"
+    And I visit "/profile"
+    When the admin "other554@example.com" updates "admin554@example.com" to role "user"
+    Then the page I have open says "Sign in"
+    And the record shows "admin554@example.com" viewed as "member554@example.com" and stopped
