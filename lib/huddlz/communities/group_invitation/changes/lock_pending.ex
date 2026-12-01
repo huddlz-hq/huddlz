@@ -26,7 +26,7 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.LockPending do
       |> Ash.read_one!(authorize?: false)
 
     if valid_transition?(invitation, expiration) do
-      changeset
+      %{changeset | data: invitation}
     else
       Ash.Changeset.add_error(
         changeset,
