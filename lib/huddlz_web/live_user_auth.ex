@@ -7,6 +7,7 @@ defmodule HuddlzWeb.LiveUserAuth do
   use HuddlzWeb, :verified_routes
 
   alias AshAuthentication.Phoenix.LiveSession
+  alias Huddlz.Accounts.AccessEvents
   alias Huddlz.Accounts.ActiveDays
   alias Huddlz.Accounts.Checks.ConfirmedActor
   alias Huddlz.Accounts.ConfirmationDestination
@@ -91,13 +92,19 @@ defmodule HuddlzWeb.LiveUserAuth do
   # lives on the User resource (`User.admin?/1` + the `:is_admin` calculation),
   # so this hook stays in sync with the policy bypass that uses the same role
   # check on every Ash action.
+  #
+  # Those policies read the role off the actor they are handed, and an open
+  # page hands them the account it loaded when it mounted. So once mounted,
+  # the page asks the database again before each thing an administrator does.
   def on_mount(:admin_required, params, _session, socket) do
     case socket.assigns[:current_user] do
       nil ->
         {:halt, redirect_to_sign_in(socket, params)}
 
       user ->
-        authorize_admin(user, socket)
+        if User.admin?(user),
+          do: {:cont, guard_admin(socket)},
+          else: {:halt, refuse_admin(socket)}
     end
   end
 
@@ -113,8 +120,19 @@ defmodule HuddlzWeb.LiveUserAuth do
   # Also loads the user details the sidebar reads (profile picture URL, home
   # location) plus the groups the user organizes, which appear as `sb-org-row`
   # entries in the sidebar.
-  def on_mount(:app, _params, session, socket) do
-    reject_suspended(socket, fn -> mount_app(session, socket) end)
+  def on_mount(:app, params, session, socket) do
+    reject_suspended(socket, fn -> mount_app(params, session, socket) end)
+  end
+
+  # `:browser_identity` and then `:app`, for a route that can take only one
+  # hook from this module.
+  # A signed-out visitor gets the first step alone, as this route always
+  # gave them: there is no access to follow, and `:app` would restyle the page.
+  def on_mount(:identified_app, params, session, socket) do
+    case assign_impersonation(socket, session) do
+      %{assigns: %{current_user: %User{}}} = socket -> on_mount(:app, params, session, socket)
+      socket -> {:cont, socket}
+    end
   end
 
   defp redirect_to_sign_in(socket, params) do
@@ -122,26 +140,40 @@ defmodule HuddlzWeb.LiveUserAuth do
     Phoenix.LiveView.redirect(socket, to: AuthReturnTo.path(~p"/sign-in", return_to))
   end
 
-  defp mount_app(session, socket) do
+  # Listening comes first, and what was loaded is checked once the page is
+  # listening: the account was read from the session a moment before, and a
+  # change that committed in between would otherwise never be heard.
+  defp mount_app(params, session, socket) do
+    socket = watch_for_access_change(socket)
+
+    case as_it_stands(socket, session) do
+      {:ok, socket} ->
+        reject_suspended(socket, fn -> {:cont, load_app(session, socket)} end)
+
+      :session_ended ->
+        to = AuthReturnTo.for_live_view(socket, params) || ~p"/"
+        {:halt, Phoenix.LiveView.redirect(socket, to: to)}
+    end
+  end
+
+  defp load_app(session, socket) do
     body_class = if socket.assigns[:current_user], do: "", else: "is-signed-out"
 
-    socket =
-      socket
-      |> maybe_load_user_details()
-      |> note_hidden_reminder(session)
-      |> mark_active()
-      |> assign(:body_class, body_class)
-      |> assign_new(:sidebar_owned_groups, fn -> load_sidebar_owned_groups(socket) end)
-      |> assign_new(:unread_notification_count, fn -> load_unread_notification_count(socket) end)
-      |> subscribe_to_organizer_access_changes()
-      |> maybe_subscribe_to_unread_count()
-      |> maybe_attach_theme_menu()
-      |> watch_for_suspension()
-      |> Phoenix.LiveView.attach_hook(:auth_return_to, :handle_params, fn _params, uri, socket ->
-        {:cont, assign(socket, :auth_return_to, AuthReturnTo.from_uri(uri))}
-      end)
-
-    {:cont, socket}
+    socket
+    |> listen_for_access_change()
+    |> maybe_load_user_details()
+    |> note_hidden_reminder(session)
+    |> mark_active()
+    |> assign(:body_class, body_class)
+    |> assign_new(:sidebar_owned_groups, fn -> load_sidebar_owned_groups(socket) end)
+    |> assign_new(:unread_notification_count, fn -> load_unread_notification_count(socket) end)
+    |> subscribe_to_organizer_access_changes()
+    |> maybe_subscribe_to_unread_count()
+    |> maybe_attach_theme_menu()
+    |> watch_for_suspension()
+    |> Phoenix.LiveView.attach_hook(:auth_return_to, :handle_params, fn _params, uri, socket ->
+      {:cont, assign(socket, :auth_return_to, AuthReturnTo.from_uri(uri))}
+    end)
   end
 
   # A token identifies an account; it does not freeze its standing. A page
@@ -157,8 +189,6 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp watch_for_suspension(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
     if Phoenix.LiveView.connected?(socket) do
-      :ok = SuspensionEvents.subscribe(user_id)
-
       Phoenix.LiveView.attach_hook(socket, :account_suspended, :handle_info, fn
         {:account_suspended, ^user_id}, socket ->
           {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/account-suspended?signed_out=1")}
@@ -172,6 +202,105 @@ defmodule HuddlzWeb.LiveUserAuth do
   end
 
   defp watch_for_suspension(socket), do: socket
+
+  # A page authorizes as it mounts. When the person's access changes while it
+  # is open, the page visits itself again: a fresh mount verifies the session,
+  # reloads the account and lets the page's own rules decide. Someone still
+  # allowed stays where they were; anyone else lands where a new visit would.
+  #
+  # The page is sent there from here, at once, whatever the browser does. An
+  # address reaches the server without its fragment, so the browser is told a
+  # visit is coming and keeps the fragment and keyboard focus itself
+  # (`assets/js/page_revisit.mjs`).
+  defp watch_for_access_change(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
+    if Phoenix.LiveView.connected?(socket) do
+      :ok = AccessEvents.subscribe(user_id)
+      # A suspension is heard the same way, and checked the same way after.
+      :ok = SuspensionEvents.subscribe(user_id)
+    end
+
+    socket
+  end
+
+  defp watch_for_access_change(socket), do: socket
+
+  defp listen_for_access_change(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
+    if Phoenix.LiveView.connected?(socket) do
+      Phoenix.LiveView.attach_hook(socket, :access_changed, :handle_info, fn
+        {:access_changed, ^user_id}, socket ->
+          to = socket.assigns[:auth_return_to] || ~p"/"
+
+          {:halt,
+           socket
+           |> Phoenix.LiveView.push_event("revisit", %{})
+           |> Phoenix.LiveView.push_navigate(to: to, replace: true)}
+
+        _message, socket ->
+          {:cont, socket}
+      end)
+    else
+      socket
+    end
+  end
+
+  defp listen_for_access_change(socket), do: socket
+
+  # The account as it stands once the page is listening. A session whose
+  # token no longer verifies (a new password, or a sign-out everywhere) has
+  # ended, and the page is sent to its own address for a fresh request to
+  # decide. Otherwise the mount carries on, in place, with the role and
+  # standing the database has now: whatever comes after decides on those, and
+  # the page keeps its address, fragment included.
+  defp as_it_stands(%{assigns: %{current_user: %User{id: id} = loaded}} = socket, session) do
+    if Phoenix.LiveView.connected?(socket) do
+      with {:ok, _claims, _resource} <- verify(session["user_token"]),
+           {:ok, %User{} = now} <- Ash.get(User, id, authorize?: false) do
+        {:ok, assign(socket, :current_user, with_standing(loaded, now))}
+      else
+        _ended -> :session_ended
+      end
+    else
+      {:ok, socket}
+    end
+  end
+
+  defp as_it_stands(socket, _session), do: {:ok, socket}
+
+  defp with_standing(%User{} = loaded, %User{} = now) do
+    %{
+      loaded
+      | role: now.role,
+        suspended_at: now.suspended_at,
+        suspension_reason: now.suspension_reason,
+        suspended_by_id: now.suspended_by_id
+    }
+  end
+
+  defp verify(token) when is_binary(token), do: AshAuthentication.Jwt.verify(token, User)
+  defp verify(_token), do: :error
+
+  # Only an open page can outlive the role it mounted with; the first render
+  # has just read the account.
+  defp guard_admin(socket) do
+    if Phoenix.LiveView.connected?(socket) do
+      socket
+      |> Phoenix.LiveView.attach_hook(:admin_guard, :handle_event, fn _event, _params, socket ->
+        require_current_admin(socket)
+      end)
+      |> Phoenix.LiveView.attach_hook(:admin_guard, :handle_params, fn _params, _uri, socket ->
+        require_current_admin(socket)
+      end)
+    else
+      socket
+    end
+  end
+
+  defp require_current_admin(%{assigns: %{current_user: %User{id: id}}} = socket) do
+    case Ash.get(User, id, authorize?: false) do
+      {:ok, %User{role: :admin}} -> {:cont, socket}
+      _ -> {:halt, refuse_admin(socket)}
+    end
+  end
 
   # UI recovery for stale pages. Resource policies independently enforce the
   # same requirement for every caller, including requests without a browser.
@@ -308,15 +437,10 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp maybe_load_user_details(socket), do: socket
 
-  defp authorize_admin(user, socket) do
-    if User.admin?(user) do
-      {:cont, socket}
-    else
-      {:halt,
-       socket
-       |> Phoenix.LiveView.put_flash(:error, "You don't have access to the admin area.")
-       |> Phoenix.LiveView.redirect(to: ~p"/agenda")}
-    end
+  defp refuse_admin(socket) do
+    socket
+    |> Phoenix.LiveView.put_flash(:error, "You don't have access to the admin area.")
+    |> Phoenix.LiveView.redirect(to: ~p"/agenda")
   end
 
   def refresh_sidebar_groups(socket) do

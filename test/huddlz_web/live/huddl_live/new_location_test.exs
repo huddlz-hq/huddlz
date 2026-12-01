@@ -360,7 +360,11 @@ defmodule HuddlzWeb.HuddlLive.NewLocationTest do
     test "a reconnect does not put back an address the person may no longer read", context do
       {view, token} = open_form(context, false)
 
-      Huddlz.Communities.change_member_role!(context.membership, :member, actor: context.owner)
+      # Recovery can arrive before the new access notification.
+      Huddlz.Communities.change_member_role!(context.membership, :member,
+        actor: context.owner,
+        return_notifications?: true
+      )
 
       recover(view, token, context.address)
 

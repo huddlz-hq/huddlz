@@ -47,5 +47,4 @@ Feature: A copy that can no longer be made
   Scenario: Losing the organizer role sends me back to the group
     Given I opened a copy of an online huddl as one of its group's organizers
     When I lose my organizer role
-    And I type one more character into the title
     Then I am told I cannot create huddlz for the group

@@ -73,6 +73,15 @@ defmodule CopyHuddlSteps do
     context
   end
 
+  step "my organizer role changes before the scheduling page hears about it", context do
+    Communities.change_member_role!(context.membership, :member,
+      actor: context.owner,
+      return_notifications?: true
+    )
+
+    context
+  end
+
   step "that huddl is deleted", context do
     Ash.destroy!(context.source, authorize?: false)
     context
@@ -117,7 +126,8 @@ defmodule CopyHuddlSteps do
 
   step "I am told I cannot create huddlz for the group", context do
     assert_has(context.session, "*",
-      text: "You don't have permission to create huddlz for this group"
+      text: "You don't have permission to create huddlz for this group",
+      timeout: 1_000
     )
 
     context
