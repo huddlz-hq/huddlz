@@ -126,6 +126,46 @@ defmodule SeriesMembershipSteps do
     context
   end
 
+  step "an attendee is going to my {string} one-off", %{args: [kind]} = context do
+    if kind == "detached" do
+      Ash.Seed.update!(context.my_huddl, %{huddl_template_id: context.series_template_id})
+    end
+
+    attendee = generate(user())
+    Communities.rsvp_huddl!(context.my_huddl, actor: attendee)
+    Oban.drain_queue(queue: :notifications)
+    flush_emails()
+    Map.put(context, :attendee, attendee)
+  end
+
+  step "I rename my huddl through the API requesting the whole series {string}",
+       %{args: [schedule]} = context do
+    attrs = %{"edit_type" => "all", "title" => "Lunch on Friday"}
+
+    attrs =
+      if schedule == "with a schedule" do
+        Map.merge(attrs, %{
+          "frequency" => "weekly",
+          "repeat_until" => Date.to_iso8601(Date.add(eastern_today(), 14))
+        })
+      else
+        attrs
+      end
+
+    assert %{"data" => %{"attributes" => %{"title" => "Lunch on Friday"}}} =
+             context.conn |> update("JSON:API", context.my_huddl.id, attrs) |> json_response(200)
+
+    context
+  end
+
+  step "its attendee receives exactly one ordinary update for the renamed huddl", context do
+    Oban.drain_queue(queue: :notifications)
+    assert [email] = flush_emails()
+    assert email.subject == "Updated: Lunch on Friday"
+    assert email.to == [{"", to_string(context.attendee.email)}]
+    context
+  end
+
   # The series as the people going to it see it: its schedule, and each of
   # its huddlz with its title, times and whether it is still on.
   defp series_snapshot(template_id) do
@@ -133,7 +173,7 @@ defmodule SeriesMembershipSteps do
 
     huddlz =
       Huddl
-      |> Ash.Query.filter(huddl_template_id == ^template_id)
+      |> Ash.Query.filter(huddl_template_id == ^template_id and group_id == ^template.group_id)
       |> Ash.Query.sort(starts_at: :asc)
       |> Ash.read!(authorize?: false)
       |> Enum.map(&Map.take(&1, [:id, :group_id, :title, :starts_at, :ends_at, :cancelled_at]))

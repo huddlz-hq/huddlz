@@ -449,6 +449,16 @@ defmodule Huddlz.Communities.Huddl do
 
       require_atomic? false
 
+      change fn changeset, _context ->
+        if Ash.load!(changeset.data, :in_series, authorize?: false).in_series do
+          changeset
+        else
+          Ash.Changeset.set_argument(changeset, :edit_type, "instance")
+        end
+      end do
+        where argument_equals(:edit_type, "all")
+      end
+
       validate present(:frequency) do
         where argument_equals(:edit_type, "all")
         message "is required when editing the whole series"

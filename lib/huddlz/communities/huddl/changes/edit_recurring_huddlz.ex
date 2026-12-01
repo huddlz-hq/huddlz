@@ -38,8 +38,8 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
 
     case huddl.huddl_template do
       nil ->
-        # Not part of a series; nothing to reconcile.
-        {:ok, huddl}
+        # Membership can change between form validation and the accepted update.
+        NotifyMeaningfulUpdate.notify_one(changeset, huddl, changed_fields)
 
       huddl_template ->
         changed_fields =

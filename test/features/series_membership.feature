@@ -28,3 +28,17 @@ Feature: A recurring series stays with its group
       | api      |
       | JSON:API |
       | GraphQL  |
+
+  @one_off_update
+  Scenario Outline: A whole-series request for a one-off updates its attendees once
+    Given a group has a weekly series that people are going to
+    And I organize a different group with a huddl of my own
+    And an attendee is going to my "<kind>" one-off
+    When I rename my huddl through the API requesting the whole series "<schedule>"
+    Then its attendee receives exactly one ordinary update for the renamed huddl
+    And the other group's series is exactly as it was
+
+    Examples:
+      | kind     | schedule           |
+      | ordinary | with a schedule    |
+      | detached | without a schedule |
