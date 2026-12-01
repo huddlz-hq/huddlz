@@ -345,6 +345,7 @@ defmodule StructuredDataSteps do
   end
 
   defp sitemap_body do
+    Huddlz.DataCase.lock_sitemap_refresh()
     assert {:ok, :ok} = Huddlz.Sitemaps.refresh()
     conn = build_conn() |> get("/sitemap.xml")
 

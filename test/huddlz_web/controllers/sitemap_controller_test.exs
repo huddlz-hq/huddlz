@@ -6,6 +6,10 @@ defmodule HuddlzWeb.SitemapControllerTest do
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Sitemaps
 
+  setup do
+    Huddlz.DataCase.lock_sitemap_refresh()
+  end
+
   test "robots advertises the configured sitemap and the scheduler refreshes it" do
     conn = get(build_conn(), "/robots.txt")
     assert response(conn, 200) =~ "Sitemap: #{HuddlzWeb.Endpoint.url()}/sitemap.xml"

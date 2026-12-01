@@ -49,6 +49,13 @@ defmodule Huddlz.DataCase do
     on_exit(fn -> Sandbox.stop_owner(pid) end)
   end
 
+  @doc "Wait for the sitemap refresh lock on the current sandbox transaction."
+  def lock_sitemap_refresh do
+    # A previous sandbox owner can stop before PostgreSQL finishes its rollback.
+    Huddlz.Repo.query!("SELECT pg_advisory_xact_lock(258, 1)", [], timeout: 5_000)
+    :ok
+  end
+
   @doc """
   A helper that transforms changeset errors into a map of messages.
 
