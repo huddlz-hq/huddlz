@@ -99,8 +99,36 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
           |> get("/api/json/huddlz?date_filter=all&" <> Query.encode(params))
           |> json_response(400)
 
-        assert [_ | _] = response["errors"], field
+        assert [%{"code" => code, "source" => %{"parameter" => "filter"}}] = response["errors"],
+               field
+
+        assert code in ["invalid_filter_reference", "no_such_field"], field
         refute Map.has_key?(response, "data")
+      end
+    end
+
+    test "answer a filter on a picture link with a filter error, not a server error", %{
+      conn: conn,
+      member: member
+    } do
+      routes = [
+        {"/api/json/huddlz?date_filter=all&", "image_url"},
+        {"/api/json/groups?", "image_url"},
+        {"/api/json/huddl_attendees/mine?", "picture_url"}
+      ]
+
+      for {route, field} <- routes do
+        params = %{"filter" => %{field => %{"is_nil" => "false"}}}
+
+        response =
+          conn
+          |> authenticated_conn(member)
+          |> get(route <> Query.encode(params))
+          |> json_response(400)
+
+        assert [%{"code" => "invalid_filter_reference", "source" => %{"parameter" => "filter"}}] =
+                 response["errors"],
+               route
       end
     end
 
@@ -213,16 +241,16 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
       end
     end
 
-    test "a public calculation the database cannot order is declared unsortable" do
+    test "a public calculation the database cannot compute is declared unsortable and unfilterable" do
       for resource <- resources(),
           AshJsonApi.Resource in Spark.extensions(resource),
           %{calculation: {module, _opts}} = calculation <-
             Ash.Resource.Info.public_calculations(resource),
           not function_exported?(module, :expression, 2) do
-        refute calculation.sortable?, """
+        refute calculation.sortable? or calculation.filterable?, """
         #{inspect(resource)}.#{calculation.name} is calculated in Elixir, so the database
-        cannot order by it, and JSON:API answers a sort on it with a server error.
-        Declare the calculation `sortable? false`.
+        cannot order or filter by it, and JSON:API answers either with a server error.
+        Declare the calculation `sortable? false` and `filterable? false`.
         """
       end
     end

@@ -1416,6 +1416,7 @@ defmodule Huddlz.Communities.Huddl do
     calculate :image_url, :string do
       public? true
       sortable? false
+      filterable? false
 
       description "Absolute artwork URL using the huddl image, then group image; null without artwork"
 
