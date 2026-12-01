@@ -184,4 +184,69 @@ defmodule HuddlzWeb.HuddlLive.NewLocationTest do
       assert locations == []
     end
   end
+
+  describe "add new address while copying a huddl" do
+    setup %{conn: conn} do
+      owner = generate(user(role: :user))
+      group = generate(group(is_public: true, owner_id: owner.id, actor: owner))
+      source = generate(huddl(title: "Hands-on with Ash", group_id: group.id, actor: owner))
+      other = generate(huddl(title: "LiveView patterns", group_id: group.id, actor: owner))
+      copy_path = ~p"/groups/#{group.slug}/huddlz/new?copy=#{source.id}"
+      {:ok, view, _html} = conn |> login(owner) |> live(copy_path)
+
+      %{
+        owner: owner,
+        group: group,
+        source: source,
+        other: other,
+        view: view,
+        copy_path: copy_path
+      }
+    end
+
+    # A page mounted again from any of these addresses, as after a reconnect,
+    # asks for the same copy again.
+    test "cancelling keeps the copied huddl in the page's address", context do
+      %{view: view, group: group, source: source, copy_path: copy_path} = context
+
+      view |> element("a", "Add new address") |> render_click()
+      assert_patch(view, ~p"/groups/#{group.slug}/huddlz/new/locations/new?copy=#{source.id}")
+
+      view |> element("#new-location-modal a", "Cancel") |> render_click()
+      assert_patch(view, copy_path)
+      assert has_element?(view, "h2", "Copied from “Hands-on with Ash”")
+    end
+
+    test "saving an address keeps the copied huddl in the page's address", context do
+      %{view: view, copy_path: copy_path} = context
+
+      view |> element("a", "Add new address") |> render_click()
+
+      select_location(view,
+        id: "modal-address-autocomplete",
+        display_text: "500 E Cesar Chavez St, Austin, TX",
+        main_text: "Convention Center"
+      )
+
+      view |> element("#new-location-form") |> render_submit()
+
+      assert_patch(view, copy_path)
+      assert has_element?(view, "h2", "Copied from “Hands-on with Ash”")
+      assert has_element?(view, "[data-testid='saved-location-display']", "Convention Center")
+    end
+
+    test "an address naming another huddl does not switch an open copy", context do
+      %{view: view, group: group, source: source, other: other} = context
+      other_path = ~p"/groups/#{group.slug}/huddlz/new?copy=#{other.id}"
+
+      html = render_patch(view, other_path)
+      assert_patch(view, other_path)
+
+      assert html =~ "Copied from “Hands-on with Ash”"
+      refute html =~ "LiveView patterns"
+
+      view |> element("a", "Add new address") |> render_click()
+      assert_patch(view, ~p"/groups/#{group.slug}/huddlz/new/locations/new?copy=#{source.id}")
+    end
+  end
 end

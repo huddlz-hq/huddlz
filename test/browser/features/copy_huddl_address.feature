@@ -1,0 +1,32 @@
+@copy_address_browser
+Feature: Adding an address while copying a huddl
+  As an organizer copying a huddl
+  I want the copy to survive a trip through the new address sheet
+  So that a dropped connection does not cost me what I typed
+
+  Scenario: Cancelling a new address and reconnecting keeps the copy
+    Given I opened a copy of an in-person huddl as one of its group's organizers
+    When I retitle the copy "Pairing, round two"
+    And I start adding a new address and cancel
+    And my browser loses its connection
+    And my browser reconnects
+    Then the form is still a copy titled "Pairing, round two"
+
+  Scenario: Saving a new address and reconnecting keeps the copy and the address
+    Given I opened a copy of an in-person huddl as one of its group's organizers
+    When I retitle the copy "Pairing, round two"
+    And I add a new address in Saint Augustine
+    Then the copy meets in Saint Augustine
+    When my browser loses its connection
+    And my browser reconnects
+    Then the form is still a copy titled "Pairing, round two"
+
+  Scenario: The huddl is deleted while a new address is being added
+    Given I opened a copy of an in-person huddl as one of its group's organizers
+    When I retitle the copy "Pairing, round two"
+    And I start adding a new address
+    And that huddl is deleted
+    And my browser loses its connection
+    And my browser reconnects
+    Then the form is no longer a copy
+    And no field of the form holds anything from that huddl

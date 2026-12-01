@@ -189,7 +189,7 @@ defmodule HuddlzWeb.HuddlLive.New do
       socket
       |> assign(:leaving?, true)
       |> put_flash(:error, "That huddl can no longer be copied.")
-      |> push_navigate(to: new_huddl_path(socket), replace: true)
+      |> push_navigate(to: ~p"/groups/#{socket.assigns.group.slug}/huddlz/new", replace: true)
     end
   end
 
@@ -307,7 +307,7 @@ defmodule HuddlzWeb.HuddlLive.New do
           show_virtual_link={@show_virtual_link}
           group_locations={@group_locations}
           selected_location={@selected_location}
-          new_location_path={~p"/groups/#{@group.slug}/huddlz/new/locations/new"}
+          new_location_path={new_location_path(assigns)}
         />
 
         <.capacity_panel form={@form} is_public={@group.is_public} />
@@ -341,7 +341,7 @@ defmodule HuddlzWeb.HuddlLive.New do
         group={@group}
         actor={@current_user}
         live_action={@live_action}
-        cancel_path={~p"/groups/#{@group.slug}/huddlz/new"}
+        cancel_path={new_huddl_path(assigns)}
       />
     </Layouts.app>
     """
@@ -469,7 +469,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
     case settle_copy(socket, apply_saved_location_to_form(socket, location)) do
       %{assigns: %{leaving?: true}} = leaving -> {:noreply, leaving}
-      kept -> {:noreply, push_patch(kept, to: new_huddl_path(kept))}
+      kept -> {:noreply, push_patch(kept, to: new_huddl_path(kept.assigns))}
     end
   end
 
@@ -583,7 +583,17 @@ defmodule HuddlzWeb.HuddlLive.New do
     end
   end
 
-  defp new_huddl_path(socket) do
-    ~p"/groups/#{socket.assigns.group.slug}/huddlz/new"
-  end
+  # The form's address and the address sheet's. An open copy keeps naming its
+  # huddl in both, so a page mounted again from either, as after a reconnect,
+  # asks for the same copy again and gets it only if it is still allowed.
+  # Only the huddl this page already copies is ever written here; what an
+  # address names once the form is open is ignored.
+  defp new_huddl_path(%{group: group, copy_source: source}),
+    do: ~p"/groups/#{group.slug}/huddlz/new?#{copy_query(source)}"
+
+  defp new_location_path(%{group: group, copy_source: source}),
+    do: ~p"/groups/#{group.slug}/huddlz/new/locations/new?#{copy_query(source)}"
+
+  defp copy_query(nil), do: []
+  defp copy_query(%Huddl{id: id}), do: [copy: id]
 end

@@ -4,6 +4,7 @@ defmodule BrowserCopyHuddlSteps do
   import ExUnit.Assertions
   import Huddlz.Generator
   import Huddlz.Test.BrowserHelpers
+  import Huddlz.Test.MoxHelpers
   import PhoenixTest
   import PhoenixTest.Playwright, only: [evaluate: 3, press: 3, type: 3]
 
@@ -61,6 +62,98 @@ defmodule BrowserCopyHuddlSteps do
     Map.merge(context, %{conn: conn, owner: owner, membership: membership, source: huddl})
   end
 
+  step "I opened a copy of an in-person huddl as one of its group's organizers", context do
+    owner = generate(user(role: :user))
+    group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
+    organizer = generate(user(role: :user))
+
+    generate(
+      group_member(group_id: group.id, user_id: organizer.id, role: "organizer", actor: owner)
+    )
+
+    huddl =
+      generate(
+        huddl(
+          title: "Remote pairing hour",
+          description: "Bring whatever you are stuck on and pair with someone on it.",
+          group_id: group.id,
+          actor: owner
+        )
+      )
+
+    stub_places_autocomplete(%{"saint" => [:saint_augustine]})
+    stub_place_details(:defaults)
+
+    conn =
+      context.conn
+      |> sign_in(organizer)
+      |> visit("/groups/#{group.slug}/huddlz/new?copy=#{huddl.id}")
+      |> assert_has(".phx-connected")
+      |> assert_has("h2", text: "Copied from")
+      |> assert_has("input", label: "Title", value: huddl.title)
+
+    Map.merge(context, %{conn: conn, owner: owner, source: huddl})
+  end
+
+  step "I retitle the copy {string}", %{args: [title]} = context do
+    Map.update!(context, :conn, &fill_in(&1, "Title", with: title))
+  end
+
+  step "I start adding a new address", context do
+    conn =
+      context.conn
+      |> click_link("Add new address")
+      |> assert_has("#new-location-form")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "I start adding a new address and cancel", context do
+    conn =
+      context.conn
+      |> click_link("Add new address")
+      |> assert_has("#new-location-form")
+      |> within("#new-location-form", &click_link(&1, "Cancel"))
+      |> refute_has("#new-location-form")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "I add a new address in Saint Augustine", context do
+    conn =
+      context.conn
+      |> click_link("Add new address")
+      |> fill_in("Search for an address", with: "saint")
+      |> assert_has("[role='option']")
+      |> press("#modal-address-autocomplete-input", "ArrowDown")
+      |> assert_has("#modal-address-autocomplete[data-has-highlight='true']")
+      |> press("#modal-address-autocomplete-input", "Enter")
+      |> assert_has("#new-location-form button[type=submit]:not([disabled])")
+      |> press("#new-location-form button[type=submit]", "Enter")
+      |> refute_has("#new-location-form")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "the copy meets in Saint Augustine", context do
+    Map.update!(
+      context,
+      :conn,
+      &assert_has(&1, "[data-testid='saved-location-display']", text: "Saint Augustine")
+    )
+  end
+
+  step "the form is still a copy titled {string}", %{args: [title]} = context do
+    conn = assert_has(context.conn, "h2", text: "Copied from")
+
+    assert_browser(conn, """
+    document.querySelector('form[phx-submit="save"]').elements['form[title]'].value ===
+      #{Jason.encode!(title)}
+    """)
+
+    context
+  end
+
   step "I lose my organizer role", context do
     Communities.change_member_role!(context.membership, :member, actor: context.owner)
     context
@@ -112,15 +205,19 @@ defmodule BrowserCopyHuddlSteps do
     Map.put(context, :conn, conn)
   end
 
+  # The page shows itself as connected only once LiveView has mounted it
+  # again, so both steps wait on the page, not on the socket.
+  @connected "document.querySelector('[data-phx-main]').classList.contains('phx-connected')"
+
   step "my browser loses its connection", context do
     evaluate(context.conn, "window.liveSocket.disconnect()", fn _ -> :ok end)
-    assert_browser(context.conn, "!window.liveSocket.isConnected()")
+    assert_browser(context.conn, "!#{@connected}")
     context
   end
 
   step "my browser reconnects", context do
     evaluate(context.conn, "window.liveSocket.connect()", fn _ -> :ok end)
-    assert_browser(context.conn, "window.liveSocket.isConnected()")
+    assert_browser(context.conn, @connected)
     context
   end
 
@@ -162,11 +259,12 @@ defmodule BrowserCopyHuddlSteps do
 
   step "no field of the form holds anything from that huddl", context do
     %{title: title, description: description, virtual_link: link} = context.source
+    copied = Enum.reject([title, description, link], &is_nil/1)
 
     assert_browser(context.conn, """
     (() => {
       const form = document.querySelector('form[phx-submit="save"]');
-      const copied = #{Jason.encode!([title, description, link])};
+      const copied = #{Jason.encode!(copied)};
       return !document.getElementById('copy-notice') &&
         form.elements['form[title]'].value === '' &&
         [...form.elements].every(field =>
