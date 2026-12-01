@@ -41,3 +41,16 @@ Feature: Adding an address while copying a huddl
     And the owner removes that address as my form reopens
     And my browser reconnects
     Then I must choose a physical location again
+
+  @unfinished_address_recovery
+  Scenario: Reconnecting while writing a new address keeps my words
+    Given I opened a copy of an in-person huddl as one of its group's organizers
+    When I retitle the copy "Pairing, round two"
+    And I choose Saint Augustine for a new address
+    And I name it "Courtyard" with directions "Meet at the east gate"
+    And my browser loses its connection
+    And my browser reconnects
+    Then the address sheet still has my name and directions
+    And I must choose the place again before I can save the address
+    When I cancel the new address
+    Then the form is still a copy titled "Pairing, round two"

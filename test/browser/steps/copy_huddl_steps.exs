@@ -245,20 +245,60 @@ defmodule BrowserCopyHuddlSteps do
     Map.put(context, :conn, conn)
   end
 
+  step "I choose Saint Augustine for a new address", context do
+    Map.update!(context, :conn, &choose_saint_augustine/1)
+  end
+
   step "I add a new address in Saint Augustine", context do
     conn =
       context.conn
-      |> click_link("Add new address")
-      |> fill_in("Search for an address", with: "saint")
-      |> assert_has("[role='option']")
-      |> press("#modal-address-autocomplete-input", "ArrowDown")
-      |> assert_has("#modal-address-autocomplete[data-has-highlight='true']")
-      |> press("#modal-address-autocomplete-input", "Enter")
-      |> assert_has("#new-location-form button[type=submit]:not([disabled])")
+      |> choose_saint_augustine()
       |> press("#new-location-form button[type=submit]", "Enter")
       |> refute_has("#new-location-form")
 
     Map.put(context, :conn, conn)
+  end
+
+  defp choose_saint_augustine(conn) do
+    conn
+    |> click_link("Add new address")
+    |> fill_in("Search for an address", with: "saint")
+    |> assert_has("[role='option']")
+    |> press("#modal-address-autocomplete-input", "ArrowDown")
+    |> assert_has("#modal-address-autocomplete[data-has-highlight='true']")
+    |> press("#modal-address-autocomplete-input", "Enter")
+    |> assert_has("#new-location-form button[type=submit]:not([disabled])")
+  end
+
+  step "I name it {string} with directions {string}", %{args: [name, address]} = context do
+    conn =
+      context.conn
+      |> fill_in("Location name (optional)", with: name)
+      |> fill_in("Address", with: address, exact: true)
+
+    Map.merge(context, %{conn: conn, location_name: name, directions: address})
+  end
+
+  step "the address sheet still has my name and directions", context do
+    context.conn
+    |> assert_has("input", label: "Location name (optional)", value: context.location_name)
+    |> assert_browser(
+      "document.querySelector('textarea[name=location_address]').value === #{Jason.encode!(context.directions)}"
+    )
+
+    context
+  end
+
+  step "I must choose the place again before I can save the address", context do
+    Map.update!(context, :conn, &assert_has(&1, "button:disabled", text: "Save address"))
+  end
+
+  step "I cancel the new address", context do
+    Map.update!(
+      context,
+      :conn,
+      &within(&1, "#new-location-form", fn form -> click_link(form, "Cancel") end)
+    )
   end
 
   step "the owner removes that address as my form reopens", context do
