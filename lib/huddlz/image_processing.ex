@@ -28,9 +28,10 @@ defmodule Huddlz.ImageProcessing do
   are held to the megapixels that keep the decoder within 96 MB, worked out
   from the bytes each kind holds for each pixel: 33 megapixels for a progressive
   JPEG with 4:2:0 colour and 16 without, 33 for an interlaced PNG, 25 with
-  transparency and 12 at sixteen bits a channel, 25 for a WebP with
-  transparency. An animation kept as WebP is held to 25 megapixels across its
-  frames, 4 in each, and 300 frames.
+  transparency and 12 at sixteen bits a channel, 25 for a lossless WebP and 16
+  for a lossy one with transparency. A lossy WebP without transparency holds
+  little enough to have all 50. An animation kept as WebP is held to 25
+  megapixels across its frames, 3 in each, and 300 frames.
 
   The byte counts and the budget come from measuring the largest accepted
   picture of each kind in a 1 GB Linux container with the application running.
@@ -47,7 +48,7 @@ defmodule Huddlz.ImageProcessing do
   @max_pixels 50_000_000
   @max_frames 300
   @decoder_budget 96 * 1024 * 1024
-  @animation_frame_bytes 24
+  @animation_frame_bytes 32
 
   # The full-size picture is written at the first of these that fits.
   @original_qualities [92, 84, 76]
@@ -247,11 +248,11 @@ defmodule Huddlz.ImageProcessing do
     end
   end
 
-  defp source(<<"RIFF", size::little-32, "WEBP", _::binary>> = binary)
+  defp source(<<"RIFF", size::little-32, "WEBP", chunks::binary>> = binary)
        when byte_size(binary) >= size + 8 do
     with {:ok, header, source} <- header(&Operation.webpload_buffer(binary, &1)) do
       scale = min(1.0, @stored_side / max(source.width, source.height))
-      {:ok, %{source | held: webp_held(header), shrink: [scale: scale]}}
+      {:ok, %{source | held: webp_held(chunks, header), shrink: [scale: scale]}}
     end
   end
 
@@ -296,11 +297,33 @@ defmodule Huddlz.ImageProcessing do
     end
   end
 
-  # A WebP is decoded whole. Measured, that is under two bytes for each pixel,
-  # and four when it has transparency.
-  defp webp_held(header) do
-    if VipsImage.bands(header) == 4, do: 4, else: 2
+  # A WebP is decoded whole, and what that holds depends on how it is coded.
+  # Measured for each pixel: under two bytes when it is lossy, about four when
+  # it is lossless, and about six when it is lossy with transparency or a frame
+  # of an animation.
+  defp webp_held(chunks, header) do
+    case {webp_coding(chunks), VipsImage.bands(header)} do
+      {:lossy, 3} -> 2
+      {:lossless, _bands} -> 4
+      _transparent_or_animated -> 6
+    end
   end
+
+  # The first picture chunk says which: `VP8 ` is lossy and `VP8L` lossless.
+  # Chunks are padded to an even length, and an animation's are inside its frames.
+  defp webp_coding(<<"VP8 ", _::binary>>), do: :lossy
+  defp webp_coding(<<"VP8L", _::binary>>), do: :lossless
+
+  defp webp_coding(<<_name::32, length::little-32, rest::binary>>) do
+    padded = length + rem(length, 2)
+
+    case rest do
+      <<_data::binary-size(^padded), following::binary>> -> webp_coding(following)
+      _cut_short -> :other
+    end
+  end
+
+  defp webp_coding(_no_picture_chunk), do: :other
 
   defp flag(header, name) do
     case VipsImage.header_value(header, name) do

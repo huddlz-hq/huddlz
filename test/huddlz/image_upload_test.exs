@@ -274,7 +274,7 @@ defmodule Huddlz.ImageUploadTest do
     for {fixture, type, reason} <- [
           {"too_many_pixels.png", "image/png", {:too_many_pixels, 50}},
           {"too_many_frames.webp", "image/webp", :too_many_frames},
-          {"too_many_frame_pixels.webp", "image/webp", {:too_many_pixels, 16}}
+          {"too_many_frame_pixels.webp", "image/webp", {:too_many_pixels, 12}}
         ] do
       @tag :tmp_dir
       test "#{fixture} is refused at every entry point before anything is stored", %{
@@ -306,8 +306,10 @@ defmodule Huddlz.ImageUploadTest do
           {"interlaced PNG with transparency", 25, "image/png", ".png", 4, [interlace: true]},
           {"interlaced PNG with sixteen bits a channel", 12, "image/png", ".png", 4,
            [interlace: true, bitdepth: 16]},
-          {"WebP", 50, "image/webp", ".webp", 3, [lossless: true]},
-          {"WebP with transparency", 25, "image/webp", ".webp", 4, [lossless: true]}
+          {"lossy WebP", 50, "image/webp", ".webp", 3, []},
+          {"lossy WebP with transparency", 16, "image/webp", ".webp", 4, []},
+          {"lossless WebP", 25, "image/webp", ".webp", 3, [lossless: true]},
+          {"lossless WebP with transparency", 25, "image/webp", ".webp", 4, [lossless: true]}
         ] do
       @tag :tmp_dir
       test "a #{kind} may have #{megapixels} megapixels", %{tmp_dir: tmp_dir} do
@@ -343,7 +345,7 @@ defmodule Huddlz.ImageUploadTest do
     defp blank(width, height, 4, _depth), do: Image.new!(width, height, color: [0, 0, 0, 0])
 
     @tag :tmp_dir
-    test "an animation may have 25 megapixels across its frames and 4 in each", %{
+    test "an animation may have 25 megapixels across its frames and 3 in each", %{
       tmp_dir: tmp_dir
     } do
       keep_stored_files(tmp_dir)
@@ -351,7 +353,8 @@ defmodule Huddlz.ImageUploadTest do
       for {width, height, frames, expected} <- [
             {1900, 1000, 13, :stored},
             {2000, 1000, 13, {:too_many_pixels, 25}},
-            {2100, 2000, 3, {:too_many_pixels, 12}}
+            {1700, 1700, 8, :stored},
+            {1800, 1800, 3, {:too_many_pixels, 9}}
           ] do
         source = Path.join(tmp_dir, "animation.webp")
         File.write!(source, animation(width, height, frames))
