@@ -46,12 +46,12 @@ Feature: Spots are released when a membership ends
     Then the page I left open shows that I am going
     And the page I left open does not name "Former Fran" among the people going
 
-  Scenario: A huddl page left open by the person who left closes
+  Scenario: A former member sees the unavailable page for a private huddl they had open
     Given "fran-spots@example.com" has RSVPed to "Chapter Night"
     And I am signed in as "fran-spots@example.com"
     And I have the page for "Chapter Night" open
     When "fran-spots@example.com" leaves "Quiet Readers"
-    Then the page I left open says the huddl is no longer available
+    Then the page I left open shows the same unavailable page as a fresh visit
 
   Scenario: A spot on a huddl that is open to everyone stays
     Given a public group "Open Readers" exists with owner "owner-spots@example.com"

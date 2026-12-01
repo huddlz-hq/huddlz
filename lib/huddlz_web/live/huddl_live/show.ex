@@ -1477,9 +1477,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
         assign_huddl(socket, reloaded)
 
       {:error, _} ->
-        socket
-        |> put_flash(:error, "This huddl is no longer available.")
-        |> push_navigate(to: ~p"/groups/#{huddl.group.slug}")
+        HuddlzWeb.LiveUserAuth.revisit(socket)
     end
   end
 

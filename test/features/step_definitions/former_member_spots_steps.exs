@@ -60,14 +60,17 @@ defmodule FormerMemberSpotsSteps do
     context
   end
 
-  step "the page I left open says the huddl is no longer available", context do
-    # The page reloads when the release is announced, on its own time: wait
-    # for it to move on rather than expect it within the default 100 ms.
-    unwrap(context.session, fn view ->
-      {_path, flash} = Phoenix.LiveViewTest.assert_redirect(view, 5_000)
-      assert flash["error"] == "This huddl is no longer available."
-      ""
-    end)
+  step "the page I left open shows the same unavailable page as a fresh visit", context do
+    session = context.session
+    {path, _flash} = Phoenix.LiveViewTest.assert_redirect(session.view, 5_000)
+    assert path == session.current_path
+
+    {404, _headers, body} =
+      Phoenix.ConnTest.assert_error_sent(404, fn ->
+        Phoenix.ConnTest.dispatch(session.conn, HuddlzWeb.Endpoint, :get, path)
+      end)
+
+    assert body =~ "This path doesn’t lead to a huddl."
 
     context
   end
