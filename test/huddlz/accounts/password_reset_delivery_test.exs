@@ -62,9 +62,10 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
   end
 
   describe "the job" do
-    test "rescue after handoff preserves the mailed link and never sends a second one", %{
-      address: address
-    } do
+    test "rescue after an interrupted handoff mails a replacement and revokes the previous link",
+         %{
+           address: address
+         } do
       request_reset(address)
       [job] = all_enqueued(worker: PasswordResetDelivery)
       strategy = probed(self(), interrupt?: true)
@@ -80,11 +81,12 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
 
       rescued = %{Repo.reload!(job) | attempt: 2}
 
-      assert {:cancel, :mail_delivery_unconfirmed} =
-               PasswordResetDelivery.deliver(rescued, probed(self()))
-
+      assert :ok = PasswordResetDelivery.deliver(rescued, probed(self()))
+      assert_received {:reset_link, _, replacement, _}
+      assert {:error, _} = reset_password(original)
+      assert {:ok, _} = reset_password(replacement)
+      assert :ok = PasswordResetDelivery.deliver(Repo.reload!(job), probed(self()))
       refute_received {:reset_link, _, _, _}
-      assert {:ok, _} = reset_password(original)
     end
 
     test "mails through the sender the password strategy is configured with", %{

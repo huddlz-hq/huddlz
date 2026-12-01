@@ -25,12 +25,10 @@ defmodule Huddlz.Notifications.DeliverWorker do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Notifications
-  alias Huddlz.Notifications.JobMail
 
   @impl true
   def perform(%Oban.Job{args: args} = job) do
-    with :ok <- JobMail.prepare(job),
-         {:ok, user_id} <- fetch_arg(args, "user_id"),
+    with {:ok, user_id} <- fetch_arg(args, "user_id"),
          {:ok, trigger} <- fetch_trigger(args),
          {:ok, user} <- fetch_user(user_id) do
       payload = Map.get(args, "payload", %{})

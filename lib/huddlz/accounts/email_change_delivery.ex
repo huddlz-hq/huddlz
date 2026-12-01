@@ -5,11 +5,7 @@ defmodule Huddlz.Accounts.EmailChangeDelivery do
   alias Huddlz.Notifications.{Footer, JobMail, Layout}
 
   @impl true
-  def perform(job) do
-    with :ok <- JobMail.prepare(job), do: deliver(job)
-  end
-
-  defp deliver(%Oban.Job{args: args} = job) do
+  def perform(%Oban.Job{args: args} = job) do
     url = HuddlzWeb.Endpoint.url() <> "/email-change/" <> args["token"]
 
     email =

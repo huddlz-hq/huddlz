@@ -6,7 +6,36 @@ defmodule Huddlz.JobRescueTest do
   alias Huddlz.Communities.GroupInvitation.EmailWorker
   alias Huddlz.Notifications
   alias Huddlz.Notifications.DeliverWorker
-  alias Huddlz.Notifications.JobMail
+
+  defmodule UnavailableMailer do
+    use Swoosh.Adapter
+
+    def deliver(_email, config), do: {:error, Keyword.fetch!(config, :reason)}
+  end
+
+  for reason <- [
+        %Req.TransportError{reason: :closed},
+        %Req.TransportError{reason: :timeout},
+        %Req.TransportError{reason: {:tls_alert, {:unknown_ca, ~c"unknown CA"}}},
+        %Req.TransportError{reason: :econnrefused},
+        %Req.TransportError{reason: :nxdomain},
+        {503, "unavailable"}
+      ] do
+    test "approval mail retries after #{inspect(reason)}" do
+      original = Application.fetch_env!(:huddlz, Huddlz.Mailer)
+      on_exit(fn -> Application.put_env(:huddlz, Huddlz.Mailer, original) end)
+      reason = unquote(Macro.escape(reason))
+      Application.put_env(:huddlz, Huddlz.Mailer, adapter: UnavailableMailer, reason: reason)
+
+      job = approval_job("approval@example.com")
+      assert %{failure: 1} = Oban.drain_queue(queue: :notifications)
+      assert Repo.reload!(job).state == "retryable"
+
+      Application.put_env(:huddlz, Huddlz.Mailer, original)
+      assert %{success: 1} = Oban.drain_queue(queue: :notifications, with_scheduled: true)
+      assert_received {:email, %{to: [{"", "approval@example.com"}]}}
+    end
+  end
 
   test "the configured lifeline rescues only overdue attempts and the rescued job completes once" do
     plugins =
@@ -29,7 +58,6 @@ defmodule Huddlz.JobRescueTest do
     )
 
     stale = approval_job("old@example.com")
-    :ok = JobMail.prepare(Repo.reload!(stale))
     recent = approval_job("new@example.com")
     now = DateTime.utc_now()
 
@@ -52,30 +80,44 @@ defmodule Huddlz.JobRescueTest do
     refute_received {:email, _}
   end
 
-  test "replaying each kind of mail job hands its message to the provider once" do
-    owner = generate(user(confirmed_at: DateTime.utc_now()))
-    group = generate(group(is_public: false, owner_id: owner.id, actor: owner))
+  for handoff <- [nil, "ready", "started", "sent"] do
+    @tag handoff: handoff
+    test "rescued approval, invitation and notification mail with handoff #{inspect(handoff)}", %{
+      handoff: handoff
+    } do
+      owner = generate(user(confirmed_at: DateTime.utc_now()))
+      group = generate(group(is_public: false, owner_id: owner.id, actor: owner))
 
-    invitation =
-      Communities.invite_to_group_by_email!(group.id, "invitee@example.com", :member,
-        actor: owner
-      )
+      invitation =
+        Communities.invite_to_group_by_email!(group.id, "invitee@example.com", :member,
+          actor: owner
+        )
 
-    invite_job =
-      from(j in Oban.Job, where: j.args["invitation_id"] == ^invitation.id) |> Repo.one!()
+      invite_job =
+        from(j in Oban.Job, where: j.args["invitation_id"] == ^invitation.id) |> Repo.one!()
 
-    {:ok, notice_job} = Notifications.deliver(owner, :password_changed)
+      {:ok, notice_job} = Notifications.deliver(owner, :password_changed)
 
-    for {worker, job, subject} <- [
-          {EmailChangeDelivery, approval_job("old@example.com"),
-           "Approve your huddlz email change"},
-          {EmailWorker, invite_job, "Invitation to #{group.name}"},
-          {DeliverWorker, notice_job, "Your huddlz password was changed"}
-        ] do
-      assert :ok = worker.perform(Repo.reload!(job))
-      assert_received {:email, %{subject: ^subject}}
-      assert :ok = worker.perform(Repo.reload!(job))
-      refute_received {:email, %{subject: ^subject}}
+      for {worker, job, subject} <- [
+            {EmailChangeDelivery, approval_job("old@example.com"),
+             "Approve your huddlz email change"},
+            {EmailWorker, invite_job, "Invitation to #{group.name}"},
+            {DeliverWorker, notice_job, "Your huddlz password was changed"}
+          ] do
+        meta = if handoff, do: %{"mail_handoff" => handoff}, else: %{}
+        rescued = Repo.update!(Ecto.Changeset.change(job, meta: meta, attempt: 2))
+
+        assert :ok = worker.perform(Repo.reload!(rescued))
+
+        if handoff == "sent" do
+          refute_received {:email, %{subject: ^subject}}
+        else
+          assert_received {:email, %{subject: ^subject}}
+        end
+
+        assert :ok = worker.perform(Repo.reload!(job))
+        refute_received {:email, %{subject: ^subject}}
+      end
     end
   end
 
@@ -92,22 +134,6 @@ defmodule Huddlz.JobRescueTest do
       timeout = worker.timeout(%Oban.Job{})
       assert is_integer(timeout) and timeout < rescue_after
     end
-  end
-
-  test "an interrupted mail handoff is visible and the provider is not called again" do
-    job = approval_job("old@example.com") |> Repo.reload!()
-    # This is the committed state between starting the provider request and
-    # receiving its acknowledgement.
-    Repo.update!(Ecto.Changeset.change(job, meta: %{"mail_handoff" => "started"}))
-    assert {:cancel, :mail_delivery_unconfirmed} = EmailChangeDelivery.perform(job)
-    refute_received {:email, _}
-  end
-
-  test "an older interrupted mail job with no handoff record is not sent again" do
-    job = approval_job("legacy@example.com") |> Repo.reload!()
-    interrupted = %{job | attempt: 2, errors: []}
-    assert {:cancel, :mail_delivery_unconfirmed} = EmailChangeDelivery.perform(interrupted)
-    refute_received {:email, _}
   end
 
   test "cleanup jobs enqueued directly retain a rescue attempt" do

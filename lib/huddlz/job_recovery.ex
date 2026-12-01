@@ -15,14 +15,6 @@ defmodule Huddlz.JobRecovery do
     end
   end
 
-  # A missing acknowledgement can come from a node running the previous
-  # release. Its outbound jobs did not record provider handoffs.
-  def interrupted?(%Oban.Job{attempt: attempt, errors: errors})
-      when is_integer(attempt) and attempt > 1,
-      do: not Enum.any?(errors, &(&1["attempt"] == attempt - 1))
-
-  def interrupted?(_job), do: false
-
   def detach, do: :telemetry.detach(__MODULE__)
 
   def handle(

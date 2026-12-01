@@ -20,8 +20,7 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   that asked, so no caller can undo the stored row once the link is out.
   An email change that completes later finds that row and revokes it.
 
-  An interrupted attempt with a minted link leaves that link valid and avoids
-  a second handoff. A send that reports failure is retried. The retry cannot mail the first link again,
+  A retry after an unacknowledged send cannot mail the first link again,
   since it was not kept, so it mints another and revokes the one its own
   earlier attempt stored, by the id noted on the job: whether or not that
   attempt's mail got through, one request leaves one working link, and the
@@ -42,7 +41,7 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   alias AshAuthentication.Info
   alias Huddlz.Accounts.PasswordReset
   alias Huddlz.Accounts.User
-  alias Huddlz.JobRecovery
+  alias Huddlz.Notifications.JobMail
 
   require Logger
 
@@ -50,12 +49,10 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   def perform(%Oban.Job{} = job), do: deliver(job, Info.strategy!(User, :password))
 
   @doc false
+  def deliver(%Oban.Job{meta: %{"mail_handoff" => "sent"}}, _strategy), do: :ok
+
   def deliver(%Oban.Job{} = job, strategy) do
-    # Minting and remembering the link commit together. With no acknowledgement
-    # the link may already be in the inbox. Preserve it for the recipient.
-    if job.meta["link"] && JobRecovery.interrupted?(job),
-      do: {:cancel, :mail_delivery_unconfirmed},
-      else: attempt(job, strategy)
+    attempt(job, strategy)
   rescue
     exception -> failed(exception.__struct__)
   catch
@@ -75,6 +72,7 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
     case PasswordReset.issue(user_id, email, opts) do
       {:ok, {%User{} = user, token}} ->
         with :ok <- send_link(strategy, user, token, tenant) do
+          :ok = JobMail.mark_sent(job)
           spend(user, args["ticket"])
         end
 

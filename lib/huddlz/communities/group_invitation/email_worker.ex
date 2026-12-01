@@ -11,11 +11,7 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
   alias HuddlzWeb.Endpoint
 
   @impl true
-  def perform(job) do
-    with :ok <- JobMail.prepare(job), do: deliver_pending(job)
-  end
-
-  defp deliver_pending(%Oban.Job{args: %{"invitation_id" => id}} = job) do
+  def perform(%Oban.Job{args: %{"invitation_id" => id}} = job) do
     case Ash.get(GroupInvitation, id,
            authorize?: false,
            not_found_error?: false,
