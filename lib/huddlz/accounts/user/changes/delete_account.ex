@@ -55,11 +55,9 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     |> Ash.Changeset.before_action(&cut_ties/1)
   end
 
-  # Before the account's own row is written, not after. That write changes
-  # the email, which the database treats as changing the row's key, so from
-  # then on every row that points at the account waits for it: a notice to
-  # this person about a huddl someone else is editing, say. Written last, it
-  # is asked for when nothing is left to wait for.
+  # Anonymizing the unique email needs a stronger row lock. Finish the group
+  # and attendance work before asking for it. Membership, invitation and
+  # suspension actions coordinate on the account lifecycle lock up front.
   defp cut_ties(%{data: %User{} = user} = changeset) do
     opts = Huddlz.Audit.nested_opts(changeset)
 
@@ -140,11 +138,9 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     end)
   end
 
-  # The steps below reach the groups this person owns, their memberships and
-  # many huddlz, a group at a time. Their rows are locked here first, in the
-  # order every other change takes them: groups, then memberships, then
-  # huddlz by id. Nothing new can join them meanwhile: the account is locked
-  # against the person's own RSVPs, and each owned group against new huddlz.
+  # Lock every group the closure will archive or leave before holding a
+  # membership, invitation or huddl. The exclusive account lifecycle lock
+  # stabilizes new memberships, transfers and spots while we enumerate them.
   defp hold_in_order(user) do
     owned_groups =
       Group

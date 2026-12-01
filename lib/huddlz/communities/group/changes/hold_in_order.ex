@@ -3,8 +3,8 @@ defmodule Huddlz.Communities.Group.Changes.HoldInOrder do
   Deleting a group for good deletes its memberships and its huddlz with it,
   in whatever order the database reaches them. Their rows are locked here
   first, in the order every other change takes them: the group, then its
-  memberships, then its huddlz by id. A leave, a removal or an account
-  release working through the same rows cannot then cross the deletion.
+  memberships by id, then its huddlz by id. See `Huddlz.Communities.ReleaseSpots`
+  for the corresponding membership and account paths.
   """
 
   use Ash.Resource.Change

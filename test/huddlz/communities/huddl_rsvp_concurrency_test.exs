@@ -286,7 +286,11 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
         ctx = series_with_spots()
         first = ctx.huddl
         later = Date.add(DateTime.to_date(first.starts_at), 1)
-        standalone = generate(huddl(group_id: ctx.group.id, actor: ctx.owner, date: later))
+
+        standalone =
+          generate(
+            huddl(group_id: ctx.group.id, creator_id: ctx.owner.id, actor: ctx.owner, date: later)
+          )
 
         assert {:ok, _} =
                  commit_while_waiting(

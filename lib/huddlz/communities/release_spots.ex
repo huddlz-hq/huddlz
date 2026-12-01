@@ -9,6 +9,32 @@ defmodule Huddlz.Communities.ReleaseSpots do
   Runs inside the caller's transaction, one huddl at a time under the same
   row lock `:rsvp` and `:cancel_rsvp` take, so concurrent RSVP attempts
   cannot overbook the freed seat.
+
+  ## Transaction lock order
+
+  | Action | Locks in acquisition order |
+  | --- | --- |
+  | Leave | Own membership → first reminder's group reference → affected huddlz by ID |
+  | Remove or change role | Group → membership → for removal, reminder and affected huddlz by ID |
+  | RSVP or join waitlist | Shared account lifecycle lock → group → membership on members-only huddlz → huddl → spot |
+  | Cancel RSVP or promote | Group for a cancellation → huddl → affected spots |
+  | Edit all | Group → source and dates of the effective series by ID → template and reconciliation |
+  | Archive group | Group for update → archive and notify members |
+  | Delete group permanently | Group for update → memberships by ID → huddlz by ID → cascade |
+  | Invite, join or add | Shared lifecycle locks for the participating accounts → group → invitation or membership |
+  | Transfer ownership | Shared lifecycle locks for the actor and both owners → group update → previous and new owner memberships |
+  | Suspend | Target's exclusive and administrator's shared lifecycle locks in key order → target account and administrator reference → occupied huddlz by ID → spots |
+  | Delete account | Exclusive lifecycle lock → account for no key update → owned and joined groups by ID → own memberships by ID → affected huddlz by ID → cleanup → account email update |
+
+  Lifecycle locks are transaction-scoped advisory locks. Multiple participants
+  are acquired in key order, with the strongest requested mode for each key.
+  Group activity takes `FOR NO KEY UPDATE`. Account deletion takes that mode
+  on joined groups and `FOR UPDATE` on owned groups before their archival.
+  The email update takes its stronger row lock after group and spot cleanup.
+
+  An ordinary first-time leave still writes its reminder after deleting the
+  membership. The group reference can contend with a concurrent permanent
+  deletion. Account deletion reserves its joined groups before this step.
   """
 
   alias Huddlz.Accounts.User

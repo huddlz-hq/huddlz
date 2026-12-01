@@ -1,8 +1,7 @@
 defmodule Huddlz.Communities.Huddl.Changes.SpotLocks do
   @moduledoc """
-  The rows a person's RSVP or waitlist place is decided on, locked in the
-  order every other change takes them: the person's account, the group
-  (`RequireActiveGroup`), their membership, then the huddl.
+  Taking a spot starts with the person's account lifecycle lock, followed by
+  the group (`RequireActiveGroup`), their membership and the huddl row.
 
   The policy that allowed the spot ran before any of these were held, and
   each can end in the meantime:
@@ -27,9 +26,8 @@ defmodule Huddlz.Communities.Huddl.Changes.SpotLocks do
   require Ash.Query
 
   @doc """
-  Holds the person's account for the rest of the transaction. Run it ahead of
-  every other lock: `prepend?: true` on a change listed after
-  `RequireActiveGroup`.
+  Takes the shared lifecycle lock and checks the account before the group is
+  locked. Register the hook with `prepend?: true` after `RequireActiveGroup`.
   """
   @spec account(Ash.Changeset.t(), Ecto.UUID.t()) :: Ash.Changeset.t()
   def account(changeset, user_id) do

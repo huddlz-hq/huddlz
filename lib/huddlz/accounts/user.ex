@@ -448,12 +448,9 @@ defmodule Huddlz.Accounts.User do
         message "is already deleted"
       end
 
-      # Held from the first step to the last, while groups are closed and
-      # spots released. It orders the deletion against the person's other
-      # account changes and their own RSVPs (`SpotLocks`), and no more: a row
-      # that merely points at the account (a notice to them, a membership, an
-      # audit entry) is not held up. Under `FOR UPDATE` such a writer waited
-      # here while the deletion waited for a huddl or group that writer held.
+      # The lifecycle lock orders group ties, attendance and suspension.
+      # The row lock stabilizes the account and password during cleanup while
+      # allowing notifications and audit entries to reference the account.
       change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true}
       change get_and_lock("FOR NO KEY UPDATE")
 
