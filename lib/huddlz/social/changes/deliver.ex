@@ -18,7 +18,6 @@ defmodule Huddlz.Social.Changes.Deliver do
   alias Huddlz.Communities
   alias Huddlz.Communities.{Huddl, SocialConnection, SocialPost}
   alias Huddlz.Communities.SocialConnection.Kind
-  alias Huddlz.JobRecovery
   alias Huddlz.Notifications
   alias Huddlz.Repo
   alias Huddlz.Social
@@ -61,7 +60,9 @@ defmodule Huddlz.Social.Changes.Deliver do
 
         post =
           SocialPost
-          |> Ash.Query.filter(id == ^changeset.data.id and state == :scheduled and due_at <= now())
+          |> Ash.Query.filter(
+            id == ^changeset.data.id and state == :scheduled and due_at <= now()
+          )
           |> Ash.Query.lock(:for_update)
           |> Ash.read_one!(authorize?: false)
 
@@ -75,14 +76,9 @@ defmodule Huddlz.Social.Changes.Deliver do
   end
 
   defp prepare_delivery(changeset) do
-    if JobRecovery.interrupted?(changeset.context[:ash_oban][:job]) do
-      # An older release may already have posted before losing its connection.
-      changeset
-    else
-      changeset
-      |> Ash.Changeset.before_action(fn cs -> deliver_due(cs, cs.data, DateTime.utc_now()) end)
-      |> Ash.Changeset.after_transaction(&retry_rejection/2)
-    end
+    changeset
+    |> Ash.Changeset.before_action(fn cs -> deliver_due(cs, cs.data, DateTime.utc_now()) end)
+    |> Ash.Changeset.after_transaction(&retry_rejection/2)
   end
 
   # The platform explicitly rejected this request. Release the claim before
@@ -155,7 +151,11 @@ defmodule Huddlz.Social.Changes.Deliver do
           {:ok, post}
         end)
 
-      {:error, {:status, _status}} ->
+      {:error, %Req.TransportError{reason: reason}} when reason in [:econnrefused, :nxdomain] ->
+        Ash.Changeset.force_change_attribute(changeset, :state, :scheduled)
+
+      # A gateway can lose an upstream response after the platform accepted the post.
+      {:error, {:status, status}} when status in 400..599 and status not in [502, 504] ->
         Ash.Changeset.force_change_attribute(changeset, :state, :scheduled)
 
       {:error, _unknown_outcome} ->
