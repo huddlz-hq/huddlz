@@ -14,6 +14,7 @@ defmodule Huddlz.Communities do
   resources do
     resource Huddlz.Communities.Huddl do
       define :get_huddl, action: :read, get_by: [:id]
+      define :get_copy_source, action: :copy_source, args: [:id], not_found_error?: false
       define :create_huddl, action: :create
 
       define :location_deletion_blockers,
@@ -162,6 +163,7 @@ defmodule Huddlz.Communities do
       define :dismiss_join_suggestion, action: :dismiss, args: [:group_id]
       define :close_drop_in_reminder, action: :close
       define :mark_join_suggestion_emailed, action: :mark_emailed
+      define :release_join_suggestion, action: :release_claim
       define :get_drop_in_reminder, action: :for_group, args: [:group_id], get?: true
     end
 

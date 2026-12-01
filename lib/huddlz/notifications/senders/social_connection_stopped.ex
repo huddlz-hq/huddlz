@@ -5,7 +5,7 @@ defmodule Huddlz.Notifications.Senders.SocialConnectionStopped do
   posts nothing until it is. Sent once, to the group owner. Transactional.
 
   Payload keys: `"group_name"`, `"group_slug"`, `"channel_name"`,
-  `"platform"`, `"huddl_title"`.
+  `"platform"`, `"huddl_id"`, `"huddl_title"`.
   """
 
   @behaviour Huddlz.Notifications.Sender

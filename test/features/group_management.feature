@@ -126,6 +126,26 @@ Feature: Group Management
     And I click "Create group"
     Then I should see an error on the "Group name" field
 
+  Scenario: A group name needs something an address can be made from
+    Given I am signed in as "verified@example.com"
+    When I visit "/groups/new"
+    And I fill in the following:
+      | Group name  | 🔥🔥🔥                  |
+      | Description | A community for campers |
+    And I select "San Francisco, CA, USA" as the group city in "America/Los_Angeles"
+    And I click "Create group"
+    Then I should not see "Group created successfully"
+    And I should see "Must include a letter or number"
+
+  Scenario: An owner cannot give a group an overlong address
+    Given a public group "Management Book Club" exists with owner "verified@example.com"
+    And I am signed in as "verified@example.com"
+    When I visit the edit page for "Management Book Club"
+    And I change the group address to one of 256 characters
+    And I click "Save Changes"
+    Then I should not see "Group updated successfully"
+    And I should see "Must be at most 255 characters"
+
   Scenario: Creating a group requires a description
     Given I am signed in as "verified@example.com"
     When I visit "/groups/new"

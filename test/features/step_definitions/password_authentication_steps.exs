@@ -228,6 +228,8 @@ defmodule PasswordAuthenticationSteps do
   end
 
   step "I should receive a password reset email for {string}", %{args: [email]} = context do
+    Oban.drain_queue(queue: :notifications)
+
     # Debug - let's see what emails were sent
     # First try to assert any email was sent at all
     try do

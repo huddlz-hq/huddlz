@@ -486,6 +486,8 @@ defmodule HuddlzWeb.Api.AuthControllerTest do
       conn = post(conn, "/api/auth/password_reset", %{"email" => "reset-known@example.com"})
 
       assert conn.status == 204
+      refute_email_sent()
+      Oban.drain_queue(queue: :notifications)
 
       assert_email_sent(fn email ->
         email.to == [{"", "reset-known@example.com"}] and

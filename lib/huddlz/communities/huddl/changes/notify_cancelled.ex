@@ -5,8 +5,10 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyCancelled do
 
   Captures attendee user_ids and the huddl's display fields in
   `before_action`. The actor cancelling the huddl is excluded from the
-  recipients. Fans out emails in `after_action` once the cancellation
-  commits.
+  recipients, and so is anyone holding a spot who can no longer open the
+  huddl: once cancelled it is readable by everyone with RSVP history, so
+  that has to be decided first. Fans out emails in `after_action` once the
+  cancellation commits.
   """
 
   use Ash.Resource.Change
@@ -32,7 +34,9 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyCancelled do
     huddl = Ash.load!(cs.data, [:group], authorize?: false)
 
     recipients =
-      RecipientHelpers.rsvp_user_ids(huddl.id, exclude: RecipientHelpers.actor_id(cs))
+      huddl.id
+      |> RecipientHelpers.rsvp_user_ids(exclude: RecipientHelpers.actor_id(cs))
+      |> RecipientHelpers.readers(huddl.id)
 
     payload = %{
       "huddl_id" => huddl.id,

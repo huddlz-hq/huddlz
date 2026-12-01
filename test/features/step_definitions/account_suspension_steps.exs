@@ -225,17 +225,13 @@ defmodule AccountSuspensionSteps do
       s |> fill_in("Email", with: email) |> click_button("Send reset instructions")
     end)
 
-    reset_link =
-      Swoosh.TestAssertions.assert_email_sent(fn sent ->
-        if sent.to == [{"", email}] and sent.subject == "Reset your password" do
-          case Regex.run(~r{(https?://[^/]+/reset/[^\s"'<>]+)}, sent.html_body) do
-            [_, url] -> url
-            _ -> false
-          end
-        else
-          false
-        end
-      end)
+    Oban.drain_queue(queue: :notifications)
+
+    # The queue also holds the suspension notice; pick out the reset mail.
+    assert_received {:email,
+                     %Swoosh.Email{subject: "Reset your password", to: [{"", ^email}]} = sent}
+
+    [_, reset_link] = Regex.run(~r{(https?://[^/]+/reset/[^\s"'<>]+)}, sent.html_body)
 
     session =
       build_conn()
@@ -295,8 +291,19 @@ defmodule AccountSuspensionSteps do
 
   step "an older RSVP notification names {string} to {string} for {string}",
        %{args: [name, email, title]} = context do
-    Huddlz.Notifications.deliver(find_user(email), :rsvp_received, %{
+    owner = find_user(email)
+
+    group =
+      Group
+      |> Ash.Query.filter(name == "Suspension Portland Elixir")
+      |> Ash.read_one!(authorize?: false)
+
+    huddl = generate(huddl(title: title, group_id: group.id, actor: owner))
+
+    # Old in what it lacks: the id of the person who RSVPd.
+    Huddlz.Notifications.deliver(owner, :rsvp_received, %{
       "rsvper_display_name" => name,
+      "huddl_id" => huddl.id,
       "huddl_title" => title,
       "group_name" => "Suspension Portland Elixir",
       "group_slug" => "suspension-portland-elixir"

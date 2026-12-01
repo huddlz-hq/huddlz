@@ -248,6 +248,31 @@ defmodule Huddlz.Communities.Huddl do
       prepare Huddlz.Communities.Huddl.Preparations.FilterByVisibility
     end
 
+    read :copy_source do
+      description """
+      Fetch a single huddl the actor may copy: a confirmed owner or organizer
+      of its active group. Evaluates role, email confirmation, group status,
+      and field access, and names the current cover, in one database snapshot
+      so none can interleave.
+      """
+
+      get? true
+      argument :id, :uuid, allow_nil?: false
+
+      prepare build(load: [:current_cover_image_id])
+
+      filter expr(
+               id == ^arg(:id) and
+                 is_nil(group.archived_at) and
+                 ((group.owner_id == ^actor(:id) and not is_nil(group.owner.confirmed_at)) or
+                    exists(
+                      group.group_members,
+                      user_id == ^actor(:id) and role == :organizer and
+                        not is_nil(user.confirmed_at)
+                    ))
+             )
+    end
+
     create :create do
       # Copying fills the group and schedule inputs, so it runs first.
       change Huddlz.Communities.Huddl.Changes.CopyFromHuddl
@@ -870,6 +895,11 @@ defmodule Huddlz.Communities.Huddl do
       authorize_if Huddlz.Communities.Huddl.Checks.GroupOwnerOrOrganizer
     end
 
+    policy action(:copy_source) do
+      description "Only a signed-in actor may read a huddl as a copy source"
+      authorize_if actor_present()
+    end
+
     # Read policies - visibility filtering is handled by the FilterByVisibility preparation
     # on each read action, which adds database-level filters. We authorize all reads here
     # and rely on the preparation to restrict results.
@@ -1380,6 +1410,15 @@ defmodule Huddlz.Communities.Huddl do
 
     first :current_image_url, :huddl_cover_images, :thumbnail_path do
       description "Returns the thumbnail path of the huddl's current image"
+      sort inserted_at: :desc
+      filter expr(is_nil(deleted_at))
+    end
+
+    # Read only by `:copy_source`, whose own filter is the permission: the
+    # cover a copy duplicates is named by the statement that allows the copy.
+    first :current_cover_image_id, :huddl_cover_images, :id do
+      description "The huddl's current cover image"
+      authorize? false
       sort inserted_at: :desc
       filter expr(is_nil(deleted_at))
     end

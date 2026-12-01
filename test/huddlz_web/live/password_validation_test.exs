@@ -295,6 +295,7 @@ defmodule HuddlzWeb.PasswordValidationTest do
              |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: email})
              |> Ash.run_action()
 
+    Oban.drain_queue(queue: :notifications)
     reset_link = assert_email_sent(&reset_link_from_email/1)
 
     URI.parse(reset_link).path

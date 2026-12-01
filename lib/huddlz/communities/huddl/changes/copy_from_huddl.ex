@@ -1,6 +1,7 @@
 defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   @moduledoc """
-  Fills a new huddl from the huddl named by `copied_from_id`.
+  Fills a new huddl from the huddl named by `copied_from_id`, which the actor
+  must be able to organize.
 
   Anything the caller leaves out comes from the source: its details, location,
   capacity, visibility, local start time and duration, and a copy of its cover.
@@ -14,6 +15,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
 
   use Ash.Resource.Change
 
+  alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.CopyDefaults
   alias Huddlz.Communities.Huddl.CoverCopy
@@ -45,16 +47,28 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
     end
   end
 
-  # The read's visibility filter runs with the actor, so organizers can copy
-  # drafts and private huddlz. Authorization stays off so field policies
-  # don't mask values such as the online link; the copy's own create policy
-  # decides whether the actor may organize huddlz in the source's group.
-  defp fetch_source(source_id, actor) do
-    case Ash.get(Huddl, source_id, actor: actor, authorize?: false) do
+  # Only a confirmed owner or organizer of the source's active group can copy
+  # it. One authorized query answers that and reads the source, field
+  # policies included, so the values copied are the ones the actor could read
+  # at the moment the copy was allowed. It runs before any of them reach the
+  # changeset: a changeset is shown back to its caller (a form, an error)
+  # whether or not the create is later authorized. Any other huddl counts as
+  # missing.
+  defp fetch_source(source_id, %{id: actor_id} = actor) when not is_nil(actor_id) do
+    case Communities.get_copy_source(source_id, actor: actor) do
       {:ok, %Huddl{} = source} -> {:ok, source}
       _missing -> :error
     end
   end
+
+  defp fetch_source(_source_id, _actor), do: :error
+
+  @doc """
+  The id of the huddl `changeset` copies, or nil when it copies none: no
+  source was named, or the actor may not copy the one that was.
+  """
+  def source_id(%Ash.Changeset{context: context}),
+    do: get_in(context, [:paper_trail_metadata, :copied_from_id])
 
   defp put_group(changeset, source) do
     if supplied?(changeset, :group_id) and
@@ -102,7 +116,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
     end
   end
 
-  defp missing_location_message(%{event_type: event_type} = source)
+  defp missing_location_message(%{group_location_id: nil, event_type: event_type} = source)
        when event_type in [:in_person, :hybrid],
        do: "#{removed_location_name(source)} was removed from the address book; choose a location"
 
@@ -164,12 +178,14 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
 
   # The form supplies its pending upload just before submission, after changes
   # have run. Decide here so that an uploaded replacement takes precedence.
+  # The cover copied is the one the source's read named when the copy was
+  # allowed, even if the source has a newer cover by now.
   defp copy_cover_to(changeset, huddl, source) do
     if Ash.Changeset.get_argument(changeset, :pending_image_id) ||
          Ash.Changeset.get_argument(changeset, :copy_cover) == false do
       {:ok, huddl}
     else
-      case CoverCopy.copy_current(source.id, huddl.id, cover_opts(changeset)) do
+      case CoverCopy.copy(source.current_cover_image_id, huddl.id, cover_opts(changeset)) do
         :ok -> {:ok, huddl}
         {:error, error} -> {:error, error}
       end
