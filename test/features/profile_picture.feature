@@ -34,6 +34,7 @@ Feature: Profile Picture Management
       | picture                            | reason                                                                    |
       | test/fixtures/wrong_length.webp    | That file could not be read as an image.                                  |
       | test/fixtures/cut_short.jpg        | That file could not be read as an image.                                  |
+      | test/fixtures/too_wide.png         | Choose a picture at most 16383 pixels wide or tall.                       |
       | test/fixtures/too_many_pixels.png  | That picture is too big. Choose one with 50 megapixels or fewer in total. |
       | test/fixtures/too_many_frames.webp | That animation is too long. Choose one with 300 frames or fewer.          |
 

@@ -332,6 +332,7 @@ defmodule Huddlz.ImageUploadTest do
     # is allowed: 8000x6500 pixels, 301 frames, and four 4000x3300 frames. A
     # refusal names the megapixels that kind of picture may have.
     for {fixture, type, reason} <- [
+          {"too_wide.png", "image/png", {:side_too_long, 16_383}},
           {"too_many_pixels.png", "image/png", {:too_many_pixels, 50}},
           {"too_many_frames.webp", "image/webp", :too_many_frames},
           {"too_many_frame_pixels.webp", "image/webp", {:too_many_pixels, 12}}

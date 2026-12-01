@@ -1124,8 +1124,9 @@ defmodule HuddlzWeb.HuddlLive.Show do
             ],
        do: "Choose a JPG, PNG, or WebP image."
 
-  defp photo_upload_error_to_string({:too_many_pixels, _megapixels} = budget),
-    do: ImageUpload.budget_message(budget)
+  defp photo_upload_error_to_string({reason, _limit} = budget)
+       when reason in [:side_too_long, :too_many_pixels],
+       do: ImageUpload.budget_message(budget)
 
   defp photo_upload_error_to_string(:too_many_frames),
     do: ImageUpload.budget_message(:too_many_frames)

@@ -40,6 +40,9 @@ defmodule Huddlz.Storage.ImageUpload do
   def budget_message({:too_many_pixels, megapixels}),
     do: "That picture is too big. Choose one with #{megapixels} megapixels or fewer in total."
 
+  def budget_message({:side_too_long, pixels}),
+    do: "Choose a picture at most #{pixels} pixels wide or tall."
+
   def budget_message(:too_many_frames) do
     "That animation is too long. Choose one with #{ImageProcessing.max_frames()} frames or fewer."
   end
@@ -100,10 +103,17 @@ defmodule Huddlz.Storage.ImageUpload do
     fits? = &(validate_size.(&1) == :ok)
 
     case ImageProcessing.prepare(binary, type, shape, fits?) do
-      {:ok, _original, _preview} = prepared -> prepared
-      {:error, {:too_many_pixels, _megapixels}} = refusal -> refusal
-      {:error, :too_many_frames} = refusal -> refusal
-      {:error, _} -> {:error, :invalid_image}
+      {:ok, _original, _preview} = prepared ->
+        prepared
+
+      {:error, {reason, _limit}} = refusal when reason in [:side_too_long, :too_many_pixels] ->
+        refusal
+
+      {:error, :too_many_frames} = refusal ->
+        refusal
+
+      {:error, _} ->
+        {:error, :invalid_image}
     end
   end
 

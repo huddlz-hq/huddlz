@@ -9,10 +9,9 @@ defmodule Huddlz.ImageProcessing do
 
   ## What is kept
 
-  The gallery viewer is the one place a full-size picture is shown, at most 65%
-  of the screen's height, so the full-size picture is scaled to fit 2560x2560
-  pixels. Nothing larger is ever displayed, and encoding costs memory in
-  proportion to what is encoded.
+  Full-size still pictures fit within 2560x2560 pixels for the gallery viewer.
+  An animation kept as WebP retains its canvas, frame timing and loop count.
+  Its pixel and frame limits also bound the work of encoding it.
 
   ## What is refused
 
@@ -20,12 +19,13 @@ defmodule Huddlz.ImageProcessing do
   from its header, which libvips reads without decoding, and refused before any
   pixel is decoded when decoding it would hold too much in memory.
 
+  Each side is limited to 16,383 pixels, the maximum dimension of a WebP still.
+  This bounds the length of a scanline as well as the total number of pixels.
   A baseline JPEG and a PNG that is not interlaced are decoded a few rows at a
-  time and scaled as they go, so they are held to 50 megapixels, the largest
-  photos phones take. Every other kind makes its decoder hold the whole picture
-  before the first row comes out, however small it will be stored: a progressive
+  time and scaled as they go, so they are held to 50 megapixels. Other formats
+  hold the whole picture before the first row comes out: a progressive
   JPEG its coefficients, an interlaced PNG its pixels, a WebP its canvas. Those
-  are held to the megapixels that keep the decoder within 96 MB, worked out
+  have pixel limits based on a 96 MiB decoder allowance, estimated
   from the bytes each kind holds for each pixel: 33 megapixels for a progressive
   JPEG with 4:2:0 colour and 16 without, 33 for an interlaced PNG, 25 with
   transparency and 12 at sixteen bits a channel, 25 for a lossless WebP and 16
@@ -33,18 +33,18 @@ defmodule Huddlz.ImageProcessing do
   little enough to have all 50. An animation kept as WebP is held to 25
   megapixels across its frames, 3 in each, and 300 frames.
 
-  The byte counts and the budget come from measuring the largest accepted
-  picture of each kind in a 1 GB Linux container with the application running.
-  They assume libvips runs one worker with no operation cache, which
-  `configure_libvips/0` sets when the application starts.
+  The limits were checked with a running release under a 1 GiB Linux cgroup
+  limit. `Huddlz.Storage.ImageUpload` admits one upload at a time per node.
+  `configure_libvips/0` sets one libvips worker and disables the operation cache.
   """
 
   alias Vix.Vips.Image, as: VipsImage
   alias Vix.Vips.Operation
 
   @stored_side 2560
-  @thumbnails %{square: 256, banner: "1280x720"}
+  @thumbnails %{square: {256, 256}, banner: {1280, 720}}
 
+  @max_side 16_383
   @max_pixels 50_000_000
   @max_frames 300
   @decoder_budget 96 * 1024 * 1024
@@ -94,12 +94,25 @@ defmodule Huddlz.ImageProcessing do
          {:ok, upright} <- upright(binary, type),
          {:ok, original} <- encode_to_fit(upright, suffix, fits?),
          {:ok, first_frame} <- first_frame(upright),
-         {:ok, thumbnail} <- Image.thumbnail(first_frame, @thumbnails[shape], crop: :center),
+         {:ok, thumbnail} <- thumbnail(first_frame, @thumbnails[shape]),
          {:ok, thumbnail} <- encode(thumbnail, ".jpg", 85) do
       {:ok, original, thumbnail}
     else
       :error -> {:error, :unsupported_type}
       {:error, _} = error -> error
+    end
+  end
+
+  # Crop before enlarging: a panorama needs only its centre for the thumbnail.
+  # Rounding up retains the edge pixels needed for the final aspect-ratio crop.
+  defp thumbnail(image, {width, height}) do
+    source_width = VipsImage.width(image)
+    source_height = VipsImage.height(image)
+    crop_width = min(source_width, ceil(source_height * width / height))
+    crop_height = min(source_height, ceil(source_width * height / width))
+
+    with {:ok, centre} <- Image.crop(image, :center, :middle, crop_width, crop_height) do
+      Image.thumbnail(centre, width, height: height, crop: :center)
     end
   end
 
@@ -194,6 +207,10 @@ defmodule Huddlz.ImageProcessing do
     end
   end
 
+  defp within_budget(%{width: width, height: height}, _frames)
+       when width > @max_side or height > @max_side,
+       do: {:error, {:side_too_long, @max_side}}
+
   defp within_budget(source, 1), do: within(megapixels(source.held), source, 1)
 
   defp within_budget(%{frames: frames}, _all) when frames > @max_frames,
@@ -228,8 +245,8 @@ defmodule Huddlz.ImageProcessing do
   # A picture must also reach its own end. The JPEG decoder fails without the
   # end-of-image marker, but the PNG decoder stops at the last row of pixels and
   # never looks for the closing chunk, so that is checked here, as is the length
-  # a WebP declares for itself. Bytes after the end are left unread: phones append
-  # a video or a depth map to a complete JPEG.
+  # a WebP declares for itself. Complete JPEGs and PNGs may have trailing bytes.
+  # Phones append a video or a depth map to some JPEGs.
   defp source(<<0xFF, 0xD8, 0xFF, _::binary>> = binary) do
     with {:ok, header, source} <- header(&Operation.jpegload_buffer(binary, &1)) do
       # Scaled by the decoder to the smallest power of two that still covers what is stored.

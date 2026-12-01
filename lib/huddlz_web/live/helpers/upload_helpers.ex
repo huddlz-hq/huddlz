@@ -38,8 +38,9 @@ defmodule HuddlzWeb.Live.Helpers.UploadHelpers do
   def format_upload_error(:invalid_image),
     do: "That file could not be read as an image."
 
-  def format_upload_error({:too_many_pixels, _megapixels} = budget),
-    do: ImageUpload.budget_message(budget)
+  def format_upload_error({reason, _limit} = budget)
+      when reason in [:side_too_long, :too_many_pixels],
+      do: ImageUpload.budget_message(budget)
 
   def format_upload_error(:too_many_frames), do: ImageUpload.budget_message(:too_many_frames)
 
