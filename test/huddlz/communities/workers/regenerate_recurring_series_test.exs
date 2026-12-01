@@ -26,10 +26,10 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
               group_id: group.id,
               creator_id: owner.id,
               actor: owner,
-              date: Date.add(Date.utc_today(), 1),
+              date: Date.add(eastern_today(), 1),
               is_recurring: true,
               frequency: "weekly",
-              repeat_until: Date.add(Date.utc_today(), 15)
+              repeat_until: Date.add(eastern_today(), 15)
             ],
             opts
           )
@@ -116,7 +116,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
         %{
           title: "Recurring with image",
           description: "Test",
-          date: Date.add(Date.utc_today(), 1),
+          date: Date.add(eastern_today(), 1),
           start_time: ~T[14:00:00],
           duration_minutes: 60,
           event_type: :virtual,
@@ -124,7 +124,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
           group_id: group.id,
           is_recurring: true,
           frequency: "weekly",
-          repeat_until: Date.add(Date.utc_today(), 15)
+          repeat_until: Date.add(eastern_today(), 15)
         },
         actor: owner
       )
@@ -221,35 +221,46 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
            |> Enum.all?(&(&1.max_attendees == 3))
   end
 
-  test "re-running the job regenerates without duplicating" do
-    %{owner: owner, huddl: huddl} = create_recurring()
+  test "a retry after a cover copy fails keeps the first date and its guests" do
+    %{owner: owner, huddl: huddl} = create_recurring(max_attendees: 1)
     attach_cover_image(huddl, owner)
+    Mox.expect(Huddlz.MockStorage, :copy, 2, &Storage.Local.copy/3)
+    Mox.expect(Huddlz.MockStorage, :copy, fn _, _, _ -> {:error, :storage_unavailable} end)
 
-    assert %{success: 1} = Oban.drain_queue(queue: :default)
-    first_generation = future_instances(huddl)
-    assert length(first_generation) == 2
-
-    old_image_paths =
-      Enum.map(first_generation, fn occurrence ->
-        assert {:ok, image} =
-                 Communities.get_current_huddl_cover_image(occurrence.id, authorize?: false)
-
-        image.storage_path
-      end)
-
-    assert :ok = perform_job(RegenerateRecurringSeries, %{huddl_id: huddl.id})
-
-    second_generation = future_instances(huddl)
-    assert length(second_generation) == 2
-
-    refute Enum.any?(old_image_paths, &Storage.exists?/1)
-
-    for occurrence <- second_generation do
-      assert {:ok, image} =
-               Communities.get_current_huddl_cover_image(occurrence.id, authorize?: false)
-
-      assert Storage.exists?(image.storage_path)
+    assert_raise RuntimeError, ~r/storage_unavailable/, fn ->
+      perform_job(RegenerateRecurringSeries, %{huddl_id: huddl.id})
     end
+
+    [first] = future_instances(huddl)
+    attendee = generate(user())
+    waiting = generate(user())
+    Communities.rsvp_huddl!(first, actor: attendee)
+    Communities.join_waitlist_huddl!(first, actor: waiting)
+    [spot] = Communities.check_user_rsvp!(first.id, actor: attendee)
+    [entry] = Communities.check_user_rsvp!(first.id, actor: waiting)
+    cover = attach_cover_image(first, owner)
+
+    Mox.stub(Huddlz.MockStorage, :copy, &Storage.Local.copy/3)
+    assert :ok = perform_job(RegenerateRecurringSeries, %{huddl_id: huddl.id}, attempt: 2)
+    assert [retained, second] = Enum.sort_by(future_instances(huddl), & &1.starts_at, DateTime)
+    assert retained.id == first.id
+    assert Date.diff(DateTime.to_date(second.starts_at), DateTime.to_date(first.starts_at)) == 7
+    assert [%{id: id}] = Communities.check_user_rsvp!(retained.id, actor: attendee)
+    assert id == spot.id
+
+    assert [%{id: wait_id, waitlisted_at: joined}] =
+             Communities.check_user_rsvp!(retained.id, actor: waiting)
+
+    assert wait_id == entry.id and joined == entry.waitlisted_at
+
+    assert Communities.get_current_huddl_cover_image!(retained.id, authorize?: false).id ==
+             cover.id
+
+    assert Storage.exists?(cover.storage_path)
+    assert Storage.exists?(cover.thumbnail_path)
+
+    assert Communities.get_current_huddl_cover_image!(second.id, authorize?: false).filename ==
+             "recurrence.jpg"
   end
 
   test "generated instances inherit the parent's coordinates without re-geocoding" do
@@ -268,7 +279,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
         %{
           title: "Recurring",
           description: "Test",
-          date: Date.add(Date.utc_today(), 1),
+          date: Date.add(eastern_today(), 1),
           start_time: ~T[14:00:00],
           duration_minutes: 60,
           event_type: :in_person,
@@ -276,7 +287,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesTest do
           group_id: group.id,
           is_recurring: true,
           frequency: "weekly",
-          repeat_until: Date.add(Date.utc_today(), 15)
+          repeat_until: Date.add(eastern_today(), 15)
         },
         actor: owner
       )

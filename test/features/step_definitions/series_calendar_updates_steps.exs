@@ -76,6 +76,7 @@ defmodule SeriesCalendarUpdatesSteps do
     another_opted_out =
       generate(user(notification_preferences: %{"huddl_series_updated" => false}))
 
+    Communities.rsvp_huddl!(context.unheld, actor: context.owner)
     Communities.rsvp_huddl!(context.unheld, actor: opted_out)
     Communities.rsvp_huddl!(context.unheld, actor: another_opted_out)
     full = Communities.update_huddl!(context.unheld, %{max_attendees: 3}, actor: context.owner)

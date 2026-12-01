@@ -35,6 +35,55 @@ defmodule RecurringHuddlGenerationSteps do
     create_recurring_huddl(context, max_attendees: capacity)
   end
 
+  step "an organizer created a weekly series in a private group", context do
+    owner = generate(user())
+    organizer = generate(user())
+
+    {group, [membership]} =
+      generate_group_with_members(
+        owner: owner,
+        group: [is_public: false],
+        members: [%{user: organizer, role: :organizer}]
+      )
+
+    huddl =
+      generate(
+        huddl(
+          group_id: group.id,
+          actor: organizer,
+          date: Date.add(eastern_today(), 1),
+          is_recurring: true,
+          frequency: "weekly",
+          repeat_until: Date.add(eastern_today(), 15)
+        )
+      )
+
+    Map.merge(context, %{owner: owner, organizer: organizer, membership: membership, huddl: huddl})
+  end
+
+  step "the series creator left the group", context do
+    :ok = Communities.leave_group!(context.membership, actor: context.organizer)
+    context
+  end
+
+  step "the group owner RSVPs to both dates", context do
+    for occurrence <- future_occurrences(context.huddl) do
+      Communities.rsvp_huddl!(occurrence, actor: context.owner)
+    end
+
+    context
+  end
+
+  step "the former organizer is absent from both guest lists", context do
+    for occurrence <- future_occurrences(context.huddl) do
+      guests = Communities.list_huddl_attendees!(occurrence.id, actor: context.owner)
+      assert Enum.any?(guests, &(&1.user_id == context.owner.id))
+      refute Enum.any?(guests, &(&1.user_id == context.organizer.id))
+    end
+
+    context
+  end
+
   step "a weekly recurring huddl", context do
     create_recurring_huddl(context)
   end
@@ -189,7 +238,7 @@ defmodule RecurringHuddlGenerationSteps do
   step "the attendee should retain their RSVP to the same March occurrence", context do
     march = monthly_occurrence(context.huddl, 3)
     assert march.id == context.march.id
-    attendees = Communities.list_huddl_attendees!(march.id, actor: context.owner)
+    attendees = Communities.list_huddl_attendees!(march.id, actor: context.attendee)
     assert Enum.any?(attendees, &(&1.user_id == context.attendee.id))
     context
   end
@@ -214,10 +263,10 @@ defmodule RecurringHuddlGenerationSteps do
               creator_id: owner.id,
               actor: owner,
               group_location_id: address_book_location_id(group.id),
-              date: Date.add(Date.utc_today(), 1),
+              date: Date.add(eastern_today(), 1),
               is_recurring: true,
               frequency: "weekly",
-              repeat_until: Date.add(Date.utc_today(), 15)
+              repeat_until: Date.add(eastern_today(), 15)
             ],
             opts
           )
