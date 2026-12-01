@@ -44,6 +44,11 @@ Feature: Reliable recurring huddl generation
     When its final recurring generation attempt runs
     Then the organizer should receive a recurring generation failure notification
 
+  Scenario: The organizer learns when a restart interrupts the last generation attempt
+    Given a weekly recurring huddl
+    When a restart interrupts its final attempt before the occurrences are generated
+    Then the organizer should receive a recurring generation failure notification
+
   Scenario Outline: Monthly huddlz keep the selected day after editing a short month
     Given a monthly huddl on January 31 in <year>
     When its recurring occurrences are generated

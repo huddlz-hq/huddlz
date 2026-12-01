@@ -79,6 +79,37 @@ defmodule RecurringHuddlGenerationSteps do
     context
   end
 
+  step "a restart interrupts its final attempt before the occurrences are generated", context do
+    worker = Oban.Worker.to_string(RegenerateRecurringSeries)
+
+    generation =
+      from(j in Oban.Job, where: j.worker == ^worker and j.args["huddl_id"] == ^context.huddl.id)
+
+    job = Huddlz.Repo.one!(generation)
+
+    Huddlz.Repo.update_all(generation,
+      set: [
+        state: "executing",
+        attempt: job.max_attempts,
+        attempted_at: DateTime.add(DateTime.utc_now(), -2, :hour)
+      ]
+    )
+
+    assert {:ok, [%{state: "discarded"}]} =
+             Oban.Engine.rescue_jobs(Oban.config(), Oban.Job, rescue_after: :timer.hours(1))
+
+    cron = Application.fetch_env!(:huddlz, Oban)[:plugins][Oban.Plugins.Cron][:crontab]
+    reporter = Huddlz.Communities.Workers.ReportDiscardedSeries
+    assert Enum.any?(cron, &match?({_schedule, ^reporter}, &1))
+
+    for _tick <- 1..2 do
+      reporter.new(%{}) |> Oban.insert!()
+      assert %{success: 1} = Oban.drain_queue(queue: :default)
+    end
+
+    context
+  end
+
   step "the organizer cancels it before its occurrences are generated", context do
     Map.put(context, :huddl, Communities.cancel_huddl!(context.huddl, nil, actor: context.owner))
   end
@@ -131,10 +162,11 @@ defmodule RecurringHuddlGenerationSteps do
     assert {:ok, %{results: notifications}} =
              Notifications.list_for_user(actor: context.owner, page: [limit: 10])
 
-    assert Enum.any?(
-             notifications,
-             &(&1.trigger == "recurring_huddl_generation_failed")
-           )
+    assert 1 ==
+             Enum.count(
+               notifications,
+               &(&1.trigger == "recurring_huddl_generation_failed")
+             )
 
     context
   end

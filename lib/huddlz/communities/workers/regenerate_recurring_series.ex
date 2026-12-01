@@ -27,12 +27,12 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
         :ok
 
       {:error, reason} ->
-        notify_organizer_after_final_failure(%{job | attempt: job.max_attempts}, huddl_id)
+        notify_failure(job)
         {:cancel, reason}
     end
   rescue
     exception ->
-      notify_organizer_after_final_failure(job, huddl_id)
+      if job.attempt >= job.max_attempts, do: notify_failure(job)
       reraise exception, __STACKTRACE__
   end
 
@@ -79,11 +79,8 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
     end
   end
 
-  defp notify_organizer_after_final_failure(
-         %Oban.Job{attempt: attempt, max_attempts: max_attempts} = job,
-         huddl_id
-       )
-       when attempt >= max_attempts do
+  @doc "Queue the organizer's failure notice once for this generation job."
+  def notify_failure(%Oban.Job{args: %{"huddl_id" => huddl_id}} = job) do
     case Repo.transact(fn -> enqueue_failure_once(job, huddl_id) end) do
       {:ok, _} -> :ok
       {:error, reason} -> log_notification_failure(huddl_id, reason)
@@ -92,17 +89,25 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
     exception -> log_notification_failure(huddl_id, Exception.message(exception))
   end
 
-  defp notify_organizer_after_final_failure(_job, _huddl_id), do: :ok
+  defp enqueue_failure_once(%Oban.Job{__meta__: %{state: :loaded}} = job, huddl_id) do
+    # An operator may already have retried the discarded job, or another
+    # reporter may have notified the organizer since the scan.
+    pending =
+      from j in Oban.Job,
+        where: j.id == ^job.id and j.state == ^job.state,
+        where: is_nil(j.meta["failure_notified"]) and is_nil(j.meta["series_generated"]),
+        lock: "FOR UPDATE"
 
-  defp enqueue_failure_once(%Oban.Job{__meta__: %{state: :loaded}, id: id}, huddl_id) do
-    job = Repo.one!(from j in Oban.Job, where: j.id == ^id, lock: "FOR UPDATE")
+    case Repo.one(pending) do
+      nil ->
+        {:ok, :already_handled}
 
-    if job.meta["failure_notified"] do
-      {:ok, :already_notified}
-    else
-      with {:ok, _} <- enqueue_failure(huddl_id) do
-        Repo.update(Ecto.Changeset.change(job, meta: Map.put(job.meta, "failure_notified", true)))
-      end
+      locked ->
+        with {:ok, _} <- enqueue_failure(huddl_id) do
+          Repo.update(
+            Ecto.Changeset.change(locked, meta: Map.put(locked.meta, "failure_notified", true))
+          )
+        end
     end
   end
 

@@ -59,6 +59,7 @@ config :huddlz, Oban,
        {"@reboot", Huddlz.Sitemaps.Refresh},
        {"*/15 * * * *", Huddlz.Sitemaps.Refresh},
        {"0 3 * * *", Huddlz.Audit.Prune},
+       {"*/5 * * * *", Huddlz.Communities.Workers.ReportDiscardedSeries},
        # Catches slugs written by the previous release during a deploy.
        {"@reboot", Huddlz.Communities.Group.SlugRepair},
        {"30 3 * * *", Huddlz.Communities.Group.SlugRepair}
