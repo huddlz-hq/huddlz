@@ -86,36 +86,48 @@ defmodule Huddlz.Notifications do
   end
 
   @doc """
-  `deliver/3` for a caller inside a transaction that must not commit unless
-  the person was told.
-
-  The inbox row is written and, unless `email?: false`, the email is queued;
-  if either fails, an error is returned for the caller to roll back with, so
-  the caller's change and the notification stand or fall together. The unread
-  badge is not refreshed here: call `unread_count_changed/1` after committing.
+  Inserts the invitation in the recipient's inbox and queues its account email
+  in the invitation transaction. An inbox row from either release satisfies
+  the same database identity, even after Oban has pruned the original job.
   """
-  @spec deliver_in_transaction(User.t(), atom(), map(), keyword()) :: :ok | {:error, term()}
-  def deliver_in_transaction(%User{id: user_id} = user, trigger, payload, opts \\ [])
-      when is_atom(trigger) do
-    _ = Triggers.fetch!(trigger)
+  def deliver_invitation_in_transaction(user, payload, opts) do
+    if reachable?(user, :group_invitation) do
+      summary = Summary.summarize(:group_invitation, payload)
 
-    if reachable?(user, trigger) do
-      with {:ok, _notification} <- create_in_app_notification(user_id, trigger, payload) do
-        queue_email(user_id, trigger, payload, Keyword.get(opts, :email?, true))
+      result =
+        Huddlz.Repo.query(
+          """
+          INSERT INTO notifications (user_id, trigger, payload, title, description, source_url)
+          VALUES ($1, 'group_invitation', $2, $3, $4, $5)
+          ON CONFLICT (user_id, (payload->>'invitation_id'))
+            WHERE trigger = 'group_invitation' AND legacy_invitation_copy IS NULL
+          DO NOTHING
+          """,
+          [
+            Ecto.UUID.dump!(user.id),
+            payload,
+            summary.title,
+            summary.description,
+            summary.source_url
+          ]
+        )
+
+      with {:ok, %{num_rows: 1}} <- result,
+           true <- Keyword.fetch!(opts, :email?),
+           {:ok, _job} <-
+             notification_queue().enqueue(%{
+               user_id: user.id,
+               trigger: "group_invitation",
+               payload: payload
+             }) do
+        :ok
+      else
+        {:ok, %{num_rows: 0}} -> :ok
+        false -> :ok
+        {:error, reason} -> {:error, reason}
       end
     else
       :ok
-    end
-  end
-
-  defp queue_email(_user_id, _trigger, _payload, false), do: :ok
-
-  defp queue_email(user_id, trigger, payload, true) do
-    %{user_id: user_id, trigger: Atom.to_string(trigger), payload: payload}
-    |> notification_queue().enqueue()
-    |> case do
-      {:ok, _job} -> :ok
-      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -304,7 +316,7 @@ defmodule Huddlz.Notifications do
 
   @doc """
   Tell a person's open pages that their unread count changed, for callers of
-  `deliver_in_transaction/4` once their transaction has committed.
+  `deliver_invitation_in_transaction/3` once their transaction has committed.
   """
   @spec unread_count_changed(Ecto.UUID.t()) :: :ok | {:error, term()}
   def unread_count_changed(user_id), do: broadcast_unread_count_changed(user_id)

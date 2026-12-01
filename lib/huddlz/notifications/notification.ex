@@ -25,6 +25,11 @@ defmodule Huddlz.Notifications.Notification do
     custom_indexes do
       index [:user_id, :inserted_at]
       index [:user_id, :read_at]
+
+      index [:user_id, "(payload->>'invitation_id')"],
+        name: "notifications_one_group_invitation",
+        unique: true,
+        where: "trigger = 'group_invitation' AND legacy_invitation_copy IS NULL"
     end
   end
 
@@ -118,6 +123,10 @@ defmodule Huddlz.Notifications.Notification do
 
   attributes do
     uuid_primary_key :id
+
+    attribute :legacy_invitation_copy, :boolean do
+      description "Set by migration on surplus historical inbox copies so their IDs and read state are preserved."
+    end
 
     create_timestamp :inserted_at
 

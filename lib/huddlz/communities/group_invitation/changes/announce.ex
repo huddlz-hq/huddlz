@@ -44,9 +44,8 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Announce do
   end
 
   defp deliver(invitation) do
-    Notifications.deliver_in_transaction(
+    Notifications.deliver_invitation_in_transaction(
       invitation.invitee,
-      :group_invitation,
       %{
         "invitation_id" => invitation.id,
         "group_name" => to_string(invitation.group.name),
