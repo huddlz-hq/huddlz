@@ -108,6 +108,11 @@ defmodule PrivateGroupInvitationSteps do
       |> check(Huddlz.Legal.acceptance_text())
       |> click_button("Create account")
 
+    Map.merge(context, %{session: session, conn: session, registered_session: session})
+  end
+
+  step "I return to the browser where I registered", context do
+    session = visit(context.registered_session, "/")
     Map.merge(context, %{session: session, conn: session})
   end
 
@@ -180,9 +185,6 @@ defmodule PrivateGroupInvitationSteps do
        }} ->
         assert body =~ "Review invitation"
         body
-
-      {:email, _other} ->
-        assert_invitation_email_received(email, group_name)
     after
       100 -> flunk("No invitation email received for #{email}")
     end
