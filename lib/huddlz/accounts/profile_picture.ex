@@ -68,6 +68,7 @@ defmodule Huddlz.Accounts.ProfilePicture do
     repo Huddlz.Repo
 
     custom_indexes do
+      index [:thumbnail_path]
       index [:user_id, :inserted_at]
     end
   end

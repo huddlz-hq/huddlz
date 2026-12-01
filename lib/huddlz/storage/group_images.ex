@@ -110,7 +110,7 @@ defmodule Huddlz.Storage.GroupImages do
   def delete(nil), do: :ok
 
   @doc """
-  Get the public URL for a group image path.
+  Get the application URL for a group image path.
   """
   def url(nil), do: nil
   def url(path), do: Storage.url(path)

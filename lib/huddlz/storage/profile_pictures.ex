@@ -75,7 +75,7 @@ defmodule Huddlz.Storage.ProfilePictures do
   def delete(nil), do: :ok
 
   @doc """
-  Get the public URL for a profile picture path.
+  Get the application URL for a profile picture path.
   """
   def url(nil), do: nil
   def url(path), do: Storage.url(path)

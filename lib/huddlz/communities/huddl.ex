@@ -1522,8 +1522,7 @@ defmodule Huddlz.Communities.Huddl do
       filter expr(is_nil(deleted_at))
     end
 
-    # Read only by `:copy_source`, whose own filter is the permission: the
-    # cover a copy duplicates is named by the statement that allows the copy.
+    # The authorized parent read identifies the current cover for display or copying.
     first :current_cover_image_id, :huddl_cover_images, :id do
       description "The huddl's current cover image"
       authorize? false
