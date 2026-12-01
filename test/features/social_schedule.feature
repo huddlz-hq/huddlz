@@ -221,3 +221,13 @@ Feature: Huddlz are posted on each connection's social schedule
     When the first "Hack night" becomes a one-off with one spot left before its announcement
     Then "#general" receives one post saying "1 spot left" and linking to the first "Hack night"
     And the organizer sees the announcement listed as "When published" in recent posts
+
+  @detached_announcement
+  Scenario: A failed announcement keeps the occasion of the one-off it describes
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I publish "Hack night" every Thursday at 6:00 PM for four weeks
+    When the first "Hack night" becomes a one-off with one spot left before its announcement
+    And Slack keeps failing the announcement
+    Then the organizer sees the announcement listed as "When published" in recent posts
+    And the organizer sees the announcement listed as "Didn't send" in recent posts

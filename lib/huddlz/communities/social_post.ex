@@ -166,7 +166,8 @@ defmodule Huddlz.Communities.SocialPost do
     update :give_up do
       description "Record that the post could not be sent after its retries"
       accept []
-      change set_attribute(:state, :not_sent)
+      require_atomic? false
+      change before_action(&Huddlz.Social.Changes.Deliver.give_up/2)
     end
   end
 

@@ -281,6 +281,12 @@ defmodule SocialScheduleSteps do
     Map.put(context, :session, session)
   end
 
+  step "Slack keeps failing the announcement", context do
+    Req.Test.stub(Huddlz.Social, fn conn -> Plug.Conn.resp(conn, 500, "server_error") end)
+    run_scheduler()
+    context
+  end
+
   step "Slack keeps failing the morning-of post of {string}", %{args: [title]} = context do
     Req.Test.stub(Huddlz.Social, fn conn -> Plug.Conn.resp(conn, 500, "server_error") end)
     moment_arrives(title, :morning_of)

@@ -31,6 +31,24 @@ defmodule Huddlz.Social.Changes.Deliver do
     Ash.Changeset.before_action(changeset, &deliver/1)
   end
 
+  @doc false
+  def give_up(%{data: %{occasion: :series} = post} = changeset, _context) do
+    # A failed delivery rolls back the claim on the ordinary announcement.
+    # Take the same lock and claim it again when recording the final outcome.
+    lock_connection(post.social_connection_id)
+
+    state =
+      case resolve_announcement(post, load_huddl(post.huddl_id)) do
+        {:ok, _post} -> :not_sent
+        :already_planned -> :skipped
+      end
+
+    Ash.Changeset.force_change_attribute(changeset, :state, state)
+  end
+
+  def give_up(changeset, _context),
+    do: Ash.Changeset.force_change_attribute(changeset, :state, :not_sent)
+
   defp deliver(%{data: %{state: :scheduled} = post} = changeset) do
     now = DateTime.utc_now()
 
