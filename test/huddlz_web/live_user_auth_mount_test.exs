@@ -11,6 +11,7 @@ defmodule HuddlzWeb.LiveUserAuthMountTest do
   alias Huddlz.Accounts
   alias Huddlz.Accounts.Token
   alias HuddlzWeb.LiveUserAuth
+  alias Phoenix.LiveView.Lifecycle
 
   # A connected page whose account has been loaded from its session.
   defp connecting(user, view, action) do
@@ -112,8 +113,35 @@ defmodule HuddlzWeb.LiveUserAuthMountTest do
 
     assert socket.assigns.current_user.role == :user
 
-    # The admin gate, wherever it sits among the page's hooks, turns them away.
+    # The admin gate turns them away once it sees the role as it stands.
     assert {:halt, %{redirected: {:redirect, %{to: "/agenda"}}}} =
              LiveUserAuth.on_mount(:admin_required, %{}, session, socket)
+  end
+
+  # Each admin page runs its own hooks in the order it declares them, and
+  # then its own mount. The account was loaded as an administrator a moment
+  # before the demotion committed: the page must be turned away before its
+  # mount reads anything only an administrator may read.
+  for view <- [HuddlzWeb.AdminLive, HuddlzWeb.AdminLive.Users, HuddlzWeb.AdminLive.Reports] do
+    test "#{inspect(view)} turns away an administrator demoted as it connected" do
+      view = unquote(view)
+      admin = generate(user(role: :admin))
+      other_admin = generate(user(role: :admin))
+      session = session_for(admin)
+      Accounts.update_role!(admin, :user, actor: other_admin)
+
+      socket = connecting(admin, view, :index)
+      socket = put_in(socket.private.lifecycle, view.__live__().lifecycle)
+
+      assert {:halt, %{redirected: {:redirect, %{to: "/agenda"}}}} =
+               mount_page(view, session, socket)
+    end
+  end
+
+  defp mount_page(view, session, socket) do
+    case Lifecycle.mount(%{}, session, socket) do
+      {:cont, socket} -> view.mount(%{}, session, socket)
+      halted -> halted
+    end
   end
 end
