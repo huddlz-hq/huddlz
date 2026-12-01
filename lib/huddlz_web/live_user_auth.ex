@@ -146,11 +146,13 @@ defmodule HuddlzWeb.LiveUserAuth do
   defp mount_app(params, session, socket) do
     socket = watch_for_access_change(socket)
 
-    if still_stands?(socket, session) do
-      {:cont, load_app(session, socket)}
-    else
-      to = AuthReturnTo.for_live_view(socket, params) || ~p"/"
-      {:halt, Phoenix.LiveView.redirect(socket, to: to)}
+    case as_it_stands(socket, session) do
+      {:ok, socket} ->
+        reject_suspended(socket, fn -> {:cont, load_app(session, socket)} end)
+
+      :session_ended ->
+        to = AuthReturnTo.for_live_view(socket, params) || ~p"/"
+        {:halt, Phoenix.LiveView.redirect(socket, to: to)}
     end
   end
 
@@ -243,19 +245,36 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp listen_for_access_change(socket), do: socket
 
-  # Whether the account this page loaded is still what the session and the
-  # database say: the session's token still verifies (a new password or a
-  # sign-out everywhere revokes it) and the account's role and standing are
-  # the ones that were loaded.
-  defp still_stands?(%{assigns: %{current_user: %User{id: id, role: role}}} = socket, session) do
-    not Phoenix.LiveView.connected?(socket) or
-      match?(
-        {{:ok, _claims, _resource}, {:ok, %User{role: ^role, suspended_at: nil}}},
-        {verify(session["user_token"]), Ash.get(User, id, authorize?: false)}
-      )
+  # The account as it stands once the page is listening. A session whose
+  # token no longer verifies (a new password, or a sign-out everywhere) has
+  # ended, and the page is sent to its own address for a fresh request to
+  # decide. Otherwise the mount carries on, in place, with the role and
+  # standing the database has now: whatever comes after decides on those, and
+  # the page keeps its address, fragment included.
+  defp as_it_stands(%{assigns: %{current_user: %User{id: id} = loaded}} = socket, session) do
+    if Phoenix.LiveView.connected?(socket) do
+      with {:ok, _claims, _resource} <- verify(session["user_token"]),
+           {:ok, %User{} = now} <- Ash.get(User, id, authorize?: false) do
+        {:ok, assign(socket, :current_user, with_standing(loaded, now))}
+      else
+        _ended -> :session_ended
+      end
+    else
+      {:ok, socket}
+    end
   end
 
-  defp still_stands?(_socket, _session), do: true
+  defp as_it_stands(socket, _session), do: {:ok, socket}
+
+  defp with_standing(%User{} = loaded, %User{} = now) do
+    %{
+      loaded
+      | role: now.role,
+        suspended_at: now.suspended_at,
+        suspension_reason: now.suspension_reason,
+        suspended_by_id: now.suspended_by_id
+    }
+  end
 
   defp verify(token) when is_binary(token), do: AshAuthentication.Jwt.verify(token, User)
   defp verify(_token), do: :error

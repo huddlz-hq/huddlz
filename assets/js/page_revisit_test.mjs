@@ -44,7 +44,8 @@ function setup({href, focused, focusable = []}) {
     removeEventListener: name => listeners.delete(name)
   }
 
-  const unmount = mountPageRevisit({windowRef, documentRef})
+  const clock = {at: 0}
+  const unmount = mountPageRevisit({windowRef, documentRef, now: () => clock.at})
 
   // The server's navigation, as LiveView carries it out: the address is the
   // server's own path and query, the navigation is announced while the new
@@ -61,7 +62,29 @@ function setup({href, focused, focusable = []}) {
 
   const address = () => location.pathname + location.search + location.hash
 
-  return {listeners, windowRef, documentRef, scrolled, comeBackAt, address, unmount}
+  // A navigation of any kind, with the work it leaves for the next task held
+  // back until `later` is called.
+  const navigate = (to, detail = {}) => {
+    const next = new URL(to, "http://huddlz.test")
+    Object.assign(location, {pathname: next.pathname, search: next.search, hash: next.hash})
+    documentRef.activeElement = {id: ""}
+    listeners.get("phx:navigate")({detail: {href: to, patch: false, ...detail}})
+  }
+
+  const later = () => tasks.splice(0).forEach(task => task())
+
+  return {
+    listeners,
+    windowRef,
+    documentRef,
+    scrolled,
+    comeBackAt,
+    navigate,
+    later,
+    clock,
+    address,
+    unmount
+  }
 }
 
 test("a page that comes back keeps its fragment and focus on the element it names", () => {
@@ -171,6 +194,56 @@ test("a patch that lands before the visit does not stand in for it", () => {
 
   assert.equal(page.address(), "/groups?page=2#main-content")
   assert.equal(page.documentRef.activeElement.id, "main-content")
+})
+
+test("going back through history to the same page is not the announced visit", () => {
+  const page = setup({href: "/profile#main-content", focusable: ["main-content"]})
+
+  page.listeners.get("phx:revisit")({detail: {}})
+  page.navigate("/profile", {pop: true})
+  page.later()
+
+  assert.equal(page.address(), "/profile")
+  assert.equal(page.documentRef.activeElement.id, "")
+  assert.deepEqual(page.scrolled, [])
+})
+
+test("an announcement whose visit never came does not wait for a later one", () => {
+  const page = setup({href: "/profile#main-content", focusable: ["main-content"]})
+
+  page.listeners.get("phx:revisit")({detail: {}})
+  page.clock.at = 60_000
+  page.navigate("/profile")
+  page.later()
+
+  assert.equal(page.address(), "/profile")
+  assert.equal(page.documentRef.activeElement.id, "")
+})
+
+test("someone who has moved on before focus is returned is left where they went", () => {
+  const page = setup({href: "/profile#main-content", focusable: ["main-content"]})
+
+  page.listeners.get("phx:revisit")({detail: {}})
+  page.navigate("/profile")
+  // The person follows a link before the returned page's next task runs.
+  page.navigate("/agenda")
+  page.later()
+
+  assert.equal(page.address(), "/agenda")
+  assert.equal(page.documentRef.activeElement.id, "")
+  assert.deepEqual(page.scrolled, [])
+})
+
+test("a patch after the visit cancels what was still to do", () => {
+  const page = setup({href: "/groups?page=2#main-content", focusable: ["main-content"]})
+
+  page.listeners.get("phx:revisit")({detail: {}})
+  page.navigate("/groups?page=2")
+  page.navigate("/groups?page=3", {patch: true})
+  page.later()
+
+  assert.equal(page.documentRef.activeElement.id, "")
+  assert.deepEqual(page.scrolled, [])
 })
 
 test("unmounting removes both listeners", () => {

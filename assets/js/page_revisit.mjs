@@ -12,39 +12,66 @@
 // is left as it landed.
 export function mountPageRevisit({
   windowRef = globalThis.window,
-  documentRef = globalThis.document
+  documentRef = globalThis.document,
+  now = () => Date.now()
 } = {}) {
+  // How long an announced visit may take to arrive. The server sends the
+  // announcement and the visit together, so a note older than this belongs
+  // to a visit that never came.
+  const ARRIVES_WITHIN = 5000
+
   let place = null
+  // Counts navigations, so work left over from one can tell another has won.
+  let navigation = 0
 
   const note = () => {
     const {pathname, search, hash} = windowRef.location
-    place = {pathname, search, hash, focused: documentRef.activeElement?.id}
+    place = {pathname, search, hash, focused: documentRef.activeElement?.id, at: now()}
+  }
+
+  const samePage = was => {
+    const {pathname, search} = windowRef.location
+    return pathname === was.pathname && search === was.search
   }
 
   const restore = ({detail}) => {
+    navigation += 1
+    const mine = navigation
+
     // The visit replaces the page; a patch to this one is something else.
     if (detail?.patch) return
 
     const was = place
     place = null
-    if (!was) return
 
-    const {pathname, search, hash} = windowRef.location
-    if (pathname !== was.pathname || search !== was.search) return
+    // Only the visit that was announced: not one the person made through
+    // their history, and not one that turns up long after.
+    if (!was || detail?.pop || now() - was.at > ARRIVES_WITHIN) return
+    if (!samePage(was)) return
 
-    if (was.hash && !hash) {
+    if (was.hash && !windowRef.location.hash) {
+      const {pathname, search} = windowRef.location
       windowRef.history.replaceState(windowRef.history.state, "", pathname + search + was.hash)
     }
 
     // LiveView announces the navigation just before it renders the page it
     // joined, so the elements are there on the next task. It also scrolls on
-    // the next frame for the address it navigated to; ours comes after.
+    // the next frame for the address it navigated to; ours comes after. If
+    // the person has gone somewhere else by then, they are left alone.
+    const stillHere = () => navigation === mine && samePage(was)
+
     windowRef.setTimeout(() => {
+      if (!stillHere()) return
+
       const target = [was.focused, fragmentId(was.hash)]
         .map(id => id && documentRef.getElementById(id))
         .find(element => element && takesFocus(element, documentRef))
 
-      if (target) windowRef.requestAnimationFrame(() => target.scrollIntoView({block: "nearest"}))
+      if (!target) return
+
+      windowRef.requestAnimationFrame(() => {
+        if (stillHere()) target.scrollIntoView({block: "nearest"})
+      })
     })
   }
 
