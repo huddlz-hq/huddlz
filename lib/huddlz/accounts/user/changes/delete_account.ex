@@ -23,6 +23,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
   alias Huddlz.Accounts.{ApiKey, ProfilePicture, Token, User}
   alias Huddlz.Communities.{Group, GroupInvitation, GroupLock, GroupMember, Huddl, ReleaseSpots}
+  alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Notifications.Notification
 
   require Ash.Query
@@ -51,10 +52,15 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
       notification_preferences: %{},
       deleted_at: DateTime.utc_now()
     })
-    |> Ash.Changeset.after_action(&cut_ties/2)
+    |> Ash.Changeset.before_action(&cut_ties/1)
   end
 
-  defp cut_ties(changeset, %User{} = user) do
+  # Before the account's own row is written, not after. That write changes
+  # the email, which the database treats as changing the row's key, so from
+  # then on every row that points at the account waits for it: a notice to
+  # this person about a huddl someone else is editing, say. Written last, it
+  # is asked for when nothing is left to wait for.
+  defp cut_ties(%{data: %User{} = user} = changeset) do
     opts = Huddlz.Audit.nested_opts(changeset)
 
     revoke_tokens(user)
@@ -62,14 +68,13 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     remove_profile_pictures(user, opts)
     destroy_notifications(user)
     destroy_invitations(user, changeset.data.email, opts)
+    owned_groups = hold_in_order(user)
     # Owned groups close first: their huddlz are cancelled, so no one is
     # given a seat at a huddl that is cancelled in the same breath.
-    archive_owned_groups(user, opts)
-    # Leaving takes each group's lock ahead of its huddlz, as every change in
-    # a group does, so it comes before the remaining spots lock theirs.
+    archive_owned_groups(owned_groups, opts)
     leave_groups(user, opts)
     ReleaseSpots.release_upcoming(user, opts)
-    {:ok, user}
+    changeset
   end
 
   defp revoke_tokens(user) do
@@ -134,17 +139,44 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     end)
   end
 
-  defp archive_owned_groups(user, opts) do
-    Group
-    |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
-    |> Ash.Query.filter(owner_id == ^user.id)
+  # The steps below reach the groups this person owns, their memberships and
+  # many huddlz, a group at a time. Their rows are locked here first, in the
+  # order every other change takes them: groups, then memberships, then
+  # huddlz by id. Nothing new can join them meanwhile: the account is locked
+  # against the person's own RSVPs, and each owned group against new huddlz.
+  defp hold_in_order(user) do
+    owned_groups =
+      Group
+      |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
+      |> Ash.Query.filter(owner_id == ^user.id)
+      |> Ash.Query.select(:id)
+      |> Ash.Query.sort(id: :asc)
+      |> Ash.read!(authorize?: false)
+      |> Enum.map(&GroupLock.take(&1.id))
+      |> Enum.reject(&is_nil/1)
+
+    GroupMember
+    |> Ash.Query.filter(user_id == ^user.id)
     |> Ash.Query.select(:id)
     |> Ash.Query.sort(id: :asc)
+    |> Ash.Query.lock("FOR UPDATE")
     |> Ash.read!(authorize?: false)
-    |> Enum.each(fn %{id: group_id} ->
-      # The group's lock comes before its drafts and huddlz, so closing it
-      # waits for, or holds back, anyone leaving it or changing its huddlz.
-      %Group{} = group = GroupLock.take(group_id)
+
+    owned_ids = Enum.map(owned_groups, & &1.id)
+
+    Huddl
+    |> Ash.Query.for_read(:read_for_group_lifecycle)
+    |> Ash.Query.filter(
+      (group_id in ^owned_ids and (not published or live)) or
+        (ends_at > now() and not cancelled and exists(attendees, user_id == ^user.id))
+    )
+    |> LockedHuddl.hold_in_order()
+
+    owned_groups
+  end
+
+  defp archive_owned_groups(owned_groups, opts) do
+    Enum.each(owned_groups, fn group ->
       destroy_draft_huddlz(group, opts)
 
       if is_nil(group.archived_at) do

@@ -447,7 +447,13 @@ defmodule Huddlz.Accounts.User do
         message "is already deleted"
       end
 
-      change get_and_lock(:for_update)
+      # Held from the first step to the last, while groups are closed and
+      # spots released. It orders the deletion against the person's other
+      # account changes and their own RSVPs (`SpotLocks`), and no more: a row
+      # that merely points at the account (a notice to them, a membership, an
+      # audit entry) is not held up. Under `FOR UPDATE` such a writer waited
+      # here while the deletion waited for a huddl or group that writer held.
+      change get_and_lock("FOR NO KEY UPDATE")
 
       validate {AshAuthentication.Strategy.Password.PasswordValidation,
                 strategy_name: :password, password_argument: :current_password} do

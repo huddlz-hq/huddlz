@@ -170,6 +170,7 @@ defmodule Huddlz.Communities.Group do
     destroy :destroy do
       primary? true
       require_atomic? false
+      change Huddlz.Communities.Group.Changes.HoldInOrder
       change Huddlz.Communities.Group.Changes.NotifyArchived
     end
 

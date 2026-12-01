@@ -397,6 +397,7 @@ defmodule Huddlz.Communities.Huddl do
 
     update :update do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder
       primary? true
 
       accept [

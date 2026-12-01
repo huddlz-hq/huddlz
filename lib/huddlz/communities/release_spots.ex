@@ -31,8 +31,8 @@ defmodule Huddlz.Communities.ReleaseSpots do
     # Read the huddlz themselves, without the visibility filter: a query that
     # reaches them through the attendee rows would only find public ones. A
     # cancelled huddl has no seat to hand on, so its spots stay as history.
-    # These huddlz span groups and are locked without their groups' locks, so
-    # they are taken in id order: two releases never wait on each other.
+    # Taken in id order, as every path that holds several huddlz takes them
+    # (`LockedHuddl.hold_in_order/1`).
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(
@@ -54,11 +54,12 @@ defmodule Huddlz.Communities.ReleaseSpots do
   """
   @spec release_members_only_in_group(User.t(), Ecto.UUID.t(), keyword()) :: [HuddlAttendee.t()]
   def release_members_only_in_group(%User{id: user_id} = user, group_id, opts) do
-    # The action ending the membership took the group's row lock before it
-    # touched the membership (`LockGroup`, `RequireActiveGroup`). Nothing is
-    # locked here that comes ahead of it: the group cannot be opened or closed
-    # while its spots are judged, and no RSVP can land in it until this
-    # transaction ends. An RSVP that was waiting then finds the membership gone.
+    # The group's own visibility is read once, so every spot is judged by the
+    # same answer even if the group is being opened or closed at the same
+    # moment. The group's row is not locked: a leave takes no lock on its
+    # group. What settles this against the person's own RSVP is the
+    # membership row (`SpotLocks`): an RSVP in flight held it, so this ran
+    # only after that RSVP committed, and one that comes now finds it gone.
     case group_visibility(group_id) do
       nil ->
         []
