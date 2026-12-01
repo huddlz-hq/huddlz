@@ -21,7 +21,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"huddl_id" => huddl_id}} = job) do
-    case generate_occurrences(current_series(huddl_id)) do
+    case generate_occurrences(current_series(huddl_id), job.id) do
       :ok ->
         :ok
 
@@ -43,10 +43,10 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
     |> Ash.read_one!(authorize?: false)
   end
 
-  defp generate_occurrences(%Huddl{huddl_template: %HuddlTemplate{} = template} = huddl),
-    do: RecurrenceHelper.regenerate_series(huddl, template)
+  defp generate_occurrences(%Huddl{huddl_template: %HuddlTemplate{} = template} = huddl, job_id),
+    do: RecurrenceHelper.regenerate_series(huddl, template, job_id)
 
-  defp generate_occurrences(_no_current_series), do: :ok
+  defp generate_occurrences(_no_current_series, _job_id), do: :ok
 
   @doc "Queue the organizer's failure notice once for this generation job."
   def notify_failure(%Oban.Job{args: %{"huddl_id" => huddl_id}} = job) do

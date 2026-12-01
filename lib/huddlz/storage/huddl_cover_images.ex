@@ -125,11 +125,11 @@ defmodule Huddlz.Storage.HuddlCoverImages do
     ImageUpload.thumbnail_path(original_path)
   end
 
-  # Storage writes survive a database rollback. Initial generation must be able
-  # to reuse each slot's copies even when its huddl gets a new id on retry.
-  defp duplicate_path({:series_slot, template_id, starts_at}, filename) do
+  # A retry reuses its abandoned copies. Competing jobs stage separate files
+  # so a skipped date can discard its own copies without touching the winner.
+  defp duplicate_path({:series_slot, job_id, starts_at}, filename) do
     ext = filename |> Path.extname() |> String.downcase()
-    "/uploads/#{@prefix}/series/#{template_id}/#{DateTime.to_unix(starts_at)}#{ext}"
+    "/uploads/#{@prefix}/series/#{job_id}/#{DateTime.to_unix(starts_at)}#{ext}"
   end
 
   defp duplicate_path(huddl_id, filename), do: generate_path(huddl_id, filename)

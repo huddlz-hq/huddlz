@@ -14,11 +14,21 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   Copies `source_id`'s current cover onto `huddl_id`. A source without a
   cover copies nothing. `opts` are the options for creating the cover record.
   """
-  def copy_current(source_id, huddl_id, opts, destination \\ nil) do
-    case Communities.list_huddl_cover_images(source_id, authorize?: false) do
-      {:ok, []} -> :ok
-      {:ok, [image | _older]} -> copy_image(image, huddl_id, opts, destination || huddl_id)
-      {:error, error} -> {:error, error}
+  def copy_current(source_id, huddl_id, opts) do
+    with_current_copy(source_id, huddl_id, &attach(&1, opts))
+  end
+
+  @doc """
+  Prepares independent files for a new huddl. The callback returns `:ok`
+  when it commits their cover record. A skipped or failed save discards them.
+  """
+  def with_current_copy(source_id, huddl_id, save) do
+    with_current_copy(source_id, huddl_id, huddl_id, save)
+  end
+
+  def with_current_copy(source_id, huddl_id, destination, save) do
+    with {:ok, images} <- Communities.list_huddl_cover_images(source_id, authorize?: false) do
+      with_copy(List.first(images), huddl_id, destination, save)
     end
   end
 
@@ -30,27 +40,48 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   def copy(nil, _huddl_id, _opts), do: :ok
 
   def copy(image_id, huddl_id, opts) do
-    case Ash.get(HuddlCoverImage, image_id, authorize?: false, not_found_error?: false) do
-      {:ok, nil} -> :ok
-      {:ok, image} -> copy_image(image, huddl_id, opts, huddl_id)
-      {:error, error} -> {:error, error}
+    with {:ok, image} <-
+           Ash.get(HuddlCoverImage, image_id, authorize?: false, not_found_error?: false) do
+      with_copy(image, huddl_id, huddl_id, &attach(&1, opts))
     end
   end
 
-  defp copy_image(image, huddl_id, opts, destination) do
-    with {:ok, attrs} <- HuddlCoverImages.duplicate(image, destination) do
-      HuddlCoverImage
-      |> Ash.Changeset.for_create(:create, Map.put(attrs, :huddl_id, huddl_id), opts)
-      |> Ash.create(authorize?: false)
-      |> case do
-        {:ok, _image} ->
-          :ok
+  def attach(nil, _opts), do: :ok
 
-        {:error, error} ->
-          HuddlCoverImages.delete(attrs.storage_path)
-          HuddlCoverImages.delete(attrs.thumbnail_path)
-          {:error, error}
-      end
+  def attach(attrs, opts) do
+    with {:ok, _image} <-
+           HuddlCoverImage
+           |> Ash.Changeset.for_create(:create, attrs, opts)
+           |> Ash.create(authorize?: false) do
+      :ok
     end
+  end
+
+  defp with_copy(nil, _huddl_id, _destination, save), do: save.(nil)
+
+  defp with_copy(image, huddl_id, destination, save) do
+    with {:ok, attrs} <- HuddlCoverImages.duplicate(image, destination) do
+      save_copy(Map.put(attrs, :huddl_id, huddl_id), save)
+    end
+  end
+
+  defp save_copy(attrs, save) do
+    case save.(attrs) do
+      :ok ->
+        :ok
+
+      other ->
+        discard(attrs)
+        other
+    end
+  rescue
+    error ->
+      discard(attrs)
+      reraise error, __STACKTRACE__
+  end
+
+  defp discard(attrs) do
+    HuddlCoverImages.delete(attrs.storage_path)
+    HuddlCoverImages.delete(attrs.thumbnail_path)
   end
 end

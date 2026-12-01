@@ -4,7 +4,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   Two entry points:
 
-    * `regenerate_series/2` — used by the create-path worker to supply missing dates.
+    * `regenerate_series/3` — used by the create-path worker to supply missing dates.
     * `reconcile_future_instances/3` — used by "edit all". Updates the existing
       future instances *in place* (preserving every RSVP/waitlist spot and
       notifying their subscribers), creates any newly-added dates, and removes
@@ -40,7 +40,9 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   end
 
   @doc "Generate each scheduled date once, validating the whole schedule before starting."
-  def regenerate_series(source, template), do: generate_huddlz_from_template(template, source)
+  def regenerate_series(source, template, job_id \\ nil) do
+    generate_dates(template, source, 0, job_id)
+  end
 
   @doc """
   Reconciles the series' future instances to match `source` and `template`,
@@ -81,8 +83,11 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       update_instance!(instance, source, starts_at, ends_at, opts)
     end)
 
-    Enum.each(new_desired, fn {starts_at, ends_at} ->
-      create_instance!(source, template, starts_at, ends_at, opts)
+    create_opts = automatic_opts(opts)
+
+    Enum.each(new_desired, fn occurrence ->
+      instance = insert_instance!(source, template, occurrence, Ash.UUID.generate(), create_opts)
+      CoverCopy.copy_current(source.id, instance.id, create_opts) |> check_copy!()
     end)
 
     Enum.each(obsolete_existing, &remove_instance!(&1, opts))
@@ -131,15 +136,38 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   @doc "Generate the template's later dates, preserving local calendar time."
   def generate_huddlz_from_template(template, source, count \\ 0) do
+    generate_dates(template, source, count, nil)
+  end
+
+  defp generate_dates(template, source, count, job_id) do
     with {:ok, occurrences} <- desired_occurrences(template, nil, count) do
-      Enum.each(occurrences, &generate_date!(template, source, &1))
+      # Avoid storage I/O for completed dates on a retry. The claim under
+      # the group lock still decides which worker supplies a missing date.
+      occurrences
+      |> Stream.with_index(count + 1)
+      |> Stream.reject(fn {{starts_at, _}, _} ->
+        GeneratedDate.recorded?(template.id, starts_at)
+      end)
+      |> Enum.each(fn {occurrence, index} ->
+        generate_date!(template, source, occurrence, index, job_id)
+      end)
     end
   end
 
-  defp generate_date!(template, source, {starts_at, ends_at}) do
-    GeneratedDate.generate_once!(template, starts_at, fn ->
-      create_instance!(source, template, starts_at, ends_at, [], {:series_slot, template.id, starts_at})
+  defp generate_date!(template, source, {starts_at, _ends_at} = occurrence, index, job_id) do
+    id = Ash.UUID.generate()
+    opts = automatic_opts([])
+    still_scheduled? = &(desired_occurrence(&1, index, nil) == {:ok, occurrence})
+
+    destination = if job_id, do: {:series_slot, job_id, starts_at}, else: id
+
+    CoverCopy.with_current_copy(source.id, id, destination, fn cover ->
+      GeneratedDate.generate_once!(template, starts_at, still_scheduled?, fn ->
+        insert_instance!(source, template, occurrence, id, opts)
+        CoverCopy.attach(cover, opts) |> check_copy!()
+      end)
     end)
+    |> check_copy!()
   end
 
   @doc false
@@ -192,61 +220,44 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     end
   end
 
-  defp create_instance!(
-         source,
-         template,
-         starts_at,
-         ends_at,
-         opts,
-         cover_destination \\ nil
-       ) do
+  defp automatic_opts(opts) do
     context = Keyword.get(opts, :context, %{})
     metadata = Map.put(context[:paper_trail_metadata] || %{}, :automatic?, true)
+    Keyword.put(opts, :context, Map.put(context, :paper_trail_metadata, metadata))
+  end
 
+  defp insert_instance!(source, template, {starts_at, ends_at}, id, opts) do
     # Instances follow the series wherever it lands, including into the past
     # when an organizer edits an earlier huddl, so they skip FutureStart.
     # Which series a huddl belongs to is not an input callers can supply, so
     # it travels as a private argument.
     create_opts =
       opts
-      |> Keyword.put(:context, Map.put(context, :allow_past_start?, true))
+      |> Keyword.put(:context, Map.put(opts[:context], :allow_past_start?, true))
       |> Keyword.put(:private_arguments, %{series_template_id: template.id})
 
-    instance =
-      Huddl
-      |> Ash.Changeset.new()
-      |> Ash.Changeset.for_create(
-        :create,
-        new_instance_attrs(source, starts_at, ends_at),
-        create_opts
-      )
-      |> Ash.Changeset.set_context(%{paper_trail_metadata: metadata})
-      # Preserve series authorship after SetCreatorToActor runs, while the
-      # initiating editor remains the actor for audit attribution. This hook
-      # is internal; public creation still derives its creator from the actor.
-      |> Ash.Changeset.before_action(fn changeset ->
-        Ash.Changeset.force_change_attribute(changeset, :creator_id, source.creator_id)
-      end)
-      |> Ash.create!(authorize?: false)
-
-    copy_current_image!(source, instance, metadata, opts, cover_destination)
-    instance
+    Huddl
+    |> Ash.Changeset.new()
+    |> Ash.Changeset.for_create(
+      :create,
+      new_instance_attrs(source, starts_at, ends_at),
+      create_opts
+    )
+    |> Ash.Changeset.force_change_attribute(:id, id)
+    # Preserve series authorship after SetCreatorToActor runs, while the
+    # initiating editor remains the actor for audit attribution.
+    |> Ash.Changeset.before_action(fn changeset ->
+      Ash.Changeset.force_change_attribute(changeset, :creator_id, source.creator_id)
+    end)
+    |> Ash.create!(authorize?: false)
   end
 
-  defp copy_current_image!(source, instance, metadata, opts, cover_destination) do
-    context = Map.put(Keyword.get(opts, :context, %{}), :paper_trail_metadata, metadata)
+  defp check_copy!(:ok), do: :ok
+  defp check_copy!(:skipped), do: :ok
+  defp check_copy!({:error, %{__exception__: true} = error}), do: raise(error)
 
-    case CoverCopy.copy_current(
-           source.id,
-           instance.id,
-           Keyword.put(opts, :context, context),
-           cover_destination
-         ) do
-      :ok -> :ok
-      {:error, %{__exception__: true} = error} -> raise error
-      {:error, reason} -> raise "failed to copy recurring huddl image: #{inspect(reason)}"
-    end
-  end
+  defp check_copy!({:error, reason}),
+    do: raise("failed to copy recurring huddl image: #{inspect(reason)}")
 
   defp destroy_instance!(instance, opts) do
     instance.id

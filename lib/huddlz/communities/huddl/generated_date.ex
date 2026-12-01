@@ -9,6 +9,7 @@ defmodule Huddlz.Communities.Huddl.GeneratedDate do
 
   alias Huddlz.Communities.Group
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.HuddlTemplate
   alias Huddlz.Repo
 
   @primary_key false
@@ -17,12 +18,12 @@ defmodule Huddlz.Communities.Huddl.GeneratedDate do
     field :starts_at, :utc_datetime, primary_key: true
   end
 
-  def generate_once!(template, starts_at, generate) do
-    {:ok, :ok} =
+  def generate_once!(template, starts_at, still_scheduled?, generate) do
+    {:ok, result} =
       Repo.transact(fn ->
         # Series edits hold the group lock before recording their dates.
-        # Take locks in the same order and keep the claim, huddl and cover
-        # together: a failed copy must leave this date available on retry.
+        # Read the schedule in a new statement after acquiring that lock so
+        # an edit committed while we waited is visible.
         Repo.one!(
           from g in Group,
             where: g.id == ^template.group_id,
@@ -30,18 +31,31 @@ defmodule Huddlz.Communities.Huddl.GeneratedDate do
             lock: "FOR NO KEY UPDATE"
         )
 
-        if record(template.id, [starts_at]) == 1 and not scheduled?(template, starts_at) do
-          generate.()
-        end
+        current = Repo.get!(HuddlTemplate, template.id)
 
-        {:ok, :ok}
+        if still_scheduled?.(current) and record(template.id, [starts_at]) == 1 and
+             not scheduled?(template, starts_at) do
+          :ok = generate.()
+          {:ok, :ok}
+        else
+          {:ok, :skipped}
+        end
       end)
 
-    :ok
+    result
+  end
+
+  def recorded?(template_id, starts_at) do
+    Repo.exists?(
+      from d in __MODULE__,
+        where: d.huddl_template_id == ^template_id and d.starts_at == ^starts_at
+    )
   end
 
   def all_recorded?(template_id, starts) do
-    query = from d in __MODULE__, where: d.huddl_template_id == ^template_id and d.starts_at in ^starts
+    query =
+      from d in __MODULE__, where: d.huddl_template_id == ^template_id and d.starts_at in ^starts
+
     Repo.aggregate(query, :count) == length(starts)
   end
 
