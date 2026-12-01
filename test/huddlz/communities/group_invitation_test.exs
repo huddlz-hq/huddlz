@@ -491,6 +491,12 @@ defmodule Huddlz.Communities.GroupInvitationTest do
       assert {:error, _reason} =
                Communities.open_email_group_invitation(token, actor: context.invitee)
 
+      Ash.Seed.update!(reopened, %{expires_at: DateTime.add(DateTime.utc_now(), -1, :second)})
+
+      assert {:ok, %{invitee_id: nil}} =
+               Communities.open_email_group_invitation(token, actor: unconfirmed)
+
+      assert {:error, _} = Communities.open_email_group_invitation(token, actor: context.invitee)
       assert [] = Communities.group_invitations_for_actor!(actor: unconfirmed)
     end
   end
