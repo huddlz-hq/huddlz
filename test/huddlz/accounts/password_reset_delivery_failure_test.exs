@@ -2,6 +2,9 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
   # Swaps the mailer for the whole node, so it cannot run beside other tests.
   use Huddlz.DataCase, async: false
 
+  alias Huddlz.Accounts
+  alias Huddlz.Accounts.EmailChange
+  alias Huddlz.Accounts.PasswordResetDelivery
   alias Huddlz.Accounts.User
 
   defmodule RefusingMailer do
@@ -118,6 +121,44 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
     Application.put_env(:huddlz, Huddlz.Mailer, configured)
     # The password change queues a notice of its own.
     assert %{failure: 0} = Oban.drain_queue(queue: :notifications, with_scheduled: true)
+    assert ["completed"] = delivery_outcomes(user)
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+  end
+
+  test "a retry mails nothing once the account has been suspended" do
+    user = generate(user_with_password(password: "Password123!"))
+    refused = refused_attempt(user)
+
+    admin = generate(user(role: :admin))
+    {:ok, _} = Accounts.suspend_user(user, "Spam", actor: admin)
+
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications, with_scheduled: true)
+    assert ["completed"] = delivery_outcomes(user)
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    refute valid_link?(link_token(refused))
+  end
+
+  test "a retry mails nothing once the address has changed and come back" do
+    user = generate(user_with_password(password: "Password123!"))
+    refused = refused_attempt(user)
+
+    move_away_and_back(user)
+
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications, with_scheduled: true)
+    assert ["completed"] = delivery_outcomes(user)
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    refute valid_link?(link_token(refused))
+  end
+
+  test "a request still in the queue mails nothing once the address has changed and come back" do
+    user = generate(user_with_password(password: "Password123!"))
+    request_reset(to_string(user.email))
+    hold_delivery(user)
+
+    move_away_and_back(user)
+
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications, with_scheduled: true)
+    assert ["completed"] = delivery_outcomes(user)
     refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
   end
 
@@ -147,6 +188,70 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryFailureTest do
     assert ["revocation", ^expiry] = stored_row(link_token(refused))
     assert {:error, _} = reset_password(link_token(refused))
     assert {:ok, _} = reset_password(link_token(mailed))
+  end
+
+  # One attempt at the mail fails and the delivery is left waiting to retry;
+  # the mailer works again afterwards.
+  defp refused_attempt(user) do
+    configured = Application.get_env(:huddlz, Huddlz.Mailer)
+    on_exit(fn -> Application.put_env(:huddlz, Huddlz.Mailer, configured) end)
+
+    request_reset(to_string(user.email))
+    Application.put_env(:huddlz, Huddlz.Mailer, adapter: RefusingMailer, probe: self())
+    assert %{failure: 1, success: 0} = Oban.drain_queue(queue: :notifications)
+    Application.put_env(:huddlz, Huddlz.Mailer, configured)
+
+    assert_received {:refused, refused}
+    refused
+  end
+
+  # The queue has not got to the delivery yet.
+  defp hold_delivery(user) do
+    %{num_rows: 1} =
+      Huddlz.Repo.query!(
+        """
+        UPDATE oban_jobs SET state = 'scheduled', scheduled_at = now() + interval '1 hour'
+        WHERE worker = $1 AND args->>'user_id' = $2
+        """,
+        [inspect(PasswordResetDelivery), user.id]
+      )
+  end
+
+  defp delivery_outcomes(user) do
+    Huddlz.Repo.query!(
+      "SELECT state FROM oban_jobs WHERE worker = $1 AND args->>'user_id' = $2 ORDER BY id",
+      [inspect(PasswordResetDelivery), user.id]
+    ).rows
+    |> List.flatten()
+  end
+
+  defp move_away_and_back(user) do
+    original = to_string(user.email)
+
+    user
+    |> change_address("elsewhere-#{user.id}@example.com")
+    |> change_address(original)
+  end
+
+  # A whole email change: asked for, then approved from both inboxes.
+  defp change_address(user, replacement) do
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    Oban.drain_queue(queue: :notifications)
+
+    for inbox <- [to_string(user.email), replacement] do
+      assert_received {:email,
+                       %Swoosh.Email{
+                         subject: "Approve your huddlz email change",
+                         to: [{"", ^inbox}]
+                       } = approval}
+
+      [_, token] = Regex.run(~r{/email-change/([^\s"'<>]+)}, approval.html_body)
+      assert {:ok, _} = EmailChange.approve(token)
+    end
+
+    moved = Accounts.get_user!(user.id)
+    assert to_string(moved.email) == replacement
+    moved
   end
 
   defp request_reset(address) do

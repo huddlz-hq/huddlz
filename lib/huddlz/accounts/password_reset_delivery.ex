@@ -2,17 +2,18 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
   @moduledoc """
   Mints the reset link a request asked for and mails it.
 
-  The job's arguments say who asked and for which address (and the tenant,
-  when the request had one); the link itself is never written to the job.
-  Each attempt:
+  The job's arguments say who asked, for which address, and which ticket
+  the request stored (and the tenant, when the request had one); the link
+  itself is never written to the job. Each attempt:
 
-    1. takes the account's row lock and checks that the account still has
-       the address and the password it had when the reset was asked for.
-       One that has moved to another address, has a new password, or is
-       gone, is mailed nothing;
+    1. takes the account's row lock and checks that the request still
+       stands: the account still has the address, and the ticket has not
+       been revoked. A suspension, a new password, a deletion or an email
+       change in the meantime revokes it, and then nothing is mailed;
     2. stores a new link, notes its id on the job, and commits;
     3. hands the link to the sender the password strategy is configured
-       with, along with that sender's options.
+       with, along with that sender's options;
+    4. marks the ticket as spent.
 
   The mail is sent only after the commit, and the commit is the job's own:
   the queue runs each job on a connection of its own, outside the request
@@ -49,15 +50,22 @@ defmodule Huddlz.Accounts.PasswordResetDelivery do
 
     opts = [
       tenant: tenant,
-      credential: args["credential"],
+      ticket: args["ticket"],
       previous_link: job.meta["link"],
       on_mint: &remember(job, &1)
     ]
 
     case PasswordReset.issue(user_id, email, opts) do
-      {:ok, {%User{} = user, token}} -> send_link(strategy, user, token, tenant)
-      {:ok, nil} -> :ok
-      {:error, error} -> {:error, error}
+      {:ok, {%User{} = user, token}} ->
+        with :ok <- send_link(strategy, user, token, tenant) do
+          PasswordReset.spend_request(user, args["ticket"])
+        end
+
+      {:ok, nil} ->
+        :ok
+
+      {:error, error} ->
+        {:error, error}
     end
   end
 

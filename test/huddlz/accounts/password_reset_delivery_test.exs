@@ -2,6 +2,7 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
   use Huddlz.DataCase, async: true
   use Oban.Testing, repo: Huddlz.Repo
 
+  alias Huddlz.Accounts
   alias Huddlz.Accounts.PasswordResetDelivery
   alias Huddlz.Accounts.User
 
@@ -38,12 +39,12 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
       request_reset(address)
 
       assert [%Oban.Job{args: args} = job] = all_enqueued(worker: PasswordResetDelivery)
-      assert %{"user_id" => id, "email" => ^address, "credential" => credential} = args
+      assert %{"user_id" => id, "email" => ^address, "ticket" => ticket} = args
       assert id == user.id
-      # A short digest that says which password the request was for, not what it is.
-      assert credential =~ ~r/\A[0-9a-f]{16}\z/
-      refute user.hashed_password =~ credential
       assert map_size(args) == 3
+      # The request's own record: stored with the account's tokens, so
+      # whatever ends those ends the request.
+      assert ["password_reset_request", "user?id=" <> ^id] = stored(ticket)
 
       assert :ok = PasswordResetDelivery.deliver(job, probed(self()))
       assert_received {:reset_link, _user, token, _opts}
@@ -93,20 +94,6 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
       assert stored_links(user) == 0
     end
 
-    test "mails nothing once the password has changed since the request", %{
-      user: user,
-      address: address
-    } do
-      request_reset(address)
-      change_password!(user)
-
-      # The password change queues a notice of its own.
-      assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
-
-      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
-      assert stored_links(user) == 0
-    end
-
     test "mails nothing for an account that is gone" do
       assert :ok =
                perform_job(PasswordResetDelivery, %{
@@ -116,6 +103,100 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
 
       refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
     end
+  end
+
+  describe "a request still waiting in the queue is void once" do
+    setup %{address: address} do
+      request_reset(address)
+      [%Oban.Job{args: %{"ticket" => ticket}}] = all_enqueued(worker: PasswordResetDelivery)
+      %{ticket: ticket}
+    end
+
+    test "the account is suspended", %{user: user, ticket: ticket} do
+      admin = generate(user(role: :admin))
+      {:ok, _} = Accounts.suspend_user(user, "Spam", actor: admin)
+
+      assert_void(user, ticket)
+    end
+
+    test "the password is changed", %{user: user, ticket: ticket} do
+      change_password!(user)
+
+      assert_void(user, ticket)
+    end
+
+    test "the password is reset with a link from an earlier request", %{
+      user: user,
+      address: address
+    } do
+      assert %{success: 1} = Oban.drain_queue(queue: :notifications)
+      assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = earlier}
+
+      request_reset(address)
+      assert {:ok, _} = reset_password(link_token(earlier))
+
+      assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
+      assert ["completed", "completed"] = delivery_outcomes(user)
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+      assert stored_links(user) == 0
+    end
+
+    test "the account is deleted", %{user: user, ticket: ticket} do
+      {:ok, _} = Accounts.delete_account(user, "Password123!", actor: user)
+
+      assert_void(user, ticket)
+    end
+  end
+
+  test "a request made while the account is suspended is mailed, as before", %{
+    user: user,
+    address: address
+  } do
+    admin = generate(user(role: :admin))
+    {:ok, _} = Accounts.suspend_user(user, "Spam", actor: admin)
+    Oban.drain_queue(queue: :notifications)
+
+    request_reset(address)
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
+
+    assert ["completed"] = delivery_outcomes(user)
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password", to: [{"", ^address}]}}
+  end
+
+  test "a request is spent once its link is mailed", %{user: user, address: address} do
+    request_reset(address)
+    [job] = all_enqueued(worker: PasswordResetDelivery)
+
+    assert :ok = perform_job(PasswordResetDelivery, job.args)
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+
+    # Run again, as a queue does when it loses track of a finished job.
+    assert :ok = perform_job(PasswordResetDelivery, job.args)
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    assert stored_links(user) == 1
+  end
+
+  # The request's ticket was revoked with the account's tokens, and the job
+  # then ran to completion without storing or mailing a link.
+  defp assert_void(user, ticket) do
+    assert ["revocation", _subject] = stored(ticket)
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
+    assert ["completed"] = delivery_outcomes(user)
+    refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    assert stored_links(user) == 0
+  end
+
+  defp delivery_outcomes(user) do
+    Repo.query!(
+      "SELECT state FROM oban_jobs WHERE worker = $1 AND args->>'user_id' = $2 ORDER BY id",
+      [inspect(PasswordResetDelivery), user.id]
+    ).rows
+    |> List.flatten()
+  end
+
+  defp stored(jti) do
+    %{rows: [row]} = Repo.query!("SELECT purpose, subject FROM tokens WHERE jti = $1", [jti])
+    row
   end
 
   defp change_password!(user) do
@@ -158,9 +239,7 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
     %{rows: [[count]]} =
       Repo.query!(
         "SELECT count(*) FROM tokens WHERE subject = $1 AND purpose = 'password_reset'",
-        [
-          "user?id=" <> user.id
-        ]
+        ["user?id=" <> user.id]
       )
 
     count

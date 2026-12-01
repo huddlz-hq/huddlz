@@ -56,6 +56,18 @@ defmodule Huddlz.Accounts.Token do
       change AshAuthentication.TokenResource.StoreTokenChange
     end
 
+    create :store_reset_request do
+      description """
+      Records that a password reset link was asked for; see
+      `Huddlz.Accounts.PasswordReset`. No token is signed for it, so there is
+      nothing to present anywhere: it is a row that is revoked along with the
+      account's tokens.
+      """
+
+      accept [:jti, :subject, :expires_at]
+      change set_attribute(:purpose, "password_reset_request")
+    end
+
     destroy :expunge_expired do
       description "Deletes expired tokens."
       change filter expr(expires_at < now())

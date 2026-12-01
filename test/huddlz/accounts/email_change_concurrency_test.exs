@@ -110,13 +110,14 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
 
       assert_receive :approved, 5_000
       delivery = Task.async(fn -> Sandbox.unboxed_run(Repo, &deliver_reset_mail/0) end)
-      # Long enough for a delivery that does not wait for the approval to finish.
-      delivered = Task.yield(delivery, 500)
+      # A delivery that does not wait for the approval would be done by now.
+      refute Task.yield(delivery, 500)
       send(approval.pid, :commit)
       assert {:ok, {:ok, _}} = Task.await(approval, 10_000)
-      delivered || Task.await(delivery, 10_000)
+      assert %{success: 1, failure: 0} = Task.await(delivery, 10_000)
 
       assert to_string(Accounts.get_user!(user.id).email) == replacement
+      assert ["completed"] = delivery_outcomes(user)
       refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
     end)
   end
@@ -131,9 +132,11 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
 
         request_reset(original)
 
-        [_delivered, approved] =
+        [delivered, approved] =
           race([&deliver_reset_mail/0, fn -> EmailChange.approve(final_approval) end])
 
+        assert %{success: 1, failure: 0} = delivered
+        assert ["completed"] = delivery_outcomes(user)
         assert {:ok, _} = approved
         assert to_string(Accounts.get_user!(user.id).email) == replacement
 
@@ -151,7 +154,7 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
     Sandbox.unboxed_run(Repo, fn ->
       {_user, original, _replacement, final_approval} = change_awaiting_final_approval("mailed")
       request_reset(original)
-      deliver_reset_mail()
+      assert %{success: 1, failure: 0} = deliver_reset_mail()
 
       assert_received {:email,
                        %Swoosh.Email{subject: "Reset your password", to: [{"", ^original}]} =
@@ -160,6 +163,84 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
       assert {:ok, _} = EmailChange.approve(final_approval)
       assert {:error, _} = reset_password(link_token(email, "Reset password"))
     end)
+  end
+
+  test "a reset asked for while the final approval is uncommitted waits, and records nothing" do
+    Sandbox.unboxed_run(Repo, fn ->
+      {user, original, replacement, final_approval} = change_awaiting_final_approval("asked")
+      parent = self()
+
+      approval =
+        held_open(parent, :approved, fn -> EmailChange.approve(final_approval) end)
+
+      assert_receive :approved, 5_000
+      request = Task.async(fn -> Sandbox.unboxed_run(Repo, fn -> request_reset(original) end) end)
+      # A request that does not wait for the approval would be done by now.
+      refute Task.yield(request, 500)
+      send(approval.pid, :commit)
+      assert {:ok, {:ok, _}} = Task.await(approval, 10_000)
+      assert :ok = Task.await(request, 10_000)
+
+      assert to_string(Accounts.get_user!(user.id).email) == replacement
+      assert [] = delivery_outcomes(user)
+      assert %{failure: 0} = deliver_reset_mail()
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    end)
+  end
+
+  test "a reset asked for before a suspension mails no link once the suspension lands first" do
+    Sandbox.unboxed_run(Repo, fn ->
+      user = generate(user_with_password(password: "Password123!"))
+      admin = generate(user(role: :admin))
+      cleanup([user, admin], [])
+      request_reset(to_string(user.email))
+      parent = self()
+
+      suspension =
+        held_open(parent, :suspended, fn ->
+          Accounts.suspend_user(user, "Spam", actor: admin)
+        end)
+
+      assert_receive :suspended, 5_000
+      delivery = Task.async(fn -> Sandbox.unboxed_run(Repo, &deliver_reset_mail/0) end)
+      # A delivery that does not wait for the suspension would be done by now.
+      refute Task.yield(delivery, 500)
+      send(suspension.pid, :commit)
+      assert {:ok, {:ok, _}} = Task.await(suspension, 10_000)
+      assert %{failure: 0} = Task.await(delivery, 10_000)
+
+      assert ["completed"] = delivery_outcomes(user)
+      refute_received {:email, %Swoosh.Email{subject: "Reset your password"}}
+    end)
+  end
+
+  test "a reset mailed as a suspension lands never leaves a working link" do
+    for _round <- 1..4 do
+      Sandbox.unboxed_run(Repo, fn ->
+        user = generate(user_with_password(password: "Password123!"))
+        admin = generate(user(role: :admin))
+        cleanup([user, admin], [])
+        address = to_string(user.email)
+        request_reset(address)
+
+        [delivered, suspended] =
+          race([
+            &deliver_reset_mail/0,
+            fn -> Accounts.suspend_user(user, "Spam", actor: admin) end
+          ])
+
+        assert %{failure: 0} = delivered
+        assert {:ok, _} = suspended
+        assert ["completed"] = delivery_outcomes(user)
+
+        receive do
+          {:email, %Swoosh.Email{subject: "Reset your password", to: [{"", ^address}]} = email} ->
+            assert {:error, _} = reset_password(link_token(email, "Reset password"))
+        after
+          0 -> :ok
+        end
+      end)
+    end
   end
 
   test "a reset link is on record, committed, by the time it is mailed" do
@@ -172,7 +253,7 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
       Application.put_env(:huddlz, Huddlz.Mailer, adapter: RecordProbe, probe: self())
 
       request_reset(address)
-      deliver_reset_mail()
+      assert %{success: 1, failure: 0} = deliver_reset_mail()
 
       assert_received {:on_record_when_mailed,
                        %Swoosh.Email{subject: "Reset your password", to: [{"", ^address}]},
@@ -274,6 +355,14 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
 
   # What the queue does with a recorded request: mint the link, then mail it.
   defp deliver_reset_mail, do: Oban.drain_queue(queue: :notifications)
+
+  defp delivery_outcomes(user) do
+    Repo.query!(
+      "SELECT state FROM oban_jobs WHERE worker = $1 AND args->>'user_id' = $2 ORDER BY id",
+      [inspect(Huddlz.Accounts.PasswordResetDelivery), user.id]
+    ).rows
+    |> List.flatten()
+  end
 
   defp sign_in(email, password) do
     User
