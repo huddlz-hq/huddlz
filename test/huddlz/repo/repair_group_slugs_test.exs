@@ -124,6 +124,22 @@ defmodule Huddlz.Repo.RepairGroupSlugsTest do
     assert %{rows: [["2s"]]} = Repo.query!("SHOW lock_timeout")
   end
 
+  test "an unfinished repair coalesces later schedules until it completes" do
+    first = SlugRepair.new(%{}, meta: %{cron_expr: "@reboot"}) |> Oban.insert!()
+    job = where(Oban.Job, id: ^first.id)
+    yesterday = DateTime.add(DateTime.utc_now(), -2, :day)
+
+    for state <- ["scheduled", "available", "executing", "retryable"] do
+      Repo.update_all(job, set: [state: state, inserted_at: yesterday])
+      next = SlugRepair.new(%{}, meta: %{cron_expr: "30 3 * * *"}) |> Oban.insert!()
+      assert next.conflict?
+      assert next.id == first.id
+    end
+
+    Repo.update_all(job, set: [state: "completed"])
+    refute (SlugRepair.new(%{}) |> Oban.insert!()).conflict?
+  end
+
   test "the scheduled job runs the repair" do
     group = group_with_slug("Written_By An Old Server")
     assert :ok = SlugRepair.perform(%Oban.Job{})

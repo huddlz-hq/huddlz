@@ -32,7 +32,10 @@ defmodule Huddlz.Communities.Group.SlugRepair do
   on any day there is nothing to repair. The job's line in the Oban crontab
   can go in a later release.
   """
-  use Oban.Worker, queue: :default, max_attempts: 5
+  use Oban.Worker,
+    queue: :default,
+    max_attempts: 5,
+    unique: [fields: [:worker], period: :infinity, states: :incomplete]
 
   @max_length 255
   @lock_wait "500ms"
