@@ -42,7 +42,7 @@ defmodule Huddlz.Repo.RepairGroupSlugsConcurrencyTest do
                ])
 
       resume(edit)
-      assert :ok = SlugRepair.run(Repo)
+      repair_when_writers_finish()
 
       assert %{rows: [["owners-choice"]]} =
                Repo.query!("SELECT slug FROM groups WHERE id = $1", [id])
@@ -87,7 +87,7 @@ defmodule Huddlz.Repo.RepairGroupSlugsConcurrencyTest do
       assert %{slug: ^wanted} = Task.await(creation.task, 10_000)
 
       # Now the slug is truly taken, and the repair takes the next one.
-      assert :ok = SlugRepair.run(Repo)
+      repair_when_writers_finish()
 
       assert %{rows: [[repaired]]} =
                Repo.query!("SELECT slug FROM groups WHERE id = $1", [legacy_id])
@@ -167,6 +167,17 @@ defmodule Huddlz.Repo.RepairGroupSlugsConcurrencyTest do
       Process.sleep(1_500)
       assert deadlocks() == before
     end)
+  end
+
+  # Both contention assertions above exercise the repair's own 500 ms budget.
+  # For the subsequent uncontended pass, wait for any remaining writers and
+  # keep the table until the repair completes on this same connection.
+  defp repair_when_writers_finish do
+    assert {:ok, :ok} =
+             Repo.transaction(fn ->
+               Repo.query!("LOCK TABLE groups IN EXCLUSIVE MODE", [], timeout: 5_000)
+               SlugRepair.run(Repo)
+             end)
   end
 
   defp create_group(owner, slug) do
