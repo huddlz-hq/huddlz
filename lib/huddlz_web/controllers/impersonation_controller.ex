@@ -10,7 +10,6 @@ defmodule HuddlzWeb.ImpersonationController do
   """
   use HuddlzWeb, :controller
 
-  alias AshAuthentication.Jwt
   alias AshAuthentication.TokenResource.Actions, as: Tokens
   alias Huddlz.Accounts
   alias Huddlz.Accounts.{Token, User}
@@ -54,7 +53,7 @@ defmodule HuddlzWeb.ImpersonationController do
   defp start(conn, admin, user_id) do
     with {:ok, %User{} = target} <- Accounts.get_user(user_id, authorize?: false),
          {:ok, record} <- Admin.start_impersonation(target.id, actor: admin),
-         {:ok, token, _claims} <- Jwt.token_for_user(target, %{}, domain: Accounts) do
+         {:ok, token, _claims} <- BrowserSession.viewing_token(target, record) do
       conn
       |> BrowserSession.disconnect_live_views()
       |> put_session(:impersonation_id, record.id)

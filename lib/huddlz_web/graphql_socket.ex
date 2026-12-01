@@ -4,31 +4,27 @@ defmodule HuddlzWeb.GraphqlSocket do
   use Absinthe.Phoenix.Socket,
     schema: HuddlzWeb.GraphqlSchema
 
-  alias AshAuthentication.TokenResource.Actions, as: Tokens
-  alias Huddlz.Accounts.{Token, User}
+  alias AshAuthentication.Plug.Helpers, as: BearerAuth
+  alias Huddlz.Accounts.User
+
+  defmodule Session do
+    @moduledoc false
+    # Lives in the socket's state, which a crash report prints.
+    @derive {Inspect, except: [:token]}
+    defstruct [:token]
+  end
 
   @impl true
   def connect(params, socket, _connect_info) do
-    socket =
-      case params["token"] do
-        nil ->
-          Absinthe.Phoenix.Socket.put_options(socket, context: %{actor: nil})
-
-        token ->
-          with {:ok, %{"sub" => subject, "jti" => jti, "exp" => expires_at}, _resource} <-
-                 AshAuthentication.Jwt.verify(token, User),
-               {:ok, user} <- AshAuthentication.subject_to_user(subject, User),
-               false <- User.suspended?(user) do
-            Absinthe.Phoenix.Socket.put_options(socket,
-              context: %{actor: user, graphql_session: %{jti: jti, expires_at: expires_at}}
-            )
-          else
-            _ ->
-              Absinthe.Phoenix.Socket.put_options(socket, context: %{actor: nil})
-          end
+    context =
+      with token when is_binary(token) <- params["token"],
+           %User{} = user <- signed_in(token) do
+        %{actor: user, graphql_session: %Session{token: token}}
+      else
+        _ -> %{actor: nil}
       end
 
-    {:ok, socket}
+    {:ok, Absinthe.Phoenix.Socket.put_options(socket, context: context)}
   end
 
   @impl true
@@ -41,20 +37,38 @@ defmodule HuddlzWeb.GraphqlSocket do
 
   def id(_socket), do: nil
 
-  # A channel outlives the request that authenticated it. Check the credential
-  # and current account on every document, including before a disconnect lands.
-  def refresh_context(%{actor: %User{id: id}, graphql_session: session} = context) do
-    actor =
-      with true <- session.expires_at > System.system_time(:second),
-           true <- Tokens.valid_jti?(Token, session.jti),
-           {:ok, %User{suspended_at: nil} = user} <- Ash.get(User, id, authorize?: false) do
-        user
-      else
-        _ -> nil
-      end
-
-    %{context | actor: actor}
+  # A channel outlives the request that authenticated it. Authenticate every
+  # document again, including before a disconnect lands.
+  def refresh_context(%{actor: %User{}, graphql_session: %Session{token: token}} = context) do
+    %{context | actor: signed_in(token)}
   end
 
   def refresh_context(context), do: context
+
+  # The token is checked exactly as `Authorization: Bearer <token>` is on the
+  # HTTP endpoint (`:load_from_bearer` in the router), so the socket takes a
+  # stored, unrevoked sign-in token and nothing minted for another purpose.
+  defp signed_in(token) do
+    with true <- names_a_subject?(token),
+         %User{suspended_at: nil} = user <- bearer_user(token) do
+      user
+    else
+      _ -> nil
+    end
+  end
+
+  defp bearer_user(token) do
+    conn =
+      %Plug.Conn{}
+      |> Plug.Conn.put_req_header("authorization", "Bearer " <> token)
+      |> BearerAuth.retrieve_from_bearer(:huddlz)
+
+    conn.assigns[:current_user]
+  end
+
+  # The library reads a token's subject before verifying it, and raises on one
+  # that is not a string. A token like that signs nobody in.
+  defp names_a_subject?(token) do
+    match?({:ok, %{"sub" => subject}} when is_binary(subject), AshAuthentication.Jwt.peek(token))
+  end
 end
