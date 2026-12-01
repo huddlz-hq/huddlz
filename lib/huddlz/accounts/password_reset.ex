@@ -8,7 +8,9 @@ defmodule Huddlz.Accounts.PasswordReset do
   to, so a link has to be revoked when that address stops being the
   account's (`revoke_links/1`): otherwise whoever reads the old inbox could
   still set a new password. Changing or resetting the password revokes
-  every stored token of the account, these links included.
+  every stored token of the account, these links included. A link also
+  names the address it was issued for, and is refused at any other
+  (`for_current_address?/2`).
 
   Asking for a link (`request/2`) only queues a job. The job mints the link
   (`issue/3`), commits it, and then mails it, so a link that reaches an
@@ -30,6 +32,7 @@ defmodule Huddlz.Accounts.PasswordReset do
 
   @purpose "password_reset"
   @request_purpose "password_reset_request"
+  @address_claim "adr"
 
   # Seconds. A row is stored just after its token is signed, so the lifetime
   # on record is never longer than the token's; this is only a margin.
@@ -199,13 +202,43 @@ defmodule Huddlz.Accounts.PasswordReset do
   defp mint(%User{} = user) do
     %{resettable: resettable} = strategy()
 
+    claims = %{
+      "act" => resettable.password_reset_action_name,
+      @address_claim => address_digest(user.email)
+    }
+
     with {:ok, token, _claims} <-
-           Jwt.token_for_user(user, %{"act" => resettable.password_reset_action_name},
+           Jwt.token_for_user(user, claims,
              token_lifetime: resettable.token_lifetime,
              purpose: @purpose
            ) do
       {:ok, token}
     end
+  end
+
+  @doc """
+  Whether a link with these claims is for the address the account has now.
+
+  A link says which address it was issued for, and is good only while the
+  account is still there. Revoking links when the address changes already
+  covers that; this covers a change that revoked nothing, as one completed
+  by a node still running the release before links were revoked does. A
+  link without the claim was issued before links carried it, and is judged
+  by its stored row alone.
+
+  Read the account under its row lock when the answer is going to be acted
+  on (`Huddlz.Accounts.User.Changes.RevalidateResetLink`).
+  """
+  def for_current_address?(%{@address_claim => issued_for}, %User{email: email}),
+    do: issued_for == address_digest(email)
+
+  def for_current_address?(_claims, %User{}), do: true
+
+  # A digest, because the link is a URL: it ends up in browser history and
+  # request logs, and anyone can read a token's claims.
+  defp address_digest(email) do
+    address = Ash.CiString.to_comparable_string(email)
+    :sha256 |> :crypto.hash(address) |> Base.encode16(case: :lower) |> binary_part(0, 32)
   end
 
   @doc """

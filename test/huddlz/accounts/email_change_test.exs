@@ -67,6 +67,32 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     assert signed_in?(old_session)
   end
 
+  test "a reset link is refused at any other address, even when nothing revoked it" do
+    user = generate(user_with_password(password: "Password123!"))
+    original = to_string(user.email)
+    link = reset_token(original)
+
+    # The address moves the way a node of the previous release moves it:
+    # without revoking the account's reset links.
+    Ash.Seed.update!(user, %{email: "unrevoked-#{user.id}@example.com"})
+    assert {:ok, _claims, User} = AshAuthentication.Jwt.verify(link, User)
+
+    assert {:error, _} = reset_password(link)
+    assert {:ok, %User{}} = sign_in("unrevoked-#{user.id}@example.com")
+  end
+
+  test "a reset link issued before links named their address works as it did" do
+    user = generate(user_with_password(password: "Password123!"))
+
+    {:ok, link, _claims} =
+      AshAuthentication.Jwt.token_for_user(user, %{"act" => "reset_password_with_token"},
+        token_lifetime: {3, :days},
+        purpose: "password_reset"
+      )
+
+    assert {:ok, _} = reset_password(link)
+  end
+
   test "a password reset link survives an approval that leaves the change pending" do
     user = generate(user_with_password(password: "Password123!"))
     original = to_string(user.email)

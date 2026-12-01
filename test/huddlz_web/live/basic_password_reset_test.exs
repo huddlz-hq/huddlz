@@ -96,6 +96,14 @@ defmodule HuddlzWeb.BasicPasswordResetTest do
       assert_has(session, "h1", text: "Set a new password")
       assert_has(session, "input[type='password']")
       assert_has(session, "button", text: "Reset password")
+
+      # Once the account is at another address, the link is for nobody
+      Ash.Seed.update!(user, %{email: "form.moved@example.com"})
+
+      conn
+      |> visit(reset_path)
+      |> refute_has("h1", text: "Set a new password")
+      |> refute_has("input[type='password']")
     end
 
     test "invalid token shows error immediately", %{conn: conn} do
