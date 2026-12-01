@@ -7,7 +7,6 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias Huddlz.{Accounts, Audit, Communities, Notifications, Repo}
   alias Huddlz.Communities.Huddl.RecurrenceHelper
-  alias Huddlz.Communities.HuddlTemplate
 
   @password "Password123!"
 
@@ -260,60 +259,74 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
       test "#{ending} while an organizer edits the whole series" do
         Sandbox.unboxed_run(Repo, fn ->
-          for _round <- 1..5 do
-            ctx = series_with_spots()
+          ctx = series_with_spots()
 
-            assert [:ok, {:ok, _huddl}] =
-                     run_simultaneously([
-                       fn -> end_it(@ending, ctx) end,
-                       fn -> edit_all(ctx) end
-                     ])
+          assert :ok =
+                   commit_while_waiting(
+                     fn -> assert {:ok, _huddl} = edit_all(ctx) end,
+                     fn -> end_it(@ending, ctx) end
+                   )
 
-            for huddl <- ctx.dates do
-              assert [] =
-                       Communities.check_user_rsvp!(huddl.id,
-                         actor: ctx.member,
-                         authorize?: false
-                       )
-            end
+          for huddl <- ctx.dates do
+            assert [] =
+                     Communities.check_user_rsvp!(huddl.id, actor: ctx.member, authorize?: false)
+
+            assert Ash.get!(Communities.Huddl, huddl.id, actor: ctx.owner).title ==
+                     "Renamed series"
           end
         end)
       end
     end
 
-    test "attaching a standalone huddl with edit all holds the destination series" do
+    test "a leave holding the lowest date ID can finish before a higher-ID date is edited" do
       Sandbox.unboxed_run(Repo, fn ->
         ctx = series_with_spots()
-        first = ctx.huddl
-        later = Date.add(DateTime.to_date(first.starts_at), 1)
+        {lowest, highest} = Enum.min_max_by(ctx.dates, & &1.id)
 
-        standalone =
-          generate(
-            huddl(group_id: ctx.group.id, creator_id: ctx.owner.id, actor: ctx.owner, date: later)
-          )
-
-        assert {:ok, _} =
+        assert {:ok, %{title: "Renamed series"}} =
                  commit_while_waiting(
                    fn ->
-                     Communities.update_huddl!(
-                       standalone,
-                       %{
-                         huddl_template_id: first.huddl_template_id,
-                         edit_type: "all",
-                         frequency: "weekly",
-                         repeat_until: ctx.repeat_until
-                       },
-                       actor: ctx.owner
-                     )
+                     Repo.query!("SELECT id FROM huddlz WHERE id = $1 FOR UPDATE", [
+                       Ecto.UUID.dump!(lowest.id)
+                     ])
                    end,
-                   fn ->
-                     Ash.get(Communities.Huddl, first.id,
-                       action: :read_for_group_lifecycle,
-                       authorize?: false,
-                       lock: :for_update
-                     )
-                   end
+                   fn -> edit_all(%{ctx | huddl: highest}) end,
+                   fn -> assert :ok = end_it(:leaving, ctx) end
                  )
+
+        for huddl <- ctx.dates do
+          assert [] = Communities.check_user_rsvp!(huddl.id, actor: ctx.member, authorize?: false)
+        end
+      end)
+    end
+
+    test "editing a series leaves a huddl in another group free to change" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = series_with_spots()
+        other = members_only_huddl(:rsvp)
+
+        # A row from before series belonged to groups can carry the same template ID.
+        foreign = Ash.Seed.update!(other.huddl, %{huddl_template_id: ctx.huddl.huddl_template_id})
+
+        assert {:ok, :done} =
+                 Repo.transact(fn ->
+                   assert {:ok, _huddl} = edit_all(ctx)
+
+                   Task.async(fn ->
+                     Sandbox.unboxed_run(Repo, fn ->
+                       assert %{num_rows: 1} =
+                                Repo.query!(
+                                  "SELECT id FROM huddlz WHERE id = $1 FOR UPDATE NOWAIT",
+                                  [
+                                    Ecto.UUID.dump!(foreign.id)
+                                  ]
+                                )
+                     end)
+                   end)
+                   |> Task.await()
+
+                   {:ok, :done}
+                 end)
       end)
     end
 
@@ -851,29 +864,26 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
   # A weekly series of members-only huddlz, the member going to every date.
   defp series_with_spots do
-    ctx = members_only_huddl(:rsvp)
-    repeat_until = ctx.huddl.starts_at |> DateTime.to_date() |> Date.add(22)
+    first = Date.add(Date.utc_today(), 3)
+    repeat_until = Date.add(first, 22)
 
-    template =
-      HuddlTemplate
-      |> Ash.Changeset.for_create(
-        :create,
-        ctx.huddl
-        |> HuddlTemplate.wall_clock_schedule()
-        |> Map.merge(%{frequency: :weekly, repeat_until: repeat_until})
-      )
-      |> Ash.create!(authorize?: false)
+    ctx =
+      Oban.Testing.with_testing_mode(:inline, fn ->
+        members_only_huddl(:rsvp,
+          huddl: [
+            date: first,
+            is_recurring: true,
+            frequency: "weekly",
+            repeat_until: repeat_until
+          ]
+        )
+      end)
 
-    source =
-      Communities.update_huddl!(ctx.huddl, %{huddl_template_id: template.id}, actor: ctx.owner)
-
-    RecurrenceHelper.generate_huddlz_from_template(template, source)
-
-    dates = [source | RecurrenceHelper.future_instances(source)]
+    dates = [ctx.huddl | RecurrenceHelper.future_instances(ctx.huddl)]
     assert length(dates) > 2
     for huddl <- dates, do: Communities.rsvp_huddl!(huddl, actor: ctx.member)
 
-    Map.merge(ctx, %{huddl: source, dates: dates, repeat_until: repeat_until})
+    Map.merge(ctx, %{dates: dates, repeat_until: repeat_until})
   end
 
   # Someone who left and came back has a closed reminder for the group

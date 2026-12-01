@@ -945,6 +945,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       template =
         HuddlTemplate
         |> Ash.Changeset.for_create(:create, %{
+          group_id: group.id,
           frequency: :weekly,
           repeat_until: DateTime.add(DateTime.utc_now(), 30, :day),
           starts_at_local: NaiveDateTime.new!(Date.add(Date.utc_today(), 2), ~T[14:00:00]),
@@ -967,10 +968,10 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
             virtual_link: "https://example.com/weekly-workshop",
             is_private: false,
             group_id: group.id,
-            huddl_template_id: template.id,
             draft: true
           },
-          actor: owner
+          actor: owner,
+          private_arguments: %{series_template_id: template.id}
         )
         |> Ash.create!()
 

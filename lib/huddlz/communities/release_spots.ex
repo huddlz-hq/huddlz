@@ -20,7 +20,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
   | RSVP or join waitlist | Shared account lifecycle lock → group → membership key share if members-only → huddl → spot |
   | Cancel RSVP | Group → huddl → departing spot → promotion if a seat opens |
   | Promote during release | Already-held huddl → next waitlisted spot → promotion notice |
-  | Edit all dates | Group → source and dates of the effective series by ID → template and date reconciliation |
+  | Edit all dates | Check series membership → active group `FOR NO KEY UPDATE` → reread source series and select source and all same-group series date IDs → those huddlz `FOR UPDATE` by ID → update source → load and update its group’s template → reconcile later dates in that group |
   | Archive group | Group for update → archive and notify members |
   | Delete group permanently | Group for update → memberships by ID → huddlz by ID → cascade and notify members |
   | Invite by account or email | Resolve recipient → shared lifecycle locks for inviter and resolved account → active group → lock and expire matching expired pending invitations → insert invitation |

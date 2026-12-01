@@ -1,13 +1,16 @@
 defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
   @moduledoc """
-  An "edit all" goes on to update, cancel or delete the other dates of its
-  series. Their rows are locked here, with this one, in id order, before any
-  of them is touched (`LockedHuddl.hold_in_order/1`). A leave or an account
-  release working through the same huddlz at the same moment takes them in
-  that order too, so neither holds a date the other is waiting for.
+  The update checks whether the source belongs to a series of its group.
+  A one-off takes the single-date update path. For a series edit,
+  `RequireActiveGroup` first locks that group with `FOR NO KEY UPDATE`.
+  Under that lock, reread the source's series and collect the source and
+  every date in the same group with that template, including earlier dates.
+  `LockedHuddl.hold_in_order/1` locks the selected huddl rows by ascending
+  ID with `FOR UPDATE`, the same order used when releasing spots.
 
-  Use after `RequireActiveGroup`, and ahead of every change that locks the
-  huddl being edited.
+  The update then writes the source, loads its group-scoped template, updates
+  the schedule and reconciles later dates in that group. Run this change
+  before any change that locks the source individually.
   """
 
   use Ash.Resource.Change
@@ -25,25 +28,19 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
     end)
   end
 
-  defp hold(%{data: %{id: id}} = changeset) do
-    series =
-      case Ash.Changeset.fetch_change(changeset, :huddl_template_id) do
-        {:ok, template_id} -> List.wrap(template_id)
-        :error -> current_series(id)
-      end
+  defp hold(%{data: %{id: id, group_id: group_id}}) do
+    series = current_series(id)
 
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
-    |> Ash.Query.filter(id == ^id or huddl_template_id in ^series)
+    |> Ash.Query.filter(group_id == ^group_id and (id == ^id or huddl_template_id in ^series))
     |> LockedHuddl.hold_in_order()
   end
 
-  # An earlier edit may have committed since the caller loaded the huddl.
-  # RequireActiveGroup serializes changes to its series from this read onward.
   defp current_series(id) do
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
-    |> Ash.Query.filter(id == ^id)
+    |> Ash.Query.filter(id == ^id and in_series)
     |> Ash.Query.select(:huddl_template_id)
     |> Ash.read_one!(authorize?: false)
     |> case do
