@@ -34,8 +34,7 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Announce do
 
   defp tell(changeset, invitation) do
     if Ash.Changeset.changing_attribute?(changeset, :announced_at) do
-      with {:ok, loaded} <- Ash.load(invitation, [:group, :invitee, :inviter], authorize?: false),
-           :ok <- deliver(loaded) do
+      with :ok <- deliver(invitation, %{}, is_nil(invitation.link_opened_at)) do
         {:ok, invitation}
       end
     else
@@ -43,19 +42,30 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Announce do
     end
   end
 
-  defp deliver(invitation) do
-    Notifications.deliver_in_transaction(
-      invitation.invitee,
-      :group_invitation,
-      %{
-        "invitation_id" => invitation.id,
-        "group_name" => to_string(invitation.group.name),
-        "inviter_id" => invitation.inviter_id,
-        "inviter_name" => invitation.inviter.display_name,
-        "role" => Atom.to_string(invitation.role)
-      },
-      email?: is_nil(invitation.link_opened_at)
-    )
+  # A recipient who has already heard about the member offer gets one inbox
+  # update. An unannounced offer still gets its normal initial announcement.
+  def role_change(%{role: :member, announced_at: %DateTime{}}, %{role: :organizer} = invitation),
+    do: deliver(invitation, %{"previous_role" => "member"}, false)
+
+  def role_change(_previous, _kept), do: :ok
+
+  defp deliver(invitation, details, email?) do
+    with {:ok, loaded} <- Ash.load(invitation, [:group, :invitee, :inviter], authorize?: false) do
+      payload = %{
+        "invitation_id" => loaded.id,
+        "group_name" => to_string(loaded.group.name),
+        "inviter_id" => loaded.inviter_id,
+        "inviter_name" => loaded.inviter.display_name,
+        "role" => Atom.to_string(loaded.role)
+      }
+
+      Notifications.deliver_in_transaction(
+        loaded.invitee,
+        :group_invitation,
+        Map.merge(payload, details),
+        email?: email?
+      )
+    end
   end
 
   defp refresh_unread_count(_changeset, {:ok, %{invitee_id: invitee_id}} = result)

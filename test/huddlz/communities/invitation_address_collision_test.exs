@@ -63,7 +63,14 @@ defmodule Huddlz.Communities.InvitationAddressCollisionTest do
     assert Enum.sort(Enum.map(pending, &{&1.id, &1.role, &1.status})) ==
              Enum.sort([{bound.id, :organizer, :pending}, {other.id, :member, :pending}])
 
-    assert %{status: :revoked, invitee_id: nil, announced_at: nil, responded_at: %DateTime{}} =
+    recipient_id = account.id
+
+    assert %{
+             status: :superseded,
+             invitee_id: ^recipient_id,
+             announced_at: nil,
+             responded_at: %DateTime{}
+           } =
              Communities.get_group_invitation!(duplicate.id, actor: owner)
 
     assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
@@ -80,7 +87,7 @@ defmodule Huddlz.Communities.InvitationAddressCollisionTest do
     bound = Communities.invite_to_group!(group.id, account.id, :member, actor: organizer)
     account = Ash.Seed.update!(account, %{email: address})
 
-    assert {:ok, %{status: :revoked}} =
+    assert {:ok, %{status: :superseded}} =
              Communities.open_email_group_invitation(EmailToken.sign(offer), actor: account)
 
     assert [kept] = Communities.group_invitations_for_actor!(actor: account)
@@ -88,8 +95,10 @@ defmodule Huddlz.Communities.InvitationAddressCollisionTest do
     assert kept.role == :organizer
     assert kept.inviter_id == owner.id
     assert kept.expires_at == offer.expires_at
-    assert [%{payload: %{"invitation_id" => id}}] = Notifications.list_for_user!(actor: account)
-    assert id == bound.id
+    assert :ok = confirm_invitations(account)
+    notices = Notifications.list_for_user!(actor: account)
+    assert Enum.map(notices, & &1.payload["invitation_id"]) == [bound.id, bound.id]
+    assert Enum.sort(Enum.map(notices, & &1.payload["role"])) == ["member", "organizer"]
 
     # A previously opened invitation must also honor the role currently being offered.
     assert {:error, _} = Communities.revoke_group_invitation(bound, actor: organizer)

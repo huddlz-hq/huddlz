@@ -7,12 +7,17 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
   alias Huddlz.Accounts.EmailChange
   alias Huddlz.Communities.GroupInvitation.{ConfirmedRecipientWorker, EmailToken, EmailWorker}
 
-  setup do
+  setup context do
     Sandbox.unboxed_run(Repo, fn ->
       owner = generate(user())
       group = generate(group(actor: owner, is_public: false))
       address = "account-lock-#{Ecto.UUID.generate()}@example.com"
-      invite = Communities.invite_to_group_by_email!(group.id, address, :member, actor: owner)
+
+      invite =
+        Communities.invite_to_group_by_email!(
+          group.id,
+          address,
+          Map.get(context, :invitation_role, :member), actor: owner)
 
       user =
         generate(user_with_password(email: address))
@@ -105,19 +110,20 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
     end)
   end
 
-  test "both workers resolving the same duplicate keep the bound invitation and announce it once",
+  @tag invitation_role: :organizer
+  test "overlapping workers announce an upgraded offer once on the bound invitation",
        ctx do
     Sandbox.unboxed_run(Repo, fn ->
       address = to_string(ctx.user.email)
-      old = Ash.Seed.update!(ctx.user, %{email: "old-#{ctx.user.id}@example.com"})
-      bound = Communities.invite_to_group!(ctx.group.id, old.id, :organizer, actor: ctx.owner)
-      Ash.Seed.update!(old, %{email: address})
+      bound = invite_at_previous_address(ctx, :member)
 
       before = deadlocks()
       run_overlapping_workers(ctx)
       assert deadlocks() == before
 
-      assert %{status: :revoked, invitee_id: nil} =
+      recipient_id = ctx.user.id
+
+      assert %{status: :superseded, invitee_id: ^recipient_id} =
                Communities.get_group_invitation!(ctx.invitation.id, actor: ctx.owner)
 
       assert [%{id: id, status: :pending, role: :organizer}] =
@@ -125,8 +131,9 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
 
       assert id == bound.id
 
-      assert [%{payload: %{"invitation_id" => ^id}}] =
-               Notifications.list_for_user!(actor: ctx.user)
+      notices = Notifications.list_for_user!(actor: ctx.user)
+      assert Enum.map(notices, & &1.payload["invitation_id"]) == [id, id]
+      assert Enum.sort(Enum.map(notices, & &1.payload["role"])) == ["member", "organizer"]
 
       assert %{failure: 0} = Oban.drain_queue(queue: :notifications, with_safety: false)
       assert_received {:email, %Swoosh.Email{subject: "Invitation to " <> _, to: [{_, ^address}]}}
@@ -134,22 +141,77 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
     end)
   end
 
-  defp run_overlapping_workers(ctx) do
-    parent = self()
+  test "opening a link while delivery combines its offer returns the recipient’s combined invitation",
+       ctx do
+    Sandbox.unboxed_run(Repo, fn ->
+      invite_at_previous_address(ctx, :organizer)
+      token = EmailToken.sign(ctx.invitation)
+      before = deadlocks()
 
+      {:ok, waiter} =
+        Repo.transact(fn ->
+          assert :ok = ConfirmedRecipientWorker.deliver(ctx.invitation, ctx.user)
+
+          waiter =
+            wait_for_blocked(fn ->
+              Communities.open_email_group_invitation(token, actor: ctx.user)
+            end)
+
+          {:ok, waiter}
+        end)
+
+      assert {:ok, %{status: :superseded}} = Task.await(waiter, 10_000)
+      assert {:error, _} = Communities.open_email_group_invitation(token, actor: ctx.owner)
+      assert deadlocks() == before
+    end)
+  end
+
+  test "delivery waits for acceptance and quietly retires the second member offer", ctx do
+    Sandbox.unboxed_run(Repo, fn ->
+      first = invite_at_previous_address(ctx, :member)
+      before = deadlocks()
+
+      {:ok, waiter} =
+        Repo.transact(fn ->
+          Communities.accept_group_invitation!(first, actor: ctx.user)
+
+          waiter =
+            wait_for_blocked(fn -> ConfirmedRecipientWorker.deliver(ctx.invitation, ctx.user) end)
+
+          {:ok, waiter}
+        end)
+
+      assert :ok = Task.await(waiter, 10_000)
+      assert :ok = EmailWorker.perform(%Oban.Job{args: %{"invitation_id" => ctx.invitation.id}})
+
+      assert %{status: :already_member, invitee_id: nil, announced_at: nil} =
+               Communities.get_group_invitation!(ctx.invitation.id, actor: ctx.owner)
+
+      assert [original] = Notifications.list_for_user!(actor: ctx.user)
+      assert original.payload["invitation_id"] == first.id
+      assert deadlocks() == before
+    end)
+  end
+
+  defp invite_at_previous_address(ctx, role) do
+    old = Ash.Seed.update!(ctx.user, %{email: "old-#{ctx.user.id}@example.com"})
+    invitation = Communities.invite_to_group!(ctx.group.id, old.id, role, actor: ctx.owner)
+    Ash.Seed.update!(old, %{email: ctx.user.email})
+    invitation
+  end
+
+  defp run_overlapping_workers(ctx) do
     {:ok, waiter} =
       Repo.transact(fn ->
         assert :ok = EmailWorker.perform(%Oban.Job{args: %{"invitation_id" => ctx.invitation.id}})
 
         waiter =
-          start_waiter(parent, fn ->
+          wait_for_blocked(fn ->
             ConfirmedRecipientWorker.perform(%Oban.Job{
               args: %{"user_id" => ctx.user.id, "email" => to_string(ctx.user.email)}
             })
           end)
 
-        assert_receive {:backend, pid}, 5_000
-        await_lock_wait(pid, System.monotonic_time(:millisecond) + 5_000)
         {:ok, waiter}
       end)
 
@@ -184,18 +246,14 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
   end
 
   defp overlap(ctx, invitation_action, account_action) do
-    parent = self()
-
     {:ok, waiter} =
       Repo.transact(fn ->
         Repo.query!("SELECT id FROM users WHERE id = $1 FOR UPDATE", [
           Ecto.UUID.dump!(ctx.user.id)
         ])
 
-        waiter = start_waiter(parent, invitation_action)
+        waiter = wait_for_blocked(invitation_action)
 
-        assert_receive {:backend, pid}, 5_000
-        await_lock_wait(pid, System.monotonic_time(:millisecond) + 5_000)
         # These succeed immediately only if the waiter took the account first.
         Repo.query!("SELECT id FROM groups WHERE id = $1 FOR UPDATE NOWAIT", [
           Ecto.UUID.dump!(ctx.group.id)
@@ -210,6 +268,13 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
       end)
 
     Task.await(waiter, 10_000)
+  end
+
+  defp wait_for_blocked(action) do
+    waiter = start_waiter(self(), action)
+    assert_receive {:backend, pid}, 5_000
+    await_lock_wait(pid, System.monotonic_time(:millisecond) + 5_000)
+    waiter
   end
 
   defp start_waiter(parent, invitation_action) do

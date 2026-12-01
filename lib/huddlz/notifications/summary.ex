@@ -47,6 +47,14 @@ defmodule Huddlz.Notifications.Summary do
     do: "#{name} joined #{group}"
 
   defp title(:group_member_added, %{"group_name" => group}), do: "Added to #{group}"
+
+  defp title(:group_invitation, %{
+         "group_name" => group,
+         "role" => "organizer",
+         "previous_role" => "member"
+       }),
+       do: "Your invitation to #{group} now offers the organizer role"
+
   defp title(:group_invitation, %{"group_name" => group}), do: "Invitation to #{group}"
 
   defp title(:group_join_suggestion, %{"group_name" => group}),

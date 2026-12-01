@@ -157,7 +157,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     read :mine do
       description "List invitations addressed to the current actor."
-      filter expr(invitee_id == ^actor(:id) and invitee_confirmed?)
+      filter expr(invitee_id == ^actor(:id) and invitee_confirmed? and status != :superseded)
       prepare build(sort: [inserted_at: :desc])
     end
 
@@ -368,7 +368,16 @@ defmodule Huddlz.Communities.GroupInvitation do
       allow_nil? false
       public? true
       default :pending
-      constraints one_of: [:pending, :accepted, :declined, :revoked, :expired]
+
+      constraints one_of: [
+                    :pending,
+                    :accepted,
+                    :declined,
+                    :revoked,
+                    :expired,
+                    :superseded,
+                    :already_member
+                  ]
     end
 
     attribute :expires_at, :utc_datetime_usec do

@@ -12,7 +12,29 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.BindRecipient do
   alias Huddlz.Communities.GroupInvitation
   alias Huddlz.Communities.GroupInvitation.Changes.Announce
 
-  def bind(changeset, account) do
+  def deliver(changeset, account) do
+    case Communities.get_group_member(changeset.data.group_id, account.id,
+           authorize?: false,
+           not_found_error?: false
+         ) do
+      {:ok, nil} ->
+        bind_or_announce(changeset, account)
+
+      {:ok, %{role: :member}} when changeset.data.role == :organizer ->
+        bind_or_announce(changeset, account)
+
+      {:ok, _membership} ->
+        retire(changeset, :already_member)
+
+      {:error, error} ->
+        Ash.Changeset.add_error(changeset, error)
+    end
+  end
+
+  defp bind_or_announce(%{data: %{invitee_id: id}} = changeset, %{id: id}),
+    do: Announce.mark(changeset)
+
+  defp bind_or_announce(changeset, account) do
     query =
       GroupInvitation
       |> Ash.Query.filter(
@@ -34,12 +56,12 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.BindRecipient do
     opts = Audit.nested_opts(changeset)
 
     if DateTime.compare(existing.expires_at, DateTime.utc_now()) == :gt do
-      with {:ok, _kept} <- keep_offer(existing, changeset.data, opts) do
+      with {:ok, kept} <- keep_offer(existing, changeset.data, opts),
+           :ok <- Announce.role_change(existing, kept) do
         {:ok,
-         Ash.Changeset.force_change_attributes(changeset, %{
-           status: :revoked,
-           responded_at: DateTime.utc_now()
-         })}
+         changeset
+         |> Ash.Changeset.force_change_attribute(:invitee_id, account.id)
+         |> retire(:superseded)}
       end
     else
       with {:ok, _expired} <- Communities.expire_group_invitation(existing, opts) do
@@ -61,6 +83,13 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.BindRecipient do
     else
       {:ok, existing}
     end
+  end
+
+  defp retire(changeset, status) do
+    Ash.Changeset.force_change_attributes(changeset, %{
+      status: status,
+      responded_at: DateTime.utc_now()
+    })
   end
 
   defp prefer?(%{role: role, expires_at: incoming}, %{role: role, expires_at: existing}),

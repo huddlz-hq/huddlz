@@ -24,6 +24,9 @@ defmodule HuddlzWeb.GroupInvitationLive do
     user = socket.assigns.current_user
 
     case open_invitation(params, user) do
+      {:ok, %{status: :superseded} = invitation} ->
+        {:ok, show_combined_invitation(socket, invitation)}
+
       {:ok, invitation} ->
         ConfirmationDestination.remember(user, invitation_path(params))
         invitation = normalize_expiration(invitation, user)
@@ -31,6 +34,7 @@ defmodule HuddlzWeb.GroupInvitationLive do
         {:ok,
          socket
          |> assign(:page_title, "Group invitation")
+         |> assign(:role_upgrade?, role_upgrade?(invitation, user))
          |> assign(:invitation, invitation)}
 
       _ ->
@@ -77,10 +81,15 @@ defmodule HuddlzWeb.GroupInvitationLive do
 
     case Communities.accept_group_invitation(invitation, actor: user) do
       {:ok, accepted} ->
+        message =
+          if socket.assigns.role_upgrade?,
+            do: "You’re now an organizer of #{invitation.group.name}.",
+            else: "Welcome to #{invitation.group.name}."
+
         {:noreply,
          socket
          |> assign(:invitation, Communities.load_group_invitation_details!(accepted))
-         |> put_flash(:info, "Welcome to #{invitation.group.name}.")}
+         |> put_flash(:info, message)}
 
       {:error, _reason} ->
         handle_stale_response(socket, invitation, user)
@@ -104,6 +113,9 @@ defmodule HuddlzWeb.GroupInvitationLive do
 
   defp handle_stale_response(socket, invitation, user) do
     case load_invitation(invitation.id, user) do
+      {:ok, %{status: :superseded} = combined} ->
+        {:noreply, show_combined_invitation(socket, combined)}
+
       {:ok, reloaded} ->
         reloaded = normalize_expiration(reloaded, user)
 
@@ -132,11 +144,27 @@ defmodule HuddlzWeb.GroupInvitationLive do
     end
   end
 
+  defp show_combined_invitation(socket, invitation) do
+    socket
+    |> put_flash(
+      :info,
+      "This invitation was combined with your other invitation to #{invitation.group.name}."
+    )
+    |> push_navigate(to: ~p"/notifications?filter=invites")
+  end
+
   defp unavailable_invitation_message(%{"token" => _token}) do
     "That invitation isn't available. Sign in with the email address that received it, or ask the organizer for a new invitation."
   end
 
   defp unavailable_invitation_message(_params), do: "That invitation isn't available."
+
+  defp role_upgrade?(%{role: :organizer, status: status, group_id: group_id}, user)
+       when status in [:pending, :declined] do
+    match?({:ok, %{role: :member}}, Communities.get_membership_in_group(group_id, actor: user))
+  end
+
+  defp role_upgrade?(_invitation, _user), do: false
 
   defp invitation_path(%{"token" => token}), do: ~p"/invitations/email/#{token}"
   defp invitation_path(%{"id" => id}), do: ~p"/invitations/#{id}"
@@ -203,7 +231,8 @@ defmodule HuddlzWeb.GroupInvitationLive do
       <div class="page-head">
         <div>
           <h1>Group invitation</h1>
-          <p>Review who invited you and choose whether to join.</p>
+          <p :if={@role_upgrade?}>Review the organizer offer for your group.</p>
+          <p :if={!@role_upgrade?}>Review who invited you and choose whether to join.</p>
         </div>
       </div>
 
@@ -227,7 +256,7 @@ defmodule HuddlzWeb.GroupInvitationLive do
           This group is archived. Invitations cannot be accepted until it is restored.
         </p>
         <p id="invitation-status-description" class="muted">
-          {invitation_status_description(@invitation.status)}
+          {invitation_status_description(@invitation.status, @role_upgrade?)}
         </p>
 
         <Layouts.confirmation_required
@@ -269,30 +298,43 @@ defmodule HuddlzWeb.GroupInvitationLive do
   defp invitation_status_label(:pending), do: "Awaiting response"
   defp invitation_status_label(:accepted), do: "Accepted"
   defp invitation_status_label(:declined), do: "Declined"
+  defp invitation_status_label(:already_member), do: "Already a group member"
   defp invitation_status_label(:revoked), do: "Revoked"
   defp invitation_status_label(:expired), do: "Expired"
 
-  defp invitation_status_description(:pending) do
+  defp invitation_status_description(:pending, true),
+    do: "You’re already a member. Accept this invitation to become an organizer."
+
+  defp invitation_status_description(:declined, true),
+    do: "You declined the organizer role. Your membership is unchanged."
+
+  defp invitation_status_description(:pending, _) do
     "This private group stays hidden until you accept. Accepting adds it to Groups and gives you access to its roster and huddlz."
   end
 
-  defp invitation_status_description(:accepted) do
+  defp invitation_status_description(:already_member, _),
+    do: "You already belonged to this group when this invitation reached you."
+
+  defp invitation_status_description(:accepted, _) do
     "You accepted this invitation. This private group is now available in Groups."
   end
 
-  defp invitation_status_description(:declined) do
+  defp invitation_status_description(:declined, _) do
     "You declined this invitation. The private group remains hidden from you."
   end
 
-  defp invitation_status_description(:revoked) do
+  defp invitation_status_description(:revoked, _) do
     "The organizer revoked this invitation, so it can no longer be accepted."
   end
 
-  defp invitation_status_description(:expired) do
+  defp invitation_status_description(:expired, _) do
     "This invitation expired before it was accepted."
   end
 
   defp invitation_status_class(:accepted), do: "cyan"
-  defp invitation_status_class(status) when status in [:revoked, :expired], do: "muted"
+
+  defp invitation_status_class(status) when status in [:revoked, :expired, :already_member],
+    do: "muted"
+
   defp invitation_status_class(_), do: "warn"
 end

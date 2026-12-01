@@ -19,7 +19,6 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount do
   alias Huddlz.Accounts.User
   alias Huddlz.Communities.Group
   alias Huddlz.Communities.GroupInvitation
-  alias Huddlz.Communities.GroupInvitation.Changes.Announce
   alias Huddlz.Communities.GroupInvitation.Changes.BindRecipient
 
   @impl true
@@ -68,12 +67,15 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount do
 
   defp deliver_pending(%{data: %{invitee_id: nil, email: email}} = changeset, account) do
     if Ash.CiString.compare(email, account.email) == :eq,
-      do: BindRecipient.bind(changeset, account),
+      do: BindRecipient.deliver(changeset, account),
       else: changeset
   end
 
-  defp deliver_pending(%{data: %{invitee_id: id, announced_at: nil}} = changeset, %User{id: id}),
-    do: Announce.mark(changeset)
+  defp deliver_pending(
+         %{data: %{invitee_id: id, announced_at: nil}} = changeset,
+         %User{id: id} = account
+       ),
+       do: BindRecipient.deliver(changeset, account)
 
   defp deliver_pending(changeset, _account), do: changeset
 end
