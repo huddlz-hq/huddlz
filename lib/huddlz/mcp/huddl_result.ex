@@ -44,6 +44,10 @@ defmodule Huddlz.Mcp.HuddlResult do
 
   def load, do: [:group, :attendance_state, :at_capacity, :visible_virtual_link, :status]
 
+  def from_record(%{group: nil} = huddl) do
+    Map.take(huddl, [:id, :title, :starts_at, :ends_at, :time_zone, :status])
+  end
+
   def from_record(huddl) do
     huddl
     |> Map.take([

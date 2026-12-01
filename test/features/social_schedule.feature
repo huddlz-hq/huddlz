@@ -40,6 +40,19 @@ Feature: Huddlz are posted on each connection's social schedule
     When I publish a public huddl "Hack night" next week
     Then "#general" receives a post about "Hack night"
 
+  Scenario: An organizer follows the Social tab guidance to pause and resume scheduled posts
+    Given "Elixir Nashville" posts to the Slack channel "#general" the morning of
+    And "Elixir Nashville" has a public huddl "Hack night" in ten days at 6:00 PM
+    And "organizer@example.com" is an organizer of "Elixir Nashville"
+    And I am signed in as "organizer@example.com"
+    When I open the Social tab of "Elixir Nashville"
+    Then I should see "You can pause and resume scheduled posts for each connection."
+    When I click the "Pause" button
+    Then the connection shows as paused
+    When I click the "Resume" button
+    And the morning of "Hack night" arrives
+    Then "#general" receives a post saying "Hack night" is today at 6:00 PM
+
   Scenario: A moment that has passed is skipped
     Given "Elixir Nashville" posts to the Slack channel "#general" a week before and the morning of
     And I am signed in as "owner@example.com"

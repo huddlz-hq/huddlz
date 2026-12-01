@@ -4,8 +4,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   Two entry points:
 
-    * `regenerate_series/2` — used by the create-path worker. Fills missing future
-      instances while retaining existing reservations and cover images.
+    * `regenerate_series/2` — used by the create-path worker to supply missing dates.
     * `reconcile_future_instances/3` — used by "edit all". Updates the existing
       future instances *in place* (preserving every RSVP/waitlist spot and
       notifying their subscribers), creates any newly-added dates, and removes
@@ -15,6 +14,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.CoverCopy
+  alias Huddlz.Communities.Huddl.GeneratedDate
   alias Huddlz.TimeZone
 
   @max_instances 104
@@ -31,21 +31,16 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     :max_attendees
   ]
 
-  @doc """
-  Fills missing occurrences during initial generation. A retry may run after
-  somebody has already reserved a spot on one of the generated huddlz.
-  """
-  def regenerate_series(source, template) do
-    with {:ok, occurrences} <- desired_occurrences(template) do
-      existing = MapSet.new(future_instances(source), &DateTime.to_unix(&1.starts_at))
-
-      for {start, finish} <- occurrences, not MapSet.member?(existing, DateTime.to_unix(start)) do
-        create_instance!(source, template, start, finish, [], {:series_slot, template.id, start})
-      end
-
-      :ok
+  @doc "Whether every date on the current schedule has already been supplied."
+  def generation_complete?(template) do
+    case desired_occurrences(template, nil) do
+      {:ok, dates} -> GeneratedDate.all_recorded?(template.id, Enum.map(dates, &elem(&1, 0)))
+      {:error, _invalid_schedule} -> false
     end
   end
+
+  @doc "Generate each scheduled date once, validating the whole schedule before starting."
+  def regenerate_series(source, template), do: generate_huddlz_from_template(template, source)
 
   @doc """
   Reconciles the series' future instances to match `source` and `template`,
@@ -92,6 +87,8 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
     Enum.each(obsolete_existing, &remove_instance!(&1, opts))
 
+    GeneratedDate.record(template.id, [source.starts_at | Enum.map(desired, &elem(&1, 0))])
+
     :ok
   end
 
@@ -132,33 +129,17 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     {retained, new_desired, obsolete_existing}
   end
 
-  @doc """
-  Recursively generates future huddlz based on the template's frequency and
-  repeat_until date. Each new huddl copies the source huddl's properties and
-  advances the start/end times by the appropriate interval.
-
-  Monthly huddlz retain the selected local calendar day. Short months use their
-  final day; later months restore the selected day when it exists again.
-
-  Stops after `@max_instances` (#{@max_instances}) to prevent unbounded generation.
-  """
-  def generate_huddlz_from_template(template, source, count \\ 0)
-
-  def generate_huddlz_from_template(_template, _source, count) when count >= @max_instances,
-    do: :ok
-
-  def generate_huddlz_from_template(template, source, count) do
-    case desired_occurrence(template, count + 1) do
-      {:ok, {starts_at, ends_at}} ->
-        create_instance!(source, template, starts_at, ends_at)
-        generate_huddlz_from_template(template, source, count + 1)
-
-      {:error, _reason} = error ->
-        error
-
-      :done ->
-        :ok
+  @doc "Generate the template's later dates, preserving local calendar time."
+  def generate_huddlz_from_template(template, source, count \\ 0) do
+    with {:ok, occurrences} <- desired_occurrences(template, nil, count) do
+      Enum.each(occurrences, &generate_date!(template, source, &1))
     end
+  end
+
+  defp generate_date!(template, source, {starts_at, ends_at}) do
+    GeneratedDate.generate_once!(template, starts_at, fn ->
+      create_instance!(source, template, starts_at, ends_at, [], {:series_slot, template.id, starts_at})
+    end)
   end
 
   @doc false
@@ -178,8 +159,8 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   # The start/end times the series should have, from the source forward, capped
   # at @max_instances. Times shift with the source, so editing the time moves
   # every future occurrence.
-  defp desired_occurrences(template, starting_after \\ nil) do
-    1..@max_instances
+  defp desired_occurrences(template, starting_after, count \\ 0) do
+    (count + 1)..@max_instances//1
     |> Enum.reduce_while([], fn k, acc ->
       case desired_occurrence(template, k, starting_after) do
         {:ok, occurrence} -> {:cont, [occurrence | acc]}
@@ -194,7 +175,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     end
   end
 
-  defp desired_occurrence(template, index, starting_after \\ nil) do
+  defp desired_occurrence(template, index, starting_after) do
     starts_at_local = occurrence_datetime(template.starts_at_local, template, index)
     duration = NaiveDateTime.diff(template.ends_at_local, template.starts_at_local, :second)
     ends_at_local = NaiveDateTime.add(starts_at_local, duration, :second)
@@ -216,7 +197,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
          template,
          starts_at,
          ends_at,
-         opts \\ [],
+         opts,
          cover_destination \\ nil
        ) do
     context = Keyword.get(opts, :context, %{})

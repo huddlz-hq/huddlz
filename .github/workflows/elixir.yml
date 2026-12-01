@@ -239,7 +239,13 @@ jobs:
         mix deps.get
         mix assets.setup
         npm ci --prefix assets
+    - name: Cache Playwright Chromium
+      uses: actions/cache@v6.1.0
+      with:
+        path: _build/browser/browsers
+        key: ${{ runner.os }}-${{ runner.arch }}-chromium-shell-${{ hashFiles('assets/package-lock.json') }}
     - name: Install Chromium and system dependencies
+      timeout-minutes: 5
       env:
         PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/_build/browser/browsers
       # The runner image carries Google's Chrome apt source, which the
@@ -249,7 +255,7 @@ jobs:
         sudo grep -rl "dl.google.com" /etc/apt/sources.list.d | xargs -r sudo rm -f
         assets/node_modules/.bin/playwright install --with-deps chromium --only-shell
     - name: Run browser scenarios
-      timeout-minutes: 2
+      timeout-minutes: 5
       run: mix test.browser
     - name: Preserve first-attempt failure diagnostics
       if: failure()

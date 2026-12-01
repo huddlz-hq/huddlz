@@ -1,8 +1,8 @@
 defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
   @moduledoc """
   Generates the future instances of a recurring huddl series off the request
-  path. Generation and its completion marker commit together, preserving
-  reservations and subsequent organizer edits if the job is replayed.
+  path. Enqueued when a recurring huddl is created. A retry fills the
+  remaining dates and preserves completed dates and their guests.
   """
   use Oban.Worker, queue: :default, max_attempts: 3
 
@@ -21,10 +21,8 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"huddl_id" => huddl_id}} = job) do
-    result = Repo.transact(fn -> generate_once(job, huddl_id) end, timeout: :timer.minutes(20))
-
-    case result do
-      {:ok, :generated} ->
+    case generate_occurrences(current_series(huddl_id)) do
+      :ok ->
         :ok
 
       {:error, reason} ->
@@ -37,43 +35,12 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
       reraise exception, __STACKTRACE__
   end
 
-  defp generate_once(%Oban.Job{__meta__: %{state: :loaded}, id: id}, huddl_id) do
-    job = Repo.one!(from j in Oban.Job, where: j.id == ^id, lock: "FOR UPDATE")
-
-    if job.meta["series_generated"] do
-      {:ok, :generated}
-    else
-      with :ok <- generate(huddl_id) do
-        Repo.update!(
-          Ecto.Changeset.change(job, meta: Map.put(job.meta, "series_generated", true))
-        )
-
-        {:ok, :generated}
-      end
-    end
-  end
-
-  defp generate_once(_job, huddl_id) do
-    with :ok <- generate(huddl_id), do: {:ok, :generated}
-  end
-
-  defp generate(huddl_id) do
-    eligible =
-      Huddl
-      |> Ash.Query.for_read(:get_for_recurrence, %{id: huddl_id})
-      |> Ash.Query.filter(is_nil(cancelled_at) and in_series)
-
-    # A one-off needs only a read. Recheck eligibility after acquiring the
-    # source row lock before generating anything for a live series.
-    if Ash.exists?(eligible, authorize?: false) do
-      eligible
-      |> Ash.Query.lock(:for_update)
-      |> Ash.Query.load(:huddl_template)
-      |> Ash.read_one!(authorize?: false)
-      |> generate_occurrences()
-    else
-      :ok
-    end
+  defp current_series(huddl_id) do
+    Huddl
+    |> Ash.Query.for_read(:get_for_recurrence, %{id: huddl_id})
+    |> Ash.Query.filter(is_nil(cancelled_at) and in_series)
+    |> Ash.Query.load(:huddl_template)
+    |> Ash.read_one!(authorize?: false)
   end
 
   defp generate_occurrences(%Huddl{huddl_template: %HuddlTemplate{} = template} = huddl),
@@ -105,15 +72,28 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
         {:ok, :already_handled}
 
       locked ->
-        with {:ok, _} <- enqueue_failure(huddl_id) do
-          Repo.update(
-            Ecto.Changeset.change(locked, meta: Map.put(locked.meta, "failure_notified", true))
-          )
-        end
+        record_outcome(locked, huddl_id)
     end
   end
 
   defp enqueue_failure_once(_job, huddl_id), do: enqueue_failure(huddl_id)
+
+  defp record_outcome(job, huddl_id) do
+    if job.state == "discarded" and generation_complete?(current_series(huddl_id)) do
+      mark(job, "series_generated")
+    else
+      with {:ok, _} <- enqueue_failure(huddl_id), do: mark(job, "failure_notified")
+    end
+  end
+
+  defp generation_complete?(%Huddl{huddl_template: %HuddlTemplate{} = template}),
+    do: RecurrenceHelper.generation_complete?(template)
+
+  defp generation_complete?(_no_current_series), do: true
+
+  defp mark(job, key) do
+    Repo.update(Ecto.Changeset.change(job, meta: Map.put(job.meta, key, true)))
+  end
 
   defp enqueue_failure(huddl_id) do
     with {:ok, %Huddl{} = huddl} <- get_huddl_for_failure_notification(huddl_id) do

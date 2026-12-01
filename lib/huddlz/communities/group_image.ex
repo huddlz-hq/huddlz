@@ -82,6 +82,7 @@ defmodule Huddlz.Communities.GroupImage do
     end
 
     custom_indexes do
+      index [:thumbnail_path]
       index [:group_id, :inserted_at]
     end
   end

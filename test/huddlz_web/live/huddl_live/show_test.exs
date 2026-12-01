@@ -75,6 +75,33 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       }
     end
 
+    test "an open huddl follows the group's new slug when attendance refreshes", ctx do
+      import Phoenix.LiveViewTest
+
+      for _ <- 1..5 do
+        Communities.rsvp_huddl!(ctx.huddl, actor: generate(user()))
+      end
+
+      path = fn slug -> ~p"/groups/#{slug}/huddlz/#{ctx.huddl.id}" end
+      {:ok, view, _} = live(login(ctx.conn, ctx.member), path.(ctx.group.slug))
+
+      renamed =
+        ctx.group
+        |> Ash.Changeset.for_update(:update_details, %{slug: "renamed-group"}, actor: ctx.owner)
+        |> Ash.update!()
+
+      view |> element("button", "RSVP to this huddl") |> render_click()
+      assert_patch(view, path.(renamed.slug))
+      assert render(view) =~ "Successfully RSVPed"
+      assert has_element?(view, "button", "Cancel RSVP")
+
+      view |> element("button", "Show all 7") |> render_click()
+      assert has_element?(view, "button", "Show fewer")
+
+      send(view.pid, {:huddl_changed, ctx.huddl.id})
+      assert has_element?(view, "button", "Cancel RSVP")
+    end
+
     test "links to the hosting group from the hero and the sidebar", %{
       conn: conn,
       group: group,

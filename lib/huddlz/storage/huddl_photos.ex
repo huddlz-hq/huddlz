@@ -34,7 +34,7 @@ defmodule Huddlz.Storage.HuddlPhotos do
   def delete(nil), do: :ok
 
   @doc """
-  Get the public URL for a huddl photo path.
+  Get the application URL for a huddl photo path.
   """
   def url(nil), do: nil
   def url(path), do: Storage.url(path)

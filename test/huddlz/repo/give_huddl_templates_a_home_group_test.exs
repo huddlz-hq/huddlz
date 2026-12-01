@@ -51,6 +51,7 @@ defmodule Huddlz.Repo.GiveHuddlTemplatesAHomeGroupTest do
   } do
     later = one_off(others)
     Communities.rsvp_huddl!(later, actor: Generator.generate(Generator.user()))
+    Enum.each(tl(pairing.huddlz), &Communities.rsvp_huddl!(&1, actor: pairing.group.owner))
     before_the_migration()
 
     # The series' own huddlz have no record of being created; the later huddl

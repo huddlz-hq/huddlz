@@ -84,6 +84,7 @@ defmodule Huddlz.Communities.HuddlCoverImage do
     end
 
     custom_indexes do
+      index [:thumbnail_path]
       index [:huddl_id, :inserted_at]
     end
   end

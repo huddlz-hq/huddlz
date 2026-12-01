@@ -127,6 +127,10 @@ defmodule Huddlz.Communities.Huddl do
       authorize_if AshOban.Checks.AshObanInteraction
     end
 
+    field_policy [:description, :physical_location] do
+      authorize_if expr(has_readable_group)
+    end
+
     field_policy :virtual_link do
       authorize_if expr(can_read_virtual_link)
     end
@@ -350,7 +354,13 @@ defmodule Huddlz.Communities.Huddl do
       validate Huddlz.Communities.Huddl.Validations.SeriesTemplateMatchesGroup
       change set_attribute(:huddl_template_id, arg(:series_template_id), set_when_nil?: false)
       change Huddlz.Communities.Huddl.Changes.SetCreatorToActor
-      change Huddlz.Communities.Huddl.Changes.AddCreatorAsAttendee
+
+      # Starting a series reserves the creator's spot on the first date.
+      # Later dates inherit authorship. Everyone RSVPs for themselves.
+      change Huddlz.Communities.Huddl.Changes.AddCreatorAsAttendee do
+        where argument_equals(:series_template_id, nil)
+      end
+
       change Huddlz.Communities.Huddl.Changes.DefaultTimeZoneFromGroup
       change Huddlz.Communities.Huddl.Changes.ApplySavedLocation
       change Huddlz.Communities.Huddl.Changes.CalculateDateTimeFromInputs
@@ -1062,6 +1072,8 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :description, :string do
+      filterable? false
+      sortable? false
       allow_nil? true
       public? true
       constraints max_length: 5000
@@ -1101,6 +1113,8 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :physical_location, :string do
+      filterable? false
+      sortable? false
       allow_nil? true
       public? true
       constraints max_length: 606
@@ -1428,6 +1442,10 @@ defmodule Huddlz.Communities.Huddl do
                   )
     end
 
+    calculate :searchable_description, :string do
+      calculation expr(if has_readable_group, do: description)
+    end
+
     calculate :is_publicly_visible, :boolean do
       description "Whether anyone can open this huddl's detail page"
 
@@ -1485,6 +1503,11 @@ defmodule Huddlz.Communities.Huddl do
   end
 
   aggregates do
+    exists :has_readable_group, :group do
+      description "Whether the viewer can open this huddl's hosting group"
+      read_action :read_with_archived
+    end
+
     count :rsvp_count, :attendees do
       filter expr(is_nil(waitlisted_at))
     end
@@ -1499,8 +1522,7 @@ defmodule Huddlz.Communities.Huddl do
       filter expr(is_nil(deleted_at))
     end
 
-    # Read only by `:copy_source`, whose own filter is the permission: the
-    # cover a copy duplicates is named by the statement that allows the copy.
+    # The authorized parent read identifies the current cover for display or copying.
     first :current_cover_image_id, :huddl_cover_images, :id do
       description "The huddl's current cover image"
       authorize? false

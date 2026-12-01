@@ -19,7 +19,7 @@ defmodule HuddlzWeb do
 
   def static_paths,
     do:
-      ~w(assets fonts images uploads favicon.ico favicon.svg apple-touch-icon.png icon-192.png icon-512.png)
+      ~w(assets fonts images favicon.ico favicon.svg apple-touch-icon.png icon-192.png icon-512.png)
 
   @doc """
   The name prefixes the endpoint serves as well as `static_paths/0`.
@@ -64,7 +64,9 @@ defmodule HuddlzWeb do
 
   def live_view do
     quote do
-      use Phoenix.LiveView
+      # The built-in mount logger inspects the entire session, including
+      # return links and browser credentials, without parameter filtering.
+      use Phoenix.LiveView, log: false
 
       # LiveView-specific helpers for error handling
       import HuddlzWeb.Live.ErrorHelpers

@@ -17,7 +17,13 @@ config :phoenix, :filter_parameters, [
   "token",
   "webhook",
   "query",
-  "variables"
+  "variables",
+  "code",
+  "state",
+  "confirm",
+  "return_to",
+  "url",
+  "redirect"
 ]
 
 config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
@@ -195,6 +201,14 @@ config :tailwind,
     ),
     cd: Path.expand("..", __DIR__)
   ]
+
+if config_env() in [:prod, :test] do
+  config :logger, :default_handler,
+    filters: [
+      remote_gl: {&:logger_filters.remote_gl/2, :stop},
+      private_crashes: {&Huddlz.CrashLog.filter/2, []}
+    ]
+end
 
 # Configures Elixir's Logger
 config :logger, :default_formatter,

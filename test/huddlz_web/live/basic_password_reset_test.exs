@@ -114,6 +114,26 @@ defmodule HuddlzWeb.BasicPasswordResetTest do
       assert_has(session, "*", text: "This password reset link is invalid or has expired")
     end
 
+    test "a stored reset link for a different action requires fresh instructions", %{conn: conn} do
+      member = generate(user(confirmed_at: nil))
+
+      binding = %{
+        "email" => Ash.CiString.to_comparable_string(member.email),
+        "confirmed_at" => nil
+      }
+
+      {:ok, token, _claims} =
+        AshAuthentication.Jwt.token_for_user(member, %{"act" => "other_reset_action"},
+          purpose: "password_reset",
+          context: %{password_reset_binding: binding}
+        )
+
+      conn
+      |> visit("/reset/" <> token)
+      |> assert_has("*", text: "This password reset link is invalid or has expired")
+      |> refute_has("*", text: "Set a new password")
+    end
+
     test "password reset with non-existent email still shows success", %{conn: conn} do
       # For security, we don't reveal if an email exists
       session =

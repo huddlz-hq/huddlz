@@ -52,7 +52,9 @@ in a private group.
 
 In that case, the requested relationship is `group: null` in GraphQL and
 `relationships.group.data: null` in JSON:API, with no included group. The huddl
-remains in the response. Clients can display "Host unavailable" without
+remains in the response with its title, time and status. The description and
+physical meeting address are also withheld when the host is unavailable.
+Clients can display "Host unavailable" without
 inferring why the group is unavailable. Unexpected request failures remain
 errors.
 

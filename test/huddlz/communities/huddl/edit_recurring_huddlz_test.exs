@@ -165,7 +165,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     repeat_until = Date.add(Huddlz.Generator.eastern_today(), 36)
 
     %{owner: owner, source: source, template: template} =
-      build_series(true, repeat_until: repeat_until, max_attendees: 2)
+      build_series(true, repeat_until: repeat_until, max_attendees: 1)
 
     [_first, gap, subscribed | _] =
       future_instances(source)
