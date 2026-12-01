@@ -3,6 +3,8 @@ defmodule HuddlzWeb.CrashLoggingTest do
 
   import Phoenix.LiveViewTest, only: [live: 1]
 
+  alias Phoenix.LiveView.{Controller, Router}
+
   defmodule FailingLive do
     use Phoenix.LiveView, log: false
 
@@ -70,8 +72,8 @@ defmodule HuddlzWeb.CrashLoggingTest do
         build_conn(:get, "/email-change/" <> token)
         |> init_test_session(%{"_csrf_token" => csrf})
         |> put_private(:phoenix_endpoint, @endpoint)
-        |> Phoenix.LiveView.Router.fetch_live_flash([])
-        |> Phoenix.LiveView.Controller.live_render(FailingLive,
+        |> Router.fetch_live_flash([])
+        |> Controller.live_render(FailingLive,
           session: %{"failure" => unquote(phase), "token" => token}
         )
 
