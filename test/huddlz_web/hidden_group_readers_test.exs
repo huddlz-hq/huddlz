@@ -46,11 +46,13 @@ defmodule HuddlzWeb.HiddenGroupReadersTest do
     refute render(view) =~ ctx.huddl.title
   end
 
-  test "the edit route treats an unreadable host like a missing huddl", ctx do
+  test "the edit route returns the reader to their agenda when the host is hidden", ctx do
     hide_group(ctx)
     group_path = "/groups/#{ctx.group.slug}"
 
-    assert {:error, {:redirect, %{to: ^group_path, flash: %{"error" => "Huddl not found"}}}} =
+    assert {:error,
+            {:redirect,
+             %{to: "/agenda", flash: %{"error" => "This huddl is no longer available."}}}} =
              live(ctx.conn, "#{group_path}/huddlz/#{ctx.huddl.id}/edit")
   end
 

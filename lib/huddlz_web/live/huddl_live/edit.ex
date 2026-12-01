@@ -79,10 +79,9 @@ defmodule HuddlzWeb.HuddlLive.Edit do
     else
       {:error, :not_found} ->
         {:noreply,
-         handle_error(socket, :not_found,
-           resource_name: "Huddl",
-           fallback_path: ~p"/groups/#{group_slug}"
-         )}
+         socket
+         |> put_flash(:error, "This huddl is no longer available.")
+         |> redirect(to: ~p"/agenda")}
 
       false ->
         {:noreply,
