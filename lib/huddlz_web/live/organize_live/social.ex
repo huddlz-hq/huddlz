@@ -349,7 +349,7 @@ defmodule HuddlzWeb.OrganizeLive.Social do
         class="panel"
       >
         <p class="muted">
-          The group owner sets up social connections. You can pause one, skip a huddl, or post a huddl now.
+          The group owner sets up social connections. You can pause and resume scheduled posts for each connection.
         </p>
       </section>
 

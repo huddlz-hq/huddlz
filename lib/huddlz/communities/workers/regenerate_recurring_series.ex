@@ -1,9 +1,8 @@
 defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
   @moduledoc """
   Generates the future instances of a recurring huddl series off the request
-  path. Enqueued when a recurring huddl is created. Idempotent: a retry clears
-  and rebuilds the future instances rather than duplicating them, so a partial
-  failure mid-generation is safe to retry.
+  path. Enqueued when a recurring huddl is created. A retry fills the
+  remaining dates and preserves completed dates and their guests.
   """
   use Oban.Worker, queue: :default, max_attempts: 3
 

@@ -111,6 +111,7 @@ defmodule Huddlz.Accounts.ApiKey do
     end
 
     policy action(:destroy) do
+      forbid_if Huddlz.Accounts.Checks.ImpersonatedActor
       description "Users can revoke their own API keys"
       authorize_if expr(user_id == ^actor(:id))
     end

@@ -4,6 +4,33 @@ defmodule PasswordAuthenticationSteps do
   import PhoenixTest
   import Huddlz.Generator
 
+  alias AshAuthentication.Strategy.Password
+  alias Huddlz.Accounts.{Confirmation, User}
+
+  step "I open a password reset link containing my {string} token",
+       %{args: [purpose]} = context do
+    member = generate(user_with_password(password: "Password123!"))
+    token = account_token(purpose, member)
+    session = visit(context.conn, "/reset/" <> token)
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  defp account_token("sign-in", member) do
+    strategy = AshAuthentication.Info.strategy!(User, :password)
+
+    {:ok, signed_in} =
+      Password.Actions.sign_in(strategy, %{email: member.email, password: "Password123!"},
+        context: %{token_type: :sign_in}
+      )
+
+    signed_in.__metadata__.token
+  end
+
+  defp account_token("email confirmation", member) do
+    {:ok, token} = Confirmation.mint(member)
+    token
+  end
+
   step "I am on the registration page", context do
     session = context[:session] || context[:conn]
     session = session |> visit("/register")

@@ -9,8 +9,9 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
   ID with `FOR UPDATE`, the same order used when releasing spots.
 
   The update then writes the source, loads its group-scoped template, updates
-  the schedule and reconciles later dates in that group. Run this change
-  before any change that locks the source individually.
+  the schedule and reconciles later dates in that group. It then records the
+  source and scheduled starts in `huddl_series_dates`. Run this change before
+  any change that locks the source individually.
   """
 
   use Ash.Resource.Change

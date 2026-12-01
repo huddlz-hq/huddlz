@@ -44,10 +44,9 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
     end
   end
 
-  # An administrator viewing as someone can look at and revoke that person's
-  # keys but is not offered a new one, which would outlast the session.
   @impl true
-  def handle_event("new_key", _params, %{assigns: %{can_create?: false}} = socket) do
+  def handle_event(event, _params, %{assigns: %{impersonation: viewing}} = socket)
+      when not is_nil(viewing) and event in ["new_key", "ask_revoke", "revoke", "remove"] do
     {:noreply, socket}
   end
 
@@ -217,7 +216,7 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
             A key acts as you. Each one is shown once and can be revoked any time.
           </div>
           <div :if={!@can_create?} id="api-keys-no-create" class="panel-sub">
-            Keys can't be created while viewing as someone else.
+            Keys can't be created while viewing as someone else. Only the account holder can revoke keys.
           </div>
         </div>
         <.button
@@ -241,7 +240,8 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
 
       <ul
         id="api-keys"
-        class={["row-list api-key-list", @key_count == 0 && "hidden"]}
+        class="row-list api-key-list"
+        hidden={@key_count == 0}
         aria-label="Your keys"
         phx-update="stream"
       >
@@ -254,7 +254,7 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
             <div class="row-desc">{key_meta(key)}</div>
           </div>
           <.button
-            :if={!expired?(key)}
+            :if={@can_create? and !expired?(key)}
             type="button"
             class="btn-sm"
             phx-click="ask_revoke"
@@ -263,7 +263,7 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
             Revoke
           </.button>
           <.button
-            :if={expired?(key)}
+            :if={@can_create? and expired?(key)}
             type="button"
             class="btn-sm"
             phx-click="remove"
