@@ -6,6 +6,31 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Huddlz.{Accounts, Audit, Communities, Notifications, Repo}
+  alias Huddlz.Communities.Huddl.RecurrenceHelper
+  alias Huddlz.Communities.HuddlTemplate
+
+  @password "Password123!"
+
+  # A deadlock does not always reach the caller: the loser can be a write made
+  # after the action committed. Count them where they happen, on any connection.
+  setup do
+    deadlocks = :counters.new(1, [])
+    handler = {__MODULE__, make_ref()}
+    :telemetry.attach(handler, [:huddlz, :repo, :query], &__MODULE__.count_deadlock/4, deadlocks)
+
+    on_exit(fn ->
+      :telemetry.detach(handler)
+      assert :counters.get(deadlocks, 1) == 0, "PostgreSQL reported a deadlock during this test"
+    end)
+  end
+
+  @doc false
+  def count_deadlock(_event, _measurements, %{result: {:error, error}}, deadlocks) do
+    if match?(%Postgrex.Error{postgres: %{code: :deadlock_detected}}, error),
+      do: :counters.add(deadlocks, 1, 1)
+  end
+
+  def count_deadlock(_event, _measurements, _metadata, _deadlocks), do: :ok
 
   for private? <- [false, true] do
     @private private?
@@ -116,8 +141,9 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     end
   end
 
-  describe "a spot taken as the membership ends" do
-    for ending <- [:leaving, :removal], spot <- [:rsvp, :waitlist] do
+  describe "a spot taken as the person stops being able to hold one" do
+    for ending <- [:leaving, :removal, :suspension, :account_deletion],
+        spot <- [:rsvp, :waitlist] do
       @ending ending
       @spot spot
 
@@ -125,15 +151,15 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
         Sandbox.unboxed_run(Repo, fn ->
           ctx = members_only_huddl(@spot)
 
-          # The spot was allowed while the membership still stood, then waited.
+          # The spot was allowed while the person could still hold it, then waited.
           assert {:error, error} =
                    commit_while_waiting(
-                     fn -> :ok = end_membership(@ending, ctx) end,
+                     fn -> :ok = end_it(@ending, ctx) end,
                      fn -> take_spot(@spot, ctx) end
                    )
 
           assert Exception.message(error) =~ "no longer available"
-          assert_membership_and_spot_gone(ctx)
+          assert_ended(@ending, ctx)
         end)
       end
 
@@ -144,10 +170,10 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
           assert :ok =
                    commit_while_waiting(
                      fn -> {:ok, _huddl} = take_spot(@spot, ctx) end,
-                     fn -> end_membership(@ending, ctx) end
+                     fn -> end_it(@ending, ctx) end
                    )
 
-          assert_membership_and_spot_gone(ctx)
+          assert_ended(@ending, ctx)
         end)
       end
 
@@ -158,29 +184,92 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
             assert [:ok, spot_result] =
                      run_simultaneously([
-                       fn -> end_membership(@ending, ctx) end,
+                       fn -> end_it(@ending, ctx) end,
                        fn -> take_spot(@spot, ctx) end
                      ])
 
             refute_deadlock(spot_result)
-            assert_membership_and_spot_gone(ctx)
+            assert_ended(@ending, ctx)
           end
         end)
       end
     end
 
-    test "a spot on a huddl open to everyone is still given" do
+    test "a spot on a huddl open to everyone does not wait for the leave" do
       Sandbox.unboxed_run(Repo, fn ->
         ctx = members_only_huddl(:rsvp, group: [is_public: true], huddl: [is_private: false])
 
-        assert {:ok, _huddl} =
-                 commit_while_waiting(
-                   fn -> :ok = end_membership(:leaving, ctx) end,
-                   fn -> take_spot(:rsvp, ctx) end
-                 )
+        # No membership is needed for it, so none is locked: the RSVP goes
+        # through while the leave is still uncommitted.
+        Repo.transact(fn ->
+          :ok = end_it(:leaving, ctx)
+          rsvp = Task.async(fn -> Sandbox.unboxed_run(Repo, fn -> take_spot(:rsvp, ctx) end) end)
+          assert {:ok, _huddl} = Task.await(rsvp, 5_000)
+          {:ok, :done}
+        end)
 
         assert [%{waitlisted_at: nil}] =
                  Communities.check_user_rsvp!(ctx.huddl.id, actor: ctx.member)
+      end)
+    end
+  end
+
+  describe "several huddlz held at once are taken in one order" do
+    for ending <- [:leaving, :removal, :suspension, :account_deletion] do
+      @ending ending
+
+      test "#{ending} while an organizer edits the whole series" do
+        Sandbox.unboxed_run(Repo, fn ->
+          for _round <- 1..5 do
+            ctx = series_with_spots()
+
+            assert [:ok, {:ok, _huddl}] =
+                     run_simultaneously([
+                       fn -> end_it(@ending, ctx) end,
+                       fn -> edit_all(ctx) end
+                     ])
+
+            for huddl <- ctx.dates do
+              assert [] =
+                       Communities.check_user_rsvp!(huddl.id,
+                         actor: ctx.member,
+                         authorize?: false
+                       )
+            end
+          end
+        end)
+      end
+    end
+
+    test "the owner deleting the group for good while a member leaves" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for _round <- 1..5 do
+          ctx = series_with_spots()
+
+          # Someone who left and came back: their reminder for the group is
+          # already closed, so leaving again writes nothing against the group.
+          :ok = end_it(:leaving, ctx)
+
+          membership =
+            generate(
+              group_member(
+                group_id: ctx.group.id,
+                user_id: ctx.member.id,
+                role: :member,
+                actor: ctx.owner
+              )
+            )
+
+          for huddl <- ctx.dates, do: Communities.rsvp_huddl!(huddl, actor: ctx.member)
+
+          assert [left, :ok] =
+                   run_simultaneously([
+                     fn -> Communities.leave_group(membership, actor: ctx.member) end,
+                     fn -> Communities.destroy_group(ctx.group, actor: ctx.owner) end
+                   ])
+
+          refute_deadlock(left)
+        end
       end)
     end
   end
@@ -231,7 +320,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
         role_change =
           commit_while_waiting(
-            fn -> :ok = end_membership(:leaving, ctx) end,
+            fn -> :ok = end_it(:leaving, ctx) end,
             fn -> Communities.change_member_role(ctx.membership, :organizer, actor: ctx.owner) end
           )
 
@@ -244,7 +333,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
           assert [:ok, role_change] =
                    run_simultaneously([
-                     fn -> end_membership(:leaving, ctx) end,
+                     fn -> end_it(:leaving, ctx) end,
                      fn ->
                        Communities.change_member_role(ctx.membership, :organizer,
                          actor: ctx.owner
@@ -276,7 +365,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
             assert [:ok, {:ok, _huddl}] =
                      run_simultaneously([
-                       fn -> end_membership(:leaving, ctx) end,
+                       fn -> end_it(:leaving, ctx) end,
                        fn -> carry_on(@action, ctx) end
                      ])
 
@@ -294,11 +383,69 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end
     end
 
+    test "an owner archiving the group while a member deletes their account" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for _round <- 1..5 do
+          owner = generate(user())
+          deleting = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
+          cleanup_on_exit([owner, deleting])
+
+          {group, [membership]} =
+            generate_group_with_members(
+              owner: owner,
+              group: [is_public: true],
+              members: [%{user: deleting, role: :member}]
+            )
+
+          # Someone who left and came back: their reminder for the group is
+          # already closed, so leaving again writes nothing new against it.
+          :ok = Communities.leave_group(membership, actor: deleting)
+          Communities.join_group!(group.id, actor: deleting)
+
+          assert [{:ok, %{deleted_at: %DateTime{}}}, :ok] =
+                   run_simultaneously([
+                     fn -> Accounts.delete_account(deleting, @password, actor: deleting) end,
+                     fn -> Communities.archive_group(group, actor: owner) end
+                   ])
+        end
+      end)
+    end
+
+    test "an organizer adding a member while deleting their own account" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for _round <- 1..5 do
+          owner = generate(user())
+          organizer = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
+          newcomer = generate(user())
+          cleanup_on_exit([owner, organizer, newcomer])
+
+          {group, _memberships} =
+            generate_group_with_members(
+              owner: owner,
+              group: [is_public: false],
+              members: [%{user: organizer, role: :organizer}]
+            )
+
+          assert [{:ok, %{deleted_at: %DateTime{}}}, added] =
+                   run_simultaneously([
+                     fn ->
+                       Accounts.delete_account(organizer, @password, actor: organizer)
+                     end,
+                     fn ->
+                       Communities.add_member(group.id, newcomer.id, "member", actor: organizer)
+                     end
+                   ])
+
+          refute_deadlock(added)
+        end
+      end)
+    end
+
     test "a member deleting their account while someone else RSVPs" do
       Sandbox.unboxed_run(Repo, fn ->
         for _round <- 1..5 do
           owner = generate(user())
-          deleting = generate(user(hashed_password: Bcrypt.hash_pwd_salt("Password123!")))
+          deleting = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
           other = generate(user())
           cleanup_on_exit([owner, deleting, other])
 
@@ -314,7 +461,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
           assert [{:ok, %{deleted_at: %DateTime{}}}, {:ok, _huddl}] =
                    run_simultaneously([
-                     fn -> Accounts.delete_account(deleting, "Password123!", actor: deleting) end,
+                     fn -> Accounts.delete_account(deleting, @password, actor: deleting) end,
                      fn -> Communities.rsvp_huddl(huddl, actor: other) end
                    ])
 
@@ -327,7 +474,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     test "an owner deleting their account while an organizer leaves" do
       Sandbox.unboxed_run(Repo, fn ->
         for _round <- 1..5 do
-          owner = generate(user(hashed_password: Bcrypt.hash_pwd_salt("Password123!")))
+          owner = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
           organizer = generate(user())
           cleanup_on_exit([owner, organizer])
 
@@ -349,7 +496,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
           assert [{:ok, %{deleted_at: %DateTime{}}}, :ok] =
                    run_simultaneously([
-                     fn -> Accounts.delete_account(owner, "Password123!", actor: owner) end,
+                     fn -> Accounts.delete_account(owner, @password, actor: owner) end,
                      fn -> Communities.leave_group(membership, actor: organizer) end
                    ])
         end
@@ -362,9 +509,10 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
   # creator has the only seat.
   defp members_only_huddl(spot, opts \\ []) do
     owner = generate(user())
-    member = generate(user())
+    member = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
     other_member = generate(user())
-    cleanup_on_exit([owner, member, other_member])
+    admin = generate(user(role: :admin))
+    cleanup_on_exit([owner, member, other_member, admin])
 
     {group, [membership, _other]} =
       generate_group_with_members(
@@ -386,6 +534,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       owner: owner,
       member: member,
       other_member: other_member,
+      admin: admin,
       group: group,
       membership: membership,
       huddl: huddl
@@ -397,11 +546,63 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
   defp take_spot(:waitlist, ctx),
     do: Communities.join_waitlist_huddl(ctx.huddl, actor: ctx.member)
 
-  defp end_membership(:leaving, ctx),
-    do: Communities.leave_group(ctx.membership, actor: ctx.member)
+  # The four ways a person stops being able to hold a members-only spot.
+  defp end_it(:leaving, ctx), do: Communities.leave_group(ctx.membership, actor: ctx.member)
 
-  defp end_membership(:removal, ctx) do
+  defp end_it(:removal, ctx) do
     Communities.remove_member(ctx.membership, ctx.group.id, ctx.member.id, actor: ctx.owner)
+  end
+
+  defp end_it(:suspension, ctx) do
+    with {:ok, _user} <- Accounts.suspend_user(ctx.member, "Spam", actor: ctx.admin), do: :ok
+  end
+
+  defp end_it(:account_deletion, ctx) do
+    with {:ok, _user} <- Accounts.delete_account(ctx.member, @password, actor: ctx.member),
+         do: :ok
+  end
+
+  defp assert_ended(:suspension, ctx), do: assert_spot_gone(ctx)
+  defp assert_ended(_ending, ctx), do: assert_membership_and_spot_gone(ctx)
+
+  # A weekly series of members-only huddlz, the member going to every date.
+  defp series_with_spots do
+    ctx = members_only_huddl(:rsvp)
+    repeat_until = ctx.huddl.starts_at |> DateTime.to_date() |> Date.add(22)
+
+    template =
+      HuddlTemplate
+      |> Ash.Changeset.for_create(
+        :create,
+        ctx.huddl
+        |> HuddlTemplate.wall_clock_schedule()
+        |> Map.merge(%{frequency: :weekly, repeat_until: repeat_until})
+      )
+      |> Ash.create!(authorize?: false)
+
+    source =
+      Communities.update_huddl!(ctx.huddl, %{huddl_template_id: template.id}, actor: ctx.owner)
+
+    RecurrenceHelper.generate_huddlz_from_template(template, source)
+
+    dates = [source | RecurrenceHelper.future_instances(source)]
+    assert length(dates) > 2
+    for huddl <- dates, do: Communities.rsvp_huddl!(huddl, actor: ctx.member)
+
+    Map.merge(ctx, %{huddl: source, dates: dates, repeat_until: repeat_until})
+  end
+
+  defp edit_all(ctx) do
+    Communities.update_huddl(
+      ctx.huddl,
+      %{
+        title: "Renamed series",
+        edit_type: "all",
+        repeat_until: ctx.repeat_until,
+        frequency: "weekly"
+      },
+      actor: ctx.owner
+    )
   end
 
   defp carry_on(:cancel_rsvp, ctx), do: Communities.cancel_rsvp_huddl(ctx.huddl, actor: ctx.owner)
@@ -413,8 +614,12 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     do: Communities.cancel_huddl(ctx.huddl, "Called off", actor: ctx.owner)
 
   defp assert_membership_and_spot_gone(ctx) do
-    assert [] = Communities.check_user_rsvp!(ctx.huddl.id, actor: ctx.member, authorize?: false)
+    assert_spot_gone(ctx)
     assert_membership_gone(ctx)
+  end
+
+  defp assert_spot_gone(ctx) do
+    assert [] = Communities.check_user_rsvp!(ctx.huddl.id, actor: ctx.member, authorize?: false)
   end
 
   defp assert_membership_gone(ctx) do
