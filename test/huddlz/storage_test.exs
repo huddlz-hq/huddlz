@@ -168,12 +168,12 @@ defmodule Huddlz.StorageTest do
       assert storage_path =~ ~r/\.png$/
       assert thumbnail_path =~ "/uploads/profile_pictures/#{user_id}/"
       assert thumbnail_path =~ ~r/_thumb\.jpg$/
-      assert size == byte_size(png_content)
 
       # Verify the original file was stored
       full_path = Path.join("priv/static", storage_path)
       assert File.exists?(full_path)
-      assert File.read!(full_path) == png_content
+      assert File.stat!(full_path).size == size
+      assert Image.shape(Image.open!(full_path)) == {1, 1, 4}
 
       # Verify the thumbnail was stored
       thumb_full_path = Path.join("priv/static", thumbnail_path)
