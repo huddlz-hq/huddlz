@@ -270,6 +270,11 @@ defmodule HuddlzWeb.HuddlLive.New do
         phx-auto-recover="recover"
       >
         <input type="hidden" name="copy" value={copy_token(@copy_source)} />
+        <input
+          type="hidden"
+          name="cover_choice"
+          value={cover_choice(@uploads.huddl_cover_image.entries, @pending_image_id, @copy_cover?)}
+        />
         <input type="hidden" name="location" value={@selected_location && @selected_location.id} />
 
         <.cover_image_panel
@@ -398,7 +403,12 @@ defmodule HuddlzWeb.HuddlLive.New do
   @impl true
   def handle_event("recover", %{"copy" => copy} = params, socket) do
     if copy == copy_token(socket.assigns.copy_source) do
-      handle_event("validate", params, recover_location(socket, params["location"]))
+      socket =
+        socket
+        |> recover_location(params["location"])
+        |> recover_cover(params["cover_choice"])
+
+      handle_event("validate", params, socket)
     else
       {:noreply, socket}
     end
@@ -534,6 +544,22 @@ defmodule HuddlzWeb.HuddlLive.New do
     |> Enum.reduce(params, &Map.put_new(&2, &1, nil))
     |> Map.put("copy_cover", to_string(copy_cover?))
   end
+
+  defp cover_choice([_entry | _], _pending, _copy?), do: "upload"
+  defp cover_choice([], pending, _copy?) when not is_nil(pending), do: "upload"
+  defp cover_choice([], nil, true), do: "keep"
+  defp cover_choice([], nil, false), do: "none"
+
+  # The new LiveView owns no upload from the previous connection. Recover the
+  # choice without accepting a file identifier or substituting the source cover.
+  defp recover_cover(socket, "upload") do
+    socket
+    |> assign(:copy_cover?, false)
+    |> put_flash(:info, "Choose your cover file again to include it in this huddl.")
+  end
+
+  defp recover_cover(socket, "none"), do: assign(socket, :copy_cover?, false)
+  defp recover_cover(socket, _keep), do: socket
 
   defp cover_url(%{pending_preview_url: url}) when is_binary(url), do: url
 

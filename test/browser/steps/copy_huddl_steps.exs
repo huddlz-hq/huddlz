@@ -1,6 +1,7 @@
 defmodule BrowserCopyHuddlSteps do
   use Cucumber.StepDefinition
 
+  import Ecto.Query, only: [from: 2]
   import ExUnit.Assertions
   import Huddlz.Generator
   import Huddlz.Test.BrowserHelpers
@@ -93,6 +94,131 @@ defmodule BrowserCopyHuddlSteps do
       |> assert_has("input", label: "Title", value: huddl.title)
 
     Map.merge(context, %{conn: conn, owner: owner, source: huddl})
+  end
+
+  step "I opened a copy of a huddl with a cover", context do
+    owner = generate(user())
+    group = generate(group(actor: owner, owner_id: owner.id))
+    source = generate(huddl(actor: owner, group_id: group.id))
+    path = "/uploads/huddl_cover_images/#{source.id}/banner.jpg"
+    file = Path.join("priv/static", path)
+    File.mkdir_p!(Path.dirname(file))
+    File.cp!("test/fixtures/test_image.jpg", file)
+    ExUnit.Callbacks.on_exit(fn -> File.rm_rf!(Path.dirname(file)) end)
+
+    Communities.create_huddl_cover_image!(
+      %{
+        huddl_id: source.id,
+        filename: "banner.jpg",
+        content_type: "image/jpeg",
+        size_bytes: File.stat!(file).size,
+        storage_path: path,
+        thumbnail_path: path
+      },
+      actor: owner
+    )
+
+    conn =
+      context.conn
+      |> sign_in(owner)
+      |> visit("/groups/#{group.slug}/huddlz/new?copy=#{source.id}")
+      |> assert_has(".phx-connected")
+      |> assert_has("button", text: "Remove")
+
+    Map.merge(context, %{conn: conn, owner: owner, source: source})
+  end
+
+  step "I remove the copied cover", context do
+    Map.update!(
+      context,
+      :conn,
+      &(click_button(&1, "Remove") |> refute_has("button", text: "Remove"))
+    )
+  end
+
+  step "the form has no cover", context do
+    Map.update!(context, :conn, &assert_has(&1, "label", text: "Drop a 16:9 image"))
+  end
+
+  step "I save my huddl draft", context do
+    conn = context.conn |> click_button("Save as draft") |> assert_has("*", text: "Draft saved.")
+
+    draft =
+      Huddlz.Repo.one!(
+        from h in Huddl, where: h.group_id == ^context.source.group_id and is_nil(h.published_at)
+      )
+
+    ExUnit.Callbacks.on_exit(fn ->
+      File.rm_rf!("priv/static/uploads/huddl_cover_images/#{draft.id}")
+    end)
+
+    Map.merge(context, %{conn: conn, draft: draft})
+  end
+
+  step "my saved draft has no cover", context do
+    assert [] = Communities.list_huddl_cover_images!(context.draft.id, actor: context.owner)
+    context
+  end
+
+  step "I upload a new huddl cover", context do
+    assert {:ok, _} =
+             PlaywrightEx.Frame.set_input_files(context.conn.frame_id,
+               selector: "#huddl-cover-upload input[type=file]",
+               timeout: 5_000,
+               local_paths: [Path.expand("test/fixtures/tall_red_blue.png")]
+             )
+
+    conn =
+      context.conn
+      |> click_button("Use photo")
+      |> assert_has("p", text: "Image uploaded · ready to publish.")
+
+    pending =
+      Huddlz.Repo.one!(
+        from image in Communities.HuddlCoverImage,
+          where: is_nil(image.huddl_id) and image.uploaded_by_id == ^context.owner.id
+      )
+
+    ExUnit.Callbacks.on_exit(fn ->
+      for path <- [pending.storage_path, pending.thumbnail_path],
+          do: Huddlz.Storage.Local.delete(path)
+    end)
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "I am asked to choose my cover file again", context do
+    Map.update!(context, :conn, &assert_has(&1, "*", text: "Choose your cover file again"))
+  end
+
+  step "I make the copy repeat monthly until next year", context do
+    date = Date.utc_today() |> Date.add(365) |> Date.to_iso8601()
+
+    conn =
+      context.conn
+      |> press("input[role=switch][name='form[is_recurring]']", "Space")
+      |> select("Frequency", option: "Monthly")
+      |> fill_in("Repeat until", with: date)
+
+    Map.merge(context, %{conn: conn, repeat_until: date})
+  end
+
+  step "the form still repeats monthly until my chosen date", context do
+    context.conn
+    |> assert_has("input", label: "Repeat until", value: context.repeat_until)
+    |> assert_browser(
+      "document.querySelector('select[name=\"form[frequency]\"]').value === 'monthly'"
+    )
+
+    context
+  end
+
+  step "the form still shows the copied cover", context do
+    Map.update!(
+      context,
+      :conn,
+      &assert_has(&1, "p", text: "Changing it here leaves the original alone.")
+    )
   end
 
   step "I retitle the copy {string}", %{args: [title]} = context do
