@@ -35,6 +35,20 @@ Feature: News about a huddl reaches only the people who can open it
     And the owner renames "Long Run" to "Members Long Run"
     Then "maya730@example.com" is told that "Members Long Run" was updated
 
+  Scenario: A former organizer is not told about a draft edited after they lost the role
+    Given "omar730@example.com" is an organizer of "Notification Access Runners"
+    And "omar730@example.com" drafted a huddl "Spring Plan" in "Notification Access Runners"
+    And the owner makes "omar730@example.com" a member again in "Notification Access Runners"
+    When the owner renames "Spring Plan" to "Spring Relay Plan"
+    Then "omar730@example.com" is not told about any update to a huddl
+
+  Scenario: A former organizer is not told about a whole-series edit to drafts they scheduled
+    Given "omar730@example.com" is an organizer of "Notification Access Runners"
+    And "omar730@example.com" drafted a weekly series "Spring Plan" in "Notification Access Runners"
+    And the owner makes "omar730@example.com" a member again in "Notification Access Runners"
+    When the owner renames the whole "Spring Plan" series to "Spring Relay Plan"
+    Then "omar730@example.com" is not told about any update to a huddl
+
   Scenario: An organizer is told about an edit to a draft they hold a spot on
     Given "omar730@example.com" is an organizer of "Notification Access Runners"
     And "omar730@example.com" drafted a huddl "Spring Plan" in "Notification Access Runners"

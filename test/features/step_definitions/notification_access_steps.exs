@@ -80,6 +80,13 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "{string} drafted a weekly series {string} in {string}",
+       %{args: [email, title, group_name]} = context do
+    weekly_series(title, find_group(group_name), find_user(email), draft: true)
+    Oban.drain_queue(queue: :default)
+    context
+  end
+
   step "{string} RSVPs to the next date of {string}", %{args: [email, title]} = context do
     Communities.rsvp_huddl!(find_huddl(title), actor: find_user(email))
     context
@@ -313,12 +320,13 @@ defmodule NotificationAccessSteps do
 
   # ===== Helpers =====
 
-  defp weekly_series(title, group, creator) do
+  defp weekly_series(title, group, creator, opts \\ []) do
     generate(
       huddl(
         title: title,
         group_id: group.id,
         actor: creator,
+        draft: Keyword.get(opts, :draft, false),
         is_private: false,
         event_type: :virtual,
         virtual_link: "https://meet.example.com/#{System.unique_integer([:positive])}",
