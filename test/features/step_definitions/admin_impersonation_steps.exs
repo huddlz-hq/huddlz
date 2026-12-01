@@ -11,6 +11,7 @@ defmodule AdminImpersonationSteps do
   alias Huddlz.Accounts.User
   alias Huddlz.Communities.Group
   alias Huddlz.Test.Helpers.Authentication
+  alias HuddlzWeb.{GraphqlSocket, McpCase}
 
   step "I am told I cannot edit {string}", %{args: [name], session: session} = context do
     group = find_group(name)
@@ -96,6 +97,35 @@ defmodule AdminImpersonationSteps do
       )
 
     Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "my viewing credential is refused by the APIs and agent tools",
+       %{session: session} = context do
+    token = Plug.Conn.get_session(session.conn, :user_token)
+    {:ok, claims} = AshAuthentication.Jwt.peek(token)
+    assert claims["purpose"] == "impersonation"
+
+    conn = Plug.Conn.put_req_header(build_conn(), "authorization", "Bearer " <> token)
+
+    for path <- ["/api/json/groups", "/api/auth/me"] do
+      assert Phoenix.ConnTest.dispatch(conn, HuddlzWeb.Endpoint, :get, path).status == 401
+    end
+
+    assert gql_post(conn, "{ __typename }").status == 401
+    assert McpCase.post_rpc(%{key: token}, "ping").status == 401
+
+    browser_response =
+      session.conn
+      |> Phoenix.ConnTest.recycle()
+      |> Plug.Conn.put_req_header("accept", "*/*")
+      |> Plug.Conn.put_req_header("authorization", "Bearer " <> token)
+      |> McpCase.json_post("/mcp", %{jsonrpc: "2.0", id: 1, method: "ping"})
+
+    assert browser_response.status == 401
+
+    assert {:ok, socket} = GraphqlSocket.connect(%{"token" => token}, %Phoenix.Socket{}, %{})
+    assert GraphqlSocket.id(socket) == nil
+    context
   end
 
   step "no page says I am viewing as {string}", %{args: [name], session: session} = context do

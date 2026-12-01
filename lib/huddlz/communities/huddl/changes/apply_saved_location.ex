@@ -44,13 +44,9 @@ defmodule Huddlz.Communities.Huddl.Changes.ApplySavedLocation do
         |> Ash.Changeset.force_change_attribute(:latitude, location.latitude)
         |> Ash.Changeset.force_change_attribute(:longitude, location.longitude)
 
-      {:ok, %GroupLocation{}} ->
-        Ash.Changeset.add_error(changeset,
-          field: :group_location_id,
-          message: "saved location must belong to the huddl's group"
-        )
-
-      {:error, _error} ->
+      # A location in another group's address book answers exactly like one
+      # that does not exist.
+      _unavailable ->
         Ash.Changeset.add_error(changeset,
           field: :group_location_id,
           message: "saved location is unavailable"

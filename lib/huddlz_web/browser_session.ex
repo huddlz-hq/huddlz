@@ -2,58 +2,81 @@ defmodule HuddlzWeb.BrowserSession do
   @moduledoc "Browser identity metadata and LiveView session topics."
   import Plug.Conn
 
+  alias AshAuthentication.Jwt
   alias AshAuthentication.TokenResource.Actions, as: Tokens
+  alias Huddlz.Accounts
   alias Huddlz.Accounts.{Token, User}
   alias Huddlz.Admin
   alias Huddlz.Admin.Impersonation
 
+  @viewing_purpose "impersonation"
+
   def init(opts), do: opts
 
   def call(conn, _opts) do
-    case resolve(conn.assigns[:current_user], get_session(conn, :impersonation_id)) do
+    case identity(conn.assigns[:current_user], get_session(conn)) do
+      :inactive_viewing ->
+        revoke(get_session(conn, :user_token))
+
+        conn
+        |> disconnect_live_views()
+        |> clear_viewing()
+        |> assign(:current_user, nil)
+
       {user, _record} ->
         assign(conn, :current_user, user)
-
-      :stale ->
-        conn
-        |> end_stale_viewing()
-        |> assign(:current_user, nil)
     end
   end
 
-  # The viewing ended somewhere else while its token was still live. The
-  # token is revoked and the request continues signed out. The administrator's
-  # own saved token is never revoked here: when the viewing was stopped in
-  # this browser, that token is the sign-in the stop restored, and a request
-  # already on its way with the old cookie must not end it. What the session
-  # still names is nobody's; the plugs after this one, and signing in or
-  # out, clear it.
-  defp end_stale_viewing(conn) do
-    revoke(get_session(conn, :user_token))
-    disconnect_live_views(conn)
+  def viewing_token(user, %Impersonation{id: id}) do
+    # Session loaders require a stored user token. Its signed purpose excludes
+    # bearer authentication, and the record ID binds it to this viewing.
+    claims = %{"purpose" => @viewing_purpose, "impersonation_id" => id}
+    Jwt.token_for_user(user, claims, domain: Accounts)
   end
 
-  @doc """
-  The session's person, marked with the impersonation the session carries.
+  def resolve(user, session) do
+    case identity(user, session) do
+      :inactive_viewing -> {nil, nil}
+      resolved -> resolved
+    end
+  end
 
-  A session whose token loads a person but names an impersonation which no
-  longer resolves is `:stale`. The token still identifies the person who was
-  viewed, but the administrator holds it, so it is nobody's sign-in: callers
-  end it rather than treat it as that person's own.
-  """
-  def resolve(%User{} = user, id) when is_binary(id) do
+  defp identity(%User{} = user, %{"user_token" => token} = session) do
+    id = session["impersonation_id"]
+
+    # AshAuthentication already verified this session token and loaded its user.
+    # A viewing credential also requires its own active troubleshooting record.
+    case Jwt.peek(token) do
+      {:ok, %{"purpose" => @viewing_purpose, "impersonation_id" => ^id}} when is_binary(id) ->
+        active_viewing(user, id)
+
+      {:ok, %{"purpose" => @viewing_purpose}} ->
+        {nil, nil}
+
+      {:ok, _claims} when is_binary(id) ->
+        # Browser sessions started before viewing credentials were purpose-scoped.
+        active_viewing(user, id)
+
+      {:ok, _claims} ->
+        {user, nil}
+
+      _ ->
+        {nil, nil}
+    end
+  end
+
+  defp identity(user, _session), do: {user, nil}
+
+  defp active_viewing(user, id) do
     case Admin.resolve_impersonation_session(id, actor: user) do
       {:ok, %Impersonation{} = record} ->
         {Ash.Resource.put_metadata(user, :impersonation, record), record}
 
       _ ->
-        :stale
+        :inactive_viewing
     end
   end
-
-  # With nobody loaded there is nobody to mark, whatever the session still
-  # names: a signed-out visitor.
-  def resolve(user, _id), do: {user, nil}
 
   @doc "End impersonation and discard both saved identities before sign-out or reauthentication."
   def finalize_impersonation(conn) do
@@ -64,14 +87,19 @@ defmodule HuddlzWeb.BrowserSession do
         revoke(get_session(conn, :user_token))
         revoke(get_session(conn, :impersonator_token))
 
-        conn
-        |> delete_session(:impersonation_id)
-        |> delete_session(:impersonator_token)
-        |> delete_session(:user_token)
+        conn |> disconnect_live_views() |> clear_viewing()
 
       _ ->
         conn
     end
+  end
+
+  defp clear_viewing(conn) do
+    conn
+    |> delete_session(:impersonation_id)
+    |> delete_session(:impersonator_token)
+    |> delete_session(:user_token)
+    |> delete_session(:live_socket_id)
   end
 
   defp stop_impersonation(id, user) do

@@ -2,7 +2,7 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
   use HuddlzWeb.ConnCase, async: false
   @moduletag :impersonation_controller
 
-  import Phoenix.LiveViewTest, only: [live: 2, live_redirect: 2]
+  import Phoenix.LiveViewTest, only: [live: 1, live: 2, live_redirect: 2, has_element?: 3]
 
   alias AshAuthentication.TokenResource.Actions, as: Tokens
   alias Huddlz.Accounts.Token
@@ -36,10 +36,12 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
     id = get_session(conn, :impersonation_id)
     assert id
     refute get_session(conn, :user_token) == original_token
+    target_token = get_session(conn, :user_token)
 
     conn = conn |> recycle() |> delete(~p"/admin/impersonations/current")
     assert redirected_to(conn) == "/admin/users"
     assert get_session(conn, :user_token) == original_token
+    assert Tokens.token_revoked?(Token, target_token)
     refute get_session(conn, :impersonator_token)
     refute get_session(conn, :impersonation_id)
     assert Ash.get!(Impersonation, id, authorize?: false).ended_at
@@ -95,8 +97,10 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
       {:ok, view, _html} = ctx.conn |> recycle() |> live(~p"/help")
       end_elsewhere(ctx)
 
-      assert {:error, {:redirect, %{to: "/sign-in"}}} =
+      assert {:error, {:redirect, %{to: path}}} =
                live_redirect(view, to: ~p"/profile/api-keys")
+
+      assert path =~ "/sign-in"
     end
 
     defp end_elsewhere(ctx) do
@@ -104,6 +108,40 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
       |> Ash.get!(ctx.id, authorize?: false)
       |> Huddlz.Admin.stop_impersonation!(actor: ctx.admin)
     end
+  end
+
+  test "a viewing credential requires its own active browser session", ctx do
+    conn = build_conn() |> login(ctx.admin) |> post(~p"/admin/impersonations/#{ctx.target.id}")
+    session = get_session(conn)
+    another = Huddlz.Admin.start_impersonation!(ctx.target.id, actor: ctx.admin)
+    page = get(recycle(conn), ~p"/agenda")
+
+    for _connection <- 1..2 do
+      assert {:ok, view, _html} = live(page)
+      assert has_element?(view, "button", "Stop viewing as #{ctx.target.display_name}")
+      GenServer.stop(view.pid)
+    end
+
+    for id <- [nil, another.id] do
+      request = build_conn() |> init_test_session(Map.put(session, "impersonation_id", id))
+      response = get(request, ~p"/agenda")
+      assert redirected_to(response) =~ "/sign-in"
+    end
+
+    # A page that does not exist treats the visitor as signed out too.
+    for id <- [nil, another.id] do
+      request = build_conn() |> init_test_session(Map.put(session, "impersonation_id", id))
+      response = get(request, "/no-such-page")
+      assert html_response(response, 404)
+      refute response.assigns[:current_user]
+      refute response.resp_body =~ "Back to your agenda"
+    end
+
+    record = Ash.get!(Impersonation, session["impersonation_id"], authorize?: false)
+    Huddlz.Admin.stop_impersonation!(record, actor: ctx.admin)
+    assert redirected_to(get(recycle(conn), ~p"/agenda")) =~ "/sign-in"
+    assert {:error, {:redirect, %{to: path}}} = live(page)
+    assert path =~ "/sign-in"
   end
 
   test "signing out clears both identities and stops impersonation", ctx do

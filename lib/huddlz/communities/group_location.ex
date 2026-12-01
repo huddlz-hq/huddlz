@@ -105,15 +105,10 @@ defmodule Huddlz.Communities.GroupLocation do
       authorize_if Huddlz.Communities.Huddl.Checks.GroupOwnerOrOrganizer
     end
 
-    # Locations belong to a group. Mirror the Group read policy so a private
-    # group's saved meeting addresses are only visible to its members, while
-    # public groups' locations stay readable by anyone (including anonymous).
-    policy action_type(:read) do
-      authorize_if expr(group.is_public == true and is_nil(group.archived_at))
-      authorize_if relates_to_actor_via([:group, :members])
-    end
-
-    policy action_type([:update, :destroy]) do
+    # The address book belongs to the people who run the group. An entry may
+    # be used only by a members-only huddl or a draft, or not at all, so
+    # everyone else learns a place from a huddl they can see, never from here.
+    policy action_type([:read, :update, :destroy]) do
       authorize_if expr(group.owner_id == ^actor(:id))
 
       authorize_if expr(

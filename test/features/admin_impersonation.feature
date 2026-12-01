@@ -41,6 +41,11 @@ Feature: Administrators troubleshoot as a user instead of editing as one
     When I visit "/groups/impersonation-portland-elixir/edit"
     Then I am told I cannot edit "Impersonation Portland Elixir"
 
+  Scenario: Viewing as a member grants access only in that browser session
+    Given I am viewing huddlz as "member554@example.com"
+    Then my viewing credential is refused by the APIs and agent tools
+    And the sidebar shows me as "Member Maya"
+
   Scenario: Stopping returns the administrator to their own session
     Given I am viewing huddlz as "member554@example.com"
     When I stop viewing as "Member Maya"
