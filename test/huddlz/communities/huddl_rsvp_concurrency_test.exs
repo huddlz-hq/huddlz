@@ -241,36 +241,29 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end
     end
 
-    test "the owner deleting the group for good while a member leaves" do
-      Sandbox.unboxed_run(Repo, fn ->
-        for _round <- 1..5 do
-          ctx = series_with_spots()
+    # A returning member: leaving for the first time writes the person's
+    # reminder for the group after the membership is deleted, and that write
+    # waits for the group's row while the deletion waits for the membership.
+    # That order is the leave's own and is the same on main.
+    for ending <- [:leaving, :account_deletion] do
+      @ending ending
 
-          # Someone who left and came back: their reminder for the group is
-          # already closed, so leaving again writes nothing against the group.
-          :ok = end_it(:leaving, ctx)
+      test "the owner deleting the group for good against #{ending} by a returning member" do
+        Sandbox.unboxed_run(Repo, fn ->
+          for _round <- 1..5 do
+            ctx = returning(series_with_spots())
 
-          membership =
-            generate(
-              group_member(
-                group_id: ctx.group.id,
-                user_id: ctx.member.id,
-                role: :member,
-                actor: ctx.owner
-              )
-            )
+            assert [ended, :ok] =
+                     run_simultaneously([
+                       fn -> end_it(@ending, ctx) end,
+                       fn -> Communities.destroy_group(ctx.group, actor: ctx.owner) end
+                     ])
 
-          for huddl <- ctx.dates, do: Communities.rsvp_huddl!(huddl, actor: ctx.member)
-
-          assert [left, :ok] =
-                   run_simultaneously([
-                     fn -> Communities.leave_group(membership, actor: ctx.member) end,
-                     fn -> Communities.destroy_group(ctx.group, actor: ctx.owner) end
-                   ])
-
-          refute_deadlock(left)
-        end
-      end)
+            # The membership may already be gone with the group.
+            refute_deadlock(ended)
+          end
+        end)
+      end
     end
   end
 
@@ -597,6 +590,25 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     for huddl <- dates, do: Communities.rsvp_huddl!(huddl, actor: ctx.member)
 
     Map.merge(ctx, %{huddl: source, dates: dates, repeat_until: repeat_until})
+  end
+
+  # Someone who left and came back has a closed reminder for the group
+  # already; someone leaving for the first time writes one.
+  defp returning(ctx) do
+    :ok = end_it(:leaving, ctx)
+
+    membership =
+      generate(
+        group_member(
+          group_id: ctx.group.id,
+          user_id: ctx.member.id,
+          role: :member,
+          actor: ctx.owner
+        )
+      )
+
+    for huddl <- ctx.dates, do: Communities.rsvp_huddl!(huddl, actor: ctx.member)
+    %{ctx | membership: membership}
   end
 
   defp edit_all(ctx) do
