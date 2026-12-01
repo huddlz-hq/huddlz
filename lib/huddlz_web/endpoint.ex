@@ -63,7 +63,7 @@ defmodule HuddlzWeb.Endpoint do
 
   plug Plug.RequestId
   plug RemoteIp
-  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+  plug HuddlzWeb.RequestPath, event_prefix: [:phoenix, :endpoint]
 
   plug Corsica,
     origins: {HuddlzWeb.Cors, :allowed?, []},

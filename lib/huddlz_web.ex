@@ -64,7 +64,9 @@ defmodule HuddlzWeb do
 
   def live_view do
     quote do
-      use Phoenix.LiveView
+      # The built-in mount logger inspects the entire session, including
+      # return links and browser credentials, without parameter filtering.
+      use Phoenix.LiveView, log: false
 
       # LiveView-specific helpers for error handling
       import HuddlzWeb.Live.ErrorHelpers
