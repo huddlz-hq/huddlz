@@ -4,6 +4,11 @@ defmodule BrowserHooks do
   alias PhoenixTest.Playwright.Case, as: BrowserCase
 
   before_scenario context do
+    # Serial suite: HTTP and LiveView processes share these Mox stubs.
+    Mox.set_mox_global()
+    Mox.stub_with(Huddlz.MockGeocoding, Huddlz.GeocodingStub)
+    Mox.stub_with(Huddlz.MockPlaces, Huddlz.PlacesStub)
+
     context =
       cond do
         Map.get(context, :clipboard_browser) ->
