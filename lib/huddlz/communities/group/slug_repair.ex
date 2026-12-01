@@ -11,11 +11,13 @@ defmodule Huddlz.Communities.Group.SlugRepair do
   its whole id, then the id and a counter until one is free. Groups are
   handled oldest first, and a second run finds nothing to change.
 
-  Each group is settled by one statement of its own, so nothing is held
-  between groups: a slug is replaced only if it is still the broken one that
-  was read (an owner's own edit in the meantime stands) and only if the new
-  one is free at that moment. No lock is taken on the table, and writes to
-  other groups are never held up.
+  Each group is settled in a short transaction of its own, so nothing is
+  held between groups: its row is locked, its slug is replaced only if it is
+  still the broken one that was read (an owner's own edit in the meantime
+  stands) and only with a slug that is free. If the new slug is being claimed
+  by someone else at that moment the repair does not wait for them while
+  holding the row: it lets go and tries the next candidate. No lock is taken
+  on the table, and writes to other groups are never held up.
 
   The `repair_group_slugs` migration runs this once. The rule is enforced
   whenever a slug is set, but servers of the previous release keep running
@@ -78,30 +80,57 @@ defmodule Huddlz.Communities.Group.SlugRepair do
 
   defp cut(text, length), do: text |> String.slice(0, length) |> String.trim_trailing("-")
 
-  # One statement decides: the slug is replaced only while it is still the
-  # one that was read, and only by a slug nobody has.
+  # The group's row is locked first, with nothing else held, so waiting for
+  # an owner who is editing it cannot be part of a cycle; the slug is replaced
+  # only if it is still the broken one that was read. The write then has to
+  # enter the slug's unique index, and there it must not wait long: someone
+  # creating a group may hold the same slug, uncommitted, while waiting on a
+  # third transaction that wants this row. So the wait is cut short, the row
+  # is let go, and the next candidate is tried.
+  @claim_wait "50ms"
+
   defp claim(repo, id, slug, candidate) do
+    case repo.transaction(fn -> claim_locked(repo, id, slug, candidate) end) do
+      {:ok, outcome} -> outcome
+      {:error, :taken} -> :taken
+    end
+  end
+
+  defp claim_locked(repo, id, slug, candidate) do
+    case repo.query!("SELECT slug FROM groups WHERE id = $1 FOR UPDATE", [id]).rows do
+      [[^slug]] -> write(repo, id, candidate)
+      _changed_or_gone -> :changed_elsewhere
+    end
+  end
+
+  defp write(repo, id, candidate) do
+    repo.query!("SET LOCAL lock_timeout = '#{@claim_wait}'")
+
     result =
       repo.query(
         """
         UPDATE groups
         SET slug = $1, updated_at = (now() AT TIME ZONE 'utc')
-        WHERE id = $2 AND slug = $3
-          AND NOT EXISTS (SELECT 1 FROM groups WHERE slug = $1 AND id <> $2)
+        WHERE id = $2 AND NOT EXISTS (SELECT 1 FROM groups WHERE slug = $1 AND id <> $2)
         """,
-        [candidate, id, slug]
+        [candidate, id]
       )
 
     case result do
-      {:ok, %{num_rows: 1}} -> :settled
-      {:ok, %{num_rows: 0}} -> if still?(repo, id, slug), do: :taken, else: :changed_elsewhere
-      # Claimed by someone else between the check and the write.
-      {:error, %Postgrex.Error{postgres: %{code: :unique_violation}}} -> :taken
-      {:error, error} -> raise error
-    end
-  end
+      {:ok, %{num_rows: 1}} ->
+        repo.query!("SET LOCAL lock_timeout = DEFAULT")
+        :settled
 
-  defp still?(repo, id, slug) do
-    match?(%{rows: [[^slug]]}, repo.query!("SELECT slug FROM groups WHERE id = $1", [id]))
+      {:ok, %{num_rows: 0}} ->
+        repo.rollback(:taken)
+
+      # Claimed, or being claimed, by someone else.
+      {:error, %Postgrex.Error{postgres: %{code: code}}}
+      when code in [:unique_violation, :lock_not_available] ->
+        repo.rollback(:taken)
+
+      {:error, error} ->
+        raise error
+    end
   end
 end
