@@ -28,7 +28,7 @@ defmodule Huddlz.Storage.ProfilePictures do
       content_type,
       generate_path(user_id, original_filename),
       :square,
-      &validate_file_size/1
+      __MODULE__
     )
   end
 

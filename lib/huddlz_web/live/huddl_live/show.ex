@@ -1128,8 +1128,9 @@ defmodule HuddlzWeb.HuddlLive.Show do
        when reason in [:side_too_long, :too_many_pixels],
        do: ImageUpload.budget_message(budget)
 
-  defp photo_upload_error_to_string(reason) when reason in [:too_many_frames, :too_many_scans],
-    do: ImageUpload.budget_message(reason)
+  defp photo_upload_error_to_string(reason)
+       when reason in [:too_many_frames, :too_many_scans, :decode_timeout],
+       do: ImageUpload.budget_message(reason)
 
   defp photo_upload_error_to_string(:too_many_files), do: "Choose up to 10 photos at a time."
   defp photo_upload_error_to_string(_), do: "Could not save this photo. Please try again."

@@ -31,7 +31,7 @@ defmodule Huddlz.Storage.GroupImages do
       content_type,
       generate_path(group_id, original_filename),
       :banner,
-      &validate_file_size/1
+      __MODULE__
     )
   end
 
@@ -52,7 +52,7 @@ defmodule Huddlz.Storage.GroupImages do
       content_type,
       generate_pending_path(original_filename),
       :banner,
-      &validate_file_size/1
+      __MODULE__
     )
   end
 

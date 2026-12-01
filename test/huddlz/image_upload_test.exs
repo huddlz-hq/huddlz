@@ -288,10 +288,14 @@ defmodule Huddlz.ImageUploadTest do
     refute_received {:stored, _path, _type}
   end
 
-  test "simultaneous uploads take turns reading, preparing and storing their pictures" do
+  @tag :tmp_dir
+  test "simultaneous uploads take turns reading, preparing and storing their pictures", %{
+    tmp_dir: tmp_dir
+  } do
     parent = self()
     source = "test/fixtures/test_image.jpg"
-    input_size = File.stat!(source).size
+    second_source = Path.join(tmp_dir, "second.jpg")
+    File.write!(second_source, "waiting for a picture")
 
     Mox.stub(Huddlz.MockStorage, :put, fn _file, path, _type ->
       if path == "/first.jpg" do
@@ -311,20 +315,16 @@ defmodule Huddlz.ImageUploadTest do
 
     second =
       Task.async(fn ->
-        validate_size = fn bytes ->
-          send(parent, if(bytes == input_size, do: :checked_input, else: :checked_output))
-          :ok
-        end
-
-        ImageUpload.store(source, "two.jpg", "image/jpeg", "/second.jpg", :square, validate_size)
+        send(parent, :second_started)
+        ImageUpload.store(second_source, "two.jpg", "image/jpeg", "/second.jpg", :square)
       end)
 
-    assert_receive :checked_input, 5_000
-    refute_receive :checked_output, 200
+    assert_receive :second_started
+    assert Task.yield(second, 200) == nil
+    File.cp!(source, second_source)
     send(writer, :finish_first)
     assert {:ok, _} = Task.await(first)
     assert {:ok, _} = Task.await(second)
-    assert_received :checked_output
   end
 
   describe "decoding budgets" do
