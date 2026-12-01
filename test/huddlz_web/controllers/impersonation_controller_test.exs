@@ -74,8 +74,18 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
       Tokens.revoke(Token, target_token)
 
       # The viewing's token is dead; the session still names the viewing.
-      assert {:ok, _view, html} = ctx.conn |> recycle() |> live(~p"/help")
-      assert html =~ "Help"
+      for path <- [
+            ~p"/help",
+            ~p"/sign-in",
+            ~p"/confirm_new_user/link",
+            ~p"/reset",
+            ~p"/reset/link"
+          ] do
+        assert {:ok, view, _html} = ctx.conn |> recycle() |> live(path)
+        GenServer.stop(view.pid)
+      end
+
+      assert redirected_to(ctx.conn |> recycle() |> get(~p"/profile/api-keys")) =~ "/sign-in"
     end
 
     test "leaves the restored sign-in alone when a request was already on its way at the stop",
@@ -93,6 +103,23 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
       assert conn.assigns.current_user.id == ctx.admin.id
     end
 
+    test "an ordinary sign-in is never revoked just because a viewing id remains", ctx do
+      admin = build_conn() |> login(ctx.admin)
+      token = get_session(admin, :user_token)
+      end_elsewhere(ctx)
+
+      for saved_token <- [nil, token] do
+        response =
+          admin
+          |> put_session(:impersonation_id, ctx.id)
+          |> put_session(:impersonator_token, saved_token)
+          |> get(~p"/help")
+
+        refute response.assigns[:current_user]
+        refute Tokens.token_revoked?(Token, token)
+      end
+    end
+
     test "sends an open page to sign in when it moves on", ctx do
       {:ok, view, _html} = ctx.conn |> recycle() |> live(~p"/help")
       end_elsewhere(ctx)
@@ -101,6 +128,60 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
                live_redirect(view, to: ~p"/profile/api-keys")
 
       assert path =~ "/sign-in"
+    end
+
+    # Both callbacks have already loaded the same active viewing. Apply them
+    # in each order so timing never depends on a scheduler or a sleep.
+    for finalizer <- [:sign_out, :sign_in] do
+      @finalizer finalizer
+      test "stopping first preserves the administrator's sign-in across #{@finalizer}", ctx do
+        viewing = loaded_viewing(ctx)
+        admin_token = get_session(viewing, :impersonator_token)
+        stopped = HuddlzWeb.ImpersonationController.delete(viewing, %{})
+        assert get_session(stopped, :user_token) == admin_token
+
+        finished = finish_authentication(@finalizer, viewing)
+        refute get_session(finished, :impersonation_id)
+        refute get_session(finished, :impersonator_token)
+        assert {:ok, _, _} = AshAuthentication.Jwt.verify(admin_token, Huddlz.Accounts.User)
+      end
+
+      test "#{@finalizer} finishing first prevents a later stop from restoring a sign-in", ctx do
+        viewing = loaded_viewing(ctx)
+        admin_token = get_session(viewing, :impersonator_token)
+        finished = finish_authentication(@finalizer, viewing)
+
+        stopped = HuddlzWeb.ImpersonationController.delete(viewing, %{})
+        refute get_session(stopped, :user_token)
+        refute get_session(stopped, :impersonator_token)
+        refute get_session(stopped, :impersonation_id)
+        assert Tokens.token_revoked?(Token, admin_token)
+        assert Tokens.token_revoked?(Token, get_session(viewing, :user_token))
+        refute get_session(finished, :impersonation_id)
+      end
+    end
+
+    defp loaded_viewing(ctx) do
+      build_conn()
+      |> init_test_session(get_session(ctx.conn))
+      |> Phoenix.Controller.fetch_flash([])
+      |> Plug.Conn.assign(:current_user, ctx.target)
+      |> HuddlzWeb.BrowserSession.call([])
+    end
+
+    defp finish_authentication(:sign_out, conn) do
+      finished = HuddlzWeb.AuthController.sign_out(conn, %{})
+      refute get_session(finished, :user_token)
+      finished
+    end
+
+    defp finish_authentication(:sign_in, conn) do
+      user = generate(user())
+      {:ok, token, _claims} = AshAuthentication.Jwt.token_for_user(user)
+      user = Ash.Resource.put_metadata(user, :token, token)
+      finished = HuddlzWeb.AuthController.success(conn, {:password, :sign_in}, user, token)
+      assert get_session(finished, :user_token) == token
+      finished
     end
 
     defp end_elsewhere(ctx) do

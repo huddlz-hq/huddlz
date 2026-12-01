@@ -10,11 +10,9 @@ defmodule HuddlzWeb.ImpersonationController do
   """
   use HuddlzWeb, :controller
 
-  alias AshAuthentication.TokenResource.Actions, as: Tokens
   alias Huddlz.Accounts
-  alias Huddlz.Accounts.{Token, User}
+  alias Huddlz.Accounts.User
   alias Huddlz.Admin
-  alias Huddlz.Admin.Impersonation
   alias HuddlzWeb.BrowserSession
 
   def create(conn, %{"user_id" => user_id}) do
@@ -30,23 +28,14 @@ defmodule HuddlzWeb.ImpersonationController do
   end
 
   def delete(conn, _params) do
-    with id when is_binary(id) <- get_session(conn, :impersonation_id),
-         admin_token when is_binary(admin_token) <- get_session(conn, :impersonator_token),
-         {:ok, %Impersonation{} = record} <-
-           Admin.resolve_impersonation_session(id, actor: conn.assigns[:current_user]) do
-      stop_record(record)
-      revoke(get_session(conn, :user_token))
+    case BrowserSession.restore_impersonator(conn) do
+      {:ok, conn} ->
+        conn
+        |> put_flash(:info, "You are back in your own session")
+        |> redirect(to: ~p"/admin/users")
 
-      conn
-      |> BrowserSession.disconnect_live_views()
-      |> delete_session(:impersonation_id)
-      |> delete_session(:impersonator_token)
-      |> put_session(:user_token, admin_token)
-      |> put_session(:live_socket_id, BrowserSession.live_socket_id(admin_token))
-      |> put_flash(:info, "You are back in your own session")
-      |> redirect(to: ~p"/admin/users")
-    else
-      _ -> redirect(conn, to: ~p"/agenda")
+      {:inactive, conn} ->
+        redirect(conn, to: ~p"/agenda")
     end
   end
 
@@ -69,13 +58,4 @@ defmodule HuddlzWeb.ImpersonationController do
         |> redirect(to: ~p"/admin/users")
     end
   end
-
-  defp stop_record(%Impersonation{ended_at: nil} = record) do
-    Admin.stop_impersonation!(record, actor: record.admin)
-  end
-
-  defp stop_record(_record), do: :ok
-
-  defp revoke(token) when is_binary(token), do: Tokens.revoke(Token, token)
-  defp revoke(_token), do: :ok
 end
