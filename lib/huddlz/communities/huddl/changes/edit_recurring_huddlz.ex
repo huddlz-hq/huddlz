@@ -14,6 +14,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
   alias Huddlz.Communities.Huddl.Changes.SeriesRsvpTarget
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlTemplate
+  alias Huddlz.Notifications
 
   def change(changeset, _opts, context) do
     actor = context.actor
@@ -132,11 +133,11 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
 
     huddl
     |> RecipientHelpers.series_rsvp_targets(exclude: actor_id)
-    |> Enum.each(fn %SeriesRsvpTarget{
-                      user_id: user_id,
-                      next_huddl: target,
-                      calendar_huddlz: targets
-                    } ->
+    |> Map.new(fn %SeriesRsvpTarget{
+                    user_id: user_id,
+                    next_huddl: target,
+                    calendar_huddlz: targets
+                  } ->
       calendar_huddlz =
         targets
         |> Enum.map(&NotifyMeaningfulUpdate.payload(&1, huddl.group, changed_fields))
@@ -146,7 +147,8 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
         |> NotifyMeaningfulUpdate.payload(huddl.group, changed_fields)
         |> Map.put("calendar_huddlz", calendar_huddlz)
 
-      RecipientHelpers.deliver_each([user_id], :huddl_series_updated, payload)
+      {user_id, payload}
     end)
+    |> Notifications.deliver_series_summaries()
   end
 end

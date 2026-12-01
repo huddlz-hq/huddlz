@@ -12,6 +12,12 @@ defmodule Huddlz.Notifications do
   Email preferences gate email delivery only — every triggered notification
   is recorded in the in-app feed regardless of pref state.
 
+  A notification about a huddl reaches only a person who can open that huddl:
+  `deliver/3` checks before anything is recorded or queued, and the queued
+  email is checked again when it is sent. Fan-out checks the batch together,
+  so callers resolve who signed up and leave who can still see it to this
+  module. See `Huddlz.Notifications.HuddlAccess`.
+
   See `docs/notifications.md` for the system spec and `Huddlz.Notifications.Triggers`
   for the registry of trigger codes.
   """
@@ -34,6 +40,7 @@ defmodule Huddlz.Notifications do
   alias Huddlz.Accounts.User
   alias Huddlz.Mailer
   alias Huddlz.Notifications.Attribution
+  alias Huddlz.Notifications.HuddlAccess
   alias Huddlz.Notifications.Notification
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
@@ -66,23 +73,86 @@ defmodule Huddlz.Notifications do
 
   Returns `{:ok, %Oban.Job{}}` when the job is inserted, `{:error, reason}`
   if Oban refuses it. The trigger is validated up front so callers find out
-  about typos at enqueue time rather than after a job is already scheduled.
+  about typos at enqueue time rather than after a job is already scheduled,
+  and so is a payload that carries a huddl's details without its `"huddl_id"`.
 
-  This is the only entry point app code should use. It avoids holding
+  Use this for an individual recipient and `deliver_many/3` for fan-out. It avoids holding
   request handlers open while SMTP completes and lets failed deliveries
   retry on the worker's backoff schedule.
   """
   @spec deliver(User.t(), atom(), map()) ::
           {:ok, Oban.Job.t() | :skipped} | {:error, term()}
-  def deliver(%User{id: user_id} = user, trigger, payload \\ %{}) when is_atom(trigger) do
-    _ = Triggers.fetch!(trigger)
-    payload = Map.delete(payload, "virtual_link")
-
-    if reachable?(user, trigger) do
-      enqueue(user_id, trigger, payload)
-    else
+  def deliver(%User{} = user, trigger, payload \\ %{}) when is_atom(trigger) do
+    with {:skipped, _reason} <- deliver_or_reason(user, trigger, payload) do
       {:ok, :skipped}
     end
+  end
+
+  @doc """
+  `deliver/3`, saying why nothing was raised: `:unreachable` when the account
+  takes no notifications of this kind, `:unreadable` when it cannot open a
+  huddl the payload names. For callers that hold something on the delivery's
+  behalf and must know whether to keep it.
+  """
+  @spec deliver_or_reason(User.t(), atom(), map()) ::
+          {:ok, Oban.Job.t()} | {:skipped, :unreachable | :unreadable} | {:error, term()}
+  def deliver_or_reason(%User{id: user_id} = user, trigger, payload \\ %{})
+      when is_atom(trigger) do
+    payload = stored_payload!(trigger, payload)
+
+    cond do
+      not reachable?(user, trigger) -> {:skipped, :unreachable}
+      not HuddlAccess.readable?(payload, user) -> {:skipped, :unreadable}
+      true -> enqueue(user_id, trigger, payload)
+    end
+  end
+
+  @doc "Raises a shared notification for each eligible recipient, stopping on enqueue failure."
+  def deliver_many([], _trigger, _payload), do: :ok
+
+  def deliver_many(user_ids, trigger, payload) do
+    payload = stored_payload!(trigger, payload)
+
+    user_ids
+    |> Map.new(&{&1, payload})
+    |> eligible_deliveries(trigger)
+    |> Enum.reduce_while(:ok, fn {id, payload}, :ok ->
+      case enqueue(id, trigger, payload) do
+        {:ok, _job} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  @doc "Raises each person's series summary. An enqueue failure does not stop the remaining summaries."
+  def deliver_series_summaries(payloads_by_user) do
+    trigger = :huddl_series_updated
+
+    payloads_by_user
+    |> Map.new(fn {id, payload} -> {id, stored_payload!(trigger, payload)} end)
+    |> eligible_deliveries(trigger)
+    |> Enum.each(fn {id, payload} -> enqueue(id, trigger, payload) end)
+  end
+
+  defp eligible_deliveries(payloads, _trigger) when map_size(payloads) == 0, do: []
+
+  defp eligible_deliveries(payloads, trigger) do
+    User
+    |> Ash.Query.filter(id in ^Map.keys(payloads))
+    |> Ash.Query.select([:id, :deleted_at, :suspended_at])
+    |> Ash.read!(authorize?: false)
+    |> Enum.filter(&reachable?(&1, trigger))
+    |> Enum.map(&{&1.id, Map.fetch!(payloads, &1.id)})
+    |> HuddlAccess.readable_deliveries()
+  end
+
+  defp stored_payload!(trigger, payload) do
+    _ = Triggers.fetch!(trigger)
+    # The payload is checked in the shape it is stored and sent in: string
+    # keys all the way down, whatever the caller built it with.
+    payload = payload |> Jason.encode!() |> Jason.decode!()
+    :ok = HuddlAccess.require_huddl_id!(payload, trigger)
+    Map.delete(payload, "virtual_link")
   end
 
   defp enqueue(user_id, trigger, payload) do
@@ -166,18 +236,24 @@ defmodule Huddlz.Notifications do
     end
   end
 
-  # Queued suggestions can outlive membership or reminder changes, and a
+  # A queued notification can outlive the access it was raised with: a
+  # membership ends, a role changes, a huddl becomes members-only. Recheck on
+  # every attempt, including retries after a mail provider failure.
+  defp eligible_for_payload?(user, trigger, payload) do
+    HuddlAccess.readable?(payload, user) and still_relevant?(user, trigger, payload)
+  end
+
+  # Queued suggestions can also outlive membership or reminder changes, and a
   # delivery held up for long enough is about a huddl too old to mention.
-  # Recheck on every attempt, including retries after a mail provider failure.
-  defp eligible_for_payload?(user, :group_join_suggestion, %{
+  defp still_relevant?(user, :group_join_suggestion, %{
          "group_id" => group_id,
          "huddl_id" => huddl_id
        }) do
     join_suggestion_timely?(huddl_id) and Huddlz.Communities.drop_in?(group_id, actor: user)
   end
 
-  defp eligible_for_payload?(_user, :group_join_suggestion, _payload), do: false
-  defp eligible_for_payload?(_user, _trigger, _payload), do: true
+  defp still_relevant?(_user, :group_join_suggestion, _payload), do: false
+  defp still_relevant?(_user, _trigger, _payload), do: true
 
   # Raises when the lookup itself fails, so the delivery is retried instead
   # of being counted as skipped: the person's one suggestion is already claimed.

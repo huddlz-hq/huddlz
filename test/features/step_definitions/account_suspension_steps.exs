@@ -295,8 +295,19 @@ defmodule AccountSuspensionSteps do
 
   step "an older RSVP notification names {string} to {string} for {string}",
        %{args: [name, email, title]} = context do
-    Huddlz.Notifications.deliver(find_user(email), :rsvp_received, %{
+    owner = find_user(email)
+
+    group =
+      Group
+      |> Ash.Query.filter(name == "Suspension Portland Elixir")
+      |> Ash.read_one!(authorize?: false)
+
+    huddl = generate(huddl(title: title, group_id: group.id, actor: owner))
+
+    # Old in what it lacks: the id of the person who RSVPd.
+    Huddlz.Notifications.deliver(owner, :rsvp_received, %{
       "rsvper_display_name" => name,
+      "huddl_id" => huddl.id,
       "huddl_title" => title,
       "group_name" => "Suspension Portland Elixir",
       "group_slug" => "suspension-portland-elixir"
