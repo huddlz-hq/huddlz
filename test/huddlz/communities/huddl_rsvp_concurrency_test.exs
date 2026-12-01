@@ -337,6 +337,38 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end)
     end
 
+    test "a queued account closure preserves group ties until it can lock the group" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = account_and_group()
+
+        invitation =
+          Communities.invite_to_group!(ctx.group.id, ctx.person.id, :member, actor: ctx.owner)
+
+        Communities.accept_group_invitation!(invitation, actor: ctx.person)
+
+        assert {:ok, %{deleted_at: %DateTime{}}} =
+                 commit_while_waiting(
+                   fn ->
+                     Ash.get!(Communities.Group, ctx.group.id,
+                       action: :read_with_archived,
+                       authorize?: false,
+                       lock: "FOR NO KEY UPDATE"
+                     )
+                   end,
+                   fn -> Accounts.delete_account(ctx.person, @password, actor: ctx.person) end,
+                   fn ->
+                     assert {:ok, %{num_rows: 1}} =
+                              Repo.query(
+                                "SELECT id FROM group_invitations WHERE id = $1 FOR UPDATE NOWAIT",
+                                [Ecto.UUID.dump!(invitation.id)]
+                              )
+                   end
+                 )
+
+        assert_no_group_ties(ctx)
+      end)
+    end
+
     # A returning member: leaving for the first time writes the person's
     # reminder for the group after the membership is deleted, and that write
     # waits for the group's row while the deletion waits for the membership.

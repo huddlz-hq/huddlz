@@ -1,8 +1,8 @@
 defmodule Huddlz.Communities.GroupLock do
   @moduledoc """
   Locks a group for closure or for an account's departure. Both locks precede
-  membership and huddl locks. A departing account needs only key share on
-  joined groups so its first reminder can reference the group.
+  membership and huddl locks. Departures serialize with roster changes while
+  allowing other members' reminders to reference the group.
   """
 
   alias Huddlz.Communities.Group
@@ -17,7 +17,7 @@ defmodule Huddlz.Communities.GroupLock do
   def take(group_id), do: take(group_id, "FOR UPDATE")
 
   @doc "Reserve the group reference needed when an account leaves a joined group."
-  def for_departure(group_id), do: take(group_id, "FOR KEY SHARE")
+  def for_departure(group_id), do: take(group_id, "FOR NO KEY UPDATE")
 
   defp take(group_id, strength) do
     Group

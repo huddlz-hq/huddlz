@@ -63,12 +63,13 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   defp cut_ties(%{data: %User{} = user} = changeset) do
     opts = Huddlz.Audit.nested_opts(changeset)
 
+    owned_groups = hold_in_order(user)
     revoke_tokens(user)
     destroy_api_keys(user, opts)
     remove_profile_pictures(user, opts)
     destroy_notifications(user)
     destroy_invitations(user, changeset.data.email, opts)
-    owned_groups = hold_in_order(user)
+
     # Owned groups close first: their huddlz are cancelled, so no one is
     # given a seat at a huddl that is cancelled in the same breath.
     archive_owned_groups(owned_groups, opts)
