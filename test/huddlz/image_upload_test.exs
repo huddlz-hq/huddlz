@@ -288,6 +288,45 @@ defmodule Huddlz.ImageUploadTest do
     refute_received {:stored, _path, _type}
   end
 
+  test "simultaneous uploads take turns reading, preparing and storing their pictures" do
+    parent = self()
+    source = "test/fixtures/test_image.jpg"
+    input_size = File.stat!(source).size
+
+    Mox.stub(Huddlz.MockStorage, :put, fn _file, path, _type ->
+      if path == "/first.jpg" do
+        send(parent, {:writing_first, self()})
+        assert_receive :finish_first, 5_000
+      end
+
+      {:ok, path}
+    end)
+
+    first =
+      Task.async(fn ->
+        ImageUpload.store(source, "one.jpg", "image/jpeg", "/first.jpg", :square)
+      end)
+
+    assert_receive {:writing_first, writer}, 5_000
+
+    second =
+      Task.async(fn ->
+        validate_size = fn bytes ->
+          send(parent, if(bytes == input_size, do: :checked_input, else: :checked_output))
+          :ok
+        end
+
+        ImageUpload.store(source, "two.jpg", "image/jpeg", "/second.jpg", :square, validate_size)
+      end)
+
+    assert_receive :checked_input, 5_000
+    refute_receive :checked_output, 200
+    send(writer, :finish_first)
+    assert {:ok, _} = Task.await(first)
+    assert {:ok, _} = Task.await(second)
+    assert_received :checked_output
+  end
+
   describe "decoding budgets" do
     # The fixtures are a few kilobytes each and would cost more to decode than
     # is allowed: 8000x6500 pixels, 301 frames, and four 4000x3300 frames. A

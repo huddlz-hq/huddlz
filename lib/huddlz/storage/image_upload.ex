@@ -10,11 +10,23 @@ defmodule Huddlz.Storage.ImageUpload do
   `Huddlz.ImageProcessing`) or one whose re-encoded original is over the size
   limit the upload itself was held to.
   """
+  @behaviour NimblePool
+
   alias Huddlz.ImageProcessing
   alias Huddlz.Storage
 
   @extensions ~w(.jpg .jpeg .png .webp)
   @max_file_size 5_000_000
+
+  def child_spec(_opts) do
+    NimblePool.child_spec(worker: {__MODULE__, nil}, name: __MODULE__, pool_size: 1)
+  end
+
+  @impl NimblePool
+  def init_worker(state), do: {:ok, :slot, state}
+
+  @impl NimblePool
+  def handle_checkout(:upload, _from, slot, state), do: {:ok, slot, slot, state}
 
   def allowed_extensions, do: @extensions
   def max_file_size, do: @max_file_size
@@ -49,8 +61,25 @@ defmodule Huddlz.Storage.ImageUpload do
     with :ok <- validate_extension(filename),
          :ok <- validate_file_type(type),
          {:ok, %{size: size}} <- File.stat(source),
-         :ok <- validate_size.(size),
-         {:ok, binary} <- File.read(source),
+         :ok <- validate_size.(size) do
+      # Queued callers hold only a file path. The slot covers both storage writes
+      # so a slow store cannot leave several encoded pictures waiting in memory.
+      NimblePool.checkout!(
+        __MODULE__,
+        :upload,
+        fn _from, slot ->
+          result = store_picture(source, type, destination, shape, validate_size)
+          # Vix releases native image references when their Elixir terms are collected.
+          :erlang.garbage_collect()
+          {result, slot}
+        end,
+        :infinity
+      )
+    end
+  end
+
+  defp store_picture(source, type, destination, shape, validate_size) do
+    with {:ok, binary} <- File.read(source),
          {:ok, original, preview} <- prepare(binary, type, shape, validate_size),
          :ok <- validate_size.(byte_size(original)),
          {:ok, extension} <- ImageProcessing.extension(type),
@@ -67,16 +96,10 @@ defmodule Huddlz.Storage.ImageUpload do
   end
 
   # A budget refusal keeps its reason; anything else that could not be read is not a picture.
-  #
-  # The picture is prepared in a process of its own. What libvips decoded is
-  # freed only when the process holding it next collects garbage, and a LiveView
-  # storing a batch of photos could hold several pictures' worth by then. A
-  # process that exits frees it at once.
   defp prepare(binary, type, shape, validate_size) do
     fits? = &(validate_size.(&1) == :ok)
-    preparing = Task.async(fn -> ImageProcessing.prepare(binary, type, shape, fits?) end)
 
-    case Task.await(preparing, :infinity) do
+    case ImageProcessing.prepare(binary, type, shape, fits?) do
       {:ok, _original, _preview} = prepared -> prepared
       {:error, {:too_many_pixels, _megapixels}} = refusal -> refusal
       {:error, :too_many_frames} = refusal -> refusal

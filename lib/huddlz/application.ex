@@ -12,6 +12,7 @@ defmodule Huddlz.Application do
     children = [
       HuddlzWeb.Telemetry,
       Huddlz.Repo,
+      Huddlz.Storage.ImageUpload,
       {DNSCluster, query: Application.get_env(:huddlz, :dns_cluster_query) || :ignore},
       {Oban,
        AshOban.config(
