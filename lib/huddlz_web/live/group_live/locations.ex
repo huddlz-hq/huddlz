@@ -292,9 +292,8 @@ defmodule HuddlzWeb.GroupLive.Locations do
   def handle_event("confirm_delete_location", %{"id" => id}, socket) do
     # The list on the page may be older than the person's role, so the
     # location is read again as them before anything about its use is looked up.
-    locations = load_group_locations(socket.assigns.group.id, socket.assigns.current_user)
-
-    with location when not is_nil(location) <- Enum.find(locations, &(&1.id == id)),
+    with {:ok, locations} <- list_locations(socket),
+         location when not is_nil(location) <- Enum.find(locations, &(&1.id == id)),
          {:ok, references} <- DeletionImpact.active_references(location) do
       {:noreply,
        socket
@@ -304,8 +303,13 @@ defmodule HuddlzWeb.GroupLive.Locations do
       nil ->
         {:noreply, put_flash(socket, :error, "That location is no longer available.")}
 
-      {:error, _error} ->
-        {:noreply, put_flash(socket, :error, "Failed to check whether the location is in use.")}
+      {:error, error} ->
+        message =
+          if unavailable?(error),
+            do: "That location is no longer available.",
+            else: "Failed to check whether the location is in use."
+
+        {:noreply, put_flash(socket, :error, message)}
     end
   end
 
@@ -376,8 +380,19 @@ defmodule HuddlzWeb.GroupLive.Locations do
   end
 
   defp handle_failed_deletion(socket, location) do
-    socket = refresh_locations(socket)
+    case list_locations(socket) do
+      {:ok, locations} ->
+        check_failed_deletion(assign(socket, :locations, locations), location)
 
+      {:error, _error} ->
+        {:noreply,
+         socket
+         |> clear_delete_location()
+         |> put_flash(:error, "Failed to delete location. Please try again.")}
+    end
+  end
+
+  defp check_failed_deletion(socket, location) do
     if Enum.any?(socket.assigns.locations, &(&1.id == location.id)) do
       case DeletionImpact.active_references(location) do
         {:ok, references} ->
@@ -398,6 +413,10 @@ defmodule HuddlzWeb.GroupLive.Locations do
        |> clear_delete_location()
        |> put_flash(:info, "Location was already deleted.")}
     end
+  end
+
+  defp list_locations(socket) do
+    Communities.list_group_locations(socket.assigns.group.id, actor: socket.assigns.current_user)
   end
 
   defp refresh_locations(socket) do

@@ -71,6 +71,10 @@ defmodule ConfirmationParticipationSteps do
         1000 -> flunk("No confirmation email for #{email}")
       end
 
+    # Only the second browser is used from here. Close the first page before
+    # the two LiveViews can compete for the scenario's sandbox connection.
+    GenServer.stop(context.session.view.pid)
+
     session =
       build_conn() |> visit("/confirm_new_user/#{token}") |> click_button("Confirm my email")
 

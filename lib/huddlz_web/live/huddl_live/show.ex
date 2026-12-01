@@ -1465,17 +1465,24 @@ defmodule HuddlzWeb.HuddlLive.Show do
       {:ok, %{group: %{slug: slug}}} when slug != huddl.group.slug ->
         push_patch(socket, to: ~p"/groups/#{slug}/huddlz/#{huddl.id}", replace: true)
 
-      {:ok, %{group: %{}} = reloaded} ->
+      {:ok, %{group: %{slug: _slug}} = reloaded} ->
         assign_huddl(socket, reloaded)
 
       {:ok, _hidden_group} ->
-        socket
-        |> put_flash(:error, "This huddl is no longer available.")
-        |> push_navigate(to: if(user, do: ~p"/agenda", else: ~p"/discover"))
+        unavailable_huddl(socket, user)
 
-      {:error, _} ->
-        HuddlzWeb.LiveUserAuth.revisit(socket)
+      # Lost access: visit the page again so the fresh mount decides, as
+      # every page does when access changes. A transient failure keeps the
+      # page as it is.
+      {:error, error} ->
+        if unavailable?(error), do: HuddlzWeb.LiveUserAuth.revisit(socket), else: socket
     end
+  end
+
+  defp unavailable_huddl(socket, user) do
+    socket
+    |> put_flash(:error, "This huddl is no longer available.")
+    |> push_navigate(to: if(user, do: ~p"/agenda", else: ~p"/discover"))
   end
 
   defp assign_huddl(socket, huddl) do

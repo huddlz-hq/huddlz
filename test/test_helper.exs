@@ -1,6 +1,7 @@
 # Each database test owns a connection until its sandbox is stopped. The
 # scheduler-based default can exceed the pool on machines with many cores.
 max_cases = min(System.schedulers_online() * 2, Keyword.fetch!(Huddlz.Repo.config(), :pool_size))
+Mimic.copy(AshPostgres.DataLayer)
 ExUnit.start(capture_log: true, max_cases: max_cases)
 Ecto.Adapters.SQL.Sandbox.mode(Huddlz.Repo, :manual)
 
