@@ -146,4 +146,70 @@ defmodule HuddlzWeb.Api.Graphql.GroupTest do
       assert %{"data" => %{"viewerGroups" => %{"results" => []}}} = json_response(conn, 200)
     end
   end
+
+  describe "createGroup mutation" do
+    @create_group """
+    mutation CreateGroup($input: CreateGroupInput!) {
+      createGroup(input: $input) {
+        result { slug }
+        errors { fields message }
+      }
+    }
+    """
+
+    test "refuses a slug with other characters or more than 255 characters", %{conn: conn} do
+      me = generate(user())
+
+      refused = [
+        {"Under_Score", "Use only lowercase letters, numbers, and hyphens"},
+        {"has space", "Use only lowercase letters, numbers, and hyphens"},
+        {"a/b", "Use only lowercase letters, numbers, and hyphens"},
+        {String.duplicate("a", 256), "Must be at most 255 characters"}
+      ]
+
+      for {slug, message} <- refused do
+        response =
+          conn
+          |> authenticated_conn(me)
+          |> gql_post(@create_group, %{"input" => group_input(%{"slug" => slug})})
+          |> json_response(200)
+
+        assert %{"data" => %{"createGroup" => %{"result" => nil, "errors" => [error]}}} =
+                 response
+
+        assert error == %{"fields" => ["slug"], "message" => message}
+      end
+    end
+
+    test "keeps a slug that follows the rule", %{conn: conn} do
+      me = generate(user())
+
+      response =
+        conn
+        |> authenticated_conn(me)
+        |> gql_post(@create_group, %{"input" => group_input(%{"slug" => "graphql-readers-2"})})
+        |> json_response(200)
+
+      assert %{
+               "data" => %{
+                 "createGroup" => %{"result" => %{"slug" => "graphql-readers-2"}, "errors" => []}
+               }
+             } = response
+    end
+
+    defp group_input(attrs) do
+      Map.merge(
+        %{
+          "name" => "GraphQL Readers",
+          "description" => "Created through GraphQL",
+          "location" => "Tucson",
+          "latitude" => 32.2226,
+          "longitude" => -110.9747,
+          "timeZone" => "America/Phoenix",
+          "isPublic" => true
+        },
+        attrs
+      )
+    end
+  end
 end
