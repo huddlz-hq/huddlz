@@ -147,7 +147,7 @@ defmodule HuddlzWeb.ProfileLive do
         </div>
 
         <.form
-          :if={is_nil(@current_user.confirmed_at)}
+          :if={is_nil(@current_user.confirmed_at) and is_nil(@impersonation)}
           for={%{}}
           id="profile-resend-confirmation"
           action={~p"/account/confirmation/resend"}
@@ -178,7 +178,7 @@ defmodule HuddlzWeb.ProfileLive do
                     </span>
                   </div>
                   <button
-                    :if={is_nil(@current_user.confirmed_at)}
+                    :if={is_nil(@current_user.confirmed_at) and is_nil(@impersonation)}
                     type="submit"
                     form="profile-resend-confirmation"
                     class="btn-secondary"
@@ -203,7 +203,7 @@ defmodule HuddlzWeb.ProfileLive do
         </.form>
 
         <section
-          :if={@current_user.pending_email_change}
+          :if={is_nil(@impersonation) && @current_user.pending_email_change}
           class="panel"
           aria-label="Pending email change"
         >
@@ -233,7 +233,12 @@ defmodule HuddlzWeb.ProfileLive do
           </div>
         </section>
 
+        <p :if={@impersonation} class="panel">
+          Only the account holder can change sign-in settings.
+        </p>
+
         <.form
+          :if={is_nil(@impersonation)}
           for={@email_form}
           id="email-change-form"
           phx-submit="change_email"
@@ -300,6 +305,7 @@ defmodule HuddlzWeb.ProfileLive do
         </div>
 
         <.form
+          :if={is_nil(@impersonation)}
           for={@password_form}
           id="password-form"
           phx-submit="update_password"
@@ -468,6 +474,19 @@ defmodule HuddlzWeb.ProfileLive do
   end
 
   @impl true
+  def handle_event(event, _params, %{assigns: %{impersonation: viewing}} = socket)
+      when not is_nil(viewing) and
+             event in [
+               "validate_password",
+               "update_password",
+               "validate_email",
+               "change_email",
+               "resend_email_change",
+               "cancel_email_change"
+             ] do
+    {:noreply, put_flash(socket, :error, "Only the account holder can change sign-in settings.")}
+  end
+
   def handle_event("validate", %{"form" => params}, socket) do
     form =
       socket.assigns.form.source

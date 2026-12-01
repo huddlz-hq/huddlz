@@ -37,6 +37,8 @@ defmodule HuddlzWeb.EmailChangeLive do
             <p role="status">{@result}</p>
             <.link navigate={~p"/profile"}>Go to profile settings</.link>
             <.link navigate={~p"/reset"}>Reset your password</.link>
+          <% @impersonation -> %>
+            <p>Only the account holder can change sign-in settings.</p>
           <% @pending -> %>
             <p>Change from {@pending["old_email"]} to {@pending["new_email"]}.</p>
             <p>Both inboxes must approve before your sign-in and recovery address changes.</p>
@@ -55,7 +57,7 @@ defmodule HuddlzWeb.EmailChangeLive do
   @impl true
   def handle_event("report", _params, socket) do
     result =
-      case EmailChange.report(socket.assigns.token) do
+      case EmailChange.report(socket.assigns.token, socket.assigns.current_user) do
         {:ok, _} ->
           "Request reported and cancelled. No email address was changed. If you own this huddlz account, reset your password to secure it."
 
@@ -69,7 +71,7 @@ defmodule HuddlzWeb.EmailChangeLive do
   @impl true
   def handle_event("approve", _params, socket) do
     result =
-      case EmailChange.approve(socket.assigns.token) do
+      case EmailChange.approve(socket.assigns.token, socket.assigns.current_user) do
         {:ok, %{pending_email_change: nil}} ->
           "Your email address has been changed"
 

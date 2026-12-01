@@ -413,7 +413,7 @@ defmodule HuddlzWeb.Layouts do
   end
 
   defp reminded(%User{confirmed_at: nil, __metadata__: metadata}),
-    do: not (metadata[:confirmation_reminder_hidden] == true)
+    do: is_nil(metadata[:impersonation]) and metadata[:confirmation_reminder_hidden] != true
 
   defp reminded(_user), do: false
 

@@ -31,4 +31,46 @@ defmodule Huddlz.Accounts.ViewingPermissionsTest do
       refute Ash.can?(action, ctx.viewer), "viewing permits #{elem(action, 1)}"
     end
   end
+
+  test "only the account holder can set a first password", ctx do
+    credentials = %{password: "First password 123!", password_confirmation: "First password 123!"}
+    assert is_nil(ctx.user.hashed_password)
+
+    assert {:error, %Ash.Error.Forbidden{}} =
+             Ash.update(ctx.user, credentials, action: :set_password, actor: ctx.viewer)
+
+    assert is_nil(Accounts.get_user!(ctx.user.id, authorize?: false).hashed_password)
+
+    assert {:ok, _user} =
+             Ash.update(ctx.user, credentials, action: :set_password, actor: ctx.user)
+  end
+
+  test "viewing cannot authorize sign-in, recovery, or account removal", ctx do
+    for action <- [
+          :set_password,
+          :change_password,
+          :change_email,
+          :resend_email_change,
+          :cancel_email_change,
+          :approve_email_change,
+          :report_email_change,
+          :confirm,
+          :resend_confirmation,
+          :delete_account,
+          :reset_password_with_token
+        ] do
+      refute Ash.can?({ctx.user, action}, ctx.viewer), "viewing permits #{action}"
+    end
+
+    for action <- [
+          :log_out_everywhere,
+          :register_with_password,
+          :request_password_reset_token,
+          :sign_in_with_password,
+          :sign_in_with_token,
+          :sign_in_with_api_key
+        ] do
+      refute Ash.can?({Huddlz.Accounts.User, action}, ctx.viewer), "viewing permits #{action}"
+    end
+  end
 end

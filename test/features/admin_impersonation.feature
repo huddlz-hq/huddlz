@@ -127,3 +127,11 @@ Feature: Administrators troubleshoot as a user instead of editing as one
     When I visit "/groups/impersonation-portland-elixir"
     Then I should see "Only the account holder can report or block people."
     And I should not see "Report account"
+
+  @viewing_credentials
+  Scenario: A member's sign-in settings belong to them
+    Given I am viewing huddlz as "member554@example.com"
+    When I visit "/profile"
+    Then I should see "Only the account holder can change sign-in settings."
+    And I should not see "Set password"
+    And I should not see "Change email"

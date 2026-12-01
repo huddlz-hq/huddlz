@@ -5,6 +5,7 @@ defmodule Huddlz.Accounts.User do
 
   require Logger
 
+  alias Huddlz.Accounts.Checks.ImpersonatedActor
   alias Huddlz.Accounts.DisplayName
   alias Huddlz.RateLimit.Keys
 
@@ -786,8 +787,42 @@ defmodule Huddlz.Accounts.User do
   end
 
   policies do
+    # Authentication strategies may be called from a browser viewing session.
+    # Carry its actor through those calls as well as through profile forms.
     bypass AshAuthentication.Checks.AshAuthenticationInteraction do
+      forbid_if ImpersonatedActor
       authorize_if always()
+    end
+
+    policy [
+      ImpersonatedActor,
+      action([
+        :set_password,
+        :change_password,
+        :reset_password_with_token,
+        :request_password_reset_token,
+        :register_with_password,
+        :sign_in_with_password,
+        :sign_in_with_token,
+        :sign_in_with_api_key,
+        :log_out_everywhere,
+        :delete_account,
+        :resend_confirmation,
+        :change_email,
+        :cancel_email_change,
+        :resend_email_change,
+        :approve_email_change,
+        :report_email_change
+      ])
+    ] do
+      access_type :strict
+      forbid_if always()
+    end
+
+    # A confirmation link for a different account can still start its own session.
+    policy [ImpersonatedActor, action(:confirm)] do
+      forbid_if expr(id == ^actor(:id))
+      authorize_if AshAuthentication.Checks.AshAuthenticationInteraction
     end
 
     # Self-role-change is forbidden for everyone, including admins. This
@@ -806,6 +841,7 @@ defmodule Huddlz.Accounts.User do
     # is gated by the regular policy above so admins are not exempt from the
     # self-role-change block.
     bypass actor_attribute_equals(:role, :admin) do
+      forbid_if ImpersonatedActor
       forbid_if action(:update_role)
       forbid_if action([:suspend, :restore])
       forbid_if action(:delete_account)
