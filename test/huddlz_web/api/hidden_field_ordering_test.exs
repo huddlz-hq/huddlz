@@ -10,6 +10,7 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
   use HuddlzWeb.ApiCase, async: true
 
   alias Huddlz.Communities.Huddl
+  alias Plug.Conn.Query
 
   @hidden_fields ~w(
     turnout_in_room turnout_on_call turnout_recorded_at turnout_skipped_at
@@ -85,9 +86,7 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
 
       assert %{"data" => [_ | _]} =
                conn
-               |> get(
-                 "/api/json/huddlz?date_filter=all&" <> Plug.Conn.Query.encode(public_filter)
-               )
+               |> get("/api/json/huddlz?date_filter=all&" <> Query.encode(public_filter))
                |> json_response(200)
 
       callers = [conn, authenticated_conn(conn, member), authenticated_conn(conn, owner)]
@@ -97,7 +96,7 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
 
         response =
           caller
-          |> get("/api/json/huddlz?date_filter=all&" <> Plug.Conn.Query.encode(params))
+          |> get("/api/json/huddlz?date_filter=all&" <> Query.encode(params))
           |> json_response(400)
 
         assert [_ | _] = response["errors"], field
