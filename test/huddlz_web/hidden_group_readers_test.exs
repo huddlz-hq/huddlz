@@ -51,7 +51,7 @@ defmodule HuddlzWeb.HiddenGroupReadersTest do
     end
   end
 
-  test "personal discovery excludes the cancelled date", ctx do
+  test "personal discovery excludes a cancellation whose host is hidden", ctx do
     hide_group(ctx)
     {:ok, view, _} = live(ctx.conn, "/discover?yours=attending")
     assert has_element?(view, "main", "Nothing you're attending")

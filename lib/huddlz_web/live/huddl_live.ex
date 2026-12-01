@@ -510,7 +510,7 @@ defmodule HuddlzWeb.HuddlLive do
       Keyword.get(opts, :relationship),
       args.search_time_zone,
       actor: actor,
-      query: [filter: [cancelled: false], sort: sort_fields(args.sort)],
+      query: [filter: [has_readable_group: true], sort: sort_fields(args.sort)],
       page: Keyword.get(opts, :page, []),
       load: @huddl_card_loads
     )
