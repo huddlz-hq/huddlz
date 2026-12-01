@@ -8,9 +8,9 @@ defmodule Huddlz.Accounts.PasswordReset do
   to, so a link has to be revoked when that address stops being the
   account's (`revoke_links/1`): otherwise whoever reads the old inbox could
   still set a new password. Changing or resetting the password revokes
-  every stored token of the account, these links included. A link also
-  names the address it was issued for, and is refused at any other
-  (`for_current_address?/2`).
+  every stored token of the account, these links included. Each reset row
+  records the address and confirmation timestamp at issuance. Both must
+  still match when a waiting request runs or a link is used.
 
   Asking for a link (`request/2`) only queues a job. The job mints the link
   (`issue/3`), commits it, and then mails it, so a link that reaches an
@@ -32,7 +32,6 @@ defmodule Huddlz.Accounts.PasswordReset do
 
   @purpose "password_reset"
   @request_purpose "password_reset_request"
-  @address_claim "adr"
 
   # Seconds. A row is stored just after its token is signed, so the lifetime
   # on record is never longer than the token's; this is only a margin.
@@ -87,6 +86,7 @@ defmodule Huddlz.Accounts.PasswordReset do
       %{
         jti: Ash.UUID.generate(),
         subject: AshAuthentication.user_to_subject(user),
+        extra_data: address_binding(user),
         expires_at: DateTime.add(DateTime.utc_now(), reset_lifetime(), :second)
       },
       authorize?: false
@@ -127,7 +127,7 @@ defmodule Huddlz.Accounts.PasswordReset do
   def issue(user_id, email, opts \\ []) do
     Ash.transaction(User, fn ->
       with {:ok, %User{} = user} <- locked_account(user_id, email, opts[:tenant]),
-           true <- ticket_stands?(user, opts[:ticket]),
+           true <- current_row?(user, opts[:ticket], @request_purpose),
            :ok <- revoke_stored(user, opts[:previous_link]),
            {:ok, token} <- mint(user),
            :ok <- note(token, opts[:on_mint]) do
@@ -147,16 +147,17 @@ defmodule Huddlz.Accounts.PasswordReset do
   """
   def spend_request(%User{} = user, ticket), do: revoke_stored(user, ticket)
 
-  defp ticket_stands?(%User{} = user, ticket) when is_binary(ticket) do
+  defp current_row?(%User{} = user, jti, purpose) when is_binary(jti) do
     Token
     |> Ash.Query.filter(
-      jti == ^ticket and purpose == ^@request_purpose and expires_at > now() and
-        subject == ^AshAuthentication.user_to_subject(user)
+      jti == ^jti and purpose == ^purpose and expires_at > now() and
+        subject == ^AshAuthentication.user_to_subject(user) and
+        extra_data == ^address_binding(user)
     )
     |> Ash.exists?(authorize?: false)
   end
 
-  defp ticket_stands?(_user, _none), do: false
+  defp current_row?(_user, _jti, _purpose), do: false
 
   defp note(_token, nil), do: :ok
 
@@ -178,7 +179,7 @@ defmodule Huddlz.Accounts.PasswordReset do
   defp locked_account(email, tenant) do
     email
     |> at_address(tenant)
-    |> Ash.Query.select([:id, :email])
+    |> Ash.Query.select([:id, :email, :confirmed_at])
     |> Ash.Query.lock(:for_update)
     |> Ash.read_one()
   end
@@ -202,43 +203,36 @@ defmodule Huddlz.Accounts.PasswordReset do
   defp mint(%User{} = user) do
     %{resettable: resettable} = strategy()
 
-    claims = %{
-      "act" => resettable.password_reset_action_name,
-      @address_claim => address_digest(user.email)
-    }
+    claims = %{"act" => resettable.password_reset_action_name}
 
     with {:ok, token, _claims} <-
            Jwt.token_for_user(user, claims,
              token_lifetime: resettable.token_lifetime,
-             purpose: @purpose
+             purpose: @purpose,
+             context: %{password_reset_binding: address_binding(user)}
            ) do
       {:ok, token}
     end
   end
 
   @doc """
-  Whether a link with these claims is for the address the account has now.
+  Check the stored link against the account's current address and confirmation.
+  Both releases write a fresh `confirmed_at` on final approval. Links and
+  tickets from before that write stay invalid even if the address returns.
+  Initial email confirmation also expires outstanding reset instructions.
 
-  A link says which address it was issued for, and is good only while the
-  account is still there. Revoking links when the address changes already
-  covers that; this covers a change that revoked nothing, as one completed
-  by a node still running the release before links were revoked does. A
-  link without the claim was issued before links carried it, and is judged
-  by its stored row alone.
-
-  Read the account under its row lock when the answer is going to be acted
-  on (`Huddlz.Accounts.User.Changes.RevalidateResetLink`).
+  Older rows lack this information. Their recipients see the expired-link
+  page and can request fresh instructions. Redemption repeats this check
+  under the account lock in `Huddlz.Accounts.User.Changes.RevalidateResetLink`.
   """
-  def for_current_address?(%{@address_claim => issued_for}, %User{email: email}),
-    do: issued_for == address_digest(email)
+  def for_current_address?(%{"jti" => jti}, %User{} = user), do: current_row?(user, jti, @purpose)
+  def for_current_address?(_claims, %User{}), do: false
 
-  def for_current_address?(_claims, %User{}), do: true
-
-  # A digest, because the link is a URL: it ends up in browser history and
-  # request logs, and anyone can read a token's claims.
-  defp address_digest(email) do
-    address = Ash.CiString.to_comparable_string(email)
-    :sha256 |> :crypto.hash(address) |> Base.encode16(case: :lower) |> binary_part(0, 32)
+  defp address_binding(%User{email: email, confirmed_at: confirmed_at}) do
+    %{
+      "email" => Ash.CiString.to_comparable_string(email),
+      "confirmed_at" => confirmed_at && DateTime.to_unix(confirmed_at, :microsecond)
+    }
   end
 
   @doc """

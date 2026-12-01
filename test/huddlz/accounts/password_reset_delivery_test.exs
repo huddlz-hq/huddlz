@@ -75,8 +75,11 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
       assert_received {:reset_link, %User{id: id}, token, opts}
       assert id == user.id
 
-      assert {:ok, %{"act" => "reset_password_with_token"}, User} =
+      assert {:ok, %{"act" => "reset_password_with_token"} = claims, User} =
                AshAuthentication.Jwt.verify(token, User)
+
+      # Only the reset action and standard JWT claims travel in the URL.
+      assert Map.keys(claims) -- ~w(act aud exp iat iss jti nbf sub) == []
 
       assert opts[:probe] == self()
       assert opts[:from] == :settings

@@ -74,3 +74,14 @@ Feature: Both inboxes approve an email change
     When I approve the email change from "replacement+dual@example.com"
     And that password reset link is opened in a signed-out browser
     Then I should be on the password reset confirmation page
+
+  Scenario: Returning to an earlier address during an upgrade requires fresh reset instructions
+    Given a password reset link was sent to "original+dual@example.com"
+    And the previous release also sent reset instructions to "original+dual@example.com"
+    And another reset request is waiting for "original+dual@example.com"
+    When the previous release completes an address change away from and back to "original+dual@example.com"
+    And that password reset link is opened in a signed-out browser
+    Then I should see "This password reset link is invalid or has expired"
+    When I open the reset instructions sent by the previous release
+    Then I should see "This password reset link is invalid or has expired"
+    And the waiting request sends no reset instructions

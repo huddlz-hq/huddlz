@@ -53,6 +53,7 @@ defmodule Huddlz.Accounts.Token do
       description "Stores a token used for the provided purpose."
       accept [:extra_data, :purpose]
       argument :token, :string, allow_nil?: false, sensitive?: true
+      change set_attribute(:extra_data, context(:password_reset_binding), set_when_nil?: false)
       change AshAuthentication.TokenResource.StoreTokenChange
     end
 
@@ -64,7 +65,7 @@ defmodule Huddlz.Accounts.Token do
       account's tokens.
       """
 
-      accept [:jti, :subject, :expires_at]
+      accept [:jti, :subject, :expires_at, :extra_data]
       change set_attribute(:purpose, "password_reset_request")
     end
 

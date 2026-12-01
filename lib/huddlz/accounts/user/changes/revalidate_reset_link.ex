@@ -8,9 +8,8 @@ defmodule Huddlz.Accounts.User.Changes.RevalidateResetLink do
   link and completing an email change both hold the account's row lock, so
   the answer read under that lock is the one that counts.
 
-  Under the same lock the link's address is compared with the account's: a
-  link is for the address it was issued for, whether or not the change away
-  from it revoked anything.
+  Under that lock the stored link must also match the address and confirmation
+  timestamp on the account, including changes approved by an older node.
 
   Place it after `get_and_lock(:for_update)`.
   """

@@ -81,7 +81,7 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     assert {:ok, %User{}} = sign_in("unrevoked-#{user.id}@example.com")
   end
 
-  test "a reset link issued before links named their address works as it did" do
+  test "a reset link without a stored address binding requires fresh instructions" do
     user = generate(user_with_password(password: "Password123!"))
 
     {:ok, link, _claims} =
@@ -90,7 +90,7 @@ defmodule Huddlz.Accounts.EmailChangeTest do
         purpose: "password_reset"
       )
 
-    assert {:ok, _} = reset_password(link)
+    assert {:error, _} = reset_password(link)
   end
 
   test "a password reset link survives an approval that leaves the change pending" do

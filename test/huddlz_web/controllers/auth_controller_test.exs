@@ -81,12 +81,10 @@ defmodule HuddlzWeb.AuthControllerTest do
 
     earlier = login(build_conn(), member)
 
-    {:ok, reset_token, _} =
-      AshAuthentication.Jwt.token_for_user(
-        member,
-        %{"act" => "reset_password_with_token"},
-        domain: Huddlz.Accounts
-      )
+    :ok = Huddlz.Accounts.PasswordReset.request(to_string(member.email))
+    assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
+    assert_received {:email, %Swoosh.Email{subject: "Reset your password"} = mail}
+    [_, reset_token] = Regex.run(~r{/reset/([^\s"'<>]+)}, mail.html_body)
 
     conn =
       post(conn, "/auth/user/password/reset", %{
