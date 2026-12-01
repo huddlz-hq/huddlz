@@ -467,18 +467,18 @@ defmodule Huddlz.Communities.Group do
     end
 
     validate match(:slug, @slug_format) do
-      where changing(:slug)
+      where changing(:slug, touching?: true)
       message "Use only lowercase letters, numbers, and hyphens"
     end
 
     validate string_length(:slug, max: @slug_max_length) do
-      where changing(:slug)
+      where changing(:slug, touching?: true)
       message "Must be at most #{@slug_max_length} characters"
     end
 
     # /groups/new is the page that creates a group.
     validate attribute_does_not_equal(:slug, "new") do
-      where changing(:slug)
+      where changing(:slug, touching?: true)
       message "That address is taken by huddlz"
     end
 

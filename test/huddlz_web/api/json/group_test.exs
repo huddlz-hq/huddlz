@@ -122,6 +122,34 @@ defmodule HuddlzWeb.Api.Json.GroupTest do
       assert attributes["description"] == "A community for readers"
     end
 
+    test "a description edit validates a legacy slug only when it is supplied", %{conn: conn} do
+      owner = generate(user())
+      group = generate(group(actor: owner)) |> Ash.Seed.update!(%{slug: "Legacy Slug"})
+      conn = authenticated_conn(conn, owner)
+
+      update = fn attributes ->
+        conn
+        |> put_req_header("content-type", "application/vnd.api+json")
+        |> patch("/api/json/groups/#{group.id}", %{
+          "data" => %{"type" => "group", "attributes" => attributes}
+        })
+      end
+
+      response = update.(%{"description" => "Saved description"})
+      assert %{"data" => %{"attributes" => attributes}} = json_response(response, 200)
+      assert attributes["description"] == "Saved description"
+      assert attributes["slug"] == "Legacy Slug"
+
+      response = update.(%{"description" => "Another description", "slug" => group.slug})
+      assert %{"errors" => [error]} = json_response(response, 400)
+      assert error["source"]["pointer"] == "/data/attributes/slug"
+
+      response = get(conn, "/api/json/groups/#{group.id}")
+
+      assert %{"data" => %{"attributes" => %{"description" => "Saved description"}}} =
+               json_response(response, 200)
+    end
+
     test "refuses a slug of more than 255 characters", %{conn: conn} do
       owner = generate(user())
       group = generate(group(actor: owner))
