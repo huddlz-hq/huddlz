@@ -7,11 +7,10 @@ defmodule Huddlz.Communities.Huddl.Changes.SpotLocks do
   The policy that allowed the spot ran before any of these were held, and
   each can end in the meantime:
 
-    * the account, when it is suspended or deleted. Both write to the
-      account's row before they release the person's spots, and a share
-      lock on it waits for that write and is waited for by it. Taking it
-      here first means one waits for the other with nothing else held. Rows
-      that only point at the account are not held up by either.
+    * the account, when it is suspended or deleted. Both take the exclusive
+      account lifecycle lock before releasing spots. Taking its shared
+      counterpart before the group orders those decisions while allowing
+      independent profile writes.
     * the membership, when the person leaves or is removed. Ending it deletes
       the row, which waits for a key-share lock on it and is waited for by
       one. A spot taken first is committed before the membership can go, and
@@ -20,7 +19,7 @@ defmodule Huddlz.Communities.Huddl.Changes.SpotLocks do
   A huddl open to everyone needs no membership, so none is locked for it.
   """
 
-  alias Huddlz.Accounts.User
+  alias Huddlz.Accounts.{AccountLifecycleLock, User}
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
@@ -34,10 +33,11 @@ defmodule Huddlz.Communities.Huddl.Changes.SpotLocks do
   """
   @spec account(Ash.Changeset.t(), Ecto.UUID.t()) :: Ash.Changeset.t()
   def account(changeset, user_id) do
+    AccountLifecycleLock.take(user_id, :shared)
+
     User
     |> Ash.Query.filter(id == ^user_id)
     |> Ash.Query.select([:id, :deleted_at, :suspended_at])
-    |> Ash.Query.lock("FOR SHARE")
     |> Ash.read_one(authorize?: false)
     |> case do
       {:ok, %User{deleted_at: nil, suspended_at: nil}} -> changeset

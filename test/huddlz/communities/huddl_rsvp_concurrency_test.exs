@@ -14,13 +14,24 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
   # A deadlock does not always reach the caller: the loser can be a write made
   # after the action committed. Count them where they happen, on any connection.
   setup do
+    before_count = database_deadlocks()
     deadlocks = :counters.new(1, [])
     handler = {__MODULE__, make_ref()}
     :telemetry.attach(handler, [:huddlz, :repo, :query], &__MODULE__.count_deadlock/4, deadlocks)
 
     on_exit(fn ->
       :telemetry.detach(handler)
+      assert database_deadlocks() == before_count
       assert :counters.get(deadlocks, 1) == 0, "PostgreSQL reported a deadlock during this test"
+    end)
+  end
+
+  defp database_deadlocks do
+    Sandbox.unboxed_run(Repo, fn ->
+      %{rows: [[count]]} =
+        Repo.query!("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()")
+
+      count
     end)
   end
 
@@ -195,6 +206,35 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end
     end
 
+    test "a queued RSVP lets the same person edit their display name" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp)
+
+        assert {:ok, _huddl} =
+                 commit_while_waiting(
+                   fn -> Communities.GroupLock.take(ctx.group.id) end,
+                   fn -> take_spot(:rsvp, ctx) end,
+                   fn ->
+                     result =
+                       Task.async(fn ->
+                         Sandbox.unboxed_run(Repo, fn ->
+                           Repo.transact(fn ->
+                             Repo.query!("SET LOCAL lock_timeout = '1s'")
+
+                             Accounts.update_display_name(ctx.member, "New name",
+                               actor: ctx.member
+                             )
+                           end)
+                         end)
+                       end)
+                       |> Task.await()
+
+                     assert {:ok, %{display_name: "New name"}} = result
+                   end
+                 )
+      end)
+    end
+
     test "a spot on a huddl open to everyone does not wait for the leave" do
       Sandbox.unboxed_run(Repo, fn ->
         ctx = members_only_huddl(:rsvp, group: [is_public: true], huddl: [is_private: false])
@@ -258,7 +298,9 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
                          edit_type: "all",
                          frequency: "weekly",
                          repeat_until: ctx.repeat_until
-                       }, actor: ctx.owner)
+                       },
+                       actor: ctx.owner
+                     )
                    end,
                    fn ->
                      Ash.get(Communities.Huddl, first.id,
@@ -682,7 +724,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
   # Runs `first` and keeps its transaction open until `second`, on its own
   # connection, is waiting on a lock that transaction holds. Then commits and
   # returns what `second` returned.
-  defp commit_while_waiting(first, second) do
+  defp commit_while_waiting(first, second, while_waiting \\ fn -> :ok end) do
     parent = self()
 
     {:ok, waiting} =
@@ -692,6 +734,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
         assert_receive {:connected, _task, pid}, 5_000
         send(task.pid, :go)
         wait_for_lock(pid, System.monotonic_time(:millisecond) + 5_000)
+        while_waiting.()
         {:ok, task}
       end)
 
