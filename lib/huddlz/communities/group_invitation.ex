@@ -47,6 +47,7 @@ defmodule Huddlz.Communities.GroupInvitation do
   alias Huddlz.Communities.GroupInvitation.Changes.Accept
   alias Huddlz.Communities.GroupInvitation.Changes.Announce
   alias Huddlz.Communities.GroupInvitation.Changes.ExpirePrevious
+  alias Huddlz.Communities.GroupInvitation.Changes.LockAccounts
   alias Huddlz.Communities.GroupInvitation.Changes.LockPending
   alias Huddlz.Communities.GroupInvitation.Changes.SetExpiration
   alias Huddlz.Communities.GroupInvitation.Checks.InviteeIsNotMember
@@ -75,6 +76,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     create :invite do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change LockAccounts
       description "Invite a person by account or email to a private group."
 
       argument :group_id, :uuid, allow_nil?: false
@@ -109,7 +111,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       change set_attribute(:role, arg(:role))
       change SetExpiration
       validate GroupIsPrivate, only_when_valid?: true
-      validate InviteeIsNotMember, only_when_valid?: true
+      validate InviteeIsNotMember, only_when_valid?: true, before_action?: true
       change Huddlz.Communities.GroupInvitation.Changes.QueueEmail
       change Announce
     end
@@ -122,6 +124,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     update :claim do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change LockAccounts
       description "Bind an email invitation to its recipient before they respond."
       accept []
       require_atomic? false
@@ -199,6 +202,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     update :accept do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change LockAccounts
       description "Accept a current pending invitation and grant membership once."
       accept []
       require_atomic? false
@@ -209,6 +213,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     end
 
     update :decline do
+      change LockAccounts
       description "Decline a current pending invitation."
       accept []
       require_atomic? false
@@ -220,6 +225,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     end
 
     update :revoke do
+      change LockAccounts
       description "Revoke a pending invitation before it is accepted."
       accept []
       require_atomic? false
@@ -234,6 +240,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     end
 
     update :expire do
+      change LockAccounts
       description "Record that a pending invitation has reached its expiration time."
       accept []
       require_atomic? false

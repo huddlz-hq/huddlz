@@ -30,16 +30,16 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount do
 
   # The group is locked before the invitation, the order every other
   # invitation action takes them in. The account comes first of all, under
-  # the key-share lock the inbox row's foreign key would take anyway: deleting
+  # a share lock that also stabilizes its confirmed address: deleting
   # an account locks the account and then destroys its invitations, so taking
   # the invitation first and the account last would set the two against each
-  # other. A key-share lock still lets memberships and RSVPs for the account
+  # other. A share lock still lets memberships and RSVPs for the account
   # proceed.
   defp deliver(changeset, actor) do
     groups = Ash.Query.for_read(Group, :read_with_archived, %{}, authorize?: false)
 
-    with {:ok, account} <- lock(User, actor.id, "FOR KEY SHARE"),
-         {:ok, group} <- lock(groups, changeset.data.group_id),
+    with {:ok, account} <- lock(User, actor.id, "FOR SHARE"),
+         {:ok, group} <- lock(groups, changeset.data.group_id, "FOR NO KEY UPDATE"),
          {:ok, invitation} <- lock(GroupInvitation, changeset.data.id) do
       changeset = %{changeset | data: invitation}
 

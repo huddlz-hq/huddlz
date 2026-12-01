@@ -484,7 +484,7 @@ defmodule Huddlz.Communities.GroupInvitationTest do
       token = EmailToken.sign(invitation)
 
       assert {:ok, claimed} = Communities.open_email_group_invitation(token, actor: unconfirmed)
-      assert claimed.invitee_id == unconfirmed.id
+      assert is_nil(claimed.invitee_id)
       assert {:ok, reopened} = Communities.open_email_group_invitation(token, actor: unconfirmed)
       assert reopened.id == invitation.id
 

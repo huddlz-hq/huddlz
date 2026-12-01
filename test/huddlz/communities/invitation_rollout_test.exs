@@ -93,7 +93,7 @@ defmodule Huddlz.Communities.InvitationRolloutTest do
       "role" => "member"
     }
 
-    assert {:ok, _job} =
+    assert {:ok, job} =
              Notifications.ObanQueue.enqueue(%{
                user_id: recipient.id,
                trigger: "group_invitation",
@@ -110,7 +110,12 @@ defmodule Huddlz.Communities.InvitationRolloutTest do
       [uuid(recipient.id), payload, summary.title, summary.description, summary.source_url]
     )
 
-    drain()
+    # Other workers use the current schema. Run just the old writer's email
+    # job while this transaction still has the previous release's columns.
+    Repo.query!("UPDATE oban_jobs SET queue = 'legacy_invites' WHERE id = $1", [job.id])
+
+    assert %{success: 1, failure: 0} =
+             Oban.drain_queue(queue: :legacy_invites, with_safety: false)
   end
 
   defp confirm(user) do
@@ -172,6 +177,8 @@ defmodule Huddlz.Communities.InvitationRolloutTest do
       @migration,
       :forward,
       operation,
-      operation, log: false)
+      operation,
+      log: false
+    )
   end
 end

@@ -21,8 +21,6 @@ defmodule Huddlz.Communities.GroupInvitation.OpenEmailInvitation do
     |> Ash.update()
   end
 
-  # The emailed link is itself proof of the inbox, so the account it was
-  # claimed by can reopen it before confirming its address.
   defp open(%{invitee_id: id} = invitation, _token, %{id: id}, _context), do: {:ok, invitation}
 
   defp open(_invitation, _token, _actor, _context),

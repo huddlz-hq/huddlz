@@ -2,7 +2,6 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Claim do
   @moduledoc false
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts.Checks.ConfirmedActor
   alias Huddlz.Communities.GroupInvitation
   alias Huddlz.Communities.GroupInvitation.Changes.Announce
   alias Huddlz.Communities.GroupInvitation.Checks.EmailRecipient
@@ -16,17 +15,23 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Claim do
 
       if EmailRecipient.match?(actor, %{subject: %{changeset | data: invitation}}, []) do
         changeset
-        |> Ash.Changeset.force_change_attribute(:invitee_id, actor.id)
         |> Ash.Changeset.force_change_attribute(:link_opened_at, DateTime.utc_now())
-        |> announce_when_confirmed(actor)
+        |> bind_when_confirmed(actor)
       else
         Ash.Changeset.add_error(changeset, field: :token, message: "invitation is unavailable")
       end
     end)
   end
 
-  # An account without a confirmed address is told once it confirms.
-  defp announce_when_confirmed(changeset, actor) do
-    if ConfirmedActor.match?(actor, %{}, []), do: Announce.mark(changeset), else: changeset
+  defp bind_when_confirmed(changeset, actor) do
+    case Enum.find(changeset.context.invitation_accounts, &(&1.id == actor.id)) do
+      %{confirmed_at: %DateTime{}} ->
+        changeset
+        |> Ash.Changeset.force_change_attribute(:invitee_id, actor.id)
+        |> Announce.mark()
+
+      _unconfirmed ->
+        changeset
+    end
   end
 end

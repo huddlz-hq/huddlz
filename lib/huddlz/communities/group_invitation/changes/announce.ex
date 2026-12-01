@@ -16,7 +16,7 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Announce do
   @impl true
   def change(changeset, _opts, _context) do
     changeset
-    |> mark_when_bound_at_creation()
+    |> Ash.Changeset.before_action(&mark_when_bound_at_creation/1)
     |> Ash.Changeset.after_action(&tell/2)
     |> Ash.Changeset.after_transaction(&refresh_unread_count/2)
   end

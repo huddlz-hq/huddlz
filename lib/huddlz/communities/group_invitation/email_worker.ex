@@ -18,6 +18,9 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
            not_found_error?: false,
            load: [:group, :inviter]
          ) do
+      {:ok, %{link_opened_at: %DateTime{}}} ->
+        :ok
+
       {:ok, %{status: :pending, invitee_id: nil} = invitation} ->
         if DateTime.compare(invitation.expires_at, DateTime.utc_now()) == :gt,
           do: deliver_if_allowed(invitation),
