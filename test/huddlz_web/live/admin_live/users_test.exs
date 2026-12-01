@@ -139,4 +139,58 @@ defmodule HuddlzWeb.AdminLive.UsersTest do
       |> refute_has("[role='menu'][aria-label='Manage Admin User']")
     end
   end
+
+  # A page authorizes when it mounts, and then keeps the account it loaded.
+  # The admin policies read the role off that account, so an open page asks
+  # the database again before each thing an administrator does.
+  describe "an open page whose administrator has lost the role" do
+    setup %{conn: conn, admin_user: admin_user} do
+      {:ok, view, _html} = conn |> login(admin_user) |> live(~p"/admin/users")
+      %{view: view}
+    end
+
+    @refusal {:error, {:redirect, %{to: "/agenda"}}}
+
+    test "cannot promote anyone", %{view: view, admin_user: admin, regular_user: person} do
+      Ash.Seed.update!(admin, %{role: :user})
+
+      assert @refusal =
+               render_click(view, "open_action", %{"id" => person.id, "action" => "make_admin"})
+
+      assert Ash.get!(User, person.id, authorize?: false).role == :user
+    end
+
+    test "cannot confirm an action it had already opened", ctx do
+      %{view: view, admin_user: admin, regular_user: person} = ctx
+      render_click(view, "open_action", %{"id" => person.id, "action" => "make_admin"})
+
+      Ash.Seed.update!(admin, %{role: :user})
+
+      assert @refusal = render_click(view, "confirm_action", %{})
+      assert Ash.get!(User, person.id, authorize?: false).role == :user
+    end
+
+    test "cannot suspend anyone", %{view: view, admin_user: admin, regular_user: person} do
+      render_click(view, "open_action", %{"id" => person.id, "action" => "suspend"})
+
+      Ash.Seed.update!(admin, %{role: :user})
+
+      assert @refusal = render_click(view, "confirm_action", %{"form" => %{"reason" => "Spam"}})
+      refute Ash.get!(User, person.id, authorize?: false).suspended_at
+    end
+
+    test "cannot look anyone up", %{view: view, admin_user: admin} do
+      Ash.Seed.update!(admin, %{role: :user})
+
+      assert @refusal = render_patch(view, ~p"/admin/users?q=example")
+    end
+
+    test "cannot work the report queue", %{conn: conn, admin_user: admin} do
+      {:ok, view, _html} = conn |> login(admin) |> live(~p"/admin/reports")
+
+      Ash.Seed.update!(admin, %{role: :user})
+
+      assert @refusal = render_click(view, "collapse_review", %{})
+    end
+  end
 end

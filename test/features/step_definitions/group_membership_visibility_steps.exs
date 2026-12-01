@@ -17,7 +17,7 @@ defmodule GroupMembershipVisibilitySteps do
     |> click_button("Accept invitation")
     |> assert_has("main", text: "You accepted this invitation.")
 
-    context
+    follow_open_page(context)
   end
 
   step "I open the promotion confirmation for {string}", %{args: [name]} = context do
@@ -57,7 +57,7 @@ defmodule GroupMembershipVisibilitySteps do
     |> fill_in("Type #{name} to confirm", with: name)
     |> click_button("Transfer ownership")
 
-    context
+    follow_open_page(context)
   end
 
   step "I try to open the private huddl directly", context do
@@ -120,16 +120,12 @@ defmodule GroupMembershipVisibilitySteps do
     |> click_button("Leave Group")
     |> click_button("Yes, leave group")
 
-    context
+    follow_open_page(context)
   end
 
   step "the organizer roster should be inaccessible", context do
-    unwrap(context.session, fn view ->
-      Phoenix.LiveViewTest.assert_redirect(view, "/organize")
-      ""
-    end)
-
-    context
+    session = assert_path(context.session, "/organize", timeout: 1_000)
+    Map.merge(context, %{session: session, conn: session})
   end
 
   step "a past members-only huddl {string} exists in {string}",
@@ -192,8 +188,17 @@ defmodule GroupMembershipVisibilitySteps do
     )
     |> within("[role='dialog']", fn session -> click_button(session, confirmation) end)
 
-    context
+    follow_open_page(context)
   end
+
+  # A change to my access makes the page I have open visit itself again.
+  # Follow it there, so later steps talk to the page as it now stands.
+  defp follow_open_page(%{session: session} = context) do
+    session = assert_has(session, "*", timeout: 1_000)
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  defp follow_open_page(context), do: context
 
   step "I open the organizer roster for {string}", %{args: [group_name]} = context do
     group = Enum.find(context.groups, &(to_string(&1.name) == group_name))
