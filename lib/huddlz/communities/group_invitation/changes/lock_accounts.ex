@@ -8,14 +8,17 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.LockAccounts do
   alias Huddlz.Accounts.User
 
   @impl true
-  def change(changeset, _opts, %{actor: actor}) do
-    Ash.Changeset.before_action(changeset, &lock(&1, actor), prepend?: true)
+  def change(changeset, opts, %{actor: actor}) do
+    Ash.Changeset.before_action(changeset, &lock(&1, actor, opts), prepend?: true)
   end
 
-  defp lock(changeset, actor) do
+  defp lock(changeset, actor, opts) do
+    # Resolving a duplicate can carry its inviter onto the bound invitation.
+    inviter_id = if opts[:include_inviter?], do: changeset.data.inviter_id
+
     ids =
       Enum.reject(
-        [actor && actor.id, Ash.Changeset.get_argument(changeset, :invitee_id)],
+        [actor && actor.id, Ash.Changeset.get_argument(changeset, :invitee_id), inviter_id],
         &is_nil/1
       )
 

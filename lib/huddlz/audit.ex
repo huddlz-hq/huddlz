@@ -19,6 +19,7 @@ defmodule Huddlz.Audit do
       actor: changeset.context[:private][:actor],
       authorize?: false,
       context: %{
+        shared: changeset.context[:shared] || %{},
         paper_trail_metadata: Map.merge(changeset.context[:paper_trail_metadata] || %{}, metadata)
       }
     ]
