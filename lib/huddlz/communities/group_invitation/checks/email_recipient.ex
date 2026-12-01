@@ -9,16 +9,21 @@ defmodule Huddlz.Communities.GroupInvitation.Checks.EmailRecipient do
   def describe(_opts), do: "actor owns the invitation email and its signed link"
 
   @impl true
-  def match?(%{id: user_id}, %{subject: changeset}, _opts) do
-    with {:ok, id} <- EmailToken.verify(Ash.Changeset.get_argument(changeset, :token)),
-         true <- id == changeset.data.id,
-         {:ok, user} <- Ash.get(User, user_id, authorize?: false) do
-      is_nil(changeset.data.invitee_id) and
-        Ash.CiString.compare(user.email, changeset.data.email) == :eq
-    else
+  def match?(%{id: _} = actor, %{subject: changeset}, _opts) do
+    token = Ash.Changeset.get_argument(changeset, :token)
+
+    EmailToken.verify(token) == {:ok, changeset.data.id} and
+      is_nil(changeset.data.invitee_id) and owns_address?(actor, changeset.data.email)
+  end
+
+  def match?(_actor, _context, _opts), do: false
+
+  def owns_address?(%{id: id}, email) do
+    case Ash.get(User, id, authorize?: false) do
+      {:ok, user} -> Ash.CiString.compare(user.email, email) == :eq
       _ -> false
     end
   end
 
-  def match?(_actor, _context, _opts), do: false
+  def owns_address?(_actor, _email), do: false
 end

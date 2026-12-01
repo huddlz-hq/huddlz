@@ -71,6 +71,25 @@ defmodule HuddlzWeb.GroupInvitationLiveTest do
     assert Enum.any?(Communities.groups_for_actor!(:all, actor: invitee), &(&1.id == group.id))
   end
 
+  test "an invitation bound to an unconfirmed account stays with the invited address", context do
+    %{conn: conn, owner: owner, invitee: invitee, group: group} = context
+    invitation = Communities.invite_to_group!(group.id, invitee.id, :member, actor: owner)
+    Ash.Seed.update!(invitee, %{confirmed_at: nil})
+
+    {:ok, organizer_view, _html} =
+      conn
+      |> login(owner)
+      |> live(~p"/organize/#{group.slug}/members")
+
+    assert has_element?(organizer_view, "#invitation-rows", to_string(invitee.email))
+    refute has_element?(organizer_view, "#invitation-rows", invitee.display_name)
+
+    assert {:error, {:live_redirect, %{to: "/notifications?filter=invites"}}} =
+             build_conn()
+             |> login(invitee)
+             |> live(~p"/invitations/#{invitation.id}")
+  end
+
   test "invitation page keeps the unread notification badge", context do
     %{conn: conn, owner: owner, invitee: invitee, group: group} = context
 

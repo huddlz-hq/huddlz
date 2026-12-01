@@ -158,12 +158,19 @@ defmodule HuddlzWeb.GroupInvitationLive do
   end
 
   defp normalize_expiration(%{status: :pending, expires_at: expires_at} = invitation, user) do
-    if DateTime.compare(expires_at, DateTime.utc_now()) == :gt do
-      invitation
-    else
-      invitation
-      |> Communities.expire_group_invitation!(actor: user)
-      |> Communities.load_group_invitation_details!()
+    cond do
+      DateTime.compare(expires_at, DateTime.utc_now()) == :gt ->
+        invitation
+
+      is_nil(invitation.invitee_id) ->
+        # An opened email link can show expiry without granting an account
+        # permission to change the invitation.
+        %{invitation | status: :expired}
+
+      true ->
+        invitation
+        |> Communities.expire_group_invitation!(actor: user)
+        |> Communities.load_group_invitation_details!()
     end
   end
 
