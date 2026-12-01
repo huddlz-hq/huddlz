@@ -40,7 +40,9 @@ defmodule HuddlzWeb.PasswordResetFullFlowTest do
       # Should see success message
       assert_has(session, "*", text: "If an account exists for that email")
 
-      # Get the reset link from email
+      # The reset email goes out through the queue
+      Oban.drain_queue(queue: :notifications)
+
       reset_link =
         assert_email_sent(fn email ->
           if email.subject == "Reset your password" do
@@ -101,7 +103,9 @@ defmodule HuddlzWeb.PasswordResetFullFlowTest do
         |> click_button("Send reset instructions")
       end)
 
-      # Get the reset link from email
+      # The reset email goes out through the queue
+      Oban.drain_queue(queue: :notifications)
+
       reset_link =
         assert_email_sent(fn email ->
           if email.subject == "Reset your password" do
@@ -159,7 +163,9 @@ defmodule HuddlzWeb.PasswordResetFullFlowTest do
         |> click_button("Send reset instructions")
       end)
 
-      # Get the reset link from email
+      # The reset email goes out through the queue
+      Oban.drain_queue(queue: :notifications)
+
       reset_link =
         assert_email_sent(fn email ->
           if email.subject == "Reset your password" do

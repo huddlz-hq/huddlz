@@ -55,6 +55,15 @@ defmodule Huddlz.Notifications.Target do
     end
   end
 
+  # The notice is about the group's connection; the huddl is only what was
+  # being posted when it stopped.
+  def resolve(
+        %Notification{trigger: "social_connection_stopped", payload: %{"group_slug" => slug}},
+        %User{} = user
+      )
+      when is_binary(slug),
+      do: group_target(slug, user)
+
   def resolve(
         %Notification{payload: %{"huddl_id" => huddl_id, "group_slug" => group_slug}},
         %User{} = user

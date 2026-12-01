@@ -163,5 +163,53 @@ defmodule Huddlz.Accounts.PasswordFunctionalityTest do
                })
                |> Ash.run_action()
     end
+
+    test "a reset link stops working once the password is changed", %{user: user} do
+      token = reset_token()
+
+      user
+      |> Ash.Changeset.for_update(
+        :change_password,
+        %{
+          current_password: "OldPassword123!",
+          password: "NewPassword123!",
+          password_confirmation: "NewPassword123!"
+        },
+        actor: user
+      )
+      |> Ash.update!()
+
+      assert {:error, _} = reset_password(token)
+    end
+
+    test "using a reset link stops the account's other reset links working" do
+      first = reset_token()
+      second = reset_token()
+
+      assert {:ok, _} = reset_password(first)
+      assert {:error, _} = reset_password(first)
+      assert {:error, _} = reset_password(second)
+    end
+
+    defp reset_token do
+      User
+      |> Ash.ActionInput.for_action(:request_password_reset_token, %{email: "test@example.com"})
+      |> Ash.run_action!()
+
+      Oban.drain_queue(queue: :notifications)
+      assert_receive {:email, %Swoosh.Email{subject: "Reset your password"} = email}
+      [_, token] = Regex.run(~r{/reset/([^\s"'<>]+)}, email.html_body)
+      token
+    end
+
+    defp reset_password(token) do
+      {:ok, strategy} = AshAuthentication.Info.strategy(User, :password)
+
+      AshAuthentication.Strategy.action(strategy, :reset, %{
+        "reset_token" => token,
+        "password" => "ResetPassword123!",
+        "password_confirmation" => "ResetPassword123!"
+      })
+    end
   end
 end

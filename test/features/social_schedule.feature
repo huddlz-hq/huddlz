@@ -187,6 +187,14 @@ Feature: Huddlz are posted on each connection's social schedule
     And it lists the morning-of post of "Hack night" as not sent
     And "owner@example.com" is emailed that posts to "#general" stopped while posting "Hack night"
 
+  Scenario: A refused post is not emailed to a former owner who can no longer open the huddl
+    Given "Elixir Nashville" posts to the Slack channel "#general" the morning of
+    And "Elixir Nashville" has a public huddl "Hack night" in ten days at 6:00 PM
+    When Slack refuses the morning-of post of "Hack night" because the connection was revoked
+    And the owner makes "Elixir Nashville" private
+    And "owner@example.com" hands "Elixir Nashville" to "organizer@example.com" and is removed from it
+    Then nobody is emailed about "#general"
+
   Scenario: A passing failure does not break the connection
     Given "Elixir Nashville" posts to the Slack channel "#general" the morning of
     And "Elixir Nashville" has a public huddl "Hack night" in ten days at 6:00 PM

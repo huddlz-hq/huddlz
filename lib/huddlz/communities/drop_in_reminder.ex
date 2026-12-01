@@ -108,6 +108,18 @@ defmodule Huddlz.Communities.DropInReminder do
       change set_attribute(:emailed_at, &DateTime.utc_now/0)
     end
 
+    update :release_claim do
+      description """
+      Internal: the join suggestion was claimed but nothing went out, so the
+      person's one suggestion for the group is free again. Always forbidden
+      by policy; callers pass `authorize?: false`.
+      """
+
+      accept []
+
+      change set_attribute(:emailed_at, nil)
+    end
+
     read :for_group do
       description "The actor's own reminder row for one group, or nil."
       get? true
@@ -131,7 +143,7 @@ defmodule Huddlz.Communities.DropInReminder do
     end
 
     # Internal-only — must be called with `authorize?: false`.
-    policy action([:close, :mark_emailed]) do
+    policy action([:close, :mark_emailed, :release_claim]) do
       forbid_if always()
     end
 
