@@ -16,6 +16,9 @@ defmodule Huddlz.Test.Storage do
   def delete(path), do: adapter().delete(path)
 
   @impl true
+  def read(path), do: adapter().read(path)
+
+  @impl true
   def url(path), do: adapter().url(path)
 
   @impl true

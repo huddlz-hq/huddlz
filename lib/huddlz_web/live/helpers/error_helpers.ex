@@ -82,6 +82,12 @@ defmodule HuddlzWeb.Live.ErrorHelpers do
     if Ash.can?(action_tuple, actor), do: :ok, else: {:error, :not_authorized}
   end
 
+  @doc "Whether an Ash read established that the record is missing or inaccessible."
+  def unavailable?(%Ash.Error.Forbidden{}), do: true
+  def unavailable?(%Ash.Error.Query.NotFound{}), do: true
+  def unavailable?(%Ash.Error.Invalid{errors: [%Ash.Error.Query.NotFound{}]}), do: true
+  def unavailable?(_error), do: false
+
   @doc """
   Raises a status-aware exception for a missing or inaccessible detail page.
   """
