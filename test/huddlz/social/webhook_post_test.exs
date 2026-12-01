@@ -37,13 +37,15 @@ defmodule Huddlz.Social.WebhookPostTest do
     assert String.ends_with?(text, "\n" <> link)
   end
 
+  # The slug rule refuses an underscore, but a group written by the previous
+  # release can carry one until the slug repair reaches it.
   test "Discord receives the huddl link exactly as it is, whatever the group's address" do
     {payload, link} =
       publish_to(
         [kind: :discord, webhook_url: "https://discord.com/api/webhooks/123/test"],
         "Book night",
         "12 Main St",
-        slug: "book_club"
+        legacy_slug: "book_club"
       )
 
     assert link =~ "/groups/book_club/"
@@ -107,7 +109,7 @@ defmodule Huddlz.Social.WebhookPostTest do
 
     owner = generate(user(role: :user))
     slug = Keyword.get_lazy(extra, :slug, fn -> "club-#{System.unique_integer([:positive])}" end)
-    group = generate(group(actor: owner, is_public: true, slug: slug))
+    group = generate(group(actor: owner, is_public: true, slug: slug)) |> with_legacy_slug(extra)
     opts = [group_id: group.id, actor: owner]
     opening_line = Keyword.get(extra, :opening_line, "*This week* & more")
 
@@ -121,5 +123,20 @@ defmodule Huddlz.Social.WebhookPostTest do
 
     assert_received {:posted, payload}
     {payload, Social.huddl_link(%{huddl | group: group})}
+  end
+
+  defp with_legacy_slug(group, extra) do
+    case Keyword.fetch(extra, :legacy_slug) do
+      {:ok, slug} ->
+        Huddlz.Repo.query!("UPDATE groups SET slug = $1 WHERE id = $2", [
+          slug,
+          Ecto.UUID.dump!(group.id)
+        ])
+
+        %{group | slug: slug}
+
+      :error ->
+        group
+    end
   end
 end
