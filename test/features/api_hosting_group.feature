@@ -35,6 +35,17 @@ Feature: Identify the group hosting a huddl through the API
       | GraphQL  |
       | JSON:API |
 
+  Scenario Outline: RSVP history preserves the schedule but hides private meeting details
+    Given I belong to the private group hosting "Saturday Coffee"
+    And I have RSVP history for the cancelled huddl but have left its group
+    When I request the cancelled huddl's meeting details through "<api>"
+    Then I can recognise the cancellation without its description or meeting address
+
+    Examples:
+      | api      |
+      | GraphQL  |
+      | JSON:API |
+
   Scenario Outline: An outsider cannot reveal a private huddl by requesting its host
     Given I belong to the private group hosting "Saturday Coffee"
     But I am requesting the host as "<viewer>"

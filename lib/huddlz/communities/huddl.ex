@@ -127,6 +127,10 @@ defmodule Huddlz.Communities.Huddl do
       authorize_if AshOban.Checks.AshObanInteraction
     end
 
+    field_policy [:description, :physical_location] do
+      authorize_if expr(has_readable_group)
+    end
+
     field_policy :virtual_link do
       authorize_if expr(can_read_virtual_link)
     end
@@ -1062,6 +1066,8 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :description, :string do
+      filterable? false
+      sortable? false
       allow_nil? true
       public? true
       constraints max_length: 5000
@@ -1101,6 +1107,8 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :physical_location, :string do
+      filterable? false
+      sortable? false
       allow_nil? true
       public? true
       constraints max_length: 606
@@ -1428,6 +1436,10 @@ defmodule Huddlz.Communities.Huddl do
                   )
     end
 
+    calculate :searchable_description, :string do
+      calculation expr(if has_readable_group, do: description)
+    end
+
     calculate :is_publicly_visible, :boolean do
       description "Whether anyone can open this huddl's detail page"
 
@@ -1485,6 +1497,11 @@ defmodule Huddlz.Communities.Huddl do
   end
 
   aggregates do
+    exists :has_readable_group, :group do
+      description "Whether the viewer can open this huddl's hosting group"
+      read_action :read_with_archived
+    end
+
     count :rsvp_count, :attendees do
       filter expr(is_nil(waitlisted_at))
     end

@@ -10,14 +10,24 @@ defmodule HuddlzWeb.HiddenGroupReadersTest do
     owner = generate(user())
     reader = generate(user())
     group = generate(group(is_public: true, actor: owner))
-    huddl = generate(huddl(group_id: group.id, actor: owner, title: "Book swap"))
+
+    huddl =
+      generate(
+        huddl(
+          group_id: group.id,
+          actor: owner,
+          title: "Book swap",
+          description: "Bring a book to trade"
+        )
+      )
+
     Communities.rsvp_huddl!(huddl, actor: reader)
     cancelled = Communities.cancel_huddl!(huddl, nil, actor: owner)
     %{conn: login(conn, reader), reader: reader, owner: owner, group: group, huddl: cancelled}
   end
 
-  for mode <- [:week, :month] do
-    test "the #{mode} calendar shows the scheduled cancellation without a private destination",
+  for mode <- [:agenda, :week, :month] do
+    test "the #{mode} view shows the scheduled cancellation without private meeting details",
          ctx do
       hide_group(ctx)
       date = HuddlzWeb.HuddlSchedule.local_starts_at(ctx.huddl)
@@ -34,6 +44,8 @@ defmodule HuddlzWeb.HiddenGroupReadersTest do
              )
 
       refute has_element?(view, "a[href]", ctx.huddl.title)
+      refute html =~ ctx.huddl.description
+      refute html =~ ctx.huddl.physical_location
       refute html =~ ctx.group.slug
       refute html =~ to_string(ctx.group.name)
     end
@@ -83,12 +95,40 @@ defmodule HuddlzWeb.HiddenGroupReadersTest do
     end
   end
 
+  test "attendance search only matches a description while its host is readable", ctx do
+    agent = McpCase.connect(ctx.reader)
+    args = %{query: ctx.huddl.description, relationship: "attending", anywhere: true}
+
+    assert [entry] = McpCase.call(agent, "search_huddlz", args)["items"]
+    assert entry["description"] == ctx.huddl.description
+    assert entry["physical_location"] == ctx.huddl.physical_location
+
+    hide_group(ctx)
+    assert McpCase.call(agent, "search_huddlz", args)["items"] == []
+  end
+
+  test "a distance search only matches the meeting place while its host is readable", ctx do
+    agent = McpCase.connect(ctx.reader)
+
+    args = %{
+      relationship: "attending",
+      latitude: ctx.huddl.latitude,
+      longitude: ctx.huddl.longitude
+    }
+
+    assert [entry] = McpCase.call(agent, "search_huddlz", args)["items"]
+    assert entry["id"] == ctx.huddl.id
+    hide_group(ctx)
+    assert McpCase.call(agent, "search_huddlz", args)["items"] == []
+  end
+
   defp hide_group(ctx) do
     ctx.group
     |> Ash.Changeset.for_update(:update_details, %{is_public: false}, actor: ctx.owner)
     |> Ash.update!()
   end
 
+  defp calendar_path(:agenda, _date), do: "/agenda"
   defp calendar_path(:week, date), do: "/calendar/week?week=#{DateTime.to_date(date)}"
 
   defp calendar_path(:month, date),

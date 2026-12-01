@@ -14,7 +14,7 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
 
   @hidden_fields ~w(
     turnout_in_room turnout_on_call turnout_recorded_at turnout_skipped_at
-    turnout_total show_rate cancellation_reason visible_virtual_link
+    turnout_total show_rate cancellation_reason visible_virtual_link description physical_location
   )
 
   setup do
