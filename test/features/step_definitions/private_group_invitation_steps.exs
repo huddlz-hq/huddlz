@@ -48,12 +48,18 @@ defmodule PrivateGroupInvitationSteps do
        %{args: [email, group_name]} = context do
     Oban.drain_queue(queue: :notifications)
     body = assert_invitation_email_received(email, group_name)
-    {:ok, Map.put(context, :invitation_email_body, body)}
+    path = invitation_path(body)
+    {:ok, Map.merge(context, %{invitation_email_body: body, invitation_path: path})}
   end
 
   step "I follow that invitation email while signed out", context do
+    session = Phoenix.ConnTest.build_conn() |> visit(context.invitation_path)
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  defp invitation_path(body) do
     [url] =
-      context.invitation_email_body
+      body
       |> Floki.parse_document!()
       |> Floki.find("a")
       |> Enum.filter(fn {_, _, content} ->
@@ -62,9 +68,7 @@ defmodule PrivateGroupInvitationSteps do
       |> Floki.attribute("href")
 
     uri = URI.parse(url)
-    path = uri.path <> if(uri.query, do: "?" <> uri.query, else: "")
-    session = Phoenix.ConnTest.build_conn() |> visit(path)
-    Map.merge(context, %{session: session, conn: session, invitation_path: path})
+    uri.path <> if(uri.query, do: "?" <> uri.query, else: "")
   end
 
   step "that invitation email includes notification preferences and unsubscribe links", context do

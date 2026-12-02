@@ -21,7 +21,7 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Claim do
   defp bind_when_confirmed(changeset, actor) do
     case Enum.find(changeset.context.invitation_accounts, &(&1.id == actor.id)) do
       %{confirmed_at: %DateTime{}} = account ->
-        BindRecipient.bind(changeset, account)
+        BindRecipient.deliver(changeset, account)
 
       _unconfirmed ->
         changeset

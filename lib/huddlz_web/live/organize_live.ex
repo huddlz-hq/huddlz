@@ -1490,6 +1490,8 @@ defmodule HuddlzWeb.OrganizeLive do
   defp invitation_status_label(:pending), do: "Awaiting response"
   defp invitation_status_label(:accepted), do: "Accepted"
   defp invitation_status_label(:declined), do: "Declined"
+  defp invitation_status_label(:already_member), do: "Already a group member"
+  defp invitation_status_label(:superseded), do: "Combined with this person’s other invitation"
   defp invitation_status_label(:revoked), do: "Revoked"
   defp invitation_status_label(:expired), do: "Expired"
 

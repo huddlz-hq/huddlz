@@ -121,6 +121,26 @@ defmodule Huddlz.Communities.GroupInvitationDeliveryTest do
       assert [@address] = invitation_emails()
     end
 
+    test "an unannounced bound invitation is retired when its recipient already organizes the group",
+         context do
+      Ash.Seed.update!(context.invitation, %{invitee_id: context.recipient.id})
+
+      Communities.add_member!(context.group.id, context.recipient.id, "organizer",
+        actor: context.owner
+      )
+
+      assert :ok = ConfirmedRecipientWorker.perform(context.confirmation)
+      assert :ok = ConfirmedRecipientWorker.perform(context.confirmation)
+      assert [%{status: :already_member, announced_at: nil}] = invitations(context.recipient)
+
+      refute Enum.any?(
+               Notifications.list_for_user!(actor: context.recipient),
+               &(&1.trigger == "group_invitation")
+             )
+
+      assert [] = invitation_emails()
+    end
+
     test "is told once when both workers reach the invitation together", context do
       Application.put_env(:huddlz, :notification_queue, OverlappingQueue)
 
