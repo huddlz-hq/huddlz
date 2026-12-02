@@ -4,7 +4,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   Two entry points:
 
-    * `regenerate_series/2` — used by the create-path worker to supply missing dates.
+    * `regenerate_series/3` — used by the create-path worker to supply missing dates.
     * `reconcile_future_instances/3` — used by "edit all". Updates the existing
       future instances *in place* (preserving every RSVP/waitlist spot and
       notifying their subscribers), creates any newly-added dates, and removes
@@ -31,8 +31,18 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     :max_attendees
   ]
 
+  @doc "Whether every date on the current schedule has already been supplied."
+  def generation_complete?(template) do
+    case desired_occurrences(template, nil) do
+      {:ok, dates} -> GeneratedDate.all_recorded?(template.id, Enum.map(dates, &elem(&1, 0)))
+      {:error, _invalid_schedule} -> false
+    end
+  end
+
   @doc "Generate each scheduled date once, validating the whole schedule before starting."
-  def regenerate_series(source, template), do: generate_huddlz_from_template(template, source)
+  def regenerate_series(source, template, job_id \\ nil) do
+    generate_dates(template, source, 0, job_id)
+  end
 
   @doc """
   Reconciles the series' future instances to match `source` and `template`,
@@ -126,6 +136,10 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   @doc "Generate the template's later dates, preserving local calendar time."
   def generate_huddlz_from_template(template, source, count \\ 0) do
+    generate_dates(template, source, count, nil)
+  end
+
+  defp generate_dates(template, source, count, job_id) do
     with {:ok, occurrences} <- desired_occurrences(template, nil, count) do
       # Avoid storage I/O for completed dates on a retry. The claim under
       # the group lock still decides which worker supplies a missing date.
@@ -135,17 +149,19 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
         GeneratedDate.recorded?(template.id, starts_at)
       end)
       |> Enum.each(fn {occurrence, index} ->
-        generate_date!(template, source, occurrence, index)
+        generate_date!(template, source, occurrence, index, job_id)
       end)
     end
   end
 
-  defp generate_date!(template, source, {starts_at, _ends_at} = occurrence, index) do
+  defp generate_date!(template, source, {starts_at, _ends_at} = occurrence, index, job_id) do
     id = Ash.UUID.generate()
     opts = automatic_opts([])
     still_scheduled? = &(desired_occurrence(&1, index, nil) == {:ok, occurrence})
 
-    CoverCopy.with_current_copy(source.id, id, fn cover ->
+    destination = if job_id, do: {:series_slot, job_id, starts_at}, else: id
+
+    CoverCopy.with_current_copy(source.id, id, destination, fn cover ->
       GeneratedDate.generate_once!(template, starts_at, still_scheduled?, fn ->
         insert_instance!(source, template, occurrence, id, opts)
         CoverCopy.attach(cover, opts) |> check_copy!()

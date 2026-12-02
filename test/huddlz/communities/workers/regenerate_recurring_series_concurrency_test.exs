@@ -140,7 +140,10 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesConcurrencyTest do
         :ok
       end)
 
-      {worker, worker_pid} = start_on_connection(fn -> run_worker(source) end)
+      job = Repo.one!(from j in Oban.Job, where: j.args["huddl_id"] == ^source.id)
+      contender = RegenerateRecurringSeries.new(%{"huddl_id" => source.id}) |> Oban.insert!()
+
+      {worker, worker_pid} = start_on_connection(fn -> RegenerateRecurringSeries.perform(job) end)
       assert_receive {:copy_started, staged_path}, 5_000
 
       {rsvp, rsvp_pid} =
@@ -155,7 +158,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesConcurrencyTest do
         )
 
         # A second worker can finish the series before the first copy returns.
-        assert :ok = run_worker(source)
+        assert :ok = RegenerateRecurringSeries.perform(contender)
       after
         send(worker.pid, :finish_copy)
         assert :ok = Task.await(worker, 10_000)
@@ -164,6 +167,13 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesConcurrencyTest do
       thumbnail = HuddlCoverImages.generate_thumbnail_path(staged_path)
       assert_receive {:discarded, ^staged_path}
       assert_receive {:discarded, ^thumbnail}
+
+      for date <- RecurrenceHelper.future_instances(source) do
+        cover = Communities.get_current_huddl_cover_image!(date.id, authorize?: false)
+        refute cover.storage_path == staged_path
+        refute cover.thumbnail_path == thumbnail
+      end
+
       assert [_spot] = Communities.check_user_rsvp!(other.id, actor: guest)
     end)
   end

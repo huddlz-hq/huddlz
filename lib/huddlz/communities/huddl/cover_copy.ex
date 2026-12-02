@@ -23,8 +23,12 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   when it commits their cover record. A skipped or failed save discards them.
   """
   def with_current_copy(source_id, huddl_id, save) do
+    with_current_copy(source_id, huddl_id, huddl_id, save)
+  end
+
+  def with_current_copy(source_id, huddl_id, destination, save) do
     with {:ok, images} <- Communities.list_huddl_cover_images(source_id, authorize?: false) do
-      with_copy(List.first(images), huddl_id, save)
+      with_copy(List.first(images), huddl_id, destination, save)
     end
   end
 
@@ -38,7 +42,7 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   def copy(image_id, huddl_id, opts) do
     with {:ok, image} <-
            Ash.get(HuddlCoverImage, image_id, authorize?: false, not_found_error?: false) do
-      with_copy(image, huddl_id, &attach(&1, opts))
+      with_copy(image, huddl_id, huddl_id, &attach(&1, opts))
     end
   end
 
@@ -53,10 +57,10 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
     end
   end
 
-  defp with_copy(nil, _huddl_id, save), do: save.(nil)
+  defp with_copy(nil, _huddl_id, _destination, save), do: save.(nil)
 
-  defp with_copy(image, huddl_id, save) do
-    with {:ok, attrs} <- HuddlCoverImages.duplicate(image, huddl_id) do
+  defp with_copy(image, huddl_id, destination, save) do
+    with {:ok, attrs} <- HuddlCoverImages.duplicate(image, destination) do
       save_copy(Map.put(attrs, :huddl_id, huddl_id), save)
     end
   end

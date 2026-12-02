@@ -34,6 +34,13 @@ Feature: Reliable recurring huddl generation
     When its recurring occurrences are generated twice
     Then two future occurrences should exist
 
+  Scenario: Retrying generation preserves an attendee's reservation
+    Given a monthly huddl on January 31 in 2028
+    When its recurring occurrences are generated
+    And an attendee RSVPs to the March occurrence
+    And its recurring occurrences are generated
+    Then the attendee should retain their RSVP to the same March occurrence
+
   Scenario: A huddl cancelled before its occurrences are generated starts no series
     Given a weekly recurring huddl
     And the organizer cancels it before its occurrences are generated
@@ -43,7 +50,27 @@ Feature: Reliable recurring huddl generation
   Scenario: The organizer learns when generation ultimately fails
     Given a weekly recurring virtual huddl that cannot generate future occurrences
     When its final recurring generation attempt runs
+    And discarded generation jobs are checked twice
     Then the organizer should receive a recurring generation failure notification
+
+  Scenario: An organizer who received a failure notice before restart recovery gets it only once
+    Given a weekly recurring virtual huddl that cannot generate future occurrences
+    And the organizer was notified of its final failure before restart recovery was deployed
+    When discarded generation jobs are checked twice
+    Then the organizer should receive a recurring generation failure notification
+
+  Scenario: The organizer learns when a restart interrupts the last generation attempt
+    Given a weekly recurring huddl
+    When a restart interrupts its final generation attempt
+    And discarded generation jobs are checked twice
+    Then the organizer should receive a recurring generation failure notification
+
+  Scenario: An organizer gets no failure notice when all dates survived a restart
+    Given a weekly recurring huddl
+    And its recurring occurrences are generated
+    When a restart interrupts its final generation attempt
+    And discarded generation jobs are checked twice
+    Then the organizer should receive no recurring generation failure notification
 
   Scenario Outline: Monthly huddlz keep the selected day after editing a short month
     Given a monthly huddl on January 31 in <year>

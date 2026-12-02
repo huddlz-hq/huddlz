@@ -44,6 +44,8 @@ config :huddlz, :notification_queue, Huddlz.Notifications.ObanQueue
 
 config :huddlz, Oban,
   engine: Oban.Engines.Basic,
+  lifeline: [rescue_after: {1, :hour}],
+  shutdown_grace_period: :timer.seconds(15),
   notifier: Oban.Notifiers.PG,
   queues: [
     default: 10,
@@ -63,6 +65,7 @@ config :huddlz, Oban,
        {"@reboot", Huddlz.Sitemaps.Refresh},
        {"*/15 * * * *", Huddlz.Sitemaps.Refresh},
        {"0 3 * * *", Huddlz.Audit.Prune},
+       {"*/5 * * * *", Huddlz.Communities.Workers.ReportDiscardedSeries},
        {"*/5 * * * *", Huddlz.Admin.Impersonation.Expire},
        # Catches slugs written by the previous release during a deploy.
        {"@reboot", Huddlz.Communities.Group.SlugRepair},

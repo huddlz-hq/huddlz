@@ -6,13 +6,13 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
   alias Huddlz.Communities.GroupInvitation
   alias Huddlz.Communities.GroupInvitation.ConfirmedRecipientWorker
   alias Huddlz.Communities.GroupInvitation.EmailToken
-  alias Huddlz.Mailer
   alias Huddlz.Notifications.Footer
+  alias Huddlz.Notifications.JobMail
   alias Huddlz.Notifications.Layout
   alias HuddlzWeb.Endpoint
 
   @impl true
-  def perform(%Oban.Job{args: %{"invitation_id" => id}}) do
+  def perform(%Oban.Job{args: %{"invitation_id" => id}} = job) do
     case Ash.get(GroupInvitation, id,
            authorize?: false,
            not_found_error?: false,
@@ -23,7 +23,7 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
 
       {:ok, %{status: :pending, invitee_id: nil} = invitation} ->
         if DateTime.compare(invitation.expires_at, DateTime.utc_now()) == :gt,
-          do: deliver_if_allowed(invitation),
+          do: deliver_if_allowed(invitation, job),
           else: :ok
 
       {:ok, _invitation} ->
@@ -59,7 +59,7 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
     })
   end
 
-  defp deliver_if_allowed(invitation) do
+  defp deliver_if_allowed(invitation, job) do
     # An account that holds the address without confirming it has not proved
     # it owns the inbox, so the address itself still gets the email. An account
     # that confirmed while this email waited takes the invitation in-app, with
@@ -72,17 +72,17 @@ defmodule Huddlz.Communities.GroupInvitation.EmailWorker do
         ConfirmedRecipientWorker.deliver(invitation, user)
 
       {:ok, _unconfirmed_or_missing} ->
-        deliver(invitation)
+        deliver(invitation, job)
 
       {:error, reason} ->
         {:error, reason}
     end
   end
 
-  defp deliver(invitation) do
-    case invitation |> build() |> Mailer.deliver() do
+  defp deliver(invitation, job) do
+    case invitation |> build() |> JobMail.deliver(job) do
       {:ok, _result} -> :ok
-      {:error, reason} -> {:error, reason}
+      other -> other
     end
   end
 end

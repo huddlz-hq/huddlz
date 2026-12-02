@@ -46,6 +46,9 @@ defmodule Huddlz.Communities.Group.SlugRepair do
   @broken "slug !~ '^[a-z0-9-]+$' OR char_length(slug) > #{@max_length} OR slug = 'new'"
 
   @impl Oban.Worker
+  def timeout(_job), do: :timer.minutes(5)
+
+  @impl Oban.Worker
   def perform(%Oban.Job{meta: meta}) do
     case run(Huddlz.Repo) do
       :ok -> :ok

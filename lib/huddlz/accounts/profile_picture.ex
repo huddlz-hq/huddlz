@@ -55,7 +55,7 @@ defmodule Huddlz.Accounts.ProfilePicture do
         # No scheduler - triggered immediately via run_oban_trigger
         scheduler_cron false
         queue :profile_picture_cleanup
-        # Retry with exponential backoff (max_attempts defaults to 20)
+        max_attempts 3
         backoff :exponential
         log_final_error? true
         worker_module_name Huddlz.Workers.ProfilePictureCleanup

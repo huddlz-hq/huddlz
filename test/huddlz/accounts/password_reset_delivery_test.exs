@@ -13,6 +13,7 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
     @impl true
     def send(user, token, opts) do
       Kernel.send(opts[:probe], {:reset_link, user, token, opts})
+      if opts[:interrupt?], do: Process.exit(self(), :kill)
       :ok
     end
   end
@@ -61,14 +62,55 @@ defmodule Huddlz.Accounts.PasswordResetDeliveryTest do
   end
 
   describe "the job" do
-    test "mails through the sender the password strategy is configured with", %{
+    test "rescue after an interrupted handoff mails a replacement and revokes the previous link",
+         %{
+           address: address
+         } do
+      request_reset(address)
+      [job] = all_enqueued(worker: PasswordResetDelivery)
+      strategy = probed(self(), interrupt?: true)
+      supervisor = start_supervised!(Task.Supervisor)
+
+      task =
+        Task.Supervisor.async_nolink(supervisor, fn ->
+          PasswordResetDelivery.deliver(job, strategy)
+        end)
+
+      assert {:exit, :killed} = Task.yield(task)
+      assert_received {:reset_link, _user, original, _opts}
+
+      rescued = %{Repo.reload!(job) | attempt: 2}
+
+      assert :ok = PasswordResetDelivery.deliver(rescued, probed(self()))
+      assert_received {:reset_link, _, replacement, _}
+      assert {:error, _} = reset_password(original)
+      assert {:ok, _} = reset_password(replacement)
+      assert :ok = PasswordResetDelivery.deliver(Repo.reload!(job), probed(self()))
+      refute_received {:reset_link, _, _, _}
+    end
+
+    test "rescue after the send was recorded keeps the link even if the ticket is still open", %{
+      address: address
+    } do
+      request_reset(address)
+      [job] = all_enqueued(worker: PasswordResetDelivery)
+
+      rescued =
+        Repo.update!(Ecto.Changeset.change(job, attempt: 2, meta: %{"mail_handoff" => "sent"}))
+
+      assert ["password_reset_request", _] = stored(job.args["ticket"])
+      assert :ok = PasswordResetDelivery.deliver(rescued, probed(self()))
+      refute_received {:reset_link, _, _, _}
+    end
+
+    test "rescue before minting mails through the configured sender", %{
       user: user,
       address: address
     } do
       request_reset(address)
       [job] = all_enqueued(worker: PasswordResetDelivery)
 
-      job = %{job | args: Map.put(job.args, "tenant", "a-tenant")}
+      job = %{job | attempt: 2, args: Map.put(job.args, "tenant", "a-tenant")}
 
       assert :ok = PasswordResetDelivery.deliver(job, probed(self(), from: :settings))
 

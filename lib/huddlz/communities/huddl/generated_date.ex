@@ -52,6 +52,13 @@ defmodule Huddlz.Communities.Huddl.GeneratedDate do
     )
   end
 
+  def all_recorded?(template_id, starts) do
+    query =
+      from d in __MODULE__, where: d.huddl_template_id == ^template_id and d.starts_at in ^starts
+
+    Repo.aggregate(query, :count) == length(starts)
+  end
+
   def record(template_id, starts) do
     rows = Enum.map(starts, &%{huddl_template_id: template_id, starts_at: &1})
     {inserted, _} = Repo.insert_all(__MODULE__, rows, on_conflict: :nothing)

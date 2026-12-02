@@ -35,6 +35,83 @@ defmodule Huddlz.Social.DeliveryTest do
     %{owner: owner, connection: connection, huddl: huddl}
   end
 
+  test "an interrupted acknowledgement never hands the same post to the platform again", %{
+    huddl: huddl
+  } do
+    test = self()
+
+    Req.Test.stub(Huddlz.Social, fn _conn ->
+      send(test, :platform_received_post)
+      raise "delivery acknowledgement interrupted"
+    end)
+
+    post = morning_of(huddl)
+    Ash.Seed.update!(post, %{due_at: DateTime.add(DateTime.utc_now(), -1, :second)})
+    AshOban.schedule(SocialPost, :deliver)
+    Oban.drain_queue(queue: :social)
+    Oban.drain_queue(queue: :social, with_safety: true)
+    assert_received :platform_received_post
+
+    Oban.drain_queue(queue: :social, with_safety: true, with_scheduled: true)
+    refute_received :platform_received_post
+  end
+
+  for refusal <- [:econnrefused, :nxdomain, 429, 503] do
+    test "a webhook refusal (#{inspect(refusal)}) retries while the post is due", %{huddl: huddl} do
+      Req.Test.expect(Huddlz.Social, fn conn -> webhook_error(conn, unquote(refusal)) end)
+      due_now(huddl)
+
+      assert %{failure: 1} = Oban.drain_queue(queue: :social, with_safety: true)
+      assert morning_of(huddl).state == :scheduled
+      assert %{success: 1} = Oban.drain_queue(queue: :social, with_scheduled: true)
+      assert_received {:social_post, _}
+      assert morning_of(huddl).state == :sent
+    end
+  end
+
+  for unknown <- [:timeout, :closed, 504] do
+    test "an unconfirmed webhook handoff (#{inspect(unknown)}) stays in Recent Posts", context do
+      %{huddl: huddl, owner: owner} = context
+      Req.Test.expect(Huddlz.Social, fn conn -> webhook_error(conn, unquote(unknown)) end)
+      post = due_now(huddl)
+
+      Oban.drain_queue(queue: :social, with_safety: true)
+      AshOban.Test.schedule_and_run_triggers(SocialPost, drain_queues?: true)
+      refute_received {:social_post, _}
+
+      assert [%{id: id, state: :not_sent}] =
+               SocialPost
+               |> Ash.Query.for_read(:recent_for_group, %{group_id: huddl.group_id})
+               |> Ash.read!(actor: owner)
+
+      assert id == post.id
+    end
+  end
+
+  test "a refused post whose window expires skips its retry", %{huddl: huddl} do
+    Req.Test.expect(Huddlz.Social, &Req.Test.transport_error(&1, :econnrefused))
+    post = due_now(huddl)
+    assert %{failure: 1} = Oban.drain_queue(queue: :social, with_safety: true)
+    Ash.Seed.update!(post, %{due_at: DateTime.add(DateTime.utc_now(), -16, :minute)})
+
+    Oban.drain_queue(queue: :social, with_scheduled: true)
+    refute_received {:social_post, _}
+    assert morning_of(huddl).state == :skipped
+  end
+
+  defp due_now(huddl) do
+    post = morning_of(huddl)
+    Ash.Seed.update!(post, %{due_at: DateTime.add(DateTime.utc_now(), -1, :second)})
+    AshOban.schedule(SocialPost, :deliver)
+    Oban.drain_queue(queue: :social)
+    post
+  end
+
+  defp webhook_error(conn, reason) when is_atom(reason),
+    do: Req.Test.transport_error(conn, reason)
+
+  defp webhook_error(conn, status), do: Plug.Conn.resp(conn, status, "unavailable")
+
   test "a post queued before its huddl moved later waits for the new time", %{
     owner: owner,
     huddl: huddl
