@@ -1471,8 +1471,11 @@ defmodule HuddlzWeb.HuddlLive.Show do
       {:ok, _hidden_group} ->
         unavailable_huddl(socket, user)
 
+      # Lost access: visit the page again so the fresh mount decides, as
+      # every page does when access changes. A transient failure keeps the
+      # page as it is.
       {:error, error} ->
-        if unavailable?(error), do: unavailable_huddl(socket, user), else: socket
+        if unavailable?(error), do: HuddlzWeb.LiveUserAuth.revisit(socket), else: socket
     end
   end
 

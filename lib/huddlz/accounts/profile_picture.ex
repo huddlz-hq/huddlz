@@ -77,12 +77,14 @@ defmodule Huddlz.Accounts.ProfilePicture do
     defaults [:read, :destroy]
 
     create :create do
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:user_id]}
       description "Upload a new profile picture for a user"
       primary? true
       accept [:filename, :content_type, :size_bytes, :storage_path, :thumbnail_path, :user_id]
     end
 
     create :replace do
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:user_id]}
       description "Create a profile picture and retire the user's previous pictures"
       accept [:filename, :content_type, :size_bytes, :storage_path, :thumbnail_path, :user_id]
 
@@ -90,6 +92,7 @@ defmodule Huddlz.Accounts.ProfilePicture do
     end
 
     create :upload do
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       description "Upload a profile picture for the current actor from multipart bytes"
       accept []
 

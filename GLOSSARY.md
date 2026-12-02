@@ -154,7 +154,7 @@ The administrator summary of growth, huddlz and participation across huddlz as a
 _Avoid_: Dashboard, analytics, stats page
 
 **Who's going**:
-The people with an RSVP to a huddl, shown on the huddl page and on the API only to people who are going themselves: anyone with an RSVP or a waitlist spot on that huddl. Everyone else sees the count. Group roles and administration grant no exception. After the huddl ends it is still the people who RSVPd, never who came.
+The people with an RSVP to a huddl, shown on the huddl page and on the API only to people who are going themselves: anyone with an RSVP or a waitlist spot on that huddl. Everyone else sees the count. A spot grants access to the list on a public huddl in an active public group. On members-only huddlz and in archived groups, its holder also needs a current membership. Group roles and administration grant no exception. After the huddl ends it is still the people who RSVPd, never who came.
 _Avoid_: Attendee list, attendees (for the people; "attendee" stays the API resource name), who attended
 
 **Activity**:

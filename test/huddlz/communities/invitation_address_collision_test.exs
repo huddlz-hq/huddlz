@@ -152,6 +152,22 @@ defmodule Huddlz.Communities.InvitationAddressCollisionTest do
     assert is_nil(version.actor_id)
   end
 
+  test "an invitation can reach its recipient after its original organizer closes their account",
+       %{owner: owner, group: group} do
+    organizer = generate(user(hashed_password: Bcrypt.hash_pwd_salt("Password123!")))
+    Communities.add_member!(group.id, organizer.id, "organizer", actor: owner)
+    address = "future-recipient@example.com"
+    invite = Communities.invite_to_group_by_email!(group.id, address, :member, actor: organizer)
+
+    Huddlz.Accounts.delete_account!(organizer, "Password123!", actor: organizer)
+    account = generate(user(email: address))
+
+    assert :ok = confirm_invitations(account)
+    assert [delivered] = Communities.group_invitations_for_actor!(actor: account)
+    assert delivered.id == invite.id
+    assert delivered.inviter_id == organizer.id
+  end
+
   defp confirm_invitations(account) do
     ConfirmedRecipientWorker.perform(%Oban.Job{
       args: %{"user_id" => account.id, "email" => to_string(account.email)}

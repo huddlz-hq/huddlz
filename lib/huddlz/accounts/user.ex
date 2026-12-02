@@ -146,6 +146,7 @@ defmodule Huddlz.Accounts.User do
   postgres do
     table "users"
     repo Huddlz.Repo
+    identity_wheres_to_sql unique_email: "email IS NOT NULL"
 
     custom_indexes do
       index "email gin_trgm_ops", name: "users_email_gin_index", using: "GIN"
@@ -423,6 +424,7 @@ defmodule Huddlz.Accounts.User do
 
       change set_attribute(:suspension_reason, arg(:reason))
       change set_attribute(:suspended_at, &DateTime.utc_now/0)
+      change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true, participants: [:actor]}
       change relate_actor(:suspended_by)
       change Huddlz.Accounts.User.Changes.Suspend
     end
@@ -463,7 +465,10 @@ defmodule Huddlz.Accounts.User do
         message "is already deleted"
       end
 
-      change get_and_lock(:for_update)
+      # The lifecycle lock orders group ties, attendance and suspension.
+      # The partial email index lets anonymization use this same row lock.
+      change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true}
+      change get_and_lock("FOR NO KEY UPDATE")
 
       validate {AshAuthentication.Strategy.Password.PasswordValidation,
                 strategy_name: :password, password_argument: :current_password} do
@@ -1179,7 +1184,12 @@ defmodule Huddlz.Accounts.User do
   end
 
   identities do
-    identity :unique_email, [:email]
+    # Email is required. The predicate keeps the same unique addresses while
+    # excluding this index from PostgreSQL's candidate foreign keys. Updating
+    # email can then coexist with foreign keys to the immutable account ID.
+    identity :unique_email, [:email] do
+      where expr(not is_nil(email))
+    end
   end
 
   @doc """

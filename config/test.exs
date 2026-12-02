@@ -52,7 +52,10 @@ config :huddlz, :social,
 # MockGeocoding/MockPlaces adapters mean live code never sends it, but the
 # *_req_plug-backed adapter tests need a non-nil value.
 config :huddlz, :google_maps, api_key: "test-google-maps-key", embed_key: "test-embed-key"
-config :huddlz, Huddlz.Repo, pool: Ecto.Adapters.SQL.Sandbox
+
+# Two open LiveViews in one test share a sandbox connection. Give both time
+# to refresh after a broadcast when several test cases are running.
+config :huddlz, Huddlz.Repo, pool: Ecto.Adapters.SQL.Sandbox, queue_target: 500
 config :huddlz, :sql_sandbox?, true
 
 # CORS — allow all origins so tests don't have to configure them

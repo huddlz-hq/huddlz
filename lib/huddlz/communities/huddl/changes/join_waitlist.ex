@@ -10,10 +10,13 @@ defmodule Huddlz.Communities.Huddl.Changes.JoinWaitlist do
 
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
+  alias Huddlz.Communities.Huddl.Changes.SpotLocks
   alias Huddlz.Communities.HuddlAttendee
 
   def change(changeset, _opts, %{actor: %{id: user_id}}) when not is_nil(user_id) do
-    Ash.Changeset.before_action(changeset, &queue_spot(&1, user_id))
+    changeset
+    |> Ash.Changeset.before_action(&SpotLocks.account(&1, user_id), prepend?: true)
+    |> Ash.Changeset.before_action(&queue_spot(&1, user_id))
   end
 
   def change(changeset, _opts, _context) do
@@ -21,7 +24,7 @@ defmodule Huddlz.Communities.Huddl.Changes.JoinWaitlist do
   end
 
   defp queue_spot(cs, user_id) do
-    case LockedHuddl.fetch_open(cs.data.id, :at_capacity) do
+    case SpotLocks.huddl(cs.data.id, user_id, :at_capacity) do
       {:ok, %Huddl{} = huddl} -> queue_spot(cs, huddl, user_id)
       error -> LockedHuddl.add_read_error(cs, error)
     end

@@ -439,6 +439,7 @@ defmodule Huddlz.Communities.Huddl do
 
     update :update do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder
       primary? true
 
       accept [
@@ -1018,9 +1019,10 @@ defmodule Huddlz.Communities.Huddl do
     # Subscribers reload with their own actor; never broadcast private access details.
     transform fn notification -> {:huddl_changed, notification.data.id} end
 
+    # A spot given up or released publishes from `HuddlAttendee`, whichever
+    # action removed it.
     publish :rsvp, [:id]
     publish :join_waitlist, [:id]
-    publish :cancel_rsvp, [:id]
     publish :update, [:id]
     publish :publish, [:id]
     publish :cancel, [:id]

@@ -238,4 +238,63 @@ defmodule HuddlzWeb.Api.Json.GroupMemberTest do
       end
     end
   end
+
+  describe "spots on members-only huddlz when a membership ends" do
+    setup do
+      owner = generate(user())
+      member = generate(user())
+      group = generate(group(owner_id: owner.id, is_public: false, actor: owner))
+      membership = Huddlz.Communities.add_member!(group.id, member.id, "member", actor: owner)
+      huddl = generate(huddl(group_id: group.id, actor: owner))
+      Huddlz.Communities.rsvp_huddl!(huddl, actor: member)
+
+      %{owner: owner, member: member, group: group, membership: membership, huddl: huddl}
+    end
+
+    test "removing through JSON:API releases the spot", %{conn: conn} = ctx do
+      conn =
+        conn
+        |> authenticated_conn(ctx.owner)
+        |> put_req_header("content-type", "application/vnd.api+json")
+        |> dispatch(
+          @endpoint,
+          :delete,
+          "/api/json/group_members/remove?group_id=#{ctx.group.id}&user_id=#{ctx.member.id}"
+        )
+
+      assert conn.status in [200, 204], "got #{conn.status}: #{conn.resp_body}"
+      refute holds_spot?(ctx.member, ctx.huddl)
+    end
+
+    test "leaving through JSON:API releases the spot", %{conn: conn} = ctx do
+      conn =
+        conn
+        |> authenticated_conn(ctx.member)
+        |> put_req_header("content-type", "application/vnd.api+json")
+        |> delete("/api/json/group_members/#{ctx.membership.id}")
+
+      assert conn.status in [200, 204], "got #{conn.status}: #{conn.resp_body}"
+      refute holds_spot?(ctx.member, ctx.huddl)
+    end
+
+    test "leaving through GraphQL releases the spot", %{conn: conn} = ctx do
+      body =
+        conn
+        |> authenticated_conn(ctx.member)
+        |> gql_post(
+          "mutation($id: ID!) { leaveGroup(id: $id) { errors { message } } }",
+          %{"id" => ctx.membership.id}
+        )
+        |> json_response(200)
+
+      assert %{"data" => %{"leaveGroup" => %{"errors" => []}}} = body
+      refute holds_spot?(ctx.member, ctx.huddl)
+    end
+
+    defp holds_spot?(user, huddl) do
+      Huddlz.Communities.HuddlAttendee
+      |> Ash.Query.filter(user_id == ^user.id and huddl_id == ^huddl.id)
+      |> Ash.exists?(authorize?: false)
+    end
+  end
 end

@@ -22,7 +22,8 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   use Ash.Resource.Change
 
   alias Huddlz.Accounts.{ApiKey, ProfilePicture, Token, User}
-  alias Huddlz.Communities.{Group, GroupInvitation, GroupMember, Huddl, ReleaseSpots}
+  alias Huddlz.Communities.{Group, GroupInvitation, GroupLock, GroupMember, Huddl, ReleaseSpots}
+  alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Notifications.Notification
 
   require Ash.Query
@@ -52,21 +53,25 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
       notification_preferences: %{},
       deleted_at: DateTime.utc_now()
     })
-    |> Ash.Changeset.after_action(&cut_ties/2)
+    |> Ash.Changeset.before_action(&cut_ties/1)
   end
 
-  defp cut_ties(changeset, %User{} = user) do
+  defp cut_ties(%{data: %User{} = user} = changeset) do
     opts = Huddlz.Audit.nested_opts(changeset)
 
+    owned_groups = hold_in_order(user)
     revoke_tokens(user)
     destroy_api_keys(user, opts)
     remove_profile_pictures(user, opts)
     destroy_notifications(user)
     destroy_invitations(user, changeset.data.email, opts)
-    ReleaseSpots.release_upcoming(user, opts)
-    archive_owned_groups(user, opts)
+
+    # Owned groups close first: their huddlz are cancelled, so no one is
+    # given a seat at a huddl that is cancelled in the same breath.
+    archive_owned_groups(owned_groups, opts)
     leave_groups(user, opts)
-    {:ok, user}
+    ReleaseSpots.release_upcoming(user, opts)
+    changeset
   end
 
   defp revoke_tokens(user) do
@@ -131,12 +136,46 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     end)
   end
 
-  defp archive_owned_groups(user, opts) do
-    Group
-    |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
-    |> Ash.Query.filter(owner_id == ^user.id)
+  # Lock every group the closure will archive or leave before holding a
+  # membership, invitation or huddl. The exclusive account lifecycle lock
+  # stabilizes new memberships, transfers and spots while we enumerate them.
+  defp hold_in_order(user) do
+    owned_groups =
+      Group
+      |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
+      |> Ash.Query.filter(owner_id == ^user.id or exists(group_members, user_id == ^user.id))
+      |> Ash.Query.select([:id, :owner_id])
+      |> Ash.Query.sort(id: :asc)
+      |> Ash.read!(authorize?: false)
+      |> Enum.map(fn group ->
+        if group.owner_id == user.id,
+          do: GroupLock.take(group.id),
+          else: GroupLock.for_departure(group.id)
+      end)
+      |> Enum.filter(&match?(%Group{owner_id: owner_id} when owner_id == user.id, &1))
+
+    GroupMember
+    |> Ash.Query.filter(user_id == ^user.id)
+    |> Ash.Query.select(:id)
+    |> Ash.Query.sort(id: :asc)
+    |> Ash.Query.lock("FOR UPDATE")
     |> Ash.read!(authorize?: false)
-    |> Enum.each(fn group ->
+
+    owned_ids = Enum.map(owned_groups, & &1.id)
+
+    Huddl
+    |> Ash.Query.for_read(:read_for_group_lifecycle)
+    |> Ash.Query.filter(
+      (group_id in ^owned_ids and (not published or live)) or
+        (ends_at > now() and not cancelled and exists(attendees, user_id == ^user.id))
+    )
+    |> LockedHuddl.hold_in_order()
+
+    owned_groups
+  end
+
+  defp archive_owned_groups(owned_groups, opts) do
+    Enum.each(owned_groups, fn group ->
       destroy_draft_huddlz(group, opts)
 
       if is_nil(group.archived_at) do
@@ -176,6 +215,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   defp leave_groups(user, opts) do
     GroupMember
     |> Ash.Query.filter(user_id == ^user.id and role != :owner)
+    |> Ash.Query.sort(group_id: :asc)
     |> Ash.read!(authorize?: false)
     |> Enum.each(fn membership ->
       membership

@@ -1,0 +1,83 @@
+defmodule Huddlz.Communities.Huddl.Changes.SpotLocks do
+  @moduledoc """
+  Taking a spot starts with the person's account lifecycle lock, followed by
+  the group (`RequireActiveGroup`), their membership and the huddl row.
+
+  The policy that allowed the spot ran before any of these were held, and
+  each can end in the meantime:
+
+    * the account, when it is suspended or deleted. Both take the exclusive
+      account lifecycle lock before releasing spots. Taking its shared
+      counterpart before the group orders those decisions while allowing
+      independent profile writes.
+    * the membership, when the person leaves or is removed. Ending it deletes
+      the row, which waits for a key-share lock on it and is waited for by
+      one. A spot taken first is committed before the membership can go, and
+      is then found and released; a spot attempted second finds no membership.
+
+  A huddl open to everyone needs no membership, so none is locked for it.
+  """
+
+  alias Huddlz.Accounts.{AccountLifecycleLock, User}
+  alias Huddlz.Communities.GroupMember
+  alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.Huddl.Changes.LockedHuddl
+
+  require Ash.Query
+
+  @doc """
+  Takes the shared lifecycle lock and checks the account before the group is
+  locked. Register the hook with `prepend?: true` after `RequireActiveGroup`.
+  """
+  @spec account(Ash.Changeset.t(), Ecto.UUID.t()) :: Ash.Changeset.t()
+  def account(changeset, user_id) do
+    AccountLifecycleLock.take(user_id, :shared)
+
+    User
+    |> Ash.Query.filter(id == ^user_id)
+    |> Ash.Query.select([:id, :deleted_at, :suspended_at])
+    |> Ash.read_one(authorize?: false)
+    |> case do
+      {:ok, %User{deleted_at: nil, suspended_at: nil}} -> changeset
+      {:ok, _closed_or_gone} -> LockedHuddl.add_read_error(changeset, {:ok, nil})
+      {:error, error} -> Ash.Changeset.add_error(changeset, error)
+    end
+  end
+
+  @doc """
+  Like `LockedHuddl.fetch_open/2`, for taking a spot: `{:ok, nil}` when the
+  huddl is not open to this person as things stand under the locks.
+  """
+  @spec huddl(Ecto.UUID.t(), Ecto.UUID.t(), term()) ::
+          {:ok, Huddl.t() | nil} | {:error, Ash.Error.t()}
+  def huddl(huddl_id, user_id, load \\ []) do
+    # The group's row is already locked, and a huddl is opened or closed to
+    # non-members only under that lock, so this unlocked read stays true.
+    with {:ok, %Huddl{} = unlocked} <- unlocked(huddl_id),
+         {:ok, :open} <- membership(unlocked, user_id) do
+      LockedHuddl.fetch_open(huddl_id, load)
+    end
+  end
+
+  defp unlocked(huddl_id) do
+    Huddl
+    |> Ash.Query.for_read(:get_for_mutation, %{id: huddl_id})
+    |> Ash.Query.load(:group)
+    |> Ash.read_one(authorize?: false)
+  end
+
+  defp membership(%Huddl{is_private: false, group: %{is_public: true}}, _user_id),
+    do: {:ok, :open}
+
+  defp membership(%Huddl{group_id: group_id}, user_id) do
+    GroupMember
+    |> Ash.Query.filter(group_id == ^group_id and user_id == ^user_id)
+    |> Ash.Query.select(:id)
+    |> Ash.Query.lock("FOR KEY SHARE")
+    |> Ash.read_one(authorize?: false)
+    |> case do
+      {:ok, %GroupMember{}} -> {:ok, :open}
+      other -> other
+    end
+  end
+end

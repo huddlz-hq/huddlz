@@ -76,10 +76,16 @@ defmodule Huddlz.Communities.GroupMember do
   end
 
   actions do
-    defaults [:create, :read, :destroy]
+    defaults [:read, :destroy]
+
+    create :create do
+      primary? true
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :user_id]}
+    end
 
     create :add_member do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :user_id]}
       description "Add a user to a group"
 
       argument :group_id, :uuid do
@@ -108,6 +114,8 @@ defmodule Huddlz.Communities.GroupMember do
     end
 
     create :add_owner do
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :user_id]}
+
       description """
       Internal helper used by group creation and Group.:transfer_ownership to
       add the owner as an :owner member. Always forbidden by policy — callers
@@ -131,6 +139,7 @@ defmodule Huddlz.Communities.GroupMember do
 
     create :accept_invitation do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :user_id]}
 
       description """
       Internal helper used only after a GroupInvitation acceptance has been
@@ -179,6 +188,7 @@ defmodule Huddlz.Communities.GroupMember do
 
       change Huddlz.Communities.GroupMember.Changes.NotifyRemoved
       change Huddlz.Communities.GroupMember.Changes.CloseDropInReminder
+      change Huddlz.Communities.GroupMember.Changes.ReleaseMembersOnlySpots
     end
 
     action :remove_member_by_ids, :struct do
@@ -227,6 +237,7 @@ defmodule Huddlz.Communities.GroupMember do
 
     create :join_group do
       change Huddlz.Communities.Changes.RequireActiveGroup
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       description "Join a group as a regular member as the current actor"
 
       argument :group_id, :uuid do
@@ -254,6 +265,7 @@ defmodule Huddlz.Communities.GroupMember do
       end
 
       change Huddlz.Communities.GroupMember.Changes.CloseDropInReminder
+      change Huddlz.Communities.GroupMember.Changes.ReleaseMembersOnlySpots
     end
 
     read :read_roster do

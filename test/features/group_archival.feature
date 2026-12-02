@@ -348,7 +348,7 @@ Feature: Group archival
     Then the API refuses the overview
 
   @archived_attendance
-  Scenario Outline: Attendance history keeps its access rules after archival
+  Scenario Outline: A drop-in can read attendance while the public group is active
     Given the following users exist:
       | email                               | role | display_name |
       | owner+group-archival@example.com    | user | Owner        |
@@ -371,7 +371,7 @@ Feature: Group archival
     Then I should see "This group is archived"
     Given I am signed in as "<actor>"
     When I request attendance for "Last meeting" through "<api>"
-    Then the attendance history contains <count> people
+    Then the attendance history contains 0 people
 
     Examples:
       | actor                               | api      | count |

@@ -229,12 +229,7 @@ defmodule HuddlzWeb.LiveUserAuth do
     if Phoenix.LiveView.connected?(socket) do
       Phoenix.LiveView.attach_hook(socket, :access_changed, :handle_info, fn
         {:access_changed, ^user_id}, socket ->
-          to = socket.assigns[:auth_return_to] || ~p"/"
-
-          {:halt,
-           socket
-           |> Phoenix.LiveView.push_event("revisit", %{})
-           |> Phoenix.LiveView.push_navigate(to: to, replace: true)}
+          {:halt, revisit(socket)}
 
         _message, socket ->
           {:cont, socket}
@@ -245,6 +240,15 @@ defmodule HuddlzWeb.LiveUserAuth do
   end
 
   defp listen_for_access_change(socket), do: socket
+
+  @doc "Revisit the current address so its mount can apply the current access rules."
+  def revisit(socket) do
+    to = socket.assigns[:auth_return_to] || ~p"/"
+
+    socket
+    |> Phoenix.LiveView.push_event("revisit", %{})
+    |> Phoenix.LiveView.push_navigate(to: to, replace: true)
+  end
 
   # The account as it stands once the page is listening. A session whose
   # token no longer verifies (a new password, or a sign-out everywhere) has

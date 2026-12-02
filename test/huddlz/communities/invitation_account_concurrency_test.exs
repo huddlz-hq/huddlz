@@ -96,6 +96,29 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
     end)
   end
 
+  test "deletion can finish while an email invitation waits for its recipient's account", ctx do
+    Sandbox.unboxed_run(Repo, fn ->
+      other = generate(group(actor: ctx.owner, is_public: false))
+
+      assert {:error, error} =
+               overlap(
+                 %{ctx | group: other},
+                 fn ->
+                   Communities.invite_to_group_by_email(other.id, ctx.user.email, :member,
+                     actor: ctx.owner
+                   )
+                 end,
+                 fn ->
+                   assert {:ok, _} =
+                            Accounts.delete_account(ctx.user, "Password123!", actor: ctx.user)
+                 end
+               )
+
+      assert Exception.message(error) =~ "Account unavailable"
+      assert [] = Communities.list_group_invitations!(other.id, actor: ctx.owner)
+    end)
+  end
+
   test "both workers on separate connections deliver one inbox entry and one account email",
        ctx do
     Sandbox.unboxed_run(Repo, fn ->

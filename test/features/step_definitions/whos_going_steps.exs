@@ -73,6 +73,13 @@ defmodule WhosGoingSteps do
     context
   end
 
+  step "{string} becomes members-only", %{args: [title]} = context do
+    huddl = find_huddl(title)
+    owner = Ash.get!(User, huddl.group.owner_id, authorize?: false)
+    Communities.update_huddl!(huddl, %{is_private: true}, actor: owner)
+    context
+  end
+
   step "{string} RSVPs to {string} in another session", %{args: [email, title]} = context do
     Communities.rsvp_huddl!(find_huddl(title), actor: find_user(email))
     context
@@ -157,6 +164,7 @@ defmodule WhosGoingSteps do
 
   defp find_huddl(title) do
     Huddl
+    |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(title == ^title)
     |> Ash.Query.load(:group)
     |> Ash.read_one!(authorize?: false)

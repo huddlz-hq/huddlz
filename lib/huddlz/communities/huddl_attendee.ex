@@ -8,7 +8,7 @@ defmodule Huddlz.Communities.HuddlAttendee do
     domain: Huddlz.Communities,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    notifiers: [Huddlz.Communities.ActivityLog],
+    notifiers: [Huddlz.Communities.ActivityLog, Ash.Notifier.PubSub],
     extensions: [AshPaperTrail.Resource, AshJsonApi.Resource, AshGraphql.Resource]
 
   graphql do
@@ -33,6 +33,19 @@ defmodule Huddlz.Communities.HuddlAttendee do
     end
   end
 
+  postgres do
+    table "huddl_attendees"
+    repo Huddlz.Repo
+
+    references do
+      reference :huddl, on_delete: :delete
+    end
+
+    custom_indexes do
+      index [:user_id]
+    end
+  end
+
   paper_trail do
     change_tracking_mode :snapshot
     store_action_name? true
@@ -45,19 +58,6 @@ defmodule Huddlz.Communities.HuddlAttendee do
     metadata :automatic?, :boolean
     version_extensions authorizers: [Ash.Policy.Authorizer]
     mixin {Huddlz.Audit.Version, :mixin, []}
-  end
-
-  postgres do
-    table "huddl_attendees"
-    repo Huddlz.Repo
-
-    references do
-      reference :huddl, on_delete: :delete
-    end
-
-    custom_indexes do
-      index [:user_id]
-    end
   end
 
   actions do
@@ -227,8 +227,11 @@ defmodule Huddlz.Communities.HuddlAttendee do
 
     # You see who's going only if you're going: an RSVP or a waitlist spot on
     # this huddl. Organizers get no exception here; the organize workspace has
-    # its own record of what people did.
+    # its own record of what people did. A spot can outlive the membership or
+    # the public huddl it was made under, so the huddl must still be open to
+    # its holder.
     policy action(:by_huddl) do
+      forbid_unless Huddlz.Communities.HuddlAttendee.Checks.OpenToActor
       authorize_if Huddlz.Communities.HuddlAttendee.Checks.IsAttendee
       forbid_if always()
     end
@@ -255,6 +258,20 @@ defmodule Huddlz.Communities.HuddlAttendee do
     policy action(:check_rsvp) do
       authorize_if actor_present()
     end
+  end
+
+  pub_sub do
+    module Phoenix.PubSub
+    name Huddlz.PubSub
+    prefix "huddl"
+
+    # The huddl's own topic and message, so its open pages reload. A spot is
+    # given up through the huddl's `:cancel_rsvp`, and released without it when
+    # a membership ends or an account is suspended or deleted; publishing from
+    # the spot itself covers every one of them, once.
+    transform fn notification -> {:huddl_changed, notification.data.huddl_id} end
+
+    publish :cancel_rsvp, [:huddl_id]
   end
 
   attributes do

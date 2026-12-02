@@ -251,6 +251,7 @@ defmodule HuddlPhotosSteps do
     first |> element("button[phx-value-url='#{photo.storage_path}']") |> render_click()
     second |> element("button[phx-value-id='#{photo.id}']") |> render_click()
     second |> element("#confirm-delete-photo") |> render_click()
+    refute has_element?(second, "button[phx-value-url='#{photo.storage_path}']")
     Map.merge(context, %{first_gallery: first, removed: photo})
   end
 
