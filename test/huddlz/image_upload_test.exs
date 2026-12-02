@@ -167,6 +167,67 @@ defmodule Huddlz.ImageUploadTest do
     assert Path.extname(copy.storage_path) == ".jpg"
   end
 
+  test "duplicating a cover without a thumbnail skips the thumbnail copy" do
+    test = self()
+
+    Mox.stub(Huddlz.MockStorage, :copy, fn source, path, type ->
+      send(test, {:copied, source, path, type})
+      {:ok, path}
+    end)
+
+    Mox.stub(Huddlz.MockStorage, :delete, fn path ->
+      send(test, {:deleted, path})
+      :ok
+    end)
+
+    cover = %{
+      filename: "cover.jpg",
+      content_type: "image/jpeg",
+      size_bytes: 12,
+      storage_path: "/uploads/huddl_cover_images/source/cover.jpg",
+      thumbnail_path: nil
+    }
+
+    assert {:ok, copy} = HuddlCoverImages.duplicate(cover, "copied-huddl")
+    assert copy.thumbnail_path == nil
+
+    assert_received {:copied, "/uploads/huddl_cover_images/source/cover.jpg", storage_path,
+                     "image/jpeg"}
+
+    assert storage_path == copy.storage_path
+    refute_received {:copied, _, _, _}
+    refute_received {:deleted, _}
+  end
+
+  test "duplicating a cover copies its thumbnail path, not the image record" do
+    test = self()
+
+    Mox.stub(Huddlz.MockStorage, :copy, fn source, path, type ->
+      send(test, {:copied, source, path, type})
+      {:ok, path}
+    end)
+
+    cover = %{
+      filename: "cover.jpg",
+      content_type: "image/jpeg",
+      size_bytes: 12,
+      storage_path: "/uploads/huddl_cover_images/source/cover.jpg",
+      thumbnail_path: "/uploads/huddl_cover_images/source/cover_thumb.jpg"
+    }
+
+    assert {:ok, copy} = HuddlCoverImages.duplicate(cover, "copied-huddl")
+    thumbnail_path = HuddlCoverImages.generate_thumbnail_path(copy.storage_path)
+    assert copy.thumbnail_path == thumbnail_path
+
+    assert_received {:copied, "/uploads/huddl_cover_images/source/cover.jpg", storage_path,
+                     "image/jpeg"}
+
+    assert storage_path == copy.storage_path
+
+    assert_received {:copied, "/uploads/huddl_cover_images/source/cover_thumb.jpg",
+                     ^thumbnail_path, "image/jpeg"}
+  end
+
   @tag :tmp_dir
   test "pictures libvips can read but the app does not accept are refused unstored", %{
     tmp_dir: tmp_dir

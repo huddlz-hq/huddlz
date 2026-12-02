@@ -62,7 +62,7 @@ defmodule Huddlz.Storage.HuddlCoverImages do
   def duplicate(image, destination) do
     # The stored extension names the format written, which the filename may not.
     storage_path = duplicate_path(destination, image.storage_path)
-    thumbnail_path = duplicate_thumbnail_path(image, storage_path)
+    thumbnail_path = duplicate_thumbnail_path(image.thumbnail_path, storage_path)
 
     with {:ok, _path} <- Storage.copy(image.storage_path, storage_path, image.content_type),
          :ok <- duplicate_thumbnail(image.thumbnail_path, thumbnail_path) do
