@@ -40,7 +40,7 @@ defmodule Huddlz.Communities.GroupMember do
       delete :leave_group
       post :add_member, route: "/add"
       route :delete, "/remove", :remove_member_by_ids
-      patch :change_role, route: "/role"
+      patch :change_role, route: "/role", read_action: :read_role_target
     end
   end
 
@@ -273,6 +273,10 @@ defmodule Huddlz.Communities.GroupMember do
       filter expr(is_nil(user.suspended_at))
     end
 
+    read :read_role_target do
+      filter expr(id == ^context(:membership_id) and is_nil(user.suspended_at))
+    end
+
     read :get_by_group do
       description "Get all members of a group"
 
@@ -376,7 +380,7 @@ defmodule Huddlz.Communities.GroupMember do
       authorize_if relates_to_actor_via(:user)
     end
 
-    policy action([:get_by_group, :read_roster]) do
+    policy action([:get_by_group, :read_roster, :read_role_target]) do
       authorize_if expr(group.owner_id == ^actor(:id))
       authorize_if expr(exists(group.group_members, user_id == ^actor(:id)))
     end

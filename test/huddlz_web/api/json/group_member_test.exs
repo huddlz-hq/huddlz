@@ -2,6 +2,39 @@ defmodule HuddlzWeb.Api.Json.GroupMemberTest do
   use HuddlzWeb.ApiCase, async: true
   require Ash.Query
 
+  describe "PATCH /api/json/group_members/role" do
+    test "the owner can promote the member identified in the document", %{conn: conn} do
+      owner = generate(user())
+      group = generate(group(actor: owner, is_public: false))
+
+      member =
+        generate(group_member(group_id: group.id, actor: owner, user_id: generate(user()).id))
+
+      other =
+        generate(group_member(group_id: group.id, actor: owner, user_id: generate(user()).id))
+
+      id = member.id
+
+      response =
+        conn
+        |> authenticated_conn(owner)
+        |> put_req_header("content-type", "application/vnd.api+json")
+        |> patch("/api/json/group_members/role", %{
+          "data" => %{
+            "type" => "group_member",
+            "id" => id,
+            "attributes" => %{"role" => "organizer"}
+          }
+        })
+
+      assert %{"data" => %{"id" => ^id, "attributes" => %{"role" => "organizer"}}} =
+               json_response(response, 200)
+
+      assert Ash.reload!(member, actor: owner, action: :read_roster).role == :organizer
+      assert Ash.reload!(other, actor: owner, action: :read_roster).role == :member
+    end
+  end
+
   describe "DELETE /api/json/group_members/remove" do
     test "owner can remove a member by group_id + user_id", %{conn: conn} do
       owner = generate(user())
