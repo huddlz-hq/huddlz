@@ -5,6 +5,9 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
   `RequireActiveGroup` first locks that group with `FOR NO KEY UPDATE`.
   Under that lock, reread the source's series and collect the source and
   every date in the same group with that template, including earlier dates.
+  When the edit makes the huddlz members only, the memberships of their
+  current attendees are locked by ID for key share before the huddlz, so no
+  attendee can leave between the check and the release.
   `LockedHuddl.hold_in_order/1` locks the selected huddl rows by ascending
   ID with `FOR UPDATE`, the same order used when releasing spots.
 
