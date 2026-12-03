@@ -182,12 +182,14 @@ defmodule Huddlz.Communities.Group do
       primary? true
       require_atomic? false
       change Huddlz.Communities.Group.Changes.HoldInOrder
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       change Huddlz.Communities.Group.Changes.NotifyArchived
     end
 
     destroy :archive do
       require_atomic? false
       change Huddlz.Communities.Group.Changes.LockLifecycle
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       change Huddlz.Communities.Group.Changes.NotifyArchived
     end
 

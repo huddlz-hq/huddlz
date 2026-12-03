@@ -330,27 +330,6 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end)
     end
 
-    test "a first departure preserves the roster until a closing group is available" do
-      Sandbox.unboxed_run(Repo, fn ->
-        ctx = members_only_huddl(:rsvp)
-
-        assert :ok =
-                 commit_while_waiting(
-                   fn -> Communities.GroupLock.take(ctx.group.id) end,
-                   fn -> end_it(:leaving, ctx) end,
-                   fn ->
-                     assert %{num_rows: 1} =
-                              Repo.query!(
-                                "SELECT id FROM group_members WHERE id = $1 FOR UPDATE NOWAIT",
-                                [Ecto.UUID.dump!(ctx.membership.id)]
-                              )
-                   end
-                 )
-
-        assert_membership_gone(ctx)
-      end)
-    end
-
     test "permanent group deletion can finish before a first-time member deletes their account" do
       Sandbox.unboxed_run(Repo, fn ->
         ctx = members_only_huddl(:rsvp)
@@ -426,6 +405,132 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
           end
         end)
       end
+    end
+  end
+
+  describe "group closure, departures and ownership" do
+    for action <- [:archive_group, :destroy_group] do
+      @group_action action
+
+      test "#{action} honors the owner's account closure" do
+        Sandbox.unboxed_run(Repo, fn ->
+          owner = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
+          cleanup_on_exit([owner])
+          group = generate(group(actor: owner))
+
+          assert {:error, error} =
+                   commit_while_waiting(
+                     fn -> Accounts.AccountLifecycleLock.take(owner.id, :exclusive) end,
+                     fn -> apply(Communities, @group_action, [group, [actor: owner]]) end,
+                     fn -> Accounts.delete_account!(owner, @password, actor: owner) end
+                   )
+
+          assert Exception.message(error) =~ "Account unavailable"
+
+          assert %{archived_at: %DateTime{}} =
+                   Ash.get!(Communities.Group, group.id,
+                     action: :read_with_archived,
+                     authorize?: false
+                   )
+        end)
+      end
+    end
+
+    test "leaving honors the departing member's account closure" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp)
+        Communities.rsvp_huddl!(ctx.huddl, actor: ctx.member)
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn -> Accounts.AccountLifecycleLock.take(ctx.member.id, :exclusive) end,
+                   fn -> end_it(:leaving, ctx) end,
+                   fn -> assert :ok = end_it(:account_deletion, ctx) end
+                 )
+
+        assert Exception.message(error) =~ "Account unavailable"
+        assert_membership_and_spot_gone(ctx)
+      end)
+    end
+
+    test "a departure uses the roster role committed by the ownership transfer" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp)
+
+        # Observe the decision without allowing the probe to modify the roster.
+        departure =
+          ctx.membership
+          |> Ash.Changeset.for_destroy(:leave_group, %{}, actor: ctx.member)
+          |> Ash.Changeset.before_action(&Ash.Changeset.add_error(&1, "departure probe"))
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn ->
+                     Communities.transfer_group_ownership!(ctx.group, ctx.member.id,
+                       actor: ctx.owner
+                     )
+                   end,
+                   fn -> Ash.destroy(departure, authorize?: false) end
+                 )
+
+        assert Exception.message(error) =~ "owners cannot leave their own group"
+        current = Communities.get_group_member!(ctx.group.id, ctx.member.id, authorize?: false)
+        assert current.role == :owner
+        assert {:error, _} = Communities.leave_group(current, actor: ctx.member)
+        assert {:error, _} = Communities.leave_group(current, authorize?: false)
+      end)
+    end
+
+    test "a replacement invitation waits for a closing group before expiring the old offer" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = account_and_group()
+
+        offer =
+          Communities.invite_to_group!(ctx.group.id, ctx.person.id, :member, actor: ctx.owner)
+          |> Ash.Seed.update!(%{expires_at: DateTime.add(DateTime.utc_now(), -1, :day)})
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn -> Communities.GroupLock.take(ctx.group.id) end,
+                   fn -> add_to_group(:invitation_by_account, ctx) end,
+                   fn ->
+                     assert %{num_rows: 1} =
+                              Repo.query!(
+                                "SELECT id FROM group_invitations WHERE id = $1 FOR UPDATE NOWAIT",
+                                [Ecto.UUID.dump!(offer.id)]
+                              )
+
+                     :ok = Communities.destroy_group(ctx.group, actor: ctx.owner)
+                   end
+                 )
+
+        assert Exception.message(error) =~ "archived or unavailable"
+        assert [] = Communities.list_group_invitations!(ctx.group.id, authorize?: false)
+      end)
+    end
+
+    test "a first departure waits for permanent group deletion" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp)
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn -> Communities.GroupLock.take(ctx.group.id) end,
+                   fn -> end_it(:leaving, ctx) end,
+                   fn ->
+                     assert %{num_rows: 1} =
+                              Repo.query!(
+                                "SELECT id FROM group_members WHERE id = $1 FOR UPDATE NOWAIT",
+                                [Ecto.UUID.dump!(ctx.membership.id)]
+                              )
+
+                     :ok = Communities.destroy_group(ctx.group, actor: ctx.owner)
+                   end
+                 )
+
+        assert Exception.message(error) =~ "no longer available"
+        assert_membership_gone(ctx)
+      end)
     end
   end
 
