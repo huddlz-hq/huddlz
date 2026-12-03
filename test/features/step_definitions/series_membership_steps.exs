@@ -45,9 +45,39 @@ defmodule SeriesMembershipSteps do
 
     Map.merge(context, %{
       series_owner: owner,
+      series_attendee: attendee,
       series_template_id: first.huddl_template_id,
       series_before: series_snapshot(first.huddl_template_id)
     })
+  end
+
+  step "the owner makes the whole series members only through {string}",
+       %{args: [api]} = context do
+    [first | _] = dates = context.series_before.huddlz
+    repeat_until = dates |> List.last() |> Map.fetch!(:starts_at) |> DateTime.to_date()
+
+    context.conn
+    |> authenticated_conn(context.series_owner)
+    |> update(api, first.id, %{
+      "edit_type" => "all",
+      "frequency" => "weekly",
+      "repeat_until" => Date.to_iso8601(repeat_until),
+      "is_private" => true
+    })
+    |> json_response(200)
+
+    context
+  end
+
+  step "the original dates are members only and the drop-in has no spots on them", context do
+    for date <- context.series_before.huddlz do
+      huddl = Ash.get!(Huddl, date.id, actor: context.series_owner)
+      assert huddl.is_private and is_nil(huddl.cancelled_at)
+      assert huddl.starts_at == date.starts_at
+      assert [] == Communities.check_user_rsvp!(huddl.id, actor: context.series_attendee)
+    end
+
+    context
   end
 
   step "I organize a different group with a huddl of my own", context do

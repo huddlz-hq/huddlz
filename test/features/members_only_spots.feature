@@ -24,3 +24,13 @@ Feature: Attendance when a huddl becomes members only
     And "next@example.com" has one notification about getting a spot at "Game Night"
     And "guest@example.com" is no longer attending "Game Night"
     And "queue@example.com" is no longer attending "Game Night"
+
+  Scenario Outline: A members-only series keeps its dates and releases drop-in spots
+    Given a group has a weekly series that people are going to
+    When the owner makes the whole series members only through "<api>"
+    Then the original dates are members only and the drop-in has no spots on them
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |
