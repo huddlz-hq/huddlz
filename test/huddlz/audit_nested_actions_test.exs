@@ -228,9 +228,10 @@ defmodule Huddlz.AuditNestedActionsTest do
     refute row.automatic?
   end
 
-  test "membership removal still denies a person without permission", ctx do
+  test "audit metadata does not permit a regular member to remove another member", ctx do
     member = generate(user())
-    outsider = generate(user())
+    requester = generate(user())
+    Communities.add_member!(ctx.group.id, requester.id, :member, actor: ctx.owner)
     membership = Communities.add_member!(ctx.group.id, member.id, :member, actor: ctx.owner)
 
     result =
@@ -238,7 +239,7 @@ defmodule Huddlz.AuditNestedActionsTest do
       |> Ash.ActionInput.for_action(
         :remove_member_by_ids,
         %{group_id: ctx.group.id, user_id: member.id},
-        Keyword.put(ctx.opts, :actor, outsider)
+        Keyword.put(ctx.opts, :actor, requester)
       )
       |> Ash.run_action()
 
