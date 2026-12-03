@@ -13,6 +13,7 @@ defmodule Huddlz.Communities.Group do
   @slug_max_length 255
 
   require Ash.Query
+  alias Huddlz.Communities.ReleaseSpots
 
   use Ash.Resource,
     otp_app: :huddlz,
@@ -362,7 +363,7 @@ defmodule Huddlz.Communities.Group do
         where [changing(:is_public), attribute_equals(:is_public, false)]
       end
 
-      change before_action(&Huddlz.Communities.ReleaseSpots.when_group_becomes_private/2) do
+      change before_action(&ReleaseSpots.when_group_becomes_private/2) do
         where [changing(:is_public), attribute_equals(:is_public, false)]
       end
 
