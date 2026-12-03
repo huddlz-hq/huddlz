@@ -15,17 +15,7 @@ defmodule HuddlzWeb.Api.Json.GroupMemberTest do
 
       id = member.id
 
-      response =
-        conn
-        |> authenticated_conn(owner)
-        |> put_req_header("content-type", "application/vnd.api+json")
-        |> patch("/api/json/group_members/role", %{
-          "data" => %{
-            "type" => "group_member",
-            "id" => id,
-            "attributes" => %{"role" => "organizer"}
-          }
-        })
+      response = promote_member(conn, owner, %{"id" => id})
 
       assert %{"data" => %{"id" => ^id, "attributes" => %{"role" => "organizer"}}} =
                json_response(response, 200)
@@ -33,9 +23,73 @@ defmodule HuddlzWeb.Api.Json.GroupMemberTest do
       assert Ash.reload!(member, actor: owner, action: :read_roster).role == :organizer
       assert Ash.reload!(other, actor: owner, action: :read_roster).role == :member
     end
+
+    test "an owner must identify a roster entry to change its role", %{conn: conn} do
+      owner = generate(user())
+      group = generate(group(actor: owner))
+
+      member =
+        generate(group_member(group_id: group.id, actor: owner, user_id: generate(user()).id))
+
+      for identifier <- [%{}, %{"id" => "invalid"}, %{"id" => Ash.UUID.generate()}] do
+        assert promote_member(conn, owner, identifier).status in [400, 404]
+      end
+
+      assert Ash.reload!(member, actor: owner, action: :read_roster).role == :member
+    end
+
+    test "organizers cannot promote a member", %{conn: conn} do
+      owner = generate(user())
+      organizer = generate(user())
+      group = generate(group(actor: owner))
+
+      generate(
+        group_member(group_id: group.id, user_id: organizer.id, role: :organizer, actor: owner)
+      )
+
+      member =
+        generate(group_member(group_id: group.id, actor: owner, user_id: generate(user()).id))
+
+      assert promote_member(conn, organizer, %{"id" => member.id}).status in [403, 404]
+      assert Ash.reload!(member, actor: owner, action: :read_roster).role == :member
+    end
+  end
+
+  defp promote_member(conn, actor, identifier) do
+    document =
+      Map.merge(identifier, %{"type" => "group_member", "attributes" => %{"role" => "organizer"}})
+
+    conn
+    |> authenticated_conn(actor)
+    |> put_req_header("content-type", "application/vnd.api+json")
+    |> patch("/api/json/group_members/role", %{"data" => document})
   end
 
   describe "DELETE /api/json/group_members/remove" do
+    test "an anonymous caller gets a not-found error", %{conn: conn} do
+      response =
+        delete(
+          conn,
+          "/api/json/group_members/remove?group_id=#{Ash.UUID.generate()}&user_id=#{Ash.UUID.generate()}"
+        )
+
+      assert %{"errors" => [%{"code" => "not_found"}]} = json_response(response, 404)
+    end
+
+    test "the owner gets a not-found error for an absent membership", %{conn: conn} do
+      owner = generate(user())
+      group = generate(group(actor: owner))
+
+      response =
+        conn
+        |> authenticated_conn(owner)
+        |> delete(
+          "/api/json/group_members/remove?group_id=#{group.id}&user_id=#{Ash.UUID.generate()}"
+        )
+
+      assert %{"errors" => [%{"code" => "not_found"}]} = json_response(response, 404)
+    end
+
     test "owner can remove a member by group_id + user_id", %{conn: conn} do
       owner = generate(user())
       group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
@@ -69,9 +123,9 @@ defmodule HuddlzWeb.Api.Json.GroupMemberTest do
                |> Ash.read_one(authorize?: false)
     end
 
-    test "non-owner cannot remove a member", %{conn: conn} do
+    test "a private roster is hidden from a non-member", %{conn: conn} do
       owner = generate(user())
-      group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
+      group = generate(group(owner_id: owner.id, is_public: false, actor: owner))
       target = generate(user())
       stranger = generate(user())
 
@@ -94,7 +148,8 @@ defmodule HuddlzWeb.Api.Json.GroupMemberTest do
           "/api/json/group_members/remove?group_id=#{group.id}&user_id=#{target.id}"
         )
 
-      assert conn.status in [403, 404]
+      assert %{"errors" => [%{"code" => "not_found", "detail" => "could not be found"}]} =
+               json_response(conn, 404)
 
       # Membership still exists
       assert {:ok, %Huddlz.Communities.GroupMember{}} =

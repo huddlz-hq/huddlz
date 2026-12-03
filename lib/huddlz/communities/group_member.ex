@@ -322,11 +322,7 @@ defmodule Huddlz.Communities.GroupMember do
     end
 
     # Internal-only — must be called with `authorize?: false`.
-    policy action(:add_owner) do
-      forbid_if always()
-    end
-
-    policy action(:accept_invitation) do
+    policy action([:create, :destroy, :add_owner, :accept_invitation, :set_role]) do
       forbid_if always()
     end
 
@@ -349,16 +345,9 @@ defmodule Huddlz.Communities.GroupMember do
       authorize_if expr(group.owner_id == ^actor(:id))
     end
 
-    # Internal-only — must be called with `authorize?: false`.
-    policy action(:set_role) do
-      forbid_if always()
-    end
-
-    # The remove-by-ids wrapper authorizes by delegating to :remove_member
-    # internally. Allow any authenticated actor through this gate; the inner
-    # destroy is the real check.
+    # The wrapper authorizes both the roster lookup and the removal as the caller.
     policy action(:remove_member_by_ids) do
-      authorize_if actor_present()
+      authorize_if always()
     end
 
     # Users can join public groups
