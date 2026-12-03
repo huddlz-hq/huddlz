@@ -2,9 +2,10 @@ defmodule Huddlz.Communities.ReleaseSpots do
   @moduledoc """
   Releases a person's upcoming RSVP and waitlist spots: all of them on
   suspension or account deletion, and the ones on a group's members-only
-  huddlz when their membership of it ends. The ordinary `:cancel_rsvp` action
-  records who released each spot and when. When a confirmed seat opens, the
-  next person on the waitlist gets the seat and a notification.
+  huddlz when their membership of it ends or when a huddl becomes members
+  only. The ordinary `:cancel_rsvp` action records who released each spot
+  and when. When a confirmed seat opens, the next person on the waitlist
+  gets the seat and a notification.
 
   Runs inside the caller's transaction, one huddl at a time under the same
   row lock `:rsvp` and `:cancel_rsvp` take, so concurrent RSVP attempts
@@ -20,7 +21,8 @@ defmodule Huddlz.Communities.ReleaseSpots do
   | RSVP or join waitlist | Shared account lifecycle lock → group → membership key share if members-only → huddl → spot |
   | Cancel RSVP | Group → huddl → departing spot → promotion if a seat opens |
   | Promote during release | Already-held huddl → next waitlisted spot → promotion notice |
-  | Edit all dates | Check series membership → active group `FOR NO KEY UPDATE` → reread source series and select source and all same-group series date IDs → those huddlz `FOR UPDATE` by ID → update source → load and update its group’s template → reconcile later dates in that group → record source and scheduled starts |
+  | Make a huddl members only | Active group → affected attendee memberships by ID for key share → huddl → cancel non-member spots → promote members |
+  | Edit all dates | Check series membership → active group `FOR NO KEY UPDATE` → reread source series and select source and all same-group series date IDs → when propagating members-only attendance, lock affected memberships by ID for key share → those huddlz `FOR UPDATE` by ID → update source → load and update its group’s template → reconcile later dates in that group → record source and scheduled starts |
   | Archive group | Actor’s shared lifecycle lock → group for update → archive and notify members |
   | Delete group permanently | Actor’s shared lifecycle lock → group for update → memberships by ID → huddlz by ID → cascade and notify members |
   | Invite by account or email | Look up the addressed account ID → inviter and candidate account rows `FOR SHARE` by ID → active group → resolve the confirmed recipient → expire matching expired pending invitations → insert invitation |
@@ -50,11 +52,14 @@ defmodule Huddlz.Communities.ReleaseSpots do
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
   alias Huddlz.Communities.Group
+  alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Communities.HuddlAttendee
   alias Huddlz.Communities.WaitlistPromotion
+  alias Huddlz.Repo
 
+  import Ecto.Query, only: [from: 2]
   require Ash.Query
 
   @doc """
@@ -114,6 +119,38 @@ defmodule Huddlz.Communities.ReleaseSpots do
     end
   end
 
+  @doc """
+  Release non-members' spots after a huddl becomes private. The edit holds
+  the group, attendees' memberships and the huddl. Remove every ineligible
+  spot before filling seats so only members move up the waitlist.
+  """
+  @spec release_non_members(Huddl.t(), keyword()) :: :ok
+  def release_non_members(huddl, opts) do
+    if upcoming?(huddl) do
+      members = from m in GroupMember, where: m.group_id == ^huddl.group_id, select: m.user_id
+
+      spots =
+        Repo.all(
+          from a in HuddlAttendee,
+            where: a.huddl_id == ^huddl.id and a.user_id not in subquery(members)
+        )
+
+      Enum.each(spots, &cancel_spot(&1, opts))
+
+      if Enum.any?(spots, &is_nil(&1.waitlisted_at)) do
+        WaitlistPromotion.fill_open_seats(huddl, opts)
+      end
+    end
+
+    :ok
+  end
+
+  defp cancel_spot(attendee, opts) do
+    attendee
+    |> Ash.Changeset.for_destroy(:cancel_rsvp, %{}, opts)
+    |> Ash.destroy!(authorize?: false)
+  end
+
   defp group_visibility(group_id) do
     Group
     |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
@@ -163,9 +200,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
   end
 
   defp release(attendee, opts) do
-    attendee
-    |> Ash.Changeset.for_destroy(:cancel_rsvp, %{}, opts)
-    |> Ash.destroy!(authorize?: false)
+    cancel_spot(attendee, opts)
 
     if is_nil(attendee.waitlisted_at), do: fill_seat(attendee.huddl_id, opts)
     attendee

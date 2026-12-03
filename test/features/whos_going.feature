@@ -119,8 +119,9 @@ Feature: Who's going
       | JSON:API |
       | GraphQL  |
 
-  Scenario Outline: The API names nobody to someone who can no longer open the huddl
+  Scenario Outline: A spot kept from before a privacy edit does not grant access to the attendee list
     Given "Elixir hack night" becomes members-only
+    And "maya14@example.com" still holds a spot on "Elixir hack night"
     When "owner14@example.com" reads who is going to "Elixir hack night" through "<api>"
     Then the API names "Maya Chen" among the people going
     When "maya14@example.com" reads who is going to "Elixir hack night" through "<api>"

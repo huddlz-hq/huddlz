@@ -253,6 +253,58 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     end
   end
 
+  describe "making a huddl members only" do
+    for spot <- [:rsvp, :waitlist] do
+      @spot spot
+
+      test "the privacy edit releases a #{@spot} that commits first" do
+        Sandbox.unboxed_run(Repo, fn ->
+          ctx = members_only_huddl(@spot, group: [is_public: true])
+          :ok = end_it(:leaving, ctx)
+
+          assert {:ok, %{is_private: true}} =
+                   commit_while_waiting(
+                     fn -> assert {:ok, _} = take_spot(@spot, ctx) end,
+                     fn ->
+                       Communities.update_huddl(ctx.huddl, %{is_private: true}, actor: ctx.owner)
+                     end
+                   )
+
+          assert_spot_gone(ctx)
+        end)
+      end
+    end
+
+    test "a leave can finish before a private source closes the other dates in place" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = series_with_spots(is_public: true)
+        source = Communities.update_huddl!(ctx.huddl, %{is_private: true}, actor: ctx.owner)
+
+        for date <- ctx.dates, do: Communities.rsvp_huddl!(date, actor: ctx.other_member)
+
+        assert {:ok, _huddl} =
+                 commit_while_waiting(
+                   fn ->
+                     Ash.get!(Communities.GroupMember, ctx.membership.id,
+                       lock: "FOR UPDATE",
+                       authorize?: false
+                     )
+                   end,
+                   fn -> edit_all(%{ctx | huddl: source}) end,
+                   fn -> assert :ok = end_it(:leaving, ctx) end
+                 )
+
+        for date <- ctx.dates do
+          assert Ash.get!(Communities.Huddl, date.id, actor: ctx.owner).is_private
+          assert [] = Communities.check_user_rsvp!(date.id, actor: ctx.member)
+
+          assert [%{waitlisted_at: nil}] =
+                   Communities.check_user_rsvp!(date.id, actor: ctx.other_member)
+        end
+      end)
+    end
+  end
+
   describe "several huddlz held at once are taken in one order" do
     for ending <- [:leaving, :removal, :suspension, :account_deletion] do
       @ending ending
@@ -985,13 +1037,14 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
   defp assert_ended(_ending, ctx), do: assert_membership_and_spot_gone(ctx)
 
   # A weekly series of members-only huddlz, the member going to every date.
-  defp series_with_spots do
+  defp series_with_spots(group_opts \\ [is_public: false]) do
     first = Date.add(Date.utc_today(), 3)
     repeat_until = Date.add(first, 22)
 
     ctx =
       Oban.Testing.with_testing_mode(:inline, fn ->
         members_only_huddl(:rsvp,
+          group: group_opts,
           huddl: [
             date: first,
             is_recurring: true,
