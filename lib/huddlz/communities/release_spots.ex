@@ -14,7 +14,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
 
   | Action | Locks and writes in acquisition order |
   | --- | --- |
-  | Leave | Delete own membership → close reminder (first insert references group) → affected huddlz by ID → released and promoted spots |
+  | Leave | Group key share → delete own membership → close reminder → affected huddlz by ID → released and promoted spots |
   | Remove member | Group → membership → removal notice → close reminder → affected huddlz by ID → released and promoted spots |
   | Change role | Group → membership → role change and notice |
   | RSVP or join waitlist | Shared account lifecycle lock → group → membership key share if members-only → huddl → spot |
@@ -42,9 +42,9 @@ defmodule Huddlz.Communities.ReleaseSpots do
   at `FOR NO KEY UPDATE` through anonymization. The partial unique index on
   the required email keeps references to the account ID compatible with that write.
 
-  An ordinary first-time leave still writes its reminder after deleting the
-  membership. The group reference can contend with a concurrent permanent
-  deletion. Account deletion reserves its joined groups before this step.
+  Leaving takes a key-share lock on the group before removing the membership.
+  This reserves the group reference for the reminder while allowing unrelated
+  members to leave or change roles.
   """
 
   alias Huddlz.Accounts.User
@@ -92,10 +92,8 @@ defmodule Huddlz.Communities.ReleaseSpots do
   def release_members_only_in_group(%User{id: user_id} = user, group_id, opts) do
     # The group's own visibility is read once, so every spot is judged by the
     # same answer even if the group is being opened or closed at the same
-    # moment. The group's row is not locked: a leave takes no lock on its
-    # group. What settles this against the person's own RSVP is the
-    # membership row (`SpotLocks`): an RSVP in flight held it, so this ran
-    # only after that RSVP committed, and one that comes now finds it gone.
+    # moment. The membership row orders the departure against the person's
+    # own RSVP: an earlier RSVP is released, and a later one finds it gone.
     case group_visibility(group_id) do
       nil ->
         []

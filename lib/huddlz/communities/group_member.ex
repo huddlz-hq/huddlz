@@ -256,6 +256,7 @@ defmodule Huddlz.Communities.GroupMember do
     end
 
     destroy :leave_group do
+      change before_action(&Huddlz.Communities.GroupLock.reserve_for_leave/2)
       description "Leave a group (member removes themselves; owners must transfer ownership first)"
       require_atomic? false
 
