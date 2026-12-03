@@ -40,6 +40,16 @@ defmodule Huddlz.Communities.GroupMembershipPermissionsTest do
     }
   end
 
+  test "membership management requires a purpose-built action", %{
+    verified: owner,
+    private_group: group
+  } do
+    membership = Huddlz.Communities.get_membership_in_group!(group.id, actor: owner)
+
+    refute Ash.can?({GroupMember, :create}, owner)
+    refute Ash.can?({membership, :destroy}, owner)
+  end
+
   describe "join_group action" do
     test "user cannot join private group", %{regular: user, private_group: group} do
       assert {:error, %Ash.Error.Forbidden{}} =

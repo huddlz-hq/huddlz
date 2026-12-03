@@ -40,7 +40,7 @@ defmodule Huddlz.Communities.GroupMember do
       delete :leave_group
       post :add_member, route: "/add"
       route :delete, "/remove", :remove_member_by_ids
-      patch :change_role, route: "/role"
+      patch :change_role, route: "/role", read_action: :read_role_target
     end
   end
 
@@ -273,6 +273,10 @@ defmodule Huddlz.Communities.GroupMember do
       filter expr(is_nil(user.suspended_at))
     end
 
+    read :read_role_target do
+      filter expr(id == ^context(:membership_id) and is_nil(user.suspended_at))
+    end
+
     read :get_by_group do
       description "Get all members of a group"
 
@@ -318,11 +322,7 @@ defmodule Huddlz.Communities.GroupMember do
     end
 
     # Internal-only — must be called with `authorize?: false`.
-    policy action(:add_owner) do
-      forbid_if always()
-    end
-
-    policy action(:accept_invitation) do
+    policy action([:create, :destroy, :add_owner, :accept_invitation, :set_role]) do
       forbid_if always()
     end
 
@@ -345,16 +345,9 @@ defmodule Huddlz.Communities.GroupMember do
       authorize_if expr(group.owner_id == ^actor(:id))
     end
 
-    # Internal-only — must be called with `authorize?: false`.
-    policy action(:set_role) do
-      forbid_if always()
-    end
-
-    # The remove-by-ids wrapper authorizes by delegating to :remove_member
-    # internally. Allow any authenticated actor through this gate; the inner
-    # destroy is the real check.
+    # The wrapper authorizes both the roster lookup and the removal as the caller.
     policy action(:remove_member_by_ids) do
-      authorize_if actor_present()
+      authorize_if always()
     end
 
     # Users can join public groups
@@ -376,7 +369,7 @@ defmodule Huddlz.Communities.GroupMember do
       authorize_if relates_to_actor_via(:user)
     end
 
-    policy action([:get_by_group, :read_roster]) do
+    policy action([:get_by_group, :read_roster, :read_role_target]) do
       authorize_if expr(group.owner_id == ^actor(:id))
       authorize_if expr(exists(group.group_members, user_id == ^actor(:id)))
     end

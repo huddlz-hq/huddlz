@@ -30,13 +30,8 @@ defmodule Huddlz.Communities.GroupMember.Changes.DecideUnderGroupLock do
   end
 
   defp decide(changeset, actor) do
-    case Ash.get(GroupMember, changeset.data.id,
-           authorize?: false,
-           lock: :for_update,
-           not_found_error?: false
-         ) do
+    case Ash.get(GroupMember, changeset.data.id, authorize?: false, lock: :for_update) do
       {:ok, %GroupMember{} = current} -> decide(changeset, current, actor)
-      {:ok, nil} -> Ash.Changeset.add_error(changeset, "This person is no longer in the group.")
       {:error, error} -> Ash.Changeset.add_error(changeset, error)
     end
   end
