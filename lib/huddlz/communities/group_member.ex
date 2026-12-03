@@ -58,9 +58,12 @@ defmodule Huddlz.Communities.GroupMember do
     mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
+  alias Huddlz.Communities.GroupLock
   alias Huddlz.Communities.GroupMember.Checks.GroupOrganizer
   alias Huddlz.Communities.GroupMember.Checks.GroupOwner
   alias Huddlz.Communities.GroupMember.Checks.PublicGroup
+
+  @owner_leave_message "owners cannot leave their own group; transfer ownership first"
 
   postgres do
     table "group_members"
@@ -259,10 +262,16 @@ defmodule Huddlz.Communities.GroupMember do
       description "Leave a group (member removes themselves; owners must transfer ownership first)"
       require_atomic? false
 
-      # Keep this invariant even for trusted internal calls that bypass authorization.
-      validate attribute_does_not_equal(:role, :owner) do
-        message "owners cannot leave their own group; transfer ownership first"
-      end
+      validate attribute_does_not_equal(:role, :owner), message: @owner_leave_message
+
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:user_id]}
+      change before_action(&GroupLock.reserve_for_leave/2)
+      change get_and_lock("FOR UPDATE")
+
+      # A transfer can commit after the initial validation and authorization.
+      validate attribute_does_not_equal(:role, :owner),
+        before_action?: true,
+        message: @owner_leave_message
 
       change Huddlz.Communities.GroupMember.Changes.CloseDropInReminder
       change Huddlz.Communities.GroupMember.Changes.ReleaseMembersOnlySpots

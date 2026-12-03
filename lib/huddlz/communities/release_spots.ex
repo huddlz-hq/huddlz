@@ -14,15 +14,15 @@ defmodule Huddlz.Communities.ReleaseSpots do
 
   | Action | Locks and writes in acquisition order |
   | --- | --- |
-  | Leave | Delete own membership → close reminder (first insert references group) → affected huddlz by ID → released and promoted spots |
+  | Leave | Shared account lifecycle lock → group key share → lock own membership, check its current role and delete it → close reminder → affected huddlz by ID → released and promoted spots |
   | Remove member | Group → membership → removal notice → close reminder → affected huddlz by ID → released and promoted spots |
   | Change role | Group → membership → role change and notice |
   | RSVP or join waitlist | Shared account lifecycle lock → group → membership key share if members-only → huddl → spot |
   | Cancel RSVP | Group → huddl → departing spot → promotion if a seat opens |
   | Promote during release | Already-held huddl → next waitlisted spot → promotion notice |
   | Edit all dates | Check series membership → active group `FOR NO KEY UPDATE` → reread source series and select source and all same-group series date IDs → those huddlz `FOR UPDATE` by ID → update source → load and update its group’s template → reconcile later dates in that group → record source and scheduled starts |
-  | Archive group | Group for update → archive and notify members |
-  | Delete group permanently | Group for update → memberships by ID → huddlz by ID → cascade and notify members |
+  | Archive group | Actor’s shared lifecycle lock → group for update → archive and notify members |
+  | Delete group permanently | Actor’s shared lifecycle lock → group for update → memberships by ID → huddlz by ID → cascade and notify members |
   | Invite by account or email | Look up the addressed account ID → inviter and candidate account rows `FOR SHARE` by ID → active group → resolve the confirmed recipient → expire matching expired pending invitations → insert invitation |
   | Claim invitation | Actor’s shared lifecycle lock → actor and original inviter `FOR SHARE` by ID → active group → pending invitation `FOR UPDATE` → record link opening and, if confirmed, lock any pending invitation already bound to the account and reconcile the offers |
   | Accept invitation | Shared participant lifecycle locks → actor account `FOR SHARE` → active group → pending invitation `FOR UPDATE` → accept and grant membership if needed |
@@ -42,9 +42,9 @@ defmodule Huddlz.Communities.ReleaseSpots do
   at `FOR NO KEY UPDATE` through anonymization. The partial unique index on
   the required email keeps references to the account ID compatible with that write.
 
-  An ordinary first-time leave still writes its reminder after deleting the
-  membership. The group reference can contend with a concurrent permanent
-  deletion. Account deletion reserves its joined groups before this step.
+  Leaving takes a key-share lock on the group before removing the membership.
+  This reserves the group reference for the reminder while allowing unrelated
+  members to leave or change roles.
   """
 
   alias Huddlz.Accounts.User
@@ -92,10 +92,8 @@ defmodule Huddlz.Communities.ReleaseSpots do
   def release_members_only_in_group(%User{id: user_id} = user, group_id, opts) do
     # The group's own visibility is read once, so every spot is judged by the
     # same answer even if the group is being opened or closed at the same
-    # moment. The group's row is not locked: a leave takes no lock on its
-    # group. What settles this against the person's own RSVP is the
-    # membership row (`SpotLocks`): an RSVP in flight held it, so this ran
-    # only after that RSVP committed, and one that comes now finds it gone.
+    # moment. The membership row orders the departure against the person's
+    # own RSVP: an earlier RSVP is released, and a later one finds it gone.
     case group_visibility(group_id) do
       nil ->
         []
