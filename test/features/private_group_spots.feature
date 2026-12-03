@@ -21,6 +21,18 @@ Feature: Attendance when a group becomes private
     And I click "Save Changes"
     Then I should see "Visibility is now private"
     And "next@example.com" is confirmed for "Game Night"
+    And the agent for "next@example.com" shows a confirmed spot for "Game Night"
     And "next@example.com" has one notification about getting a spot at "Game Night"
     And "guest@example.com" is no longer attending "Game Night"
     And "queue@example.com" is no longer attending "Game Night"
+
+  Scenario Outline: A drop-in's RSVPs across a series are released together
+    Given a group has a weekly series that people are going to
+    When the owner makes the series' group private through "<api>"
+    Then the drop-in has no spots on any of the original dates
+    And the drop-in receives no email about the released spots
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |

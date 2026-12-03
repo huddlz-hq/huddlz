@@ -357,6 +357,15 @@ defmodule Huddlz.Communities.Group do
       description "Update group details"
       change Huddlz.Communities.Changes.RequireActiveGroup
 
+      # Both locks prepend their hooks. Take the actor's lifecycle lock first.
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]} do
+        where [changing(:is_public), attribute_equals(:is_public, false)]
+      end
+
+      change before_action(&Huddlz.Communities.ReleaseSpots.when_group_becomes_private/2) do
+        where [changing(:is_public), attribute_equals(:is_public, false)]
+      end
+
       accept [
         :name,
         :description,

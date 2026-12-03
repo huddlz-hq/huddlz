@@ -19,7 +19,7 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
 
   use Ash.Resource.Change
 
-  alias Huddlz.Communities.{GroupMember, Huddl}
+  alias Huddlz.Communities.{Huddl, ReleaseSpots}
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
 
   require Ash.Query
@@ -32,7 +32,7 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
           hold_series(changeset)
 
         Ash.Changeset.fetch_change(changeset, :is_private) == {:ok, true} ->
-          hold_memberships(changeset.data.group_id, [changeset.data.id])
+          ReleaseSpots.hold_attendee_memberships(changeset.data.group_id, [changeset.data.id])
 
         true ->
           :ok
@@ -60,21 +60,10 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
         |> Ash.read!(authorize?: false)
         |> Enum.map(& &1.id)
 
-      hold_memberships(group_id, public_ids)
+      ReleaseSpots.hold_attendee_memberships(group_id, public_ids)
     end
 
     LockedHuddl.hold_in_order(dates)
-  end
-
-  defp hold_memberships(_group_id, []), do: :ok
-
-  defp hold_memberships(group_id, huddl_ids) do
-    GroupMember
-    |> Ash.Query.filter(group_id == ^group_id and exists(user.rsvps, huddl_id in ^huddl_ids))
-    |> Ash.Query.select(:id)
-    |> Ash.Query.sort(id: :asc)
-    |> Ash.Query.lock("FOR KEY SHARE")
-    |> Ash.read!(authorize?: false)
   end
 
   defp current_series(id) do
