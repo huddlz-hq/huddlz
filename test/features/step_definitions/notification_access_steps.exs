@@ -49,7 +49,7 @@ defmodule NotificationAccessSteps do
     user = find_user(email)
     huddl = find_huddl(title)
 
-    # A spot kept from before memberships released them on leaving.
+    # Model a spot kept before privacy edits and membership changes released it.
     if attendances(huddl, user) == [] do
       Ash.Seed.seed!(HuddlAttendee, %{huddl_id: huddl.id, user_id: user.id})
     end
