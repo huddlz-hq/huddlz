@@ -49,6 +49,30 @@ defmodule Huddlz.Communities.HuddlWaitlistTest do
   describe "joining the waitlist" do
     setup :setup_group_and_capped_huddl
 
+    test "capacity and queue length are the same even when a viewer can only read their own spot",
+         %{owner: owner, member: member, waitlister: waitlister, group: group, huddl: huddl} do
+      drop_in = generate(user())
+      Communities.rsvp_huddl!(huddl, actor: member)
+      Communities.join_waitlist_huddl!(huddl, actor: waitlister)
+      Communities.join_waitlist_huddl!(huddl, actor: drop_in)
+      Communities.cancel_huddl!(huddl, nil, actor: owner)
+
+      group
+      |> Ash.Changeset.for_update(:update_details, %{is_public: false}, actor: owner)
+      |> Ash.update!()
+
+      assert [%{user_id: id}] = Ash.read!(HuddlAttendee, actor: drop_in)
+      assert id == drop_in.id
+
+      for viewer <- [owner, drop_in] do
+        assert %{rsvp_count: 1, waitlist_count: 2, at_capacity: true} =
+                 Communities.get_huddl!(huddl.id,
+                   actor: viewer,
+                   load: [:rsvp_count, :waitlist_count, :at_capacity]
+                 )
+      end
+    end
+
     test "user can join the waitlist when the huddl is full", %{
       huddl: huddl,
       member: member,
