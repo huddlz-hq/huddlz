@@ -59,13 +59,15 @@ defmodule Huddlz.Storage.HuddlCoverImages do
   Returns metadata suitable for creating a `HuddlCoverImage` record. If either copy
   fails, any destination file already written is removed.
   """
+  def duplicate(%{thumbnail_path: nil}, _destination), do: {:error, :missing_thumbnail}
+
   def duplicate(image, destination) do
     # The stored extension names the format written, which the filename may not.
     storage_path = duplicate_path(destination, image.storage_path)
-    thumbnail_path = duplicate_thumbnail_path(image.thumbnail_path, storage_path)
+    thumbnail_path = generate_thumbnail_path(storage_path)
 
     with {:ok, _path} <- Storage.copy(image.storage_path, storage_path, image.content_type),
-         :ok <- duplicate_thumbnail(image.thumbnail_path, thumbnail_path) do
+         {:ok, _path} <- Storage.copy(image.thumbnail_path, thumbnail_path, "image/jpeg") do
       {:ok,
        %{
          filename: image.filename,
@@ -133,19 +135,6 @@ defmodule Huddlz.Storage.HuddlCoverImages do
   end
 
   defp duplicate_path(huddl_id, filename), do: generate_path(huddl_id, filename)
-
-  defp duplicate_thumbnail_path(thumbnail_path, storage_path) do
-    if thumbnail_path, do: generate_thumbnail_path(storage_path)
-  end
-
-  defp duplicate_thumbnail(nil, nil), do: :ok
-
-  defp duplicate_thumbnail(source_path, destination_path) do
-    case Storage.copy(source_path, destination_path, "image/jpeg") do
-      {:ok, _path} -> :ok
-      {:error, reason} -> {:error, reason}
-    end
-  end
 
   @doc """
   Returns the list of allowed file extensions.

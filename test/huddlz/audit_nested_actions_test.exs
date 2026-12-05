@@ -264,11 +264,14 @@ defmodule Huddlz.AuditNestedActionsTest do
   end
 
   defp image_attrs do
+    path = "/uploads/pending/audit-#{Ash.UUID.generate()}.jpg"
+
     %{
       filename: "audit.jpg",
       content_type: "image/jpeg",
       size_bytes: 1000,
-      storage_path: "/uploads/pending/audit-#{Ash.UUID.generate()}.jpg"
+      storage_path: path,
+      thumbnail_path: Huddlz.Storage.HuddlCoverImages.generate_thumbnail_path(path)
     }
   end
 
