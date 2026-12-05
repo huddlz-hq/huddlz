@@ -1522,11 +1522,14 @@ defmodule Huddlz.Communities.Huddl do
       read_action :read_with_archived
     end
 
+    # Capacity counts every spot, including spots whose holder the viewer cannot see.
     count :rsvp_count, :attendees do
+      authorize? false
       filter expr(is_nil(waitlisted_at))
     end
 
     count :waitlist_count, :attendees do
+      authorize? false
       filter expr(not is_nil(waitlisted_at))
     end
 

@@ -217,7 +217,6 @@ defmodule Huddlz.Communities.HuddlAttendee do
       authorize_if relates_to_actor_via(:user)
     end
 
-    # Allow the default read action (used by aggregates like rsvp_count)
     policy action(:read) do
       description "Participation in public groups or groups the actor belongs to"
       authorize_if expr(huddl.group.is_public == true and is_nil(huddl.group.archived_at))
