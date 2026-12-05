@@ -32,6 +32,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
       owner = generate(user())
       group = generate(group(owner_id: owner.id, actor: owner))
 
+      huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
+
       attrs = %{
         filename: "cover.jpg",
         content_type: "image/jpeg",
@@ -39,10 +41,15 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
         storage_path: "/uploads/huddl_cover_images/pending/cover.jpg"
       }
 
-      assert {:error, %Ash.Error.Invalid{errors: errors}} =
-               Communities.create_pending_huddl_cover_image(group.id, attrs, actor: owner)
-
-      assert Enum.any?(errors, &match?(%Ash.Error.Changes.Required{field: :thumbnail_path}, &1))
+      for result <- [
+            Communities.create_pending_huddl_cover_image(group.id, attrs, actor: owner),
+            Communities.create_huddl_cover_image(Map.put(attrs, :huddl_id, huddl.id),
+              actor: owner
+            )
+          ] do
+        assert {:error, %Ash.Error.Invalid{errors: errors}} = result
+        assert Enum.any?(errors, &match?(%Ash.Error.Changes.Required{field: :thumbnail_path}, &1))
+      end
     end
 
     test "an organizer can add a cover and loses access to that cover after demotion" do

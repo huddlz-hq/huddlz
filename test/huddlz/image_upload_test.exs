@@ -174,11 +174,16 @@ defmodule Huddlz.ImageUploadTest do
       filename: "cover.jpg",
       content_type: "image/jpeg",
       size_bytes: 12,
-      storage_path: "/uploads/huddl_cover_images/source/cover.jpg",
-      thumbnail_path: nil
+      storage_path: "/uploads/huddl_cover_images/source/cover.jpg"
     }
 
-    assert {:error, :missing_thumbnail} = HuddlCoverImages.duplicate(cover, "copied-huddl")
+    for source <- [
+          cover,
+          Map.put(cover, :thumbnail_path, nil),
+          Map.put(cover, :thumbnail_path, "")
+        ] do
+      assert {:error, :missing_thumbnail} = HuddlCoverImages.duplicate(source, "copied-huddl")
+    end
   end
 
   test "duplicating a cover copies its thumbnail path, not the image record" do

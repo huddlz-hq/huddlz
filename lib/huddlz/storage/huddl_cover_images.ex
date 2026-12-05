@@ -59,15 +59,14 @@ defmodule Huddlz.Storage.HuddlCoverImages do
   Returns metadata suitable for creating a `HuddlCoverImage` record. If either copy
   fails, any destination file already written is removed.
   """
-  def duplicate(%{thumbnail_path: nil}, _destination), do: {:error, :missing_thumbnail}
-
-  def duplicate(image, destination) do
+  def duplicate(%{thumbnail_path: source_thumbnail} = image, destination)
+      when is_binary(source_thumbnail) and source_thumbnail != "" do
     # The stored extension names the format written, which the filename may not.
     storage_path = duplicate_path(destination, image.storage_path)
     thumbnail_path = generate_thumbnail_path(storage_path)
 
     with {:ok, _path} <- Storage.copy(image.storage_path, storage_path, image.content_type),
-         {:ok, _path} <- Storage.copy(image.thumbnail_path, thumbnail_path, "image/jpeg") do
+         {:ok, _path} <- Storage.copy(source_thumbnail, thumbnail_path, "image/jpeg") do
       {:ok,
        %{
          filename: image.filename,
@@ -83,6 +82,8 @@ defmodule Huddlz.Storage.HuddlCoverImages do
         {:error, reason}
     end
   end
+
+  def duplicate(_image, _destination), do: {:error, :missing_thumbnail}
 
   @doc """
   Delete a huddl image by its storage path.
