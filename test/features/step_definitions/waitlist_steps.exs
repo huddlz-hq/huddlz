@@ -45,6 +45,18 @@ defmodule WaitlistSteps do
     context
   end
 
+  step "the agent for {string} shows a confirmed spot for {string}",
+       %{args: [email, title]} = context do
+    member = Huddlz.Accounts.get_by_email!(email, authorize?: false)
+    huddl = Huddl |> Ash.Query.filter(title == ^title) |> Ash.read_one!(actor: member)
+    agent = HuddlzWeb.McpCase.connect(member)
+
+    assert %{"attendance_state" => "confirmed"} =
+             HuddlzWeb.McpCase.call(agent, "get_huddl", %{huddl_id: huddl.id})
+
+    context
+  end
+
   step "I have joined the waitlist for {string}", %{args: [huddl_title]} = context do
     user = context.current_user
 

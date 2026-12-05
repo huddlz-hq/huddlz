@@ -4,7 +4,7 @@ defmodule Huddlz.Communities.Huddl do
   """
 
   alias Huddlz.Communities
-  alias Huddlz.Communities.Group
+  alias Huddlz.Communities.{Group, ReleaseSpots}
 
   require Ash.Query
 
@@ -514,6 +514,18 @@ defmodule Huddlz.Communities.Huddl do
 
       change Huddlz.Communities.Huddl.Changes.ForcePrivateForPrivateGroups
       change Huddlz.Communities.Huddl.Changes.ClearUnusedLocationFields
+
+      change after_action(fn changeset, huddl, _context ->
+               ReleaseSpots.release_non_members(
+                 huddl,
+                 Huddlz.Audit.nested_opts(changeset, %{automatic?: true})
+               )
+
+               {:ok, huddl}
+             end) do
+        where [changing(:is_private), attribute_equals(:is_private, true)]
+      end
+
       change Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz
       change Huddlz.Communities.Huddl.Changes.DefaultLocationFromGroup
       change Huddlz.Communities.Huddl.Changes.EnforceCapacityFloor
@@ -1510,11 +1522,14 @@ defmodule Huddlz.Communities.Huddl do
       read_action :read_with_archived
     end
 
+    # Capacity counts every spot, including spots whose holder the viewer cannot see.
     count :rsvp_count, :attendees do
+      authorize? false
       filter expr(is_nil(waitlisted_at))
     end
 
     count :waitlist_count, :attendees do
+      authorize? false
       filter expr(not is_nil(waitlisted_at))
     end
 

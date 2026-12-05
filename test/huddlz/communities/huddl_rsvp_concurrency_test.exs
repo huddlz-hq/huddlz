@@ -253,6 +253,109 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     end
   end
 
+  describe "making a huddl members only" do
+    for spot <- [:rsvp, :waitlist] do
+      @spot spot
+
+      test "the privacy edit releases a #{@spot} that commits first" do
+        Sandbox.unboxed_run(Repo, fn ->
+          ctx = members_only_huddl(@spot, group: [is_public: true])
+          :ok = end_it(:leaving, ctx)
+
+          assert {:ok, %{is_private: true}} =
+                   commit_while_waiting(
+                     fn -> assert {:ok, _} = take_spot(@spot, ctx) end,
+                     fn ->
+                       Communities.update_huddl(ctx.huddl, %{is_private: true}, actor: ctx.owner)
+                     end
+                   )
+
+          assert_spot_gone(ctx)
+        end)
+      end
+    end
+
+    test "a leave can finish before a private source closes the other dates in place" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = series_with_spots(is_public: true)
+        source = Communities.update_huddl!(ctx.huddl, %{is_private: true}, actor: ctx.owner)
+
+        for date <- ctx.dates, do: Communities.rsvp_huddl!(date, actor: ctx.other_member)
+
+        assert {:ok, _huddl} =
+                 commit_while_waiting(
+                   fn ->
+                     Ash.get!(Communities.GroupMember, ctx.membership.id,
+                       lock: "FOR UPDATE",
+                       authorize?: false
+                     )
+                   end,
+                   fn -> edit_all(%{ctx | huddl: source}) end,
+                   fn -> assert :ok = end_it(:leaving, ctx) end
+                 )
+
+        for date <- ctx.dates do
+          assert Ash.get!(Communities.Huddl, date.id, actor: ctx.owner).is_private
+          assert [] = Communities.check_user_rsvp!(date.id, actor: ctx.member)
+
+          assert [%{waitlisted_at: nil}] =
+                   Communities.check_user_rsvp!(date.id, actor: ctx.other_member)
+        end
+      end)
+    end
+  end
+
+  describe "making a group private" do
+    test "a drop-in RSVP that commits first is released" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp, group: [is_public: true])
+        :ok = end_it(:leaving, ctx)
+
+        assert {:ok, %{is_public: false}} =
+                 commit_while_waiting(
+                   fn -> assert {:ok, _} = take_spot(:rsvp, ctx) end,
+                   fn -> make_group_private(ctx) end
+                 )
+
+        assert_spot_gone(ctx)
+      end)
+    end
+
+    test "a drop-in RSVP waiting for the edit is refused" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp, group: [is_public: true])
+        :ok = end_it(:leaving, ctx)
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn -> assert {:ok, %{is_public: false}} = make_group_private(ctx) end,
+                   fn -> take_spot(:rsvp, ctx) end
+                 )
+
+        assert Exception.message(error) =~ "no longer available"
+        assert_spot_gone(ctx)
+      end)
+    end
+
+    test "a member leaving during the edit releases their spot in either commit order" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for first <- [:leave, :edit] do
+          ctx = members_only_huddl(:rsvp, group: [is_public: true])
+          assert {:ok, _} = take_spot(:rsvp, ctx)
+          leave = fn -> assert :ok = end_it(:leaving, ctx) end
+          edit = fn -> assert {:ok, %{is_public: false}} = make_group_private(ctx) end
+
+          case first do
+            :leave -> commit_while_waiting(leave, edit)
+            :edit -> commit_while_waiting(edit, leave)
+          end
+
+          assert_membership_and_spot_gone(ctx)
+        end
+      end)
+    end
+  end
+
   describe "several huddlz held at once are taken in one order" do
     for ending <- [:leaving, :removal, :suspension, :account_deletion] do
       @ending ending
@@ -386,10 +489,6 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end)
     end
 
-    # A returning member: leaving for the first time writes the person's
-    # reminder for the group after the membership is deleted, and that write
-    # waits for the group's row while the deletion waits for the membership.
-    # That order is the leave's own and is the same on main.
     for ending <- [:leaving, :account_deletion] do
       @ending ending
 
@@ -409,6 +508,132 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
           end
         end)
       end
+    end
+  end
+
+  describe "group closure, departures and ownership" do
+    for action <- [:archive_group, :destroy_group] do
+      @group_action action
+
+      test "#{action} honors the owner's account closure" do
+        Sandbox.unboxed_run(Repo, fn ->
+          owner = generate(user(hashed_password: Bcrypt.hash_pwd_salt(@password)))
+          cleanup_on_exit([owner])
+          group = generate(group(actor: owner))
+
+          assert {:error, error} =
+                   commit_while_waiting(
+                     fn -> Accounts.AccountLifecycleLock.take(owner.id, :exclusive) end,
+                     fn -> apply(Communities, @group_action, [group, [actor: owner]]) end,
+                     fn -> Accounts.delete_account!(owner, @password, actor: owner) end
+                   )
+
+          assert Exception.message(error) =~ "Account unavailable"
+
+          assert %{archived_at: %DateTime{}} =
+                   Ash.get!(Communities.Group, group.id,
+                     action: :read_with_archived,
+                     authorize?: false
+                   )
+        end)
+      end
+    end
+
+    test "leaving honors the departing member's account closure" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp)
+        Communities.rsvp_huddl!(ctx.huddl, actor: ctx.member)
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn -> Accounts.AccountLifecycleLock.take(ctx.member.id, :exclusive) end,
+                   fn -> end_it(:leaving, ctx) end,
+                   fn -> assert :ok = end_it(:account_deletion, ctx) end
+                 )
+
+        assert Exception.message(error) =~ "Account unavailable"
+        assert_membership_and_spot_gone(ctx)
+      end)
+    end
+
+    test "a departure uses the roster role committed by the ownership transfer" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp)
+
+        # Observe the decision without allowing the probe to modify the roster.
+        departure =
+          ctx.membership
+          |> Ash.Changeset.for_destroy(:leave_group, %{}, actor: ctx.member)
+          |> Ash.Changeset.before_action(&Ash.Changeset.add_error(&1, "departure probe"))
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn ->
+                     Communities.transfer_group_ownership!(ctx.group, ctx.member.id,
+                       actor: ctx.owner
+                     )
+                   end,
+                   fn -> Ash.destroy(departure, authorize?: false) end
+                 )
+
+        assert Exception.message(error) =~ "owners cannot leave their own group"
+        current = Communities.get_group_member!(ctx.group.id, ctx.member.id, authorize?: false)
+        assert current.role == :owner
+        assert {:error, _} = Communities.leave_group(current, actor: ctx.member)
+        assert {:error, _} = Communities.leave_group(current, authorize?: false)
+      end)
+    end
+
+    test "a replacement invitation waits for a closing group before expiring the old offer" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = account_and_group()
+
+        offer =
+          Communities.invite_to_group!(ctx.group.id, ctx.person.id, :member, actor: ctx.owner)
+          |> Ash.Seed.update!(%{expires_at: DateTime.add(DateTime.utc_now(), -1, :day)})
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn -> Communities.GroupLock.take(ctx.group.id) end,
+                   fn -> add_to_group(:invitation_by_account, ctx) end,
+                   fn ->
+                     assert %{num_rows: 1} =
+                              Repo.query!(
+                                "SELECT id FROM group_invitations WHERE id = $1 FOR UPDATE NOWAIT",
+                                [Ecto.UUID.dump!(offer.id)]
+                              )
+
+                     :ok = Communities.destroy_group(ctx.group, actor: ctx.owner)
+                   end
+                 )
+
+        assert Exception.message(error) =~ "archived or unavailable"
+        assert [] = Communities.list_group_invitations!(ctx.group.id, authorize?: false)
+      end)
+    end
+
+    test "a first departure waits for permanent group deletion" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp)
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn -> Communities.GroupLock.take(ctx.group.id) end,
+                   fn -> end_it(:leaving, ctx) end,
+                   fn ->
+                     assert %{num_rows: 1} =
+                              Repo.query!(
+                                "SELECT id FROM group_members WHERE id = $1 FOR UPDATE NOWAIT",
+                                [Ecto.UUID.dump!(ctx.membership.id)]
+                              )
+
+                     :ok = Communities.destroy_group(ctx.group, actor: ctx.owner)
+                   end
+                 )
+
+        assert Exception.message(error) =~ "no longer available"
+        assert_membership_gone(ctx)
+      end)
     end
   end
 
@@ -838,6 +1063,9 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     assert [] = Communities.list_group_invitations!(ctx.group.id, actor: ctx.owner)
   end
 
+  defp make_group_private(ctx),
+    do: Ash.update(ctx.group, %{is_public: false}, action: :update_details, actor: ctx.owner)
+
   defp take_spot(:rsvp, ctx), do: Communities.rsvp_huddl(ctx.huddl, actor: ctx.member)
 
   defp take_spot(:waitlist, ctx),
@@ -863,13 +1091,14 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
   defp assert_ended(_ending, ctx), do: assert_membership_and_spot_gone(ctx)
 
   # A weekly series of members-only huddlz, the member going to every date.
-  defp series_with_spots do
+  defp series_with_spots(group_opts \\ [is_public: false]) do
     first = Date.add(Date.utc_today(), 3)
     repeat_until = Date.add(first, 22)
 
     ctx =
       Oban.Testing.with_testing_mode(:inline, fn ->
         members_only_huddl(:rsvp,
+          group: group_opts,
           huddl: [
             date: first,
             is_recurring: true,
