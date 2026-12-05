@@ -4,6 +4,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.HuddlCoverImage
+  alias Huddlz.Storage.HuddlCoverImages
 
   describe "create huddl image" do
     test "group owner can create a huddl image" do
@@ -518,7 +519,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             content_type: "image/jpeg",
             size_bytes: 1000,
             storage_path: path,
-            thumbnail_path: Huddlz.Storage.HuddlCoverImages.generate_thumbnail_path(path)
+            thumbnail_path: HuddlCoverImages.generate_thumbnail_path(path)
           },
           actor: owner
         )
@@ -555,7 +556,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             content_type: "image/jpeg",
             size_bytes: 1000,
             storage_path: path,
-            thumbnail_path: Huddlz.Storage.HuddlCoverImages.generate_thumbnail_path(path)
+            thumbnail_path: HuddlCoverImages.generate_thumbnail_path(path)
           },
           actor: owner
         )

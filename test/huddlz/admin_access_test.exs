@@ -9,6 +9,7 @@ defmodule Huddlz.AdminAccessTest do
   alias Huddlz.Communities.GroupLocation
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.HuddlCoverImage
+  alias Huddlz.Storage.HuddlCoverImages
 
   setup do
     admin = generate(user(role: :admin))
@@ -42,7 +43,7 @@ defmodule Huddlz.AdminAccessTest do
       content_type: "image/jpeg",
       size_bytes: 1000,
       storage_path: path,
-      thumbnail_path: Huddlz.Storage.HuddlCoverImages.generate_thumbnail_path(path)
+      thumbnail_path: HuddlCoverImages.generate_thumbnail_path(path)
     }
 
     group_image =
