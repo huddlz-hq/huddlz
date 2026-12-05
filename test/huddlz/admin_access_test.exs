@@ -9,6 +9,7 @@ defmodule Huddlz.AdminAccessTest do
   alias Huddlz.Communities.GroupLocation
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.HuddlCoverImage
+  alias Huddlz.Storage.HuddlCoverImages
 
   setup do
     admin = generate(user(role: :admin))
@@ -35,11 +36,14 @@ defmodule Huddlz.AdminAccessTest do
   end
 
   test "private media is hidden from nonmembers including administrators", ctx do
+    path = "/uploads/private-#{Ash.UUID.generate()}.jpg"
+
     attrs = %{
       filename: "private.jpg",
       content_type: "image/jpeg",
       size_bytes: 1000,
-      storage_path: "/uploads/private-#{Ash.UUID.generate()}.jpg"
+      storage_path: path,
+      thumbnail_path: HuddlCoverImages.generate_thumbnail_path(path)
     }
 
     group_image =

@@ -342,7 +342,7 @@ defmodule Huddlz.Communities.HuddlCoverImage do
     end
 
     attribute :thumbnail_path, :string do
-      allow_nil? true
+      allow_nil? false
       public? true
       description "Path to the resized thumbnail (1280x720) in storage"
     end

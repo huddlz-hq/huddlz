@@ -167,6 +167,74 @@ defmodule Huddlz.ImageUploadTest do
     assert Path.extname(copy.storage_path) == ".jpg"
   end
 
+  test "a cover without a thumbnail is refused before copying any files" do
+    Mox.deny(Huddlz.MockStorage, :copy, 3)
+
+    cover = %{
+      filename: "cover.jpg",
+      content_type: "image/jpeg",
+      size_bytes: 12,
+      storage_path: "/uploads/huddl_cover_images/source/cover.jpg"
+    }
+
+    for source <- [
+          cover,
+          Map.put(cover, :thumbnail_path, nil),
+          Map.put(cover, :thumbnail_path, "")
+        ] do
+      assert {:error, :missing_thumbnail} = HuddlCoverImages.duplicate(source, "copied-huddl")
+    end
+  end
+
+  test "duplicating a cover copies its thumbnail path, not the image record" do
+    test = self()
+
+    Mox.stub(Huddlz.MockStorage, :copy, fn source, path, type ->
+      send(test, {:copied, source, path, type})
+      {:ok, path}
+    end)
+
+    cover = %{
+      filename: "cover.jpg",
+      content_type: "image/jpeg",
+      size_bytes: 12,
+      storage_path: "/uploads/huddl_cover_images/source/cover.jpg",
+      thumbnail_path: "/uploads/huddl_cover_images/source/cover_thumb.jpg"
+    }
+
+    assert {:ok, copy} = HuddlCoverImages.duplicate(cover, "copied-huddl")
+    thumbnail_path = HuddlCoverImages.generate_thumbnail_path(copy.storage_path)
+    assert copy.thumbnail_path == thumbnail_path
+
+    assert_received {:copied, "/uploads/huddl_cover_images/source/cover.jpg", storage_path,
+                     "image/jpeg"}
+
+    assert storage_path == copy.storage_path
+
+    assert_received {:copied, "/uploads/huddl_cover_images/source/cover_thumb.jpg",
+                     ^thumbnail_path, "image/jpeg"}
+  end
+
+  test "a missing thumbnail file fails the copy and cleans up the destination" do
+    id = Ecto.UUID.generate()
+    directory = "/uploads/huddl_cover_images/#{id}"
+    source = directory <> "/source/cover.jpg"
+    on_exit(fn -> File.rm_rf!(Path.join("priv/static", directory)) end)
+    assert {:ok, ^source} = Storage.put("test/fixtures/test_image.jpg", source, "image/jpeg")
+
+    cover = %{
+      filename: "cover.jpg",
+      content_type: "image/jpeg",
+      size_bytes: 12,
+      storage_path: source,
+      thumbnail_path: HuddlCoverImages.generate_thumbnail_path(source)
+    }
+
+    assert {:error, :enoent} = HuddlCoverImages.duplicate(cover, "#{id}/copy")
+    assert File.ls!(Path.join("priv/static", directory <> "/copy")) == []
+    assert Storage.exists?(source)
+  end
+
   @tag :tmp_dir
   test "pictures libvips can read but the app does not accept are refused unstored", %{
     tmp_dir: tmp_dir

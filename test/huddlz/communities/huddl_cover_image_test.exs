@@ -4,6 +4,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.HuddlCoverImage
+  alias Huddlz.Storage.HuddlCoverImages
 
   describe "create huddl image" do
     test "group owner can create a huddl image" do
@@ -25,6 +26,30 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
       assert huddl_cover_image.content_type == "image/jpeg"
       assert huddl_cover_image.size_bytes == 50_000
       assert huddl_cover_image.huddl_id == huddl.id
+    end
+
+    test "a cover requires a thumbnail path" do
+      owner = generate(user())
+      group = generate(group(owner_id: owner.id, actor: owner))
+
+      huddl = generate(past_huddl(group_id: group.id, creator_id: owner.id))
+
+      attrs = %{
+        filename: "cover.jpg",
+        content_type: "image/jpeg",
+        size_bytes: 1000,
+        storage_path: "/uploads/huddl_cover_images/pending/cover.jpg"
+      }
+
+      for result <- [
+            Communities.create_pending_huddl_cover_image(group.id, attrs, actor: owner),
+            Communities.create_huddl_cover_image(Map.put(attrs, :huddl_id, huddl.id),
+              actor: owner
+            )
+          ] do
+        assert {:error, %Ash.Error.Invalid{errors: errors}} = result
+        assert Enum.any?(errors, &match?(%Ash.Error.Changes.Required{field: :thumbnail_path}, &1))
+      end
     end
 
     test "an organizer can add a cover and loses access to that cover after demotion" do
@@ -53,6 +78,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
         content_type: "image/jpeg",
         size_bytes: 1000,
         storage_path: "/uploads/huddl_cover_images/#{huddl.id}/organizer.jpg",
+        thumbnail_path: "/uploads/huddl_cover_images/#{huddl.id}/organizer_thumb.jpg",
         huddl_id: huddl.id
       }
 
@@ -81,6 +107,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
         content_type: "image/jpeg",
         size_bytes: 1000,
         storage_path: "/uploads/huddl_cover_images/#{huddl.id}/cover.jpg",
+        thumbnail_path: "/uploads/huddl_cover_images/#{huddl.id}/cover_thumb.jpg",
         huddl_id: huddl.id
       }
 
@@ -101,6 +128,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
         content_type: "image/jpeg",
         size_bytes: 1000,
         storage_path: "/uploads/huddl_cover_images/#{huddl.id}/member.jpg",
+        thumbnail_path: "/uploads/huddl_cover_images/#{huddl.id}/member_thumb.jpg",
         huddl_id: huddl.id
       }
 
@@ -120,6 +148,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
         content_type: "image/jpeg",
         size_bytes: 50_000,
         storage_path: "/uploads/huddl_cover_images/#{huddl.id}/admin-banner.jpg",
+        thumbnail_path: "/uploads/huddl_cover_images/#{huddl.id}/admin-banner_thumb.jpg",
         huddl_id: huddl.id
       }
 
@@ -142,6 +171,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             content_type: "image/jpeg",
             size_bytes: 1000,
             storage_path: "/uploads/huddl_cover_images/#{huddl.id}/first.jpg",
+            thumbnail_path: "/uploads/huddl_cover_images/#{huddl.id}/first_thumb.jpg",
             huddl_id: huddl.id
           },
           actor: owner
@@ -155,6 +185,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             content_type: "image/jpeg",
             size_bytes: 2000,
             storage_path: "/uploads/huddl_cover_images/#{huddl.id}/second.jpg",
+            thumbnail_path: "/uploads/huddl_cover_images/#{huddl.id}/second_thumb.jpg",
             huddl_id: huddl.id
           },
           actor: owner
@@ -188,6 +219,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             content_type: "image/jpeg",
             size_bytes: 1000,
             storage_path: "/uploads/huddl_cover_images/#{huddl.id}/to-soft-delete.jpg",
+            thumbnail_path: "/uploads/huddl_cover_images/#{huddl.id}/to-soft-delete_thumb.jpg",
             huddl_id: huddl.id
           },
           actor: owner
@@ -212,6 +244,7 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             content_type: "image/jpeg",
             size_bytes: 1000,
             storage_path: "/uploads/huddl_cover_images/#{huddl.id}/oban-test.jpg",
+            thumbnail_path: "/uploads/huddl_cover_images/#{huddl.id}/oban-test_thumb.jpg",
             huddl_id: huddl.id
           },
           actor: owner
@@ -365,7 +398,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
         filename: "blocked.jpg",
         content_type: "image/jpeg",
         size_bytes: 1000,
-        storage_path: "/uploads/huddl_cover_images/pending/blocked.jpg"
+        storage_path: "/uploads/huddl_cover_images/pending/blocked.jpg",
+        thumbnail_path: "/uploads/huddl_cover_images/pending/blocked_thumb.jpg"
       }
 
       assert_raise Ash.Error.Forbidden, fn ->
@@ -384,7 +418,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             filename: "no-huddl.jpg",
             content_type: "image/jpeg",
             size_bytes: 1000,
-            storage_path: "/uploads/huddl_cover_images/pending/no-huddl.jpg"
+            storage_path: "/uploads/huddl_cover_images/pending/no-huddl.jpg",
+            thumbnail_path: "/uploads/huddl_cover_images/pending/no-huddl_thumb.jpg"
           },
           actor: owner
         )
@@ -406,7 +441,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             filename: "to-assign.jpg",
             content_type: "image/jpeg",
             size_bytes: 1000,
-            storage_path: "/uploads/huddl_cover_images/pending/to-assign.jpg"
+            storage_path: "/uploads/huddl_cover_images/pending/to-assign.jpg",
+            thumbnail_path: "/uploads/huddl_cover_images/pending/to-assign_thumb.jpg"
           },
           actor: owner
         )
@@ -433,7 +469,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             filename: "blocked.jpg",
             content_type: "image/jpeg",
             size_bytes: 1000,
-            storage_path: "/uploads/huddl_cover_images/pending/blocked.jpg"
+            storage_path: "/uploads/huddl_cover_images/pending/blocked.jpg",
+            thumbnail_path: "/uploads/huddl_cover_images/pending/blocked_thumb.jpg"
           },
           actor: member
         )
@@ -456,7 +493,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             filename: "double.jpg",
             content_type: "image/jpeg",
             size_bytes: 1000,
-            storage_path: "/uploads/huddl_cover_images/pending/double.jpg"
+            storage_path: "/uploads/huddl_cover_images/pending/double.jpg",
+            thumbnail_path: "/uploads/huddl_cover_images/pending/double_thumb.jpg"
           },
           actor: owner
         )
@@ -478,6 +516,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
       owner = generate(user(role: :user))
       group = generate(group(owner_id: owner.id, actor: owner))
 
+      path = "/uploads/huddl_cover_images/pending/orphaned-#{System.unique_integer()}.jpg"
+
       {:ok, pending_image} =
         Communities.create_pending_huddl_cover_image(
           group.id,
@@ -485,8 +525,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             filename: "orphaned.jpg",
             content_type: "image/jpeg",
             size_bytes: 1000,
-            storage_path:
-              "/uploads/huddl_cover_images/pending/orphaned-#{System.unique_integer()}.jpg"
+            storage_path: path,
+            thumbnail_path: HuddlCoverImages.generate_thumbnail_path(path)
           },
           actor: owner
         )
@@ -513,6 +553,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
       owner = generate(user(role: :user))
       group = generate(group(owner_id: owner.id, actor: owner))
 
+      path = "/uploads/huddl_cover_images/pending/recent-#{System.unique_integer()}.jpg"
+
       {:ok, pending_image} =
         Communities.create_pending_huddl_cover_image(
           group.id,
@@ -520,8 +562,8 @@ defmodule Huddlz.Communities.HuddlCoverImageTest do
             filename: "recent.jpg",
             content_type: "image/jpeg",
             size_bytes: 1000,
-            storage_path:
-              "/uploads/huddl_cover_images/pending/recent-#{System.unique_integer()}.jpg"
+            storage_path: path,
+            thumbnail_path: HuddlCoverImages.generate_thumbnail_path(path)
           },
           actor: owner
         )
