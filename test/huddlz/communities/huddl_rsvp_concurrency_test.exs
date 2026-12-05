@@ -305,6 +305,57 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     end
   end
 
+  describe "making a group private" do
+    test "a drop-in RSVP that commits first is released" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp, group: [is_public: true])
+        :ok = end_it(:leaving, ctx)
+
+        assert {:ok, %{is_public: false}} =
+                 commit_while_waiting(
+                   fn -> assert {:ok, _} = take_spot(:rsvp, ctx) end,
+                   fn -> make_group_private(ctx) end
+                 )
+
+        assert_spot_gone(ctx)
+      end)
+    end
+
+    test "a drop-in RSVP waiting for the edit is refused" do
+      Sandbox.unboxed_run(Repo, fn ->
+        ctx = members_only_huddl(:rsvp, group: [is_public: true])
+        :ok = end_it(:leaving, ctx)
+
+        assert {:error, error} =
+                 commit_while_waiting(
+                   fn -> assert {:ok, %{is_public: false}} = make_group_private(ctx) end,
+                   fn -> take_spot(:rsvp, ctx) end
+                 )
+
+        assert Exception.message(error) =~ "no longer available"
+        assert_spot_gone(ctx)
+      end)
+    end
+
+    test "a member leaving during the edit releases their spot in either commit order" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for first <- [:leave, :edit] do
+          ctx = members_only_huddl(:rsvp, group: [is_public: true])
+          assert {:ok, _} = take_spot(:rsvp, ctx)
+          leave = fn -> assert :ok = end_it(:leaving, ctx) end
+          edit = fn -> assert {:ok, %{is_public: false}} = make_group_private(ctx) end
+
+          case first do
+            :leave -> commit_while_waiting(leave, edit)
+            :edit -> commit_while_waiting(edit, leave)
+          end
+
+          assert_membership_and_spot_gone(ctx)
+        end
+      end)
+    end
+  end
+
   describe "several huddlz held at once are taken in one order" do
     for ending <- [:leaving, :removal, :suspension, :account_deletion] do
       @ending ending
@@ -1011,6 +1062,9 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
 
     assert [] = Communities.list_group_invitations!(ctx.group.id, actor: ctx.owner)
   end
+
+  defp make_group_private(ctx),
+    do: Ash.update(ctx.group, %{is_public: false}, action: :update_details, actor: ctx.owner)
 
   defp take_spot(:rsvp, ctx), do: Communities.rsvp_huddl(ctx.huddl, actor: ctx.member)
 

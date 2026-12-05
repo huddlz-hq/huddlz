@@ -80,6 +80,65 @@ defmodule SeriesMembershipSteps do
     context
   end
 
+  step "the owner makes the series' group private through {string}", %{args: [api]} = context do
+    [first | _] = context.series_before.huddlz
+    id = first.group_id
+    conn = authenticated_conn(context.conn, context.series_owner)
+
+    case api do
+      "JSON:API" ->
+        response =
+          conn
+          |> json_api_headers()
+          |> dispatch(HuddlzWeb.Endpoint, :patch, "/api/json/groups/#{id}", %{
+            "data" => %{"type" => "group", "id" => id, "attributes" => %{"is_public" => false}}
+          })
+
+        assert %{"data" => %{"attributes" => %{"is_public" => false}}} =
+                 json_response(response, 200)
+
+      "GraphQL" ->
+        response =
+          gql_post(conn, """
+          mutation {
+            updateGroup(id: "#{id}", input: {isPublic: false}) {
+              result { isPublic }
+              errors { message }
+            }
+          }
+          """)
+
+        assert %{
+                 "data" => %{
+                   "updateGroup" => %{"result" => %{"isPublic" => false}, "errors" => []}
+                 }
+               } =
+                 json_response(response, 200)
+    end
+
+    context
+  end
+
+  step "the drop-in has no spots on any of the original dates", context do
+    for date <- context.series_before.huddlz do
+      assert [] == Communities.check_user_rsvp!(date.id, actor: context.series_attendee)
+      assert Ash.get!(Huddl, date.id, actor: context.series_owner).starts_at == date.starts_at
+    end
+
+    context
+  end
+
+  step "the drop-in receives no email about the released spots", context do
+    Oban.drain_queue(queue: :notifications)
+    address = to_string(context.series_attendee.email)
+
+    refute Enum.any?(flush_emails(), fn email ->
+             Enum.any?(email.to, &(elem(&1, 1) == address))
+           end)
+
+    context
+  end
+
   step "I organize a different group with a huddl of my own", context do
     me = generate(user())
     my_group = generate(group(actor: me, owner_id: me.id, is_public: true))
