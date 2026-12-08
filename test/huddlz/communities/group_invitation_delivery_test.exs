@@ -85,6 +85,8 @@ defmodule Huddlz.Communities.GroupInvitationDeliveryTest do
     test "while writing to the inbox is retried until the account is told", context do
       open_link_before_confirming(context.invitation, context.recipient)
 
+      pass_through(:create)
+
       expect(DataLayer, :create, fn Notification, _changeset ->
         {:error, DBConnection.ConnectionError.exception("inbox temporarily unavailable")}
       end)
@@ -205,8 +207,18 @@ defmodule Huddlz.Communities.GroupInvitationDeliveryTest do
   end
 
   defp fail_binding(%{id: id}) do
+    pass_through(:update)
+
     expect(DataLayer, :update, fn GroupInvitation, %{data: %{id: ^id}} ->
       {:error, DBConnection.ConnectionError.exception("invitation temporarily unavailable")}
+    end)
+  end
+
+  # Once an expectation is used up, Mimic raises on further calls unless a
+  # stub is in place. This stub lets the retry reach the database.
+  defp pass_through(function) do
+    stub(DataLayer, function, fn resource, changeset ->
+      call_original(DataLayer, function, [resource, changeset])
     end)
   end
 end
