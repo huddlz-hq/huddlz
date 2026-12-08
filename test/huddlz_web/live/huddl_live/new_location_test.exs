@@ -106,7 +106,7 @@ defmodule HuddlzWeb.HuddlLive.NewLocationTest do
       |> render_submit()
 
       # Should patch back to the huddl form (not redirect)
-      assert_patch(view, ~p"/groups/#{group.slug}/huddlz/new")
+      assert_patch_after_save(view, ~p"/groups/#{group.slug}/huddlz/new")
 
       # Verify the location was actually created
       {:ok, locations} =
@@ -230,7 +230,7 @@ defmodule HuddlzWeb.HuddlLive.NewLocationTest do
 
       view |> element("#new-location-form") |> render_submit()
 
-      assert_patch(view, copy_path)
+      assert_patch_after_save(view, copy_path)
       assert has_element?(view, "h2", "Copied from “Hands-on with Ash”")
       assert has_element?(view, "[data-testid='saved-location-display']", "Convention Center")
     end
@@ -396,5 +396,13 @@ defmodule HuddlzWeb.HuddlLive.NewLocationTest do
         "form" => %{"title" => "Round two", "event_type" => "in_person"}
       })
     end
+  end
+
+  # The address modal tells the page about a saved address with a message, so
+  # the page patches after render_submit returns. Rendering waits for the page
+  # to handle that message, which puts the patch in the mailbox.
+  defp assert_patch_after_save(view, path) do
+    render(view)
+    assert_patch(view, path)
   end
 end

@@ -135,7 +135,7 @@ defmodule Huddlz.MixProject do
       {:image, "~> 0.62"},
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
-      {:gettext, "~> 1.0.2"},
+      {:gettext, "~> 1.1.0"},
       {:tzdata, "~> 1.1"},
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.3"},

@@ -356,6 +356,10 @@ defmodule HuddlzWeb.GroupLive.LocationsTest do
       |> element("#new-location-form")
       |> render_submit()
 
+      # The modal tells the page about the saved address with a message, so the
+      # page patches after render_submit returns. Rendering waits for it.
+      render(view)
+
       # Should patch back to locations index (not a redirect)
       assert_patch(view, ~p"/groups/#{group.slug}/locations")
 
