@@ -141,7 +141,7 @@ defmodule Huddlz.MixProject do
       {:dns_cluster, "~> 0.3"},
       {:bandit, "~> 1.5"},
       {:corsica, "~> 2.1"},
-      {:cucumber, "~> 1.2", only: [:dev, :test]},
+      {:cucumber, "~> 1.3", only: [:dev, :test]},
       {:mimic, "~> 1.12", only: :test},
       {:mox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
