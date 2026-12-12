@@ -1,6 +1,8 @@
 defmodule BrowserHooks do
   use Cucumber.Hooks
 
+  require Playwright.Test
+
   before_scenario context do
     # Serial suite: HTTP and LiveView processes share these Mox stubs.
     Mox.set_mox_global()
@@ -31,6 +33,11 @@ defmodule BrowserHooks do
       |> answer_external_requests_locally()
 
     Map.put(context, :session, session)
+  end
+
+  # Each Gherkin step is a step in the trace, with its actions inside.
+  around_step %{step: step}, run do
+    Playwright.Test.step("#{step.keyword} #{step.text}", run)
   end
 
   @inter_url "https://fonts.gstatic.com/s/inter/v20/inter-latin.woff2"
