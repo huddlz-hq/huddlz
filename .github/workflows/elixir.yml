@@ -213,11 +213,6 @@ jobs:
       with:
         otp-version: '29.1.3'
         elixir-version: '1.20.5'
-    - uses: actions/setup-node@v7.2.0
-      with:
-        node-version: '26'
-        cache: npm
-        cache-dependency-path: assets/package-lock.json
     # The compiled build restores only on an exact mix.lock match; see the
     # test job's build cache.
     - name: Cache browser job dependencies
@@ -238,12 +233,13 @@ jobs:
       run: |
         mix deps.get
         mix assets.setup
-        npm ci --prefix assets
+    # The driver and its browser revision come from the playwright_ex
+    # version in mix.lock.
     - name: Cache Playwright Chromium
       uses: actions/cache@v6.1.0
       with:
         path: _build/browser/browsers
-        key: ${{ runner.os }}-${{ runner.arch }}-chromium-shell-${{ hashFiles('assets/package-lock.json') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-chromium-shell-${{ hashFiles('mix.lock') }}
     - name: Install Chromium and system dependencies
       timeout-minutes: 5
       env:
@@ -253,7 +249,7 @@ jobs:
       # wanted; when that mirror's index is inconsistent the whole step fails.
       run: |
         sudo grep -rl "dl.google.com" /etc/apt/sources.list.d | xargs -r sudo rm -f
-        assets/node_modules/.bin/playwright install --with-deps chromium --only-shell
+        mix playwright.install --with-deps chromium --only-shell
     - name: Run browser scenarios
       timeout-minutes: 5
       run: mix test.browser
@@ -264,7 +260,7 @@ jobs:
         name: browser-failure-diagnostics
         path: |
           _build/browser/screenshots
-          _build/browser/traces
+          _build/browser/test-results
         if-no-files-found: ignore
         retention-days: 7
 
