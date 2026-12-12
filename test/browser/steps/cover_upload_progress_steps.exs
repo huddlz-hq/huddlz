@@ -70,8 +70,9 @@ defmodule BrowserCoverUploadSteps do
         Math.abs(name.getBoundingClientRect().top - before.name[0]) < 1;
     })()
     """)
-    # Typing while the cover is prepared must work.
-    |> fill(by_label("Group name", exact: true), "Typed while uploading")
+    # Typing while the cover is prepared must work. Leave the field, so the
+    # last step sees what the server kept rather than what the focused input holds.
+    |> fill_and_blur(by_label("Group name", exact: true), "Typed while uploading")
     |> assert_has(by_css("#group-cover-upload[data-state=uploading]"))
 
     :ok
