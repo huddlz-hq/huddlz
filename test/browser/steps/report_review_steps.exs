@@ -36,10 +36,10 @@ defmodule BrowserReportReviewSteps do
   step "I handle and reopen the report", %{session: session} do
     session
     |> click(review())
-    |> click(by_role(review_card(), :button, name: "Mark handled"))
-    |> click(by_role(:link, name: "Handled"))
+    |> click(by_role(review_card(), :button, "Mark handled"))
+    |> click(by_role(:link, "Handled"))
     |> click(review())
-    |> click(by_role(:button, name: "Reopen"))
+    |> click(by_role(:button, "Reopen"))
 
     :ok
   end
@@ -47,8 +47,8 @@ defmodule BrowserReportReviewSteps do
   step "the reopened report is ready for review", %{session: session} do
     session
     |> assert_has(review_card() |> filter(has_text: "Repeated advertisements"))
-    |> assert_has(by_role(review_card(), :button, name: "Mark handled"))
-    |> assert(count(by_role(:button, name: "Suspend account"), 0))
+    |> assert_has(by_role(review_card(), :button, "Mark handled"))
+    |> assert(count(by_role(:button, "Suspend account"), 0))
     |> assert(page_url(&(not Map.has_key?(URI.decode_query(&1.query || ""), "account_id"))))
 
     :ok
@@ -58,7 +58,7 @@ defmodule BrowserReportReviewSteps do
     session
     |> visit("/admin/users?scope=suspended")
     |> click(review())
-    |> assert_has(by_role(review_card(), :link, name: "1 open report"))
+    |> assert_has(by_role(review_card(), :link, "1 open report"))
 
     :ok
   end
@@ -69,7 +69,7 @@ defmodule BrowserReportReviewSteps do
     :ok
   end
 
-  defp review, do: by_role(:button, name: "Review", exact: true)
+  defp review, do: by_role(:button, "Review", exact: true)
   defp review_card, do: by_css(".review-card")
 
   defp screenshot(session, name),

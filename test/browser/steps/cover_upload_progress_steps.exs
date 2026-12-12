@@ -46,7 +46,7 @@ defmodule BrowserCoverUploadSteps do
     session
     |> set_input_files(by_label("Cover image", exact: true), "test/fixtures/test_image.jpg")
     |> assert_has(by_css("#group-cover-upload-crop[open]"))
-    |> click(by_role(:button, name: "Use photo"))
+    |> click(by_role(:button, "Use photo"))
 
     :ok
   end

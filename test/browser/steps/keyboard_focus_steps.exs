@@ -109,7 +109,7 @@ defmodule BrowserKeyboardFocusSteps do
 
   step "I clear the group location and save", %{session: session} do
     session
-    |> click(by_role(by_css("#group-location"), :button, name: "Clear"))
+    |> click(by_role(by_css("#group-location"), :button, "Clear"))
     |> assert_has(by_css("#group-location-input"))
     |> press(by_css("#edit-group-form button[type=submit]"), "Enter")
 
@@ -126,7 +126,7 @@ defmodule BrowserKeyboardFocusSteps do
 
   step "I try to record turnout without a count", %{session: session} do
     session
-    |> click(by_role(by_css("#turnout-nudge"), :button, name: "Add turnout"))
+    |> click(by_role(by_css("#turnout-nudge"), :button, "Add turnout"))
     |> press(by_css("#turnout-form-nudge button[type=submit]"), "Enter")
 
     :ok
@@ -216,7 +216,7 @@ defmodule BrowserKeyboardFocusSteps do
     generate(group_location(group_id: group.id, actor: owner))
 
     signed_in_form(context, owner, "/groups/#{group.slug}/locations", nil)
-    click(context.session, by_role(:button, name: "Edit", exact: true))
+    click(context.session, by_role(:button, "Edit", exact: true))
     %{focus_form: "#location-rename-form"}
   end
 

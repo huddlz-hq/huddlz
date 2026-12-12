@@ -69,7 +69,7 @@ defmodule BrowserPhotoSteps do
   step "I choose two photos using the keyboard upload control", %{session: session} do
     session
     |> press(by_css("#huddl-hero-group"), "Tab")
-    |> assert(focused(by_role(:button, name: "Browse photos")))
+    |> assert(focused(by_role(:button, "Browse photos")))
 
     # Enter on the control opens the browser's file chooser.
     chooser = wait_for(session, Event.file_chooser())
@@ -86,8 +86,8 @@ defmodule BrowserPhotoSteps do
   step "the upload queue names each photo and its remove control", %{session: session} do
     session
     |> assert_has(by_css(".photo-upload-entry") |> filter(has_text: "test_image.jpg"))
-    |> assert_has(by_role(:button, name: "Remove test_image.jpg", exact: true))
-    |> assert_has(by_role(:button, name: "Remove icon-512.png", exact: true))
+    |> assert_has(by_role(:button, "Remove test_image.jpg", exact: true))
+    |> assert_has(by_role(:button, "Remove icon-512.png", exact: true))
 
     :ok
   end
@@ -106,17 +106,17 @@ defmodule BrowserPhotoSteps do
     lightbox = by_css("#photo-lightbox")
 
     session
-    |> assert(focused(by_role(lightbox, :button, name: "Previous photo")))
+    |> assert(focused(by_role(lightbox, :button, "Previous photo")))
     |> Keyboard.press("Tab")
-    |> assert(focused(by_role(lightbox, :button, name: "Next photo")))
+    |> assert(focused(by_role(lightbox, :button, "Next photo")))
     |> Keyboard.press("Tab")
-    |> assert(focused(by_role(lightbox, :button, name: "Close", exact: true)))
+    |> assert(focused(by_role(lightbox, :button, "Close", exact: true)))
     |> Keyboard.press("Tab")
-    |> assert(focused(by_role(lightbox, :button, name: "close", exact: true)))
+    |> assert(focused(by_role(lightbox, :button, "close", exact: true)))
     |> Keyboard.press("Tab")
-    |> assert(focused(by_role(lightbox, :button, name: "Previous photo")))
+    |> assert(focused(by_role(lightbox, :button, "Previous photo")))
     |> Keyboard.press("Shift+Tab")
-    |> assert(focused(by_role(lightbox, :button, name: "close", exact: true)))
+    |> assert(focused(by_role(lightbox, :button, "close", exact: true)))
 
     :ok
   end
@@ -166,9 +166,9 @@ defmodule BrowserPhotoSteps do
 
   step "Tab and Shift+Tab stay inside the photo deletion dialog", %{session: session} do
     modal = by_css("#delete-photo-modal")
-    keep = by_role(modal, :button, name: "Keep photo")
-    delete = by_role(modal, :button, name: "Delete photo")
-    close = by_role(modal, :button, name: "close", exact: true)
+    keep = by_role(modal, :button, "Keep photo")
+    delete = by_role(modal, :button, "Delete photo")
+    close = by_role(modal, :button, "close", exact: true)
 
     session
     |> assert(focused(keep))
@@ -201,10 +201,10 @@ defmodule BrowserPhotoSteps do
   end
 
   defp photo_input, do: by_label("Photos", exact: true)
-  defp upload_button, do: by_role(:button, name: "Upload photos")
+  defp upload_button, do: by_role(:button, "Upload photos")
   defp tiles, do: by_css(".photo-tile")
   defp upload_error(text), do: by_css(".upload-error") |> filter(has_text: text)
 
   defp first_tile_button(name),
-    do: by_role(tiles() |> first(), :button, name: name, exact: true)
+    do: by_role(tiles() |> first(), :button, name, exact: true)
 end

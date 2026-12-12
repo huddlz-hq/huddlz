@@ -23,7 +23,7 @@ defmodule BrowserMemberMenuSteps do
     session
     |> sign_in(owner)
     |> visit("/organize/#{group.slug}/members")
-    |> assert_has(by_role(:heading, level: 1, name: "Members"))
+    |> assert_has(by_role(:heading, "Members", level: 1))
 
     %{owner: owner, member: member, group: group}
   end
@@ -62,8 +62,8 @@ defmodule BrowserMemberMenuSteps do
     :ok
   end
 
-  defp trigger(name), do: by_role(:button, name: "Manage #{name}", exact: true)
-  defp menu(name), do: by_role(:menu, name: "Manage #{name}", exact: true)
+  defp trigger(name), do: by_role(:button, "Manage #{name}", exact: true)
+  defp menu(name), do: by_role(:menu, "Manage #{name}", exact: true)
 
   # Tab from the trigger into the menu, one item at a time, until the wanted
   # one has focus.

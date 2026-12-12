@@ -44,7 +44,7 @@ defmodule BrowserAppearanceMenuSteps do
     :ok
   end
 
-  defp trigger, do: by_role(:button, name: ~r/^Appearance: /)
+  defp trigger, do: by_role(:button, ~r/^Appearance: /)
   defp open_menu, do: by_css("#theme-menu:popover-open")
 
   # Tab from the trigger into the menu, one option at a time, until the

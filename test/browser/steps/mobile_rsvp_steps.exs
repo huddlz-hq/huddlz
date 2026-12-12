@@ -71,14 +71,14 @@ defmodule BrowserMobileRsvpSteps do
   end
 
   step "I RSVP from the dock", %{session: session} do
-    click(session, by_role(dock(), :button, name: "RSVP to this huddl"))
+    click(session, by_role(dock(), :button, "RSVP to this huddl"))
     :ok
   end
 
   step "the dock shows I am attending and offers to cancel", %{session: session} do
     session
     |> assert_has(by_css(dock(), ".rsvp-banner.cyan") |> filter(has_text: "You're attending"))
-    |> assert_has(by_role(dock(), :button, name: "Cancel RSVP"))
+    |> assert_has(by_role(dock(), :button, "Cancel RSVP"))
     |> assert_browser("""
     (() => {
       const dock = document.querySelector('.rsvp-state[data-dock]').getBoundingClientRect();

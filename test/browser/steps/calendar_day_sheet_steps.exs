@@ -86,7 +86,7 @@ defmodule BrowserCalendarDaySheetSteps do
   step "I open {string} from the sheet and go back", %{args: [title], session: session} do
     session
     |> click(entry(title))
-    |> assert_has(by_role(:heading, level: 1, name: title))
+    |> assert_has(by_role(:heading, title, level: 1))
     |> Fluffy.Playwright.go_back()
 
     :ok
@@ -108,7 +108,7 @@ defmodule BrowserCalendarDaySheetSteps do
   end
 
   defp day_panel, do: by_css("#calendar-day-panel")
-  defp entry(title), do: by_role(day_panel(), :link, name: title)
+  defp entry(title), do: by_role(day_panel(), :link, title)
 
   defp day_of_next_month(day) do
     today = eastern_today()

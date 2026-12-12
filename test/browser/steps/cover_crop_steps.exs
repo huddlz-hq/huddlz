@@ -101,8 +101,8 @@ defmodule BrowserCoverCropSteps do
       return Math.abs(pic.bottom - win.bottom) < 1;
     })()
     """)
-    |> assert_has(by_role(:button, name: "Reset"))
-    |> click(by_role(:button, name: "Use photo"))
+    |> assert_has(by_role(:button, "Reset"))
+    |> click(by_role(:button, "Use photo"))
 
     :ok
   end

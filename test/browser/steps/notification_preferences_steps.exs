@@ -13,7 +13,7 @@ defmodule BrowserNotificationPreferencesSteps do
     session
     |> sign_in(member)
     |> visit("/profile/notifications")
-    |> assert_has(by_role(:heading, level: 1, name: "Notifications"))
+    |> assert_has(by_role(:heading, "Notifications", level: 1))
 
     %{member: member}
   end
@@ -36,7 +36,7 @@ defmodule BrowserNotificationPreferencesSteps do
   end
 
   step "{string} is shown as on", %{args: [label], session: session} do
-    switch = by_role(:switch, name: label, exact: true)
+    switch = by_role(:switch, label, exact: true)
 
     session
     |> assert(checked(switch))

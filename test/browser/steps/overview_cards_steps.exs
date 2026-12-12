@@ -50,9 +50,9 @@ defmodule BrowserOverviewCardsSteps do
 
   step "I record turnout from the overview reminder", %{session: session} do
     session
-    |> click(by_role(by_css("#turnout-nudge"), :button, name: "Add turnout"))
+    |> click(by_role(by_css("#turnout-nudge"), :button, "Add turnout"))
     |> fill(by_label("People in the room", exact: true), 6)
-    |> click(by_role(:button, name: "Save turnout"))
+    |> click(by_role(:button, "Save turnout"))
     |> assert_has(by_css("#flash-info") |> filter(has_text: "Turnout saved"))
 
     :ok

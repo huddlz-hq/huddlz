@@ -25,8 +25,8 @@ defmodule BrowserSocialScheduleSteps do
 
   step "I ask to remove the place and cancel", %{session: session} do
     session
-    |> click(by_role(:button, name: "Remove", exact: true))
-    |> click(by_role(:button, name: "Cancel", exact: true))
+    |> click(by_role(:button, "Remove", exact: true))
+    |> click(by_role(:button, "Cancel", exact: true))
 
     :ok
   end
@@ -42,8 +42,8 @@ defmodule BrowserSocialScheduleSteps do
 
   step "I ask to remove the place again and confirm", %{session: session} do
     session
-    |> click(by_role(:button, name: "Remove", exact: true))
-    |> click(by_role(:button, name: "Remove connection", exact: true))
+    |> click(by_role(:button, "Remove", exact: true))
+    |> click(by_role(:button, "Remove connection", exact: true))
 
     :ok
   end
@@ -76,7 +76,7 @@ defmodule BrowserSocialScheduleSteps do
   step "I enter an opening line and finish immediately", %{session: session} do
     session
     |> fill(opening_line(), "See you tonight!")
-    |> click(by_role(:button, name: "Done", exact: true))
+    |> click(by_role(:button, "Done", exact: true))
     |> assert(count(by_role(by_css("#schedule-sheet"), :dialog), 0))
 
     :ok
@@ -89,7 +89,7 @@ defmodule BrowserSocialScheduleSteps do
     |> assert_has(preview() |> filter(has_text: "See you tonight!"))
     |> assert(css(sheet(), "opacity", "1"))
     |> press(opening_line(), "Tab")
-    |> assert(focused(by_role(:button, name: "Remove", exact: true)))
+    |> assert(focused(by_role(:button, "Remove", exact: true)))
     |> assert_browser("""
     Array.from(document.querySelectorAll('#schedule-form button, #schedule-form a')).every(control => {
       const bounds = control.getBoundingClientRect();
@@ -115,11 +115,11 @@ defmodule BrowserSocialScheduleSteps do
 
   step "I finish its schedule and open Members", %{session: session} do
     session
-    |> click(by_role(:button, name: "Start posting", exact: true))
+    |> click(by_role(:button, "Start posting", exact: true))
     |> assert_browser("location.search === ''")
     |> assert(count(schedule_dialog(), 0))
-    |> click(by_role(:link, name: "Members", exact: true))
-    |> assert(visible(by_role(:heading, name: "Members", level: 1)))
+    |> click(by_role(:link, "Members", exact: true))
+    |> assert(visible(by_role(:heading, "Members", level: 1)))
 
     :ok
   end
@@ -128,7 +128,7 @@ defmodule BrowserSocialScheduleSteps do
        %{session: session, place: place} do
     session
     |> Playwright.go_back()
-    |> assert(attribute(by_role(:link, name: "Social", exact: true), "aria-current", "page"))
+    |> assert(attribute(by_role(:link, "Social", exact: true), "aria-current", "page"))
     |> assert(count(schedule_dialog(), 0))
     |> Playwright.go_back()
     |> assert(visible(schedule_dialog() |> filter(has_text: place.channel_name)))
@@ -140,7 +140,7 @@ defmodule BrowserSocialScheduleSteps do
     session
     |> Playwright.go_forward()
     |> assert(count(schedule_dialog(), 0))
-    |> assert(visible(by_role(:heading, name: "Social", level: 1)))
+    |> assert(visible(by_role(:heading, "Social", level: 1)))
 
     :ok
   end
@@ -152,10 +152,10 @@ defmodule BrowserSocialScheduleSteps do
     {sign_in(session, owner), group, place}
   end
 
-  defp edit, do: by_role(:button, name: "Edit", exact: true)
+  defp edit, do: by_role(:button, "Edit", exact: true)
   defp preview, do: by_css("#social-post-preview")
   defp sheet, do: by_css("#schedule-sheet-container")
   defp schedule_dialog, do: by_role(by_css("#schedule-sheet"), :dialog)
-  defp morning_of, do: by_role(:switch, name: "The morning of", exact: true)
+  defp morning_of, do: by_role(:switch, "The morning of", exact: true)
   defp opening_line, do: by_label("Opening line", exact: true)
 end

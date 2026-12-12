@@ -29,7 +29,7 @@ defmodule BrowserShareLinksSteps do
   step "I copy the address from the Share section", %{session: session} do
     session
     |> assert(count(by_role(:dialog), 0))
-    |> click(by_role(share_actions(), :button, name: "Copy link"))
+    |> click(by_role(share_actions(), :button, "Copy link"))
 
     :ok
   end
@@ -42,15 +42,15 @@ defmodule BrowserShareLinksSteps do
   step "the Share section confirms the address was copied", %{session: session} do
     session
     |> assert_has(share_actions() |> filter(has_text: "Copied!"))
-    |> assert(focused(by_role(share_actions(), :button, name: "Copied!")))
+    |> assert(focused(by_role(share_actions(), :button, "Copied!")))
 
     :ok
   end
 
   step "I copy the address from the QR code dialog", %{session: session} do
     session
-    |> click(by_role(share_actions(), :button, name: "QR code"))
-    |> click(by_role(by_role(:dialog), :button, name: "Copy link"))
+    |> click(by_role(share_actions(), :button, "QR code"))
+    |> click(by_role(by_role(:dialog), :button, "Copy link"))
 
     :ok
   end
@@ -58,7 +58,7 @@ defmodule BrowserShareLinksSteps do
   step "the QR code dialog confirms the address was copied", %{session: session} do
     session
     |> assert_has(by_role(:dialog) |> filter(has_text: "Copied!"))
-    |> assert(focused(by_role(by_role(:dialog), :button, name: "Copied!")))
+    |> assert(focused(by_role(by_role(:dialog), :button, "Copied!")))
 
     :ok
   end

@@ -15,14 +15,14 @@ defmodule BrowserEmailConfirmationSteps do
     session
     |> sign_in(member)
     |> visit("/agenda")
-    |> click(by_role(:button, name: "Hide until next time"))
+    |> click(by_role(:button, "Hide until next time"))
     |> visit("/profile")
 
     %{member: member}
   end
 
   step "I request confirmation from my profile", %{session: session} do
-    click(session, by_role(:button, name: "Resend confirmation"))
+    click(session, by_role(:button, "Resend confirmation"))
     :ok
   end
 
@@ -41,7 +41,7 @@ defmodule BrowserEmailConfirmationSteps do
   step "I can still save my display name", %{session: session} do
     session
     |> fill(by_label("Display name", exact: true), "Confirmation Reviewer")
-    |> click(by_role(:button, name: "Save changes"))
+    |> click(by_role(:button, "Save changes"))
     |> assert_has(alert("Display name updated successfully"))
     |> visit("/profile")
     |> assert(value(by_label("Display name", exact: true), "Confirmation Reviewer"))

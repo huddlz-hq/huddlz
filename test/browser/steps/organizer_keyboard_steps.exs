@@ -23,7 +23,7 @@ defmodule BrowserOrganizerSteps do
   step "I tab into the format choices and choose virtual with an arrow key", %{session: session} do
     session
     |> press(by_label("Description", exact: true), "Tab")
-    |> assert(focused(by_role(:radio, name: "In person", exact: true)))
+    |> assert(focused(by_role(:radio, "In person", exact: true)))
     |> Keyboard.press("ArrowRight")
 
     :ok
@@ -31,7 +31,7 @@ defmodule BrowserOrganizerSteps do
 
   step "the virtual choice has visible keyboard focus and reveals the online link",
        %{session: session} do
-    virtual = by_role(:radio, name: "Virtual", exact: true)
+    virtual = by_role(:radio, "Virtual", exact: true)
 
     session
     |> assert(checked(virtual))
@@ -71,7 +71,7 @@ defmodule BrowserOrganizerSteps do
     :ok
   end
 
-  defp recurring, do: by_role(:switch, name: "Recurring huddl", exact: true)
-  defp members_only, do: by_role(:switch, name: "Members only", exact: true)
+  defp recurring, do: by_role(:switch, "Recurring huddl", exact: true)
+  defp members_only, do: by_role(:switch, "Members only", exact: true)
   defp focus_visible(locator), do: and_(locator, by_css(":focus-visible"))
 end

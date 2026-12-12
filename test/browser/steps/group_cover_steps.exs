@@ -53,7 +53,7 @@ defmodule BrowserCoverSteps do
   step "I open that group in the browser", %{session: session} = context do
     session
     |> visit("/groups/#{context.group.slug}")
-    |> assert_has(by_role(:heading, level: 1, name: to_string(context.group.name)))
+    |> assert_has(by_role(:heading, to_string(context.group.name), level: 1))
 
     :ok
   end

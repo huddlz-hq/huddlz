@@ -26,7 +26,7 @@ defmodule BrowserSignInReturnSteps do
   end
 
   step "I choose the header Sign in in a browser", %{session: session} do
-    click(session, by_role(by_css(".content-topbar"), :link, name: "Sign in"))
+    click(session, by_role(by_css(".content-topbar"), :link, "Sign in"))
     :ok
   end
 
@@ -35,11 +35,11 @@ defmodule BrowserSignInReturnSteps do
     email = to_string(context.return_member.email)
 
     session
-    |> click(by_role(:link, name: "Forgot your password?"))
-    |> assert_has(by_role(:heading, level: 1, name: "Reset your password"))
+    |> click(by_role(:link, "Forgot your password?"))
+    |> assert_has(by_role(:heading, "Reset your password", level: 1))
     |> fill(by_label("Email", exact: true), email)
-    |> click(by_role(:button, name: "Send reset instructions"))
-    |> assert_has(by_role(:heading, level: 2, name: "Check your email"))
+    |> click(by_role(:button, "Send reset instructions"))
+    |> assert_has(by_role(:heading, "Check your email", level: 2))
 
     Oban.drain_queue(queue: :notifications)
 
@@ -57,7 +57,7 @@ defmodule BrowserSignInReturnSteps do
     |> visit("/reset/#{token}")
     |> fill(by_label("New password", exact: true), "ChangedPassword123!")
     |> fill(by_label("Confirm new password", exact: true), "ChangedPassword123!")
-    |> click(by_role(:button, name: "Reset password"))
+    |> click(by_role(:button, "Reset password"))
 
     :ok
   end
@@ -66,8 +66,8 @@ defmodule BrowserSignInReturnSteps do
        %{session: session} = context do
     session
     |> assert(page_url(&(&1.path == context.return_path)))
-    |> assert_has(by_role(:heading, level: 1, name: context.return_huddl.title))
-    |> assert_has(by_role(:button, name: "RSVP"))
+    |> assert_has(by_role(:heading, context.return_huddl.title, level: 1))
+    |> assert_has(by_role(:button, "RSVP"))
 
     assert [] =
              Huddlz.Communities.check_user_rsvp!(context.return_huddl.id,

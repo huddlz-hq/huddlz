@@ -31,21 +31,21 @@ defmodule BrowserDiscoverNavigationSteps do
     session
     |> sign_in(member)
     |> visit("/agenda")
-    |> assert_has(by_role(:heading, level: 1, name: "Agenda"))
+    |> assert_has(by_role(:heading, "Agenda", level: 1))
 
     %{member: member}
   end
 
   step "I follow Discover in the sidebar", %{session: session} do
     Fluffy.Playwright.evaluate(session, "window.__huddlzPage = 'kept'")
-    click(session, by_role(by_css(".sb-nav"), :link, name: "Discover"))
+    click(session, by_role(by_css(".sb-nav"), :link, "Discover"))
     :ok
   end
 
   step "the discover results arrive without a page load", %{session: session} = context do
     session
-    |> assert_has(by_role(:heading, level: 1, name: "Browse huddlz"))
-    |> assert_has(by_role(:heading, level: 3, name: context.huddl.title))
+    |> assert_has(by_role(:heading, "Browse huddlz", level: 1))
+    |> assert_has(by_role(:heading, context.huddl.title, level: 3))
     |> assert(count(by_css(".grid-skeleton") |> filter(visible: true), 0))
     |> assert_browser("window.__huddlzPage === 'kept'")
 

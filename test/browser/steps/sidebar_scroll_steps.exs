@@ -111,7 +111,7 @@ defmodule BrowserSidebarScrollSteps do
 
   step "the page behind the sidebar has not moved and is still usable", %{session: session} do
     session
-    |> assert_has(by_role(by_css("main"), :heading, level: 1, name: "Agenda"))
+    |> assert_has(by_role(by_css("main"), :heading, "Agenda", level: 1))
     |> assert_browser("""
     window.scrollY === 0 && !document.querySelector('main').inert &&
       document.querySelector('main').getBoundingClientRect().left > 0

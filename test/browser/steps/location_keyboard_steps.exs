@@ -17,7 +17,7 @@ defmodule BrowserLocationKeyboardSteps do
     session
     |> sign_in(member)
     |> visit("/profile")
-    |> assert_has(by_role(:heading, level: 1, name: "Profile"))
+    |> assert_has(by_role(:heading, "Profile", level: 1))
 
     Fluffy.Playwright.evaluate(session, """
     window.observedSubmissions = 0;

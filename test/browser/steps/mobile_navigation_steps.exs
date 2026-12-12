@@ -17,14 +17,14 @@ defmodule BrowserNavigationSteps do
   end
 
   step "the drawer contains focus and the page behind it is inert", %{session: session} do
-    home = by_role(drawer(), :link, name: "huddlz home")
+    home = by_role(drawer(), :link, "huddlz home")
 
     session
     |> assert(inert(background()))
     |> Keyboard.press("Shift+Tab")
     |> assert(focused(home))
     |> Keyboard.press("Shift+Tab")
-    |> assert(focused(by_role(:link, name: "View profile")))
+    |> assert(focused(by_role(:link, "View profile")))
     |> Keyboard.press("Tab")
     |> assert(focused(home))
     |> assert(in_viewport(drawer(), ratio: 1))
@@ -52,14 +52,14 @@ defmodule BrowserNavigationSteps do
   step "I reopen mobile navigation and visit Groups", %{session: session} do
     session
     |> press(trigger(), "Enter")
-    |> click(by_role(drawer(), :link, name: "Groups", exact: true))
+    |> click(by_role(drawer(), :link, "Groups", exact: true))
 
     :ok
   end
 
   step "Groups loads with the drawer closed and can reopen navigation", %{session: session} do
     session
-    |> assert_has(by_role(:heading, level: 1, name: "Groups"))
+    |> assert_has(by_role(:heading, "Groups", level: 1))
     |> assert(inert(drawer()))
     |> refute(inert(background()))
     |> press(trigger(), "Enter")
@@ -71,7 +71,7 @@ defmodule BrowserNavigationSteps do
 
   defp drawer, do: by_css("#mobile-navigation-drawer")
   defp background, do: by_css("[data-mobile-nav-background]")
-  defp trigger, do: by_role(:button, name: "Open navigation", exact: true)
-  defp close_button, do: by_role(:button, name: "Close navigation", exact: true)
+  defp trigger, do: by_role(:button, "Open navigation", exact: true)
+  defp close_button, do: by_role(:button, "Close navigation", exact: true)
   defp inert(locator), do: js_property(locator, "inert", true)
 end

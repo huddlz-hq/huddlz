@@ -14,7 +14,7 @@ defmodule BrowserPictureSteps do
     session
     |> set_input_files(by_label("Upload a photo…", exact: true), "test/fixtures/test_image.jpg")
     |> assert_has(by_css("#avatar-upload-crop[open]"))
-    |> click(by_role(:button, name: "Use photo"))
+    |> click(by_role(:button, "Use photo"))
     |> assert_has(remove())
 
     :ok
@@ -79,7 +79,7 @@ defmodule BrowserPictureSteps do
   end
 
   step "Tab stays inside the confirmation dialog", %{session: session} do
-    close = by_role(by_css("#remove-avatar-dialog"), :button, name: "close", exact: true)
+    close = by_role(by_css("#remove-avatar-dialog"), :button, "close", exact: true)
 
     session
     |> Keyboard.press("Tab")
@@ -108,8 +108,8 @@ defmodule BrowserPictureSteps do
     :ok
   end
 
-  defp remove, do: by_role(:button, name: "Remove", exact: true)
+  defp remove, do: by_role(:button, "Remove", exact: true)
   defp dialog, do: by_role(by_css("#remove-avatar-dialog"), :dialog)
-  defp keep, do: by_role(dialog(), :button, name: "Keep picture")
-  defp confirm, do: by_role(dialog(), :button, name: "Remove picture")
+  defp keep, do: by_role(dialog(), :button, "Keep picture")
+  defp confirm, do: by_role(dialog(), :button, "Remove picture")
 end
