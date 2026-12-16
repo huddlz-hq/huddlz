@@ -146,7 +146,8 @@ defmodule Huddlz.MixProject do
       {:mox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:phoenix_test, "~> 0.12", only: :test},
-      {:phoenix_test_playwright, "~> 0.19.0", only: :test, runtime: false},
+      {:fluffy, "~> 0.9", only: :test},
+      {:playwright, "~> 1.65", hex: :playwright_ex, only: :test},
       {:slugify, "~> 1.3"},
       {:remote_ip, "~> 1.1"},
       {:envious, "~> 1.0"}
