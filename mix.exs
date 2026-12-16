@@ -132,7 +132,7 @@ defmodule Huddlz.MixProject do
       {:req, "~> 0.5"},
       {:req_s3, "~> 0.2"},
       {:nimble_pool, "~> 1.2"},
-      {:image, "~> 0.62"},
+      {:image, "~> 1.0"},
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 1.1.0"},

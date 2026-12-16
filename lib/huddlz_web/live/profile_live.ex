@@ -386,8 +386,7 @@ defmodule HuddlzWeb.ProfileLive do
               <h2 id="remove-avatar-dialog-title">Remove your profile picture?</h2>
               <p>
                 Your current picture will be removed. Your
-                <strong>initials will appear instead</strong>
-                everywhere your profile is shown.
+                <strong>initials will appear instead</strong> everywhere your profile is shown.
               </p>
             </div>
           </div>

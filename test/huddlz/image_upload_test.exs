@@ -111,7 +111,8 @@ defmodule Huddlz.ImageUploadTest do
     for width <- [640, 3200] do
       red = Image.new!(width, 320, color: :red)
       {:ok, print} = Operation.colourspace(red, :VIPS_INTERPRETATION_CMYK)
-      Image.write!(print, source, strip_metadata: true)
+      # Image keeps the CMYK profile when stripping metadata. This fixture needs an untagged JPEG.
+      :ok = Operation.jpegsave(print, source, keep: [:VIPS_FOREIGN_KEEP_NONE])
 
       input = Image.open!(source)
       assert VipsImage.interpretation(input) == :VIPS_INTERPRETATION_CMYK
