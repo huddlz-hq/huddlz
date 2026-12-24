@@ -156,10 +156,12 @@ defmodule Huddlz.Admin.Impersonation do
   end
 
   calculations do
+    # A viewing lasts at most a day, however long the sign-ins behind it do.
     calculate :credentials_active,
               :boolean,
               expr(
-                exists(viewing_token, purpose == "user" and expires_at > now()) and
+                started_at > ago(1, :day) and
+                  exists(viewing_token, purpose == "user" and expires_at > now()) and
                   exists(admin_token, purpose == "user" and expires_at > now())
               )
   end

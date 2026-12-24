@@ -10,25 +10,41 @@ defmodule StayingSignedInSteps do
   @endpoint HuddlzWeb.Endpoint
   @day 24 * 60 * 60
 
-  # These post the forms' own requests, because only the response itself says
-  # how long the browser may keep each cookie.
+  # The browser is a jar of cookies, each with the time it lasts until. These
+  # steps make the requests themselves, because only a response says how long
+  # the browser may keep a cookie.
   step "I sign in on my browser as {string} with password {string}",
        %{args: [email, password]} = context do
-    conn =
-      post(build_conn(), "/auth/user/password/sign_in", %{
-        "user" => %{"email" => email, "password" => password}
-      })
+    params = %{"user" => %{"email" => email, "password" => password}}
+    conn = post(build_conn(), "/auth/user/password/sign_in", params)
 
     assert Phoenix.Flash.get(conn.assigns.flash, :info) == "You are now signed in"
-    Map.put(context, :browser, conn)
+    Map.merge(context, %{clock: 0, jar: keep_cookies(%{}, conn, 0)})
   end
 
-  step "I sign out of my browser", %{browser: browser} = context do
-    Map.put(context, :browser, browser |> recycle() |> delete("/sign-out"))
+  step "I sign out of my browser", %{jar: jar, clock: clock} = context do
+    conn = jar |> browser() |> delete("/sign-out")
+    Map.put(context, :jar, keep_cookies(jar, conn, clock))
   end
 
-  step "I close my browser and come back {int} day(s) later", %{args: [days]} = context do
-    come_back(context, days)
+  step "using huddlz renews my browser's cookie", %{jar: jar, clock: clock} = context do
+    conn = jar |> browser() |> post("/account/confirmation/hide")
+    renewed = keep_cookies(jar, conn, clock)
+
+    assert renewed != jar
+    Map.put(context, :jar, renewed)
+  end
+
+  step "I close my browser and come back {int} day(s) after signing in",
+       %{args: [days], jar: jar} = context do
+    clock = days * @day
+    Authentication.pass_time(clock)
+
+    # Closing the browser drops cookies that came without a lifetime.
+    jar = Map.filter(jar, fn {_name, {_value, until}} -> is_integer(until) and until > clock end)
+    session = jar |> browser() |> visit("/profile")
+
+    Map.merge(context, %{clock: clock, jar: jar, conn: session, session: session})
   end
 
   step "I am still signed in", %{session: session} = context do
@@ -36,24 +52,16 @@ defmodule StayingSignedInSteps do
     context
   end
 
-  # Closing the browser drops cookies without a lifetime; the rest last as long
-  # as the response said they may.
-  defp come_back(%{browser: browser} = context, days) do
-    elapsed = days * @day
-    Authentication.pass_time(elapsed)
+  defp browser(jar) do
+    Enum.reduce(jar, build_conn(), fn {name, {value, _until}}, conn ->
+      put_req_cookie(conn, name, value)
+    end)
+  end
 
-    kept =
-      for {name, %{value: value, max_age: max_age}} <- browser.resp_cookies,
-          max_age > elapsed,
-          do: {name, value}
-
-    session =
-      kept
-      |> Enum.reduce(build_conn(), fn {name, value}, conn ->
-        put_req_cookie(conn, name, value)
-      end)
-      |> visit("/profile")
-
-    Map.merge(context, %{conn: session, session: session})
+  defp keep_cookies(jar, conn, clock) do
+    Enum.reduce(conn.resp_cookies, jar, fn {name, cookie}, jar ->
+      until = if max_age = cookie[:max_age], do: clock + max_age
+      Map.put(jar, name, {cookie[:value], until})
+    end)
   end
 end

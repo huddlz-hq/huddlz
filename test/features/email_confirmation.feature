@@ -31,7 +31,7 @@ Feature: Email confirmation status
     When 25 hours have passed since I hid it
     Then I am told to confirm my address "maya573@example.com"
 
-  Scenario: Signing in again brings the reminder back
+  Scenario: Signing out brings the reminder back
     Given the user "maya573@example.com" has password "Password123!"
     And I am signed in as "maya573@example.com"
     When I hide the confirmation reminder

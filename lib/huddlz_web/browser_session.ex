@@ -48,8 +48,7 @@ defmodule HuddlzWeb.BrowserSession do
              "impersonation_id" => record.id,
              "jti" => viewing_jti
            },
-           {:ok, token, _claims} <-
-             Jwt.token_for_user(user, claims, domain: Accounts, token_lifetime: {1, :days}) do
+           {:ok, token, _claims} <- Jwt.token_for_user(user, claims, domain: Accounts) do
         {record, token}
       else
         :error -> {:error, :token_not_issued}
