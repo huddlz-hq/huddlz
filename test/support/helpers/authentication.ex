@@ -20,6 +20,16 @@ defmodule Huddlz.Test.Helpers.Authentication do
     end
   end
 
+  @doc """
+  Makes this test read sign-in tokens as if `seconds` had passed. The database
+  keeps its own clock.
+  """
+  def pass_time(seconds) do
+    Mimic.stub(Joken.CurrentTime.OS, :current_time, fn ->
+      System.system_time(:second) + seconds
+    end)
+  end
+
   def create_user(opts \\ []) do
     opts = Enum.into(opts, [])
     Huddlz.Generator.generate(Huddlz.Generator.user(opts))

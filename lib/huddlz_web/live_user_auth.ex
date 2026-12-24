@@ -392,11 +392,13 @@ defmodule HuddlzWeb.LiveUserAuth do
     |> assign(:impersonation, record)
   end
 
-  # The confirmation reminder's X sets a session flag; the layout reads it
+  # The confirmation reminder's X hides it for a day; the layout reads that
   # off the user, like the impersonation, so no LiveView passes it along.
-  defp note_hidden_reminder(socket, %{"confirmation_reminder_hidden" => true}) do
+  defp note_hidden_reminder(socket, %{"confirmation_reminder_hidden_at" => at}) do
+    hidden? = System.system_time(:second) - at < 24 * 60 * 60
+
     update(socket, :current_user, fn
-      %User{} = user -> Ash.Resource.put_metadata(user, :confirmation_reminder_hidden, true)
+      %User{} = user -> Ash.Resource.put_metadata(user, :confirmation_reminder_hidden, hidden?)
       other -> other
     end)
   end

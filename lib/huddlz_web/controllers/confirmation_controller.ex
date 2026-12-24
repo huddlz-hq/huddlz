@@ -1,7 +1,7 @@
 defmodule HuddlzWeb.ConfirmationController do
   @moduledoc """
   The two things the email confirmation reminder can do: send the
-  confirmation email again, and hide the reminder for this browser session.
+  confirmation email again, and hide the reminder for a day.
   Both answer with a flash and return to the page they were pressed on.
   The resend is the account action `resend_confirmation`; the words here
   say what it did or why it refused, never that the email arrived.
@@ -28,7 +28,7 @@ defmodule HuddlzWeb.ConfirmationController do
 
   def hide(conn, _params) do
     conn
-    |> put_session(:confirmation_reminder_hidden, true)
+    |> put_session(:confirmation_reminder_hidden_at, System.system_time(:second))
     |> redirect(to: return_to(conn))
   end
 

@@ -12,7 +12,7 @@ Preserve the intended huddl through registration and email confirmation, then re
 
 The destination survives confirmation in another browser or device. Preserve group invitation destinations through the same flow, with acceptance remaining an explicit action after confirmation.
 
-Confirmation must apply to the specific address, including after an email change. A banner across signed-in pages shows the address and offers confirmation resends, with guidance to check junk mail. Profile settings retain the confirmation and pending-email-change controls. Dismissal lasts for the current session; profile settings retain the confirmation status. Existing unconfirmed accounts receive the same banner, without a bulk email campaign.
+Confirmation must apply to the specific address, including after an email change. A banner across signed-in pages shows the address and offers confirmation resends, with guidance to check junk mail. Profile settings retain the confirmation and pending-email-change controls. Dismissal lasts for a day, or until the person signs in again; profile settings retain the confirmation status. Existing unconfirmed accounts receive the same banner, without a bulk email campaign.
 
 There is no automatic follow-up email: the banner helps people find the original message or request another themselves. Confirmation does not replay missed emails or change notification preferences.
 

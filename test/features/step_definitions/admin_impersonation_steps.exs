@@ -156,6 +156,13 @@ defmodule AdminImpersonationSteps do
     context
   end
 
+  step "I come back to that viewing {int} hours later",
+       %{args: [hours], session: session} = context do
+    Authentication.pass_time(hours * 60 * 60)
+    session = visit(session, "/profile")
+    Map.merge(context, %{conn: session, session: session})
+  end
+
   step "I am asked to sign in", %{session: session} = context do
     assert_path(session, "/sign-in")
     context

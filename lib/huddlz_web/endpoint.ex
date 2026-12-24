@@ -20,6 +20,9 @@ defmodule HuddlzWeb.Endpoint do
     key: "_huddlz_key",
     signing_salt: "QBw0kYUu",
     same_site: "Lax",
+    # Keep in step with the user token's `token_lifetime`; without it the
+    # browser forgets the sign-in when it closes.
+    max_age: 90 * 24 * 60 * 60,
     secure: Application.compile_env(:huddlz, [:session, :secure], false)
   ]
 
