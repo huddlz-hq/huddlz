@@ -26,6 +26,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   @going_visible 6
 
+  on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
   on_mount HuddlzWeb.ReportAccount
 

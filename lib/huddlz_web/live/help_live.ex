@@ -6,6 +6,7 @@ defmodule HuddlzWeb.HelpLive do
 
   use HuddlzWeb, :live_view
 
+  on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
 
   @impl true
