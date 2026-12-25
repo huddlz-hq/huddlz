@@ -7421,6 +7421,14 @@ body .page-nav:disabled {
   body .filter-group { flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; }
   body .filter-group > * { flex: 0 0 auto; }
   body .filter-location-wrap { min-width: 160px; }
+  /* The place, the slider and its label share the screen's width, with the next
+     filter showing past them. The label keeps the room its longest words need,
+     so the slider doesn't change size while it is dragged. */
+  body .filter-group:has(#distance) { width: calc(100% - 28px); }
+  body .filter-group:has(#distance) .filter-location-wrap { flex: 2 1 0; min-width: 0; }
+  body .filter-group:has(#distance) .filter-location-input { min-width: 0; text-overflow: ellipsis; }
+  body .filter-distance input[type="range"] { flex: 1 1 0; min-width: 0; }
+  body .filter-distance-value { min-width: 78px; white-space: nowrap; }
   body .filter-label { display: none; }
   body .chip-group { flex-wrap: nowrap; }
   body .chip-group .chip { white-space: nowrap; }
