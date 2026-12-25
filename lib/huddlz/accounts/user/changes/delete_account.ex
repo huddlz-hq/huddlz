@@ -21,7 +21,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts.{ApiKey, ProfilePicture, Token, User}
+  alias Huddlz.Accounts.{Credentials, ProfilePicture, User}
   alias Huddlz.Communities.{Group, GroupInvitation, GroupLock, GroupMember, Huddl, ReleaseSpots}
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Notifications.Notification
@@ -60,8 +60,8 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     opts = Huddlz.Audit.nested_opts(changeset)
 
     owned_groups = hold_in_order(user)
-    revoke_tokens(user)
-    destroy_api_keys(user, opts)
+    Credentials.revoke_tokens(user)
+    Credentials.destroy_api_keys(user, opts)
     remove_profile_pictures(user, opts)
     destroy_notifications(user)
     destroy_invitations(user, changeset.data.email, opts)
@@ -74,41 +74,10 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     changeset
   end
 
-  defp revoke_tokens(user) do
-    subject = AshAuthentication.user_to_subject(user)
-
-    %{status: :success} =
-      Token
-      |> Ash.bulk_update(:revoke_all_stored_for_subject, %{subject: subject},
-        authorize?: false,
-        strategy: [:atomic, :atomic_batches, :stream],
-        return_errors?: true,
-        stop_on_error?: true
-      )
-
-    :ok
-  end
-
-  defp destroy_api_keys(user, opts) do
-    ApiKey
-    |> Ash.Query.filter(user_id == ^user.id)
-    |> Ash.read!(authorize?: false)
-    |> Enum.each(fn key ->
-      key
-      |> Ash.Changeset.for_destroy(:destroy, %{}, opts)
-      |> Ash.destroy!(authorize?: false)
-    end)
-  end
-
   defp remove_profile_pictures(user, opts) do
     ProfilePicture
     |> Ash.Query.filter(user_id == ^user.id and is_nil(deleted_at))
-    |> Ash.read!(authorize?: false)
-    |> Enum.each(fn picture ->
-      picture
-      |> Ash.Changeset.for_update(:soft_delete, %{}, opts)
-      |> Ash.update!(authorize?: false)
-    end)
+    |> update_each(:soft_delete, %{}, opts)
   end
 
   defp destroy_notifications(user) do
@@ -121,19 +90,12 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
         return_errors?: true,
         stop_on_error?: true
       )
-
-    :ok
   end
 
   defp destroy_invitations(user, original_email, opts) do
     GroupInvitation
     |> Ash.Query.filter(invitee_id == ^user.id or email == ^original_email)
-    |> Ash.read!(authorize?: false)
-    |> Enum.each(fn invitation ->
-      invitation
-      |> Ash.Changeset.for_destroy(:destroy, %{}, opts)
-      |> Ash.destroy!(authorize?: false)
-    end)
+    |> destroy_each(:destroy, opts)
   end
 
   # Lock every group the closure will archive or leave before holding a
@@ -180,10 +142,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
       if is_nil(group.archived_at) do
         cancel_upcoming_huddlz(group, opts)
-
-        group
-        |> Ash.Changeset.for_destroy(:archive, %{}, opts)
-        |> Ash.destroy!(authorize?: false)
+        destroy(group, :archive, opts)
       end
     end)
   end
@@ -192,35 +151,40 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle, %{}, authorize?: false)
     |> Ash.Query.filter(group_id == ^group.id and not published)
-    |> Ash.read!()
-    |> Enum.each(fn huddl ->
-      huddl
-      |> Ash.Changeset.for_destroy(:destroy_for_account_deletion, %{}, opts)
-      |> Ash.destroy!(authorize?: false)
-    end)
+    |> destroy_each(:destroy_for_account_deletion, opts)
   end
 
   defp cancel_upcoming_huddlz(group, opts) do
     Huddl
     |> Ash.Query.for_read(:archive_blockers, %{}, authorize?: false)
     |> Ash.Query.filter(group_id == ^group.id)
-    |> Ash.read!()
-    |> Enum.each(fn huddl ->
-      huddl
-      |> Ash.Changeset.for_update(:cancel, %{cancellation_reason: @cancellation_reason}, opts)
-      |> Ash.update!(authorize?: false)
-    end)
+    |> update_each(:cancel, %{cancellation_reason: @cancellation_reason}, opts)
   end
 
   defp leave_groups(user, opts) do
     GroupMember
     |> Ash.Query.filter(user_id == ^user.id and role != :owner)
     |> Ash.Query.sort(group_id: :asc)
-    |> Ash.read!(authorize?: false)
-    |> Enum.each(fn membership ->
-      membership
-      |> Ash.Changeset.for_destroy(:leave_group, %{}, opts)
-      |> Ash.destroy!(authorize?: false)
-    end)
+    |> destroy_each(:leave_group, opts)
+  end
+
+  # One record at a time, in the order read, so each write runs its own
+  # changes and is recorded in the audit history.
+  defp update_each(query, action, input, opts) do
+    for record <- Ash.read!(query, authorize?: false) do
+      record
+      |> Ash.Changeset.for_update(action, input, opts)
+      |> Ash.update!(authorize?: false)
+    end
+  end
+
+  defp destroy_each(query, action, opts) do
+    for record <- Ash.read!(query, authorize?: false), do: destroy(record, action, opts)
+  end
+
+  defp destroy(record, action, opts) do
+    record
+    |> Ash.Changeset.for_destroy(action, %{}, opts)
+    |> Ash.destroy!(authorize?: false)
   end
 end

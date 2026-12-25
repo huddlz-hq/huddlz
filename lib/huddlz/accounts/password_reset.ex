@@ -26,7 +26,7 @@ defmodule Huddlz.Accounts.PasswordReset do
   """
 
   alias AshAuthentication.{Info, Jwt, Utils}
-  alias Huddlz.Accounts.{PasswordResetDelivery, Token, User}
+  alias Huddlz.Accounts.{Credentials, PasswordResetDelivery, Token, User}
 
   require Ash.Query
 
@@ -171,7 +171,7 @@ defmodule Huddlz.Accounts.PasswordReset do
   # The stored row itself becomes the revocation, keeping the expiry it was
   # stored with, so it is cleaned up when it would have expired anyway.
   defp revoke_stored(%User{} = user, jti) when is_binary(jti) do
-    Token |> Ash.Query.filter(jti == ^jti) |> revoke(user)
+    Credentials.revoke_tokens(user, Ash.Query.filter(Token, jti == ^jti))
   end
 
   defp revoke_stored(_user, _none), do: :ok
@@ -251,28 +251,15 @@ defmodule Huddlz.Accounts.PasswordReset do
   def revoke_links(%User{} = user) do
     earlier_lifetime = reset_lifetime() + @storage_slack
 
-    Token
-    |> Ash.Query.filter(
-      purpose in [^@purpose, ^@request_purpose] or
-        (purpose == "user" and
-           expires_at <= datetime_add(created_at, ^earlier_lifetime, :second))
-    )
-    |> revoke(user)
-  end
-
-  defp revoke(query, %User{} = user) do
-    %{status: :success} =
-      Ash.bulk_update(
-        query,
-        :revoke_all_stored_for_subject,
-        %{subject: AshAuthentication.user_to_subject(user)},
-        authorize?: false,
-        strategy: [:atomic, :atomic_batches, :stream],
-        return_errors?: true,
-        stop_on_error?: true
+    links =
+      Ash.Query.filter(
+        Token,
+        purpose in [^@purpose, ^@request_purpose] or
+          (purpose == "user" and
+             expires_at <= datetime_add(created_at, ^earlier_lifetime, :second))
       )
 
-    :ok
+    Credentials.revoke_tokens(user, links)
   end
 
   defp reset_lifetime do
