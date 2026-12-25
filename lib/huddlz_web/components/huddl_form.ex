@@ -21,6 +21,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
   """
   use Phoenix.Component
 
+  import HuddlzWeb.Components.Headings, only: [panel_head: 1]
   import HuddlzWeb.Components.Icon, only: [icon: 1, stroke_icon: 1]
 
   import HuddlzWeb.Components.Input,
@@ -127,9 +128,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
   def basics_panel(assigns) do
     ~H"""
     <div class="panel">
-      <div class="panel-head">
-        <h2>The basics</h2>
-      </div>
+      <.panel_head title="The basics" />
       <div class="form-grid">
         <.input
           field={@form[:title]}
@@ -153,9 +152,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
   def format_panel(assigns) do
     ~H"""
     <div class="panel">
-      <div class="panel-head">
-        <h2>Format</h2>
-      </div>
+      <.panel_head title="Format" />
       <.event_type_grid field={@form[:event_type]} />
       <.field_errors field={@form[:event_type]} />
     </div>
@@ -186,9 +183,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
 
     ~H"""
     <div class="panel">
-      <div class="panel-head">
-        <h2>When</h2>
-      </div>
+      <.panel_head title="When" />
       <div class="form-grid">
         <p :if={@schedule_time_zone} class="form-help" id="huddl-time-zone">
           Times use <strong>{@schedule_time_zone}</strong>.
@@ -270,9 +265,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
   def where_panel(assigns) do
     ~H"""
     <div class="panel">
-      <div class="panel-head">
-        <h2>Where</h2>
-      </div>
+      <.panel_head title="Where" />
       <div class="form-grid">
         <%= if @show_physical_location do %>
           <.live_component
@@ -307,9 +300,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
   def capacity_panel(assigns) do
     ~H"""
     <div class="panel">
-      <div class="panel-head">
-        <h2>Capacity &amp; visibility</h2>
-      </div>
+      <.panel_head title="Capacity & visibility" />
       <div class="form-grid">
         <.input
           field={@form[:max_attendees]}

@@ -214,17 +214,14 @@ defmodule HuddlzWeb.NotificationsLive do
       sidebar_owned_groups={@sidebar_owned_groups}
       active="notifications"
     >
-      <div class="page-head">
-        <div>
-          <h1>Notifications</h1>
-          <p>{filter_blurb(@filter)}</p>
-        </div>
-        <div :if={@filter == :inbox and @counts.inbox > 0} class="actions">
+      <.page_head title="Notifications">
+        {filter_blurb(@filter)}
+        <:actions :if={@filter == :inbox and @counts.inbox > 0}>
           <button type="button" class="btn-secondary" phx-click="mark_all_read">
             Mark all as read
           </button>
-        </div>
-      </div>
+        </:actions>
+      </.page_head>
 
       <nav class="filters" aria-label="Notification filters">
         <.chip

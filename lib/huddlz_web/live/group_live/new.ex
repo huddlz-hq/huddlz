@@ -111,20 +111,13 @@ defmodule HuddlzWeb.GroupLive.New do
       sidebar_owned_groups={@sidebar_owned_groups}
       active="groups"
     >
-      <div class="page-head">
-        <div>
-          <h1>Create a group</h1>
-          <p>
-            Groups are where huddlz live. Set the name, decide who can see it, and you can invite members or schedule your first huddl in a minute.
-          </p>
-        </div>
-      </div>
+      <.page_head title="Create a group">
+        Groups are where huddlz live. Set the name, decide who can see it, and you can invite members or schedule your first huddl in a minute.
+      </.page_head>
 
       <.form for={@form} id="group-form" phx-change="validate" phx-submit="save">
         <div class="panel">
-          <div class="panel-head">
-            <h2>The basics</h2>
-          </div>
+          <.panel_head title="The basics" />
           <div class="form-grid">
             <.input
               field={@form[:name]}
@@ -153,14 +146,10 @@ defmodule HuddlzWeb.GroupLive.New do
         </div>
 
         <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>Cover image</h2>
-              <div class="panel-sub">
-                Optional. Shown on the group card and at the top of the group page.
-              </div>
-            </div>
-          </div>
+          <.panel_head
+            title="Cover image"
+            sub="Optional. Shown on the group card and at the top of the group page."
+          />
           <.cover_upload
             id="group-cover-upload"
             upload={@uploads.group_image}
@@ -185,14 +174,10 @@ defmodule HuddlzWeb.GroupLive.New do
         </div>
 
         <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>Visibility</h2>
-              <div class="panel-sub">
-                Public groups are findable in Discover. Private groups are only visible to members.
-              </div>
-            </div>
-          </div>
+          <.panel_head
+            title="Visibility"
+            sub="Public groups are findable in Discover. Private groups are only visible to members."
+          />
           <div class="settings-list row-list pref-list">
             <div class="row">
               <div>

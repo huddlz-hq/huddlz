@@ -82,11 +82,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
       false ->
         {:noreply,
-         handle_error(socket, :not_authorized,
-           resource_name: "huddl",
-           action: "edit",
-           resource_path: ~p"/groups/#{group_slug}/huddlz/#{id}"
-         )}
+         not_authorized(socket, "edit this huddl", ~p"/groups/#{group_slug}/huddlz/#{id}")}
     end
   end
 

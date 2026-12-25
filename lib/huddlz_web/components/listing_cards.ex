@@ -1,7 +1,7 @@
 defmodule HuddlzWeb.Components.ListingCards do
   @moduledoc """
-  The cards huddlz and groups are listed as, on Discover, a group's page and
-  the Groups page.
+  How huddlz and groups are listed: as cards on Discover, a group's page and
+  the Groups page, and beside their day in the calendar and the organizer's list.
   """
   use HuddlzWeb, :html
 
@@ -50,6 +50,29 @@ defmodule HuddlzWeb.Components.ListingCards do
     """
   end
 
+  attr :day, :map, required: true, doc: "`date`, `today?` and `other_month?`"
+  attr :month, :string, required: true, doc: "how the month reads when the rail names it"
+
+  @doc "The day a run of list rows falls on, drawn to their left."
+  def day_rail(assigns) do
+    ~H"""
+    <div class="cal-agenda-rail">
+      <span class="cal-agenda-weekday" aria-hidden="true">{Calendar.strftime(@day.date, "%a")}</span>
+      <time
+        datetime={Date.to_iso8601(@day.date)}
+        class={["cal-agenda-daynum", @day.today? && "is-today"]}
+        aria-label={Calendar.strftime(@day.date, "%A, %B %-d, %Y")}
+      >
+        {@day.date.day}
+      </time>
+      <span :if={@day.today?} class="cal-agenda-day-context">Today</span>
+      <span :if={@day.other_month?} class="cal-agenda-day-context">
+        {Calendar.strftime(@day.date, @month)}
+      </span>
+    </div>
+    """
+  end
+
   attr :group, :map, required: true
   attr :cover_id, :string, required: true
   attr :role, :atom, default: nil, doc: "the viewer's role, shown over the cover"
@@ -74,8 +97,7 @@ defmodule HuddlzWeb.Components.ListingCards do
     """
   end
 
-  def member_count_label(1), do: "1 member"
-  def member_count_label(count), do: "#{count} members"
+  def member_count_label(count), do: ngettext("1 member", "%{count} members", count)
 
   defp format_distance(miles) when miles < 1, do: "< 1 mi"
 

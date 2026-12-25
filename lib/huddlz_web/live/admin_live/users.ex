@@ -190,14 +190,9 @@ defmodule HuddlzWeb.AdminLive.Users do
       active_admin_section={:users}
       open_report_count={@open_report_count}
     >
-      <div class="page-head">
-        <div>
-          <h1>Users</h1>
-          <p>
-            Everyone with a huddlz account. Suspended accounts leave this list and every member list; review them under Suspended.
-          </p>
-        </div>
-      </div>
+      <.page_head title="Users">
+        Everyone with a huddlz account. Suspended accounts leave this list and every member list; review them under Suspended.
+      </.page_head>
 
       <div class="admin-users-bar">
         <div class="chip-group">

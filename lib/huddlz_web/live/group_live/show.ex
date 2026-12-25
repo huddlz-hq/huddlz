@@ -142,14 +142,7 @@ defmodule HuddlzWeb.GroupLive.Show do
         socket |> assign_group(group) |> assign(:leave_dialog_open, false)
 
       {:error, error} ->
-        if unavailable?(error) do
-          handle_error(socket, :not_found,
-            resource_name: "Group",
-            fallback_path: ~p"/discover?#{[scope: "groups"]}"
-          )
-        else
-          socket
-        end
+        if unavailable?(error), do: group_not_found(socket), else: socket
     end
   end
 

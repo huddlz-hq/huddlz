@@ -16,6 +16,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
   import HuddlzWeb.Components.Sparkline
   import HuddlzWeb.Components.GrowthChart
+  import HuddlzWeb.Components.ListingCards, only: [day_rail: 1, member_count_label: 1]
   import HuddlzWeb.Components.SignupChart
   import HuddlzWeb.Components.TurnoutChart
   import HuddlzWeb.ReportAccount, only: [report_menu_item: 1, report_account_dialog: 1]
@@ -25,6 +26,7 @@ defmodule HuddlzWeb.OrganizeLive do
   alias Huddlz.Communities.GroupStats
   alias HuddlzWeb.Components.TurnoutForm
   alias HuddlzWeb.FormFocus
+  alias HuddlzWeb.GroupRole
   alias HuddlzWeb.HuddlSchedule
   alias HuddlzWeb.HuddlStatus
   alias HuddlzWeb.Layouts
@@ -51,6 +53,10 @@ defmodule HuddlzWeb.OrganizeLive do
   # hundred dates, so the list pages rather than folding anything.
   @huddlz_page 20
 
+  # What a person's menu can offer, in order, and the role that two of them give.
+  @member_actions [:promote, :demote, :remove]
+  @changed_role %{promote: :organizer, demote: :member}
+
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_required}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
   on_mount {HuddlzWeb.LiveUserAuth, :confirmed_user_required}
@@ -74,7 +80,7 @@ defmodule HuddlzWeb.OrganizeLive do
      |> assign(:stats, nil)
      |> assign(:invitation_count, 0)
      |> assign(:member_lookup, %{})
-     |> assign(:member_role_counts, %{owner: 0, organizer: 0, member: 0})
+     |> assign(:member_role_counts, %{})
      |> assign(:pending_member_action, nil)
      |> assign(:member_action_form, member_action_form())
      |> assign(:transfer_target_form, transfer_target_form())
@@ -315,10 +321,9 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp normalize_invitation_expiration(invitation, _user), do: invitation
 
-  defp parse_huddlz_filter("draft"), do: :draft
-  defp parse_huddlz_filter("cancelled"), do: :cancelled
-  defp parse_huddlz_filter("past"), do: :past
-  defp parse_huddlz_filter(_), do: :published
+  defp parse_huddlz_filter(filter) do
+    Enum.find(@huddlz_filters, :published, &(to_string(&1) == filter))
+  end
 
   defp state_sort_dir(:past), do: :desc
   defp state_sort_dir(_), do: :asc
@@ -332,7 +337,7 @@ defmodule HuddlzWeb.OrganizeLive do
       unread_notification_count={@unread_notification_count}
       sidebar_owned_groups={@sidebar_owned_groups}
       active_group_slug={@group && @group.slug}
-      active_organize_section={active_section(@live_action)}
+      active_organize_section={if @live_action != :index, do: @live_action}
     >
       <Workspace.archived_banner group={@group} current_user={@current_user} />
       <%= case @live_action do %>
@@ -396,12 +401,6 @@ defmodule HuddlzWeb.OrganizeLive do
     """
   end
 
-  defp active_section(:overview), do: :overview
-  defp active_section(:huddlz), do: :huddlz
-  defp active_section(:members), do: :members
-  defp active_section(:settings), do: :settings
-  defp active_section(_), do: nil
-
   defp turnout_form_id(:overview, _huddl), do: "turnout-form-nudge"
   defp turnout_form_id(:huddlz, huddl), do: "turnout-form-#{huddl.id}"
 
@@ -410,21 +409,16 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp picker_view(assigns) do
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>Organizer workspace</h1>
-        <p>Pick a group to manage, or start a new one.</p>
-      </div>
-      <div :if={@groups != []} class="actions">
+    <.page_head title="Organizer workspace">
+      Pick a group to manage, or start a new one.
+      <:actions :if={@groups != []}>
         <.link class="btn-primary" navigate={~p"/groups/new"}>+ Create group</.link>
-      </div>
-    </div>
+      </:actions>
+    </.page_head>
 
     <%= if @groups == [] do %>
       <div class="panel">
-        <div class="panel-head">
-          <h2>Get started</h2>
-        </div>
+        <.panel_head title="Get started" />
         <p class="muted">
           You don't organize any groups yet. Create a group to start hosting huddlz —
           each group gets its own workspace here.
@@ -435,10 +429,9 @@ defmodule HuddlzWeb.OrganizeLive do
       </div>
     <% else %>
       <div class="panel">
-        <div class="panel-head">
-          <h2>Your groups</h2>
-          <span class="panel-sub">{group_count_label(length(@groups))}</span>
-        </div>
+        <.panel_head title="Your groups">
+          <span class="panel-sub">{ngettext("1 group", "%{count} groups", length(@groups))}</span>
+        </.panel_head>
         <div class="row-list">
           <.link
             :for={group <- @groups}
@@ -478,22 +471,14 @@ defmodule HuddlzWeb.OrganizeLive do
     assigns = assign(assigns, :next, assigns.stats.next_huddl)
 
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>{@group.name}</h1>
-        <p>A scannable summary of this group's huddlz and members.</p>
-      </div>
-      <div class="actions">
-        <nav id="overview-period" class="cal-view-tabs" aria-label="Period">
-          <.link
-            :for={{key, label} <- GroupStats.periods()}
-            patch={~p"/organize/#{@group.slug}?period=#{key}"}
-            class={["scope-tab", key == @period && "is-active"]}
-            aria-current={if key == @period, do: "page"}
-          >
-            {label}
-          </.link>
-        </nav>
+    <.page_head title={@group.name}>
+      A scannable summary of this group's huddlz and members.
+      <:actions>
+        <.period_tabs
+          periods={GroupStats.periods()}
+          period={@period}
+          path={&~p"/organize/#{@group.slug}?period=#{&1}"}
+        />
         <.link :if={@can_edit_group} class="btn-secondary" navigate={~p"/groups/#{@group.slug}/edit"}>Edit group</.link>
         <.link
           :if={is_nil(@group.archived_at)}
@@ -502,8 +487,8 @@ defmodule HuddlzWeb.OrganizeLive do
         >
           + Create huddl
         </.link>
-      </div>
-    </div>
+      </:actions>
+    </.page_head>
 
     <div :if={@turnout_nudge} id="turnout-nudge" class="nudge-block">
       <div class="nudge" role="status">
@@ -577,16 +562,12 @@ defmodule HuddlzWeb.OrganizeLive do
 
     <div class="overview-row">
       <div id="member-growth-panel" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Member growth</h2>
-            <div class="panel-sub">{growth_sub(@stats.growth.unit)}</div>
-          </div>
+        <.panel_head title="Member growth" sub={growth_sub(@stats.growth.unit)}>
           <div class="stat">
             <span class="big">{signed(@stats.growth.gained)}</span>
             <span class="cmp">{growth_cmp(@stats.growth, @period)}</span>
           </div>
-        </div>
+        </.panel_head>
         <div class="growth-chart-wrap">
           <.growth_chart
             id="member-growth"
@@ -676,15 +657,11 @@ defmodule HuddlzWeb.OrganizeLive do
 
     <div class="overview-row">
       <div id="turnout-panel" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Turnout per huddl</h2>
-            <div class="panel-sub">{turnout_sub(@stats.turnout_chart)}</div>
-          </div>
+        <.panel_head title="Turnout per huddl" sub={turnout_sub(@stats.turnout_chart)}>
           <.link navigate={~p"/organize/#{@group.slug}/huddlz?filter=past"} class="pill">
             All past huddlz
           </.link>
-        </div>
+        </.panel_head>
         <p :if={@stats.turnout_chart == []} class="muted">
           No past huddlz yet. Once one ends, its RSVPs and turnout will show here.
         </p>
@@ -707,13 +684,9 @@ defmodule HuddlzWeb.OrganizeLive do
       </div>
 
       <div id="recent-activity" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Recent activity</h2>
-            <div class="panel-sub">Joins, RSVPs and cancellations</div>
-          </div>
+        <.panel_head title="Recent activity" sub="Joins, RSVPs and cancellations">
           <.link navigate={~p"/organize/#{@group.slug}/members"} class="pill">All members</.link>
-        </div>
+        </.panel_head>
         <p :if={@activity == []} class="muted">
           Nothing yet. Joins, RSVPs and cancellations will show here as they happen.
         </p>
@@ -735,8 +708,8 @@ defmodule HuddlzWeb.OrganizeLive do
   defp show_rate_value(%{show_rate: nil}), do: "—"
   defp show_rate_value(%{show_rate: rate}), do: "#{rate}%"
 
-  defp show_rate_delta(%{counted: 1}), do: "Over 1 counted huddl"
-  defp show_rate_delta(%{counted: n}), do: "Over #{n} counted huddlz"
+  defp show_rate_delta(%{counted: n}),
+    do: ngettext("Over 1 counted huddl", "Over %{count} counted huddlz", n)
 
   defp turnout_sub([]), do: "RSVPs next to how many actually came"
 
@@ -761,36 +734,31 @@ defmodule HuddlzWeb.OrganizeLive do
 
   attr :entry, :map, required: true
 
-  defp activity_line(%{entry: %{kind: kind}} = assigns)
+  defp activity_line(assigns) do
+    ~H"""
+    <span class="line">
+      <b>{@entry.user.display_name}</b> {activity_verb(@entry.kind)}
+      <b :if={activity_object(@entry)}>{activity_object(@entry)}</b>
+    </span>
+    <small :if={drop_in_note(@entry)} class="note">{drop_in_note(@entry)}</small>
+    """
+  end
+
+  # The huddl or connected place an entry is about, when it is about one.
+  defp activity_object(%{kind: kind}) when kind in [:joined, :left, :accepted_invitation], do: nil
+
+  defp activity_object(%{kind: kind, detail: place})
        when kind in [
               :connected_place,
               :edited_place,
               :paused_place,
               :resumed_place,
               :removed_place
-            ] do
-    ~H"""
-    <span class="line"><b>{@entry.user.display_name}</b> {activity_verb(@entry.kind)}
-    <b>{@entry.detail}</b></span>
-    """
-  end
+            ],
+       do: place
 
-  defp activity_line(%{entry: %{kind: kind}} = assigns)
-       when kind in [:joined, :left, :accepted_invitation] do
-    ~H"""
-    <span class="line"><b>{@entry.user.display_name}</b> {activity_verb(@entry.kind)}</span>
-    <small :if={drop_in_note(@entry)} class="note">{drop_in_note(@entry)}</small>
-    """
-  end
-
-  defp activity_line(assigns) do
-    ~H"""
-    <span class="line">
-      <b>{@entry.user.display_name}</b> {activity_verb(@entry.kind)} <b>{huddl_name(@entry.huddl)}</b>
-    </span>
-    <small :if={drop_in_note(@entry)} class="note">{drop_in_note(@entry)}</small>
-    """
-  end
+  defp activity_object(%{huddl: nil}), do: "a huddl since deleted"
+  defp activity_object(%{huddl: huddl}), do: huddl.title
 
   # The muted second line: what the entry says about drop-ins, if anything.
   defp drop_in_note(%{kind: :rsvped, not_a_member_yet: true}), do: "Not a member yet"
@@ -813,9 +781,6 @@ defmodule HuddlzWeb.OrganizeLive do
   defp activity_verb(:paused_place), do: "paused"
   defp activity_verb(:resumed_place), do: "resumed"
   defp activity_verb(:removed_place), do: "removed"
-
-  defp huddl_name(nil), do: "a huddl since deleted"
-  defp huddl_name(%{title: title}), do: title
 
   defp activity_tone(kind) when kind in [:joined, :accepted_invitation, :promoted], do: "join"
   defp activity_tone(kind) when kind in [:left, :cancelled_rsvp, :left_waitlist], do: "off"
@@ -875,14 +840,9 @@ defmodule HuddlzWeb.OrganizeLive do
       |> assign(:page, @huddlz_page)
 
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>Huddlz</h1>
-        <p>
-          Every huddl in {@group.name}, in date order. A repeat mark means it is part of a series.
-        </p>
-      </div>
-      <div class="actions">
+    <.page_head title="Huddlz">
+      Every huddl in {@group.name}, in date order. A repeat mark means it is part of a series.
+      <:actions>
         <.link class="btn-secondary" navigate={~p"/calendar/month"}>
           <.icon name="hero-calendar" class="size-4" /> Month view
         </.link>
@@ -893,8 +853,8 @@ defmodule HuddlzWeb.OrganizeLive do
         >
           + Schedule huddl
         </.link>
-      </div>
-    </div>
+      </:actions>
+    </.page_head>
 
     <div class="filters" id="organize-huddlz-filters">
       <.chip
@@ -909,9 +869,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
     <%= if @huddlz == [] do %>
       <div class="panel">
-        <div class="panel-head">
-          <h2>{empty_huddlz_heading(@filter)}</h2>
-        </div>
+        <.panel_head title={empty_huddlz_heading(@filter)} />
         <p class="muted">{empty_huddlz_body(@filter)}</p>
         <div :if={@filter in [:draft, :published]} class="panel-cta">
           <.link
@@ -931,22 +889,7 @@ defmodule HuddlzWeb.OrganizeLive do
           class="cal-agenda-day"
           data-today={day.today? || nil}
         >
-          <div class="cal-agenda-rail">
-            <span class="cal-agenda-weekday" aria-hidden="true">
-              {Calendar.strftime(day.date, "%a")}
-            </span>
-            <time
-              datetime={Date.to_iso8601(day.date)}
-              class={["cal-agenda-daynum", day.today? && "is-today"]}
-              aria-label={Calendar.strftime(day.date, "%A, %B %-d, %Y")}
-            >
-              {day.date.day}
-            </time>
-            <span :if={day.today?} class="cal-agenda-day-context">Today</span>
-            <span :if={day.other_month?} class="cal-agenda-day-context">
-              {Calendar.strftime(day.date, "%b %Y")}
-            </span>
-          </div>
+          <.day_rail day={day} month="%b %Y" />
           <div class="cal-agenda-entries">
             <.organizer_huddl_row
               :for={huddl <- day.huddlz}
@@ -961,7 +904,7 @@ defmodule HuddlzWeb.OrganizeLive do
         <button type="button" class="btn-secondary" phx-click="show_more_huddlz">
           Show {min(@remaining, @page)} more
         </button>
-        <span class="muted">{@remaining} more {if @remaining == 1, do: "huddl", else: "huddlz"} after these</span>
+        <span class="muted">{@remaining} more {ngettext("huddl", "huddlz", @remaining)} after these</span>
       </div>
     <% end %>
     """
@@ -990,7 +933,7 @@ defmodule HuddlzWeb.OrganizeLive do
         <div class="org-huddl-meta">
           <span>{HuddlSchedule.start_time(@huddl)}</span>
           <span class="dot" aria-hidden="true"></span>
-          <span>{organizer_place(@huddl)}</span>
+          <span>{HuddlCardHelpers.place_label(@huddl)}</span>
           <%= if @huddl.huddl_template do %>
             <span class="dot" aria-hidden="true"></span>
             <span class="org-huddl-series">
@@ -1119,7 +1062,7 @@ defmodule HuddlzWeb.OrganizeLive do
       huddl.turnout_in_room && "#{huddl.turnout_in_room} in the room",
       huddl.turnout_on_call && "#{huddl.turnout_on_call} on the call"
     ]
-    |> Enum.reject(&(!&1))
+    |> Enum.filter(& &1)
     |> Enum.join(" · ")
   end
 
@@ -1186,7 +1129,9 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp huddl_show_path(group, huddl), do: ~p"/groups/#{group.slug}/huddlz/#{huddl.id}"
 
-  defp signups_figure(%{capacity: nil, rsvp_count: count}), do: rsvp_label(count)
+  defp signups_figure(%{capacity: nil, rsvp_count: count}),
+    do: ngettext("1 RSVP", "%{count} RSVPs", count)
+
   defp signups_figure(%{capacity: capacity, rsvp_count: count}), do: "#{count} / #{capacity}"
 
   defp waitlisted_suffix(%{waitlist_count: 0}), do: ""
@@ -1204,13 +1149,6 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp capacity_percent(%{rsvp_count: count, max_attendees: max}),
     do: min(100, div(count * 100, max))
-
-  defp organizer_place(%{event_type: :virtual}), do: "Online"
-
-  defp organizer_place(%{physical_location: place}) when is_binary(place) and place != "",
-    do: place
-
-  defp organizer_place(%{event_type: type}), do: HuddlCardHelpers.tag_label(type)
 
   # "Weekly", "Every two weeks", "Monthly": the day is already on the rail.
   defp series_cadence(%{huddl_template: %{interval: interval, unit: unit}}) do
@@ -1261,34 +1199,32 @@ defmodule HuddlzWeb.OrganizeLive do
   attr :can_edit_group, :boolean, required: true
 
   defp members_view(assigns) do
-    grouped = [
-      {:owner, assigns.owner_members, assigns.role_counts.owner},
-      {:organizer, assigns.organizer_members, assigns.role_counts.organizer},
-      {:member, assigns.regular_members, assigns.role_counts.member}
-    ]
-
-    assigns = assign(assigns, :grouped, grouped)
+    assigns =
+      assign(assigns, :grouped,
+        owner: assigns.owner_members,
+        organizer: assigns.organizer_members,
+        member: assigns.regular_members
+      )
 
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>Members</h1>
-        <p>{people_count(@group.member_count)} · {visibility_label(@group.is_public)} group</p>
-      </div>
-      <div class="actions">
+    <.page_head title="Members">
+      {ngettext("1 person", "%{count} people", @group.member_count)} · {visibility_label(
+        @group.is_public
+      )} group
+      <:actions>
         <.link :if={@can_edit_group} class="btn-secondary" navigate={~p"/groups/#{@group.slug}/edit"}>Edit group</.link>
-      </div>
-    </div>
+      </:actions>
+    </.page_head>
 
     <div class="panel roster">
       <section
-        :for={{role, rows, count} <- @grouped}
+        :for={{role, rows} <- @grouped}
         class="role-section"
         aria-labelledby={"role-#{role}-heading"}
       >
         <div class="role-section-head">
           <h3 id={"role-#{role}-heading"}>{role_heading(role)}</h3>
-          <span :if={role != :owner} class="muted count">{count}</span>
+          <span :if={role != :owner} class="muted count">{Map.get(@role_counts, role, 0)}</span>
         </div>
         <div id={"#{role}-member-rows"} class="row-list" phx-update="stream">
           <p
@@ -1329,16 +1265,11 @@ defmodule HuddlzWeb.OrganizeLive do
       )
 
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>Group settings</h1>
-        <p>Owner-only administration for {@group.name}.</p>
-      </div>
-    </div>
+    <.page_head title="Group settings">
+      Owner-only administration for {@group.name}.
+    </.page_head>
     <section id="group-details-settings" class="panel">
-      <div class="panel-head">
-        <h2>Group details</h2>
-      </div>
+      <.panel_head title="Group details" />
       <p class="muted">Manage the group's details, cover image, visibility, and archival.</p>
       <.link
         id="edit-group-details"
@@ -1354,14 +1285,11 @@ defmodule HuddlzWeb.OrganizeLive do
       class="panel mt-6 border-error/40"
       aria-labelledby="ownership-danger-zone-title"
     >
-      <div class="panel-head">
-        <div>
-          <h2 id="ownership-danger-zone-title">Danger zone</h2>
-          <p class="panel-sub">
-            Transfer final control of this group. You will remain an organizer.
-          </p>
-        </div>
-      </div>
+      <.panel_head
+        id="ownership-danger-zone-title"
+        title="Danger zone"
+        sub="Transfer final control of this group. You will remain an organizer."
+      />
 
       <p :if={@transfer_candidates == []} class="muted mt-4">
         Add a member before transferring ownership.
@@ -1402,14 +1330,10 @@ defmodule HuddlzWeb.OrganizeLive do
   defp invitations_view(assigns) do
     ~H"""
     <div id="group-invitations" class="panel mt-6">
-      <div class="panel-head">
-        <div>
-          <h2>Invite someone</h2>
-          <div class="panel-sub">
-            Invite by email, even if they don’t have an account yet. Invitations expire after 7 days.
-          </div>
-        </div>
-      </div>
+      <.panel_head
+        title="Invite someone"
+        sub="Invite by email, even if they don’t have an account yet. Invitations expire after 7 days."
+      />
 
       <.form
         for={@invitation_form}
@@ -1448,7 +1372,7 @@ defmodule HuddlzWeb.OrganizeLive do
             <div class="member-copy">
               <div class="row-title">{invitation_recipient(invitation)}</div>
               <div class="meta invitation-meta">
-                {role_label(invitation.role)}
+                {GroupRole.label(invitation.role)}
                 <span class="pill">{invitation_status_label(invitation.status)}</span>
               </div>
             </div>
@@ -1487,13 +1411,8 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp invitation_role_options(_group, _user), do: [{"Member", "member"}]
 
-  defp invitation_status_label(:pending), do: "Awaiting response"
-  defp invitation_status_label(:accepted), do: "Accepted"
-  defp invitation_status_label(:declined), do: "Declined"
-  defp invitation_status_label(:already_member), do: "Already a group member"
   defp invitation_status_label(:superseded), do: "Combined with this person’s other invitation"
-  defp invitation_status_label(:revoked), do: "Revoked"
-  defp invitation_status_label(:expired), do: "Expired"
+  defp invitation_status_label(status), do: GroupRole.invitation_label(status)
 
   # One quiet menu per person holding exactly the actions the viewer may
   # take on them. A native popover: the trigger's `popovertarget` opens it,
@@ -1505,26 +1424,18 @@ defmodule HuddlzWeb.OrganizeLive do
   attr :current_user, :map, required: true
 
   defp member_menu(assigns) do
+    %{entry: entry, group: group, current_user: user} = assigns
+
     assigns =
       assign(assigns,
-        can_promote:
-          member_action_allowed?(:promote, assigns.entry, assigns.group, assigns.current_user),
-        can_demote:
-          member_action_allowed?(:demote, assigns.entry, assigns.group, assigns.current_user),
-        can_remove:
-          member_action_allowed?(:remove, assigns.entry, assigns.group, assigns.current_user),
-        can_report:
-          ReportAccount.offer?(
-            assigns.current_user,
-            assigns.entry.user_id,
-            User.suspended?(assigns.entry.user)
-          ),
-        label: "Manage #{member_name(assigns.entry)}",
-        menu_id: "member-menu-#{assigns.entry.id}"
+        actions: Enum.filter(@member_actions, &member_action_allowed?(&1, entry, group, user)),
+        can_report: ReportAccount.offer?(user, entry.user_id, User.suspended?(entry.user)),
+        label: "Manage #{member_name(entry)}",
+        menu_id: "member-menu-#{entry.id}"
       )
 
     ~H"""
-    <div :if={@can_promote or @can_demote or @can_remove or @can_report} class="member-menu">
+    <div :if={@actions != [] or @can_report} class="member-menu">
       <button
         type="button"
         id={"#{@menu_id}-trigger"}
@@ -1543,75 +1454,41 @@ defmodule HuddlzWeb.OrganizeLive do
         aria-label={@label}
         phx-hook="PopoverMenu"
       >
-        <.member_menu_item
-          :if={@can_promote}
-          id={"promote-member-#{@entry.id}"}
-          menu={@menu_id}
-          entry={@entry}
-          action="promote"
-          icon="hero-arrow-up-circle"
+        <button
+          :for={action <- @actions}
+          type="button"
+          id={"#{action}-member-#{@entry.id}"}
+          class={["row-menu-item", action == :remove && "is-danger"]}
+          role="menuitem"
+          phx-click="open_member_action"
+          phx-value-id={@entry.id}
+          phx-value-action={action}
+          popovertarget={@menu_id}
+          popovertargetaction="hide"
         >
-          Promote to organizer
-        </.member_menu_item>
-        <.member_menu_item
-          :if={@can_demote}
-          id={"demote-member-#{@entry.id}"}
-          menu={@menu_id}
-          entry={@entry}
-          action="demote"
-          icon="hero-arrow-down-circle"
-        >
-          Demote to member
-        </.member_menu_item>
-        <.member_menu_item
-          :if={@can_remove}
-          id={"remove-member-#{@entry.id}"}
-          menu={@menu_id}
-          entry={@entry}
-          action="remove"
-          icon="hero-user-minus"
-          danger
-        >
-          Remove from group
-        </.member_menu_item>
+          <.icon name={member_action_icon(action)} class="size-4 row-menu-icon" />
+          {member_action_label(action)}
+        </button>
         <.report_menu_item
           :if={@can_report}
           menu={@menu_id}
           user_id={@entry.user_id}
           source={{:group, @group.id}}
-          divider={@can_promote or @can_demote or @can_remove}
+          divider={@actions != []}
         />
       </div>
     </div>
     """
   end
 
-  attr :id, :string, required: true
-  attr :menu, :string, required: true
-  attr :entry, :map, required: true
-  attr :action, :string, required: true
-  attr :icon, :string, required: true
-  attr :danger, :boolean, default: false
-  slot :inner_block, required: true
+  defp member_action_icon(:promote), do: "hero-arrow-up-circle"
+  defp member_action_icon(:demote), do: "hero-arrow-down-circle"
+  defp member_action_icon(:remove), do: "hero-user-minus"
 
-  defp member_menu_item(assigns) do
-    ~H"""
-    <button
-      type="button"
-      id={@id}
-      class={["row-menu-item", @danger && "is-danger"]}
-      role="menuitem"
-      phx-click="open_member_action"
-      phx-value-id={@entry.id}
-      phx-value-action={@action}
-      popovertarget={@menu}
-      popovertargetaction="hide"
-    >
-      <.icon name={@icon} class="size-4 row-menu-icon" />
-      {render_slot(@inner_block)}
-    </button>
-    """
-  end
+  defp member_action_label(:promote), do: "Promote to organizer"
+  defp member_action_label(:demote), do: "Demote to member"
+  defp member_action_label(:remove), do: "Remove from group"
+  defp member_action_label(:transfer), do: "Transfer ownership"
 
   attr :action, :map, required: true
   attr :group, :map, required: true
@@ -1628,10 +1505,10 @@ defmodule HuddlzWeb.OrganizeLive do
     >
       <div class="pr-8">
         <h2 id="member-action-dialog-title" class="text-xl font-bold text-base-content">
-          {member_action_title(@action)}
+          {member_action_copy(@action, @group).title}
         </h2>
         <p class="mt-3 text-sm leading-6 text-base-content/70">
-          {member_action_description(@action, @group)}
+          {member_action_copy(@action, @group).description}
         </p>
       </div>
 
@@ -1658,11 +1535,11 @@ defmodule HuddlzWeb.OrganizeLive do
           <.button
             id="member-action-confirm"
             type="submit"
-            variant={member_action_button_variant(@action.type)}
+            variant={if @action.type == :promote, do: :primary, else: :destructive}
             disabled={@action.type == :transfer and @ownership_confirmation != to_string(@group.name)}
             phx-disable-with="Saving..."
           >
-            {member_action_confirm_label(@action.type)}
+            {member_action_label(@action.type)}
           </.button>
         </div>
       </.form>
@@ -1747,14 +1624,8 @@ defmodule HuddlzWeb.OrganizeLive do
     end
   end
 
-  def handle_event("open_member_action", %{"id" => id, "action" => action}, socket) do
-    case parse_member_action(action) do
-      {:ok, action_type} ->
-        open_member_action(socket, id, action_type)
-
-      _ ->
-        {:noreply, put_flash(socket, :error, "That membership action is not available.")}
-    end
+  def handle_event("open_member_action", %{"id" => id, "action" => name}, socket) do
+    open_member_action(socket, id, Enum.find(@member_actions, &(to_string(&1) == name)))
   end
 
   def handle_event(
@@ -1770,10 +1641,7 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   def handle_event("cancel_member_action", _params, socket) do
-    {:noreply,
-     socket
-     |> assign(:pending_member_action, nil)
-     |> assign(:member_action_form, member_action_form())}
+    {:noreply, close_member_action(socket)}
   end
 
   def handle_event(
@@ -1805,20 +1673,16 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   defp open_member_action(socket, id, action_type) do
-    with %{} = member <- Map.get(socket.assigns.member_lookup, id),
-         true <-
-           member_action_allowed?(
-             action_type,
-             member,
-             socket.assigns.group,
-             socket.assigns.current_user
-           ) do
+    %{group: group, current_user: user} = socket.assigns
+    member = socket.assigns.member_lookup[id]
+
+    if member_action_allowed?(action_type, member, group, user) do
       {:noreply,
        socket
        |> assign(:pending_member_action, %{type: action_type, member: member})
        |> assign(:member_action_form, member_action_form())}
     else
-      _ -> {:noreply, put_flash(socket, :error, "That membership action is not available.")}
+      {:noreply, put_flash(socket, :error, "That membership action is not available.")}
     end
   end
 
@@ -1833,38 +1697,34 @@ defmodule HuddlzWeb.OrganizeLive do
   def handle_info({:group_membership_changed, _group_id}, socket), do: {:noreply, socket}
 
   defp perform_member_action(socket, action) do
-    case run_member_action(action, socket.assigns.group, socket.assigns.current_user) do
-      {:ok, _result} ->
-        {:noreply,
-         socket
-         |> assign(:pending_member_action, nil)
-         |> assign(:member_action_form, member_action_form())
-         |> put_flash(:info, member_action_success(action))
-         |> refresh_after_membership_change()}
+    %{group: group, current_user: user} = socket.assigns
+    result = run_member_action(action, group, user)
+    socket = close_member_action(socket)
 
-      :ok ->
-        {:noreply,
-         socket
-         |> assign(:pending_member_action, nil)
-         |> assign(:member_action_form, member_action_form())
-         |> put_flash(:info, member_action_success(action))
-         |> refresh_after_membership_change()}
-
-      {:error, _error} ->
-        {:noreply,
-         socket
-         |> assign(:pending_member_action, nil)
-         |> assign(:member_action_form, member_action_form())
-         |> put_flash(:error, "The membership could not be updated. Please try again.")}
+    case result do
+      :ok -> {:noreply, member_action_done(socket, action, group)}
+      {:ok, _updated} -> {:noreply, member_action_done(socket, action, group)}
+      {:error, _error} -> {:noreply, member_action_failed(socket)}
     end
   end
 
-  defp run_member_action(%{type: :promote, member: member}, _group, user) do
-    Communities.change_member_role(member, :organizer, actor: user)
+  defp member_action_done(socket, action, group) do
+    socket
+    |> put_flash(:info, member_action_copy(action, group).done)
+    |> refresh_after_membership_change()
   end
 
-  defp run_member_action(%{type: :demote, member: member}, _group, user) do
-    Communities.change_member_role(member, :member, actor: user)
+  defp member_action_failed(socket) do
+    put_flash(socket, :error, "The membership could not be updated. Please try again.")
+  end
+
+  defp close_member_action(socket) do
+    assign(socket, pending_member_action: nil, member_action_form: member_action_form())
+  end
+
+  defp run_member_action(%{type: type, member: member}, _group, user)
+       when is_map_key(@changed_role, type) do
+    Communities.change_member_role(member, @changed_role[type], actor: user)
   end
 
   defp run_member_action(%{type: :remove, member: member}, group, user) do
@@ -1899,21 +1759,12 @@ defmodule HuddlzWeb.OrganizeLive do
     do: socket
 
   defp refresh_pending_member_action(socket) do
-    action = socket.assigns.pending_member_action
-    member = Map.get(socket.assigns.member_lookup, action.member.id)
+    %{group: group, current_user: user, pending_member_action: action} = socket.assigns
+    member = socket.assigns.member_lookup[action.member.id]
 
-    if member_action_allowed?(
-         action.type,
-         member,
-         socket.assigns.group,
-         socket.assigns.current_user
-       ) do
-      assign(socket, :pending_member_action, %{action | member: member})
-    else
-      socket
-      |> assign(:pending_member_action, nil)
-      |> assign(:member_action_form, member_action_form())
-    end
+    if member_action_allowed?(action.type, member, group, user),
+      do: assign(socket, :pending_member_action, %{action | member: member}),
+      else: close_member_action(socket)
   end
 
   defp assign_members(socket, members) do
@@ -1923,22 +1774,15 @@ defmodule HuddlzWeb.OrganizeLive do
     |> assign(:member_lookup, Map.new(members, &{&1.id, &1}))
     |> assign(:transfer_candidates, Enum.reject(members, &(&1.role == :owner)))
     |> assign(:transfer_target_form, transfer_target_form())
-    |> assign(:member_role_counts, %{
-      owner: length(Map.get(by_role, :owner, [])),
-      organizer: length(Map.get(by_role, :organizer, [])),
-      member: length(Map.get(by_role, :member, []))
-    })
+    |> assign(:member_role_counts, Enum.frequencies_by(members, & &1.role))
     |> stream(:owner_members, Map.get(by_role, :owner, []), reset: true)
     |> stream(:organizer_members, Map.get(by_role, :organizer, []), reset: true)
     |> stream(:regular_members, Map.get(by_role, :member, []), reset: true)
   end
 
-  defp member_action_allowed?(:promote, %{role: :member} = member, _group, user) do
-    Ash.can?({member, :change_role, %{role: :organizer}}, user)
-  end
-
-  defp member_action_allowed?(:demote, %{role: :organizer} = member, _group, user) do
-    Ash.can?({member, :change_role, %{role: :member}}, user)
+  defp member_action_allowed?(type, %{role: role} = member, _group, user)
+       when {type, role} in [promote: :member, demote: :organizer] do
+    Ash.can?({member, :change_role, %{role: @changed_role[type]}}, user)
   end
 
   defp member_action_allowed?(:remove, %{role: role} = member, group, user)
@@ -1955,11 +1799,6 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   defp member_action_allowed?(_action, _member, _group, _user), do: false
-
-  defp parse_member_action("promote"), do: {:ok, :promote}
-  defp parse_member_action("demote"), do: {:ok, :demote}
-  defp parse_member_action("remove"), do: {:ok, :remove}
-  defp parse_member_action(_action), do: :error
 
   defp confirmation_valid?(:transfer, socket) do
     socket.assigns.member_action_form[:confirmation].value ==
@@ -1980,68 +1819,53 @@ defmodule HuddlzWeb.OrganizeLive do
     |> to_form(as: :transfer_target)
   end
 
-  defp member_action_title(%{type: :promote, member: member}),
-    do: "Promote #{member_name(member)}?"
+  # What the dialog asks about each action, and what the page says once it is done.
+  defp member_action_copy(%{type: type, member: member}, group) do
+    name = member_name(member)
 
-  defp member_action_title(%{type: :demote, member: member}),
-    do: "Demote #{member_name(member)}?"
+    case type do
+      :promote ->
+        %{
+          title: "Promote #{name}?",
+          description:
+            "This person will be able to organize #{group.name} and manage regular members.",
+          done: "#{name} is now an organizer."
+        }
 
-  defp member_action_title(%{type: :remove, member: member}),
-    do: "Remove #{member_name(member)}?"
+      :demote ->
+        %{
+          title: "Demote #{name}?",
+          description: "This person will immediately lose organizer access to #{group.name}.",
+          done: "#{name} is now a member."
+        }
 
-  defp member_action_title(%{type: :transfer, member: member}),
-    do: "Transfer ownership to #{member_name(member)}?"
+      :remove ->
+        %{
+          title: "Remove #{name}?",
+          description:
+            "This person will lose access to private #{group.name} content. Their existing RSVP records are preserved.",
+          done: "#{name} was removed from the group."
+        }
 
-  defp member_action_description(%{type: :promote}, group),
-    do: "This person will be able to organize #{group.name} and manage regular members."
-
-  defp member_action_description(%{type: :demote}, group),
-    do: "This person will immediately lose organizer access to #{group.name}."
-
-  defp member_action_description(%{type: :remove}, group),
-    do:
-      "This person will lose access to private #{group.name} content. Their existing RSVP records are preserved."
-
-  defp member_action_description(%{type: :transfer}, group),
-    do:
-      "The selected member becomes the owner of #{group.name}. You will become an organizer. You cannot reverse this transfer without the new owner’s cooperation."
-
-  defp member_action_confirm_label(:promote), do: "Promote to organizer"
-  defp member_action_confirm_label(:demote), do: "Demote to member"
-  defp member_action_confirm_label(:remove), do: "Remove from group"
-  defp member_action_confirm_label(:transfer), do: "Transfer ownership"
-
-  defp member_action_button_variant(:promote), do: :primary
-  defp member_action_button_variant(_action), do: :destructive
-
-  defp member_action_success(%{type: :promote, member: member}),
-    do: "#{member_name(member)} is now an organizer."
-
-  defp member_action_success(%{type: :demote, member: member}),
-    do: "#{member_name(member)} is now a member."
-
-  defp member_action_success(%{type: :remove, member: member}),
-    do: "#{member_name(member)} was removed from the group."
-
-  defp member_action_success(%{type: :transfer, member: member}),
-    do: "Ownership transferred to #{member_name(member)}."
+      :transfer ->
+        %{
+          title: "Transfer ownership to #{name}?",
+          description:
+            "The selected member becomes the owner of #{group.name}. You will become an organizer. You cannot reverse this transfer without the new owner’s cooperation.",
+          done: "Ownership transferred to #{name}."
+        }
+    end
+  end
 
   defp role_heading(:owner), do: "Owner"
   defp role_heading(:organizer), do: "Organizers"
   defp role_heading(:member), do: "Members"
-
-  defp role_label(:owner), do: "Owner"
-  defp role_label(:organizer), do: "Organizer"
-  defp role_label(:member), do: "Member"
 
   defp role_empty_copy(:organizer),
     do: "No organizers yet. Promote a member to organizer to share the load."
 
   defp role_empty_copy(:member), do: "Nobody has joined yet."
   defp role_empty_copy(_), do: ""
-
-  defp people_count(1), do: "1 person"
-  defp people_count(n), do: "#{n} people"
 
   defp member_name(%{user: %{display_name: name}}) when is_binary(name) and name != "", do: name
   defp member_name(%{user: %{email: email}}) when is_binary(email), do: email
@@ -2058,11 +1882,7 @@ defmodule HuddlzWeb.OrganizeLive do
   defp visibility_label(false), do: "Private"
 
   defp member_label(0), do: "No members yet"
-  defp member_label(1), do: "1 member"
-  defp member_label(n), do: "#{n} members"
-
-  defp group_count_label(1), do: "1 group"
-  defp group_count_label(n), do: "#{n} groups"
+  defp member_label(count), do: member_count_label(count)
 
   # KPI deltas read as a sentence; a zero is quiet, never a warning.
   defp members_delta(%{joined_this_month: 0}), do: "No new members this month"
@@ -2089,8 +1909,4 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp waitlist_delta_class(%{count: 0}), do: "muted"
   defp waitlist_delta_class(_waitlist), do: "warn"
-
-  defp rsvp_label(0), do: "0 RSVPs"
-  defp rsvp_label(1), do: "1 RSVP"
-  defp rsvp_label(n), do: "#{n} RSVPs"
 end

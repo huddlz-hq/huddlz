@@ -26,27 +26,22 @@ defmodule HuddlzWeb.HuddlLive.New do
   def mount(%{"group_slug" => group_slug}, _session, socket) do
     user = socket.assigns.current_user
 
-    with {:ok, group} <- get_group_by_slug(group_slug, user),
+    with {:ok, group} <-
+           Communities.get_by_slug(group_slug,
+             actor: user,
+             load: [:owner],
+             not_found_error?: true
+           ),
          :ok <- authorize({Huddl, :create, %{group_id: group.id}}, user) do
       {:ok, init_create_form_socket(socket, group, user)}
     else
-      {:error, :not_found} ->
-        {:ok,
-         handle_error(socket, :not_found,
-           resource_name: "Group",
-           fallback_path: ~p"/discover?#{[scope: "groups"]}"
-         )}
-
-      {:error, :not_authorized} ->
-        {:ok, refuse_create(socket, group_slug)}
+      {:error, :not_authorized} -> {:ok, refuse_create(socket, group_slug)}
+      {:error, _not_found} -> {:ok, group_not_found(socket)}
     end
   end
 
   defp refuse_create(socket, group_slug) do
-    handle_error(socket, :not_authorized,
-      message: "You don't have permission to create huddlz for this group",
-      resource_path: ~p"/groups/#{group_slug}"
-    )
+    not_authorized(socket, "create huddlz for this group", ~p"/groups/#{group_slug}")
   end
 
   defp init_create_form_socket(socket, group, user) do
@@ -238,15 +233,10 @@ defmodule HuddlzWeb.HuddlLive.New do
       active_group_slug={@group.slug}
       active_organize_section={:huddlz}
     >
-      <div class="page-head">
-        <div>
-          <h1>Schedule a huddl</h1>
-          <p>
-            Creating a huddl for <strong>{@group.name}</strong>. Save privately while you prepare,
-            or publish when it is ready for members.
-          </p>
-        </div>
-      </div>
+      <.page_head title="Schedule a huddl">
+        Creating a huddl for <strong>{@group.name}</strong>. Save privately while you prepare,
+        or publish when it is ready for members.
+      </.page_head>
 
       <.copy_notice :if={@copy_source} source={@copy_source} />
 
@@ -593,14 +583,6 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   defp maybe_set_pending_image(changeset, pending_image_id),
     do: Ash.Changeset.set_argument(changeset, :pending_image_id, pending_image_id)
-
-  defp get_group_by_slug(slug, actor) do
-    case Huddlz.Communities.get_by_slug(slug, actor: actor, load: [:owner]) do
-      {:ok, nil} -> {:error, :not_found}
-      {:ok, group} -> {:ok, group}
-      {:error, _} -> {:error, :not_found}
-    end
-  end
 
   # The form's address and the address sheet's. An open copy keeps naming its
   # huddl in both, so a page mounted again from either, as after a reconnect,

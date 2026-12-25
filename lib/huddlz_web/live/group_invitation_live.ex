@@ -8,6 +8,7 @@ defmodule HuddlzWeb.GroupInvitationLive do
   alias Huddlz.Accounts.ConfirmationDestination
   alias Huddlz.Communities
   alias Huddlz.Communities.GroupInvitation
+  alias HuddlzWeb.GroupRole
   alias HuddlzWeb.Layouts
 
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
@@ -233,13 +234,11 @@ defmodule HuddlzWeb.GroupInvitationLive do
         <.icon name="hero-arrow-left" class="size-4" /> Back to invitations
       </.link>
 
-      <div class="page-head">
-        <div>
-          <h1>Group invitation</h1>
-          <p :if={@role_upgrade?}>Review the organizer offer for your group.</p>
-          <p :if={!@role_upgrade?}>Review who invited you and choose whether to join.</p>
-        </div>
-      </div>
+      <.page_head title="Group invitation">
+        {if @role_upgrade?,
+          do: "Review the organizer offer for your group.",
+          else: "Review who invited you and choose whether to join."}
+      </.page_head>
 
       <div id="group-invitation" class="panel max-w-2xl">
         <div class="panel-head invitation-detail-head">
@@ -253,7 +252,7 @@ defmodule HuddlzWeb.GroupInvitationLive do
             id="invitation-status"
             class={["pill", invitation_status_class(@invitation.status)]}
           >
-            {invitation_status_label(@invitation.status)}
+            {GroupRole.invitation_label(@invitation.status)}
           </span>
         </div>
 
@@ -299,14 +298,6 @@ defmodule HuddlzWeb.GroupInvitationLive do
 
   defp role_label(:organizer), do: "Organizer invitation"
   defp role_label(_), do: "Member invitation"
-
-  defp invitation_status_label(:pending), do: "Awaiting response"
-  defp invitation_status_label(:accepted), do: "Accepted"
-  defp invitation_status_label(:declined), do: "Declined"
-  defp invitation_status_label(:already_member), do: "Already a group member"
-  defp invitation_status_label(:revoked), do: "Revoked"
-  defp invitation_status_label(:expired), do: "Expired"
-  defp invitation_status_label(:superseded), do: "Combined with your other invitation"
 
   defp invitation_status_description(:pending, true),
     do: "You’re already a member. Accept this invitation to become an organizer."

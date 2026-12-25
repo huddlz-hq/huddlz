@@ -13,7 +13,7 @@ defmodule HuddlzWeb.Components.PersonMark do
       assigns
       |> assign(:picture, HuddlzWeb.Avatar.picture_url(assigns.user))
       |> assign(:initials, HuddlzWeb.Avatar.initials(assigns.user) || "?")
-      |> assign(:variant, "m#{:erlang.phash2(assigns.user.id, 5) + 1}")
+      |> assign(:variant, mark_variant(assigns.user.id))
 
     ~H"""
     <div class={["member-mark", @variant]} title={@user.display_name}>
@@ -24,4 +24,7 @@ defmodule HuddlzWeb.Components.PersonMark do
     </div>
     """
   end
+
+  @doc "The gradient a person keeps wherever they appear."
+  def mark_variant(user_id), do: "m#{:erlang.phash2(user_id, 5) + 1}"
 end

@@ -25,12 +25,9 @@ defmodule HuddlzWeb.HelpLive do
       sidebar_owned_groups={@sidebar_owned_groups}
       active="help"
     >
-      <div class="page-head help-page-head">
-        <div>
-          <h1>Help</h1>
-          <p>Get support, explore the APIs, or read the policies that keep huddlz useful.</p>
-        </div>
-      </div>
+      <.page_head title="Help" class="help-page-head">
+        Get support, explore the APIs, or read the policies that keep huddlz useful.
+      </.page_head>
 
       <div id="help-directory" class="help-directory">
         <.panel id="help-support">

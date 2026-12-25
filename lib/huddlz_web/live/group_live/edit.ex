@@ -32,20 +32,11 @@ defmodule HuddlzWeb.GroupLive.Edit do
          :ok <- authorize({group, :unarchive}, user) do
       {:ok, assign_edit_form(socket, group)}
     else
-      {:error, :not_found} ->
-        {:ok,
-         handle_error(socket, :not_found,
-           resource_name: "Group",
-           fallback_path: ~p"/discover?#{[scope: "groups"]}"
-         )}
-
       {:error, :not_authorized} ->
-        {:ok,
-         handle_error(socket, :not_authorized,
-           resource_name: "group",
-           action: "edit",
-           resource_path: ~p"/groups/#{slug}"
-         )}
+        {:ok, not_authorized(socket, "edit this group", ~p"/groups/#{slug}")}
+
+      {:error, _not_found} ->
+        {:ok, group_not_found(socket)}
     end
   end
 
@@ -94,12 +85,9 @@ defmodule HuddlzWeb.GroupLive.Edit do
       active_group_slug={@group.slug}
       active_organize_section={:overview}
     >
-      <div class="page-head">
-        <div>
-          <h1>Edit Group</h1>
-          <p>Update group details, photo, and visibility. Changes save when you hit save.</p>
-        </div>
-      </div>
+      <.page_head title="Edit Group">
+        Update group details, photo, and visibility. Changes save when you hit save.
+      </.page_head>
 
       <.form
         :if={is_nil(@group.archived_at)}
@@ -109,9 +97,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
         phx-submit="update_group"
       >
         <div class="panel">
-          <div class="panel-head">
-            <h2>Cover image</h2>
-          </div>
+          <.panel_head title="Cover image" />
 
           <.cover_upload
             id="group-cover-upload"
@@ -153,9 +139,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
         </div>
 
         <div class="panel">
-          <div class="panel-head">
-            <h2>The basics</h2>
-          </div>
+          <.panel_head title="The basics" />
           <div class="form-grid">
             <.input
               field={@form[:name]}
@@ -200,13 +184,11 @@ defmodule HuddlzWeb.GroupLive.Edit do
         </div>
 
         <div class="panel">
-          <div class="panel-head visibility-panel-head">
-            <div>
-              <h2>Visibility</h2>
-              <div class="panel-sub">
-                Choose who can find this group and its huddlz.
-              </div>
-            </div>
+          <.panel_head
+            title="Visibility"
+            sub="Choose who can find this group and its huddlz."
+            class="visibility-panel-head"
+          >
             <div
               id="group-visibility-current"
               class="visibility-current"
@@ -214,7 +196,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
               <span>Current visibility</span>
               <strong>{visibility_label(@group.is_public)}</strong>
             </div>
-          </div>
+          </.panel_head>
           <div class="settings-list row-list pref-list">
             <div
               id="group-visibility-selection"
@@ -539,13 +521,10 @@ defmodule HuddlzWeb.GroupLive.Edit do
       "When you save, this group and otherwise-public huddlz will become discoverable again. Current members keep their memberships."
 
   defp get_group_by_slug(slug, actor) do
-    case Huddlz.Communities.get_visible_group_by_slug(slug,
-           actor: actor,
-           load: [:owner, :current_image_url]
-         ) do
-      {:ok, nil} -> {:error, :not_found}
-      {:ok, group} -> {:ok, group}
-      {:error, _} -> {:error, :not_found}
-    end
+    Communities.get_visible_group_by_slug(slug,
+      actor: actor,
+      load: [:owner, :current_image_url],
+      not_found_error?: true
+    )
   end
 end

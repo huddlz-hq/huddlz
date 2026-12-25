@@ -1,6 +1,9 @@
 defmodule HuddlzWeb.CalendarLiveTest do
   use HuddlzWeb.ConnCase, async: true
 
+  import Phoenix.LiveViewTest,
+    only: [has_element?: 2, has_element?: 3, live: 2, put_connect_params: 2]
+
   alias Huddlz.Communities
   alias HuddlzWeb.Components.Card
   alias HuddlzWeb.Live.Helpers.HuddlCardHelpers
@@ -448,6 +451,19 @@ defmodule HuddlzWeb.CalendarLiveTest do
   end
 
   describe "month navigation" do
+    test "opens a month whose first day shown has no midnight", %{conn: conn, attendee: attendee} do
+      # April 2026 is drawn from Sunday, March 29, when clocks in Beirut went
+      # straight from 11:59 PM to 1:00 AM.
+      {:ok, view, _html} =
+        conn
+        |> login(attendee)
+        |> put_connect_params(%{"timezone" => "Asia/Beirut"})
+        |> live("/calendar/month?month=2026-04")
+
+      assert has_element?(view, "#calendar-time-zone", "Asia/Beirut")
+      assert has_element?(view, "#calendar-day-link-2026-03-29")
+    end
+
     test "next-month link patches the URL with ?month=YYYY-MM", %{
       conn: conn,
       attendee: attendee

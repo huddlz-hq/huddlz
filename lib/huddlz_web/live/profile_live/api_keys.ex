@@ -176,15 +176,10 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
       sidebar_owned_groups={@sidebar_owned_groups}
       active="api_keys"
     >
-      <div class="page-head">
-        <div>
-          <h1>API keys</h1>
-          <p>
-            Let a script or an AI agent use huddlz as you.
-            <.link navigate={~p"/help/agents"}>Connect an agent</.link>
-          </p>
-        </div>
-      </div>
+      <.page_head title="API keys">
+        Let a script or an AI agent use huddlz as you.
+        <.link navigate={~p"/help/agents"}>Connect an agent</.link>
+      </.page_head>
 
       <div class="settings-stack">
         <.keys_panel
@@ -291,14 +286,11 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
       phx-submit="create"
       aria-labelledby="api-key-form-title"
     >
-      <div class="panel-head">
-        <div>
-          <h2 id="api-key-form-title">Create an API key</h2>
-          <div class="panel-sub">
-            Name it after where it will live, so you know which one to revoke later.
-          </div>
-        </div>
-      </div>
+      <.panel_head
+        id="api-key-form-title"
+        title="Create an API key"
+        sub="Name it after where it will live, so you know which one to revoke later."
+      />
 
       <div class="form-grid">
         <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
@@ -341,12 +333,11 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
 
     ~H"""
     <section class="panel" aria-labelledby="new-api-key-title">
-      <div class="panel-head">
-        <div>
-          <h2 id="new-api-key-title">Copy your new key</h2>
-          <div class="panel-sub">{@key.name} · Expires {format_date(@key.expires_at)}</div>
-        </div>
-      </div>
+      <.panel_head
+        id="new-api-key-title"
+        title="Copy your new key"
+        sub={"#{@key.name} · Expires #{format_date(@key.expires_at)}"}
+      />
 
       <div class="api-key-shown">
         <p class="api-key-warning" role="note">
