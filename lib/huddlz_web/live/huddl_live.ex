@@ -810,7 +810,11 @@ defmodule HuddlzWeb.HuddlLive do
         </div>
       </div>
 
-      <div id="discover-results" data-stale-on-patch>
+      <div
+        id="discover-results"
+        data-stale-on-patch
+        aria-busy={to_string(@results_loading?)}
+      >
         <%= if @results_loading? do %>
           <div class="discover-meta" aria-hidden="true">
             <span class="skel skel-line skel-count"></span>
