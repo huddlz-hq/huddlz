@@ -1,7 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "test": "node --test js/*_test.mjs"
+    "test": "node --test js/*_test.mjs js/plaza/*_test.mjs"
   },
   "devDependencies": {
     "playwright": "1.66.1"
