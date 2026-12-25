@@ -121,6 +121,13 @@ Feature: Administrators troubleshoot as a user instead of editing as one
     When I visit "/agenda"
     Then I am asked to sign in
 
+  Scenario: A viewing left open lasts at most a day
+    Given I am viewing huddlz as "member554@example.com"
+    When I come back to that viewing 23 hours later
+    Then the sidebar shows me as "Member Maya"
+    When I come back to that viewing 25 hours later
+    Then I am asked to sign in
+
   @viewing_personal_actions
   Scenario: Reports and blocks belong to the person viewing their own account
     Given I am viewing huddlz as "member554@example.com"

@@ -362,6 +362,11 @@ defmodule HuddlzWeb.LiveUserAuth do
       :ok = AccessEvents.subscribe(admin_id)
       :ok = SuspensionEvents.subscribe(admin_id)
 
+      # A page left open makes no request, so it checks again when the day is up.
+      day_ago = DateTime.add(DateTime.utc_now(), -1, :day)
+      time_left = DateTime.diff(record.started_at, day_ago, :millisecond)
+      Process.send_after(self(), {:access_changed, admin_id}, max(time_left + 1_000, 0))
+
       # A change between resolution and subscription must reach this mount too.
       {user, record} = BrowserSession.resolve(user, session)
 
@@ -392,11 +397,13 @@ defmodule HuddlzWeb.LiveUserAuth do
     |> assign(:impersonation, record)
   end
 
-  # The confirmation reminder's X sets a session flag; the layout reads it
+  # The confirmation reminder's X hides it for a day; the layout reads that
   # off the user, like the impersonation, so no LiveView passes it along.
-  defp note_hidden_reminder(socket, %{"confirmation_reminder_hidden" => true}) do
+  defp note_hidden_reminder(socket, %{"confirmation_reminder_hidden_at" => at}) do
+    hidden? = System.system_time(:second) - at < 24 * 60 * 60
+
     update(socket, :current_user, fn
-      %User{} = user -> Ash.Resource.put_metadata(user, :confirmation_reminder_hidden, true)
+      %User{} = user -> Ash.Resource.put_metadata(user, :confirmation_reminder_hidden, hidden?)
       other -> other
     end)
   end

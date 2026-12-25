@@ -42,6 +42,10 @@ config :ash_oban, pro?: false
 
 config :huddlz, :notification_queue, Huddlz.Notifications.ObanQueue
 
+# How long a sign-in lasts: both its token and the cookie that carries it.
+# Compiled in, so changing it takes a deploy.
+config :huddlz, :sign_in_days, 90
+
 config :huddlz, Oban,
   engine: Oban.Engines.Basic,
   lifeline: [rescue_after: {1, :hour}],
