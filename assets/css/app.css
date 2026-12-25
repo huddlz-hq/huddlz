@@ -7451,6 +7451,16 @@ body .discover-meta {
   font-size: 13px;
 }
 
+/* Closes a list the distance limit cut short. */
+body .discover-farther {
+  margin: 24px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+body .discover-farther .button-link { white-space: nowrap; }
+
 /* "All huddlz" backlink wrapper used when ?yours= is active. */
 body .discover-back {
   margin-bottom: 24px;

@@ -20,8 +20,16 @@ defmodule HuddlzWeb.HuddlLive do
   alias HuddlzWeb.Live.Helpers.BrowserTimeZone
   require Logger
 
-  @huddl_card_loads [:status, :rsvp_count, :visible_virtual_link, :display_image_url, :group]
+  @huddl_card_loads [
+    :status,
+    :rsvp_count,
+    :visible_virtual_link,
+    :display_image_url,
+    :distance_miles,
+    :group
+  ]
   @page_size 20
+  @default_distance 25
 
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
@@ -57,7 +65,7 @@ defmodule HuddlzWeb.HuddlLive do
       search_query: nil,
       event_type_filter: nil,
       date_filter: "upcoming",
-      distance_miles: 25,
+      distance_miles: @default_distance,
       location_text: socket.assigns.default_location_text,
       location_lat: socket.assigns.default_location_lat,
       location_lng: socket.assigns.default_location_lng,
@@ -71,6 +79,8 @@ defmodule HuddlzWeb.HuddlLive do
       huddls: [],
       groups: [],
       page_info: %{total_pages: 1, current_page: 1, total_count: 0},
+      farther_count: 0,
+      nothing_near?: false,
       noindex?: false
     )
   end
@@ -174,6 +184,7 @@ defmodule HuddlzWeb.HuddlLive do
     {:noreply,
      socket
      |> assign(huddls: [], groups: [], page_info: empty_page_info())
+     |> assign(farther_count: 0, nothing_near?: false)
      |> assign(
        results_loading?: false,
        search_ref: nil,
@@ -192,7 +203,7 @@ defmodule HuddlzWeb.HuddlLive do
     |> assign(:event_type_filter, normalize_event_type(params["event_type"]))
     |> assign(:date_filter, normalize_date_filter(params["date_filter"]))
     |> assign(:distance_miles, parse_distance(params["distance"] || params["distance_miles"]))
-    |> assign(:sort, parse_sort(params["sort"]))
+    |> assign(:sort, parse_sort(params["sort"], location_active))
     |> assign(:location_text, location_text)
     |> assign(:location_lat, location_lat)
     |> assign(:location_lng, location_lng)
@@ -200,8 +211,9 @@ defmodule HuddlzWeb.HuddlLive do
     |> assign(:location_active, location_active)
   end
 
-  defp parse_sort("newest"), do: :newest
-  defp parse_sort(_), do: :soonest
+  defp parse_sort("newest", _location_active), do: :newest
+  defp parse_sort("nearest", true), do: :nearest
+  defp parse_sort(_, _location_active), do: :soonest
 
   defp parse_location_params(params, socket) do
     case {params["lat"], params["lng"]} do
@@ -254,15 +266,18 @@ defmodule HuddlzWeb.HuddlLive do
 
   defp normalize_date_filter(_), do: "upcoming"
 
+  # No distance means any distance.
+  defp parse_distance("any"), do: nil
+
   defp parse_distance(val) when is_binary(val) do
     case Integer.parse(val) do
       {n, _} when n in 5..100 -> n
-      _ -> 25
+      _ -> @default_distance
     end
   end
 
   defp parse_distance(val) when is_integer(val) and val in 5..100, do: val
-  defp parse_distance(_), do: 25
+  defp parse_distance(_), do: @default_distance
 
   defp page_title(:groups, _), do: "groups"
   defp page_title(:huddlz, :hosting), do: "huddlz you're hosting"
@@ -418,14 +433,14 @@ defmodule HuddlzWeb.HuddlLive do
 
   defp search_results(%{scope: :huddlz} = assigns, page) do
     offset = (page - 1) * @page_size
+    args = build_search_args(assigns)
 
     main_page =
-      run_search(build_search_args(assigns), assigns[:current_user],
+      run_search(args, assigns[:current_user],
         relationship: yours_to_relationship(assigns.yours),
         page: [limit: @page_size, offset: offset, count: true]
       )
 
-    {huddls, distances} = load_results_with_distances(main_page, assigns)
     page_info = extract_page_info(main_page)
 
     page_info =
@@ -434,9 +449,11 @@ defmodule HuddlzWeb.HuddlLive do
         else: page_info
 
     %{
-      huddls: Enum.zip(huddls, distances),
+      huddls: page_results(main_page),
       groups: [],
       page_info: page_info,
+      farther_count: farther_count(assigns, args, page_info),
+      nothing_near?: nothing_near?(assigns, args, page_info),
       noindex?:
         match?({:ok, %{count: 0, results: []}}, main_page) and public_filtered_search?(assigns)
     }
@@ -460,8 +477,37 @@ defmodule HuddlzWeb.HuddlLive do
       huddls: [],
       groups: groups,
       page_info: page_info,
+      farther_count: 0,
+      nothing_near?: false,
       noindex?: total === 0 and groups == [] and public_filtered_search?(assigns)
     }
+  end
+
+  # How many huddlz the distance limit leaves out, counted once the reader has
+  # reached the end of the ones within it.
+  defp farther_count(%{location_active: true, distance_miles: miles} = assigns, args, page_info)
+       when is_integer(miles) do
+    if page_info.current_page >= page_info.total_pages,
+      do: max(count_within(assigns, args, nil) - page_info.total_count, 0),
+      else: 0
+  end
+
+  defp farther_count(_assigns, _args, _page_info), do: 0
+
+  defp nothing_near?(%{location_active: true, distance_miles: nil} = assigns, args, page_info) do
+    page_info.total_count > 0 and count_within(assigns, args, @default_distance) == 0
+  end
+
+  defp nothing_near?(_assigns, _args, _page_info), do: false
+
+  defp count_within(assigns, args, distance_miles) do
+    %{args | distance_miles: distance_miles}
+    |> run_search(assigns[:current_user],
+      relationship: yours_to_relationship(assigns.yours),
+      page: [limit: 1, count: true]
+    )
+    |> extract_page_info()
+    |> Map.fetch!(:total_count)
   end
 
   defp empty_page_info, do: %{total_pages: 1, current_page: 1, total_count: 0}
@@ -517,14 +563,18 @@ defmodule HuddlzWeb.HuddlLive do
   end
 
   defp sort_fields(:newest), do: [inserted_at: :desc]
+  defp sort_fields(:nearest), do: [distance_miles: :asc_nils_last, starts_at: :asc]
   defp sort_fields(:soonest), do: [starts_at: :asc]
 
   defp list_groups(assigns, page, actor) do
-    filters = %{
-      search_latitude: if(assigns.location_active, do: assigns.location_lat),
-      search_longitude: if(assigns.location_active, do: assigns.location_lng),
-      distance_miles: assigns.distance_miles
-    }
+    filters =
+      if assigns.location_active and assigns.distance_miles,
+        do: %{
+          search_latitude: assigns.location_lat,
+          search_longitude: assigns.location_lng,
+          distance_miles: assigns.distance_miles
+        },
+        else: %{}
 
     case Communities.search_groups(assigns.search_query, filters,
            actor: actor,
@@ -545,30 +595,11 @@ defmodule HuddlzWeb.HuddlLive do
     end
   end
 
-  defp load_results_with_distances({:ok, %{results: results}}, assigns) do
-    dists = compute_distances(results, assigns)
-    {results, dists}
-  end
+  defp page_results({:ok, %{results: results}}), do: results
 
-  defp load_results_with_distances({:error, reason}, _assigns) do
+  defp page_results({:error, reason}) do
     Logger.warning("Huddl search failed: #{inspect(reason)}")
-    {[], []}
-  end
-
-  defp load_results_with_distances(_, _assigns), do: {[], []}
-
-  defp compute_distances(huddls, %{location_active: false}) do
-    List.duplicate(nil, length(huddls))
-  end
-
-  defp compute_distances(huddls, assigns) do
-    origin = {assigns.location_lat, assigns.location_lng}
-
-    Enum.map(huddls, fn h ->
-      if h.latitude && h.longitude,
-        do: Huddlz.Geocoding.distance_miles(origin, {h.latitude, h.longitude}),
-        else: nil
-    end)
+    []
   end
 
   defp extract_page_info({:ok, %Ash.Page.Offset{count: count, limit: limit, offset: offset}}) do
@@ -642,9 +673,7 @@ defmodule HuddlzWeb.HuddlLive do
       <div class="page-head">
         <div>
           <h1>{discover_h1(@scope, @yours, @search_query)}</h1>
-          <p :if={discover_subtitle(@scope, @yours, @search_query, @location_text)}>
-            {discover_subtitle(@scope, @yours, @search_query, @location_text)}
-          </p>
+          <p :if={@yours == :all}>{discover_subtitle(assigns)}</p>
         </div>
       </div>
 
@@ -700,10 +729,12 @@ defmodule HuddlzWeb.HuddlLive do
               min="5"
               max="100"
               step="5"
-              value={@distance_miles}
+              value={@distance_miles || 100}
               phx-debounce="200"
             />
-            <output for="distance" class="filter-distance-value">{@distance_miles} mi</output>
+            <output for="distance" class="filter-distance-value">
+              {if @distance_miles, do: "#{@distance_miles} mi", else: "Any distance"}
+            </output>
           </form>
         </div>
 
@@ -764,6 +795,13 @@ defmodule HuddlzWeb.HuddlLive do
             <.chip patch={sort_toggle_url("newest", assigns)} active={@sort == :newest}>
               Newest
             </.chip>
+            <.chip
+              :if={@location_active}
+              patch={sort_toggle_url("nearest", assigns)}
+              active={@sort == :nearest}
+            >
+              Nearest
+            </.chip>
           </div>
         </div>
       </div>
@@ -777,7 +815,7 @@ defmodule HuddlzWeb.HuddlLive do
         <% else %>
           <div class="discover-meta">
             <span>{result_count_label(@page_info.total_count, @scope)}</span>
-            <%= if any_filter_active?(assigns) and not results_empty?(assigns) do %>
+            <%= if any_filter_active?(assigns) and (not results_empty?(assigns) or @farther_count > 0) do %>
               <span aria-hidden="true">·</span>
               <button type="button" phx-click="clear_filters" class="button-link">
                 Clear filters
@@ -786,19 +824,43 @@ defmodule HuddlzWeb.HuddlLive do
           </div>
 
           <%= if @scope == :huddlz do %>
-            <%= if Enum.empty?(@huddls) do %>
-              <.discover_empty {empty_state_copy(assigns)} clearable={any_filter_active?(assigns)} />
-            <% else %>
-              <div class="grid">
-                <.huddl_card :for={{huddl, distance} <- @huddls} huddl={huddl} distance={distance} />
-              </div>
-              <.pagination
-                :if={@page_info.total_pages > 1}
-                id="discovery-pagination"
-                current_page={@page_info.current_page}
-                total_pages={@page_info.total_pages}
-                page_path={&pagination_path(&1, assigns)}
-              />
+            <%= cond do %>
+              <% @huddls == [] and @farther_count > 0 -> %>
+                <.empty_state icon="hero-map-pin" title={"Nothing near #{place_name(assigns)} yet"}>
+                  {farther_away(assigns)}
+                  <:action>
+                    <.button variant={:primary} patch={farther_path(assigns)}>
+                      Show {@farther_count} farther away
+                    </.button>
+                    <.button
+                      :if={@yours == :all}
+                      variant={:secondary}
+                      navigate={start_huddl_path(@sidebar_owned_groups)}
+                    >
+                      Start the first one
+                    </.button>
+                  </:action>
+                </.empty_state>
+              <% @huddls == [] -> %>
+                <.discover_empty
+                  {empty_state_copy(assigns)}
+                  clearable={any_filter_active?(assigns)}
+                />
+              <% true -> %>
+                <div class="grid">
+                  <.huddl_card :for={huddl <- @huddls} huddl={huddl} />
+                </div>
+                <.pagination
+                  :if={@page_info.total_pages > 1}
+                  id="discovery-pagination"
+                  current_page={@page_info.current_page}
+                  total_pages={@page_info.total_pages}
+                  page_path={&pagination_path(&1, assigns)}
+                />
+                <p :if={@farther_count > 0} class="discover-farther">
+                  {farther_than_limit(assigns)}
+                  <.link patch={farther_path(assigns)} class="button-link">Show those</.link>
+                </p>
             <% end %>
           <% else %>
             <%= if @groups == [] do %>
@@ -823,7 +885,6 @@ defmodule HuddlzWeb.HuddlLive do
   end
 
   attr :huddl, :map, required: true
-  attr :distance, :float, default: nil
 
   defp huddl_card(assigns) do
     ~H"""
@@ -850,9 +911,9 @@ defmodule HuddlzWeb.HuddlLive do
         <h3 class="card-title">{@huddl.title}</h3>
         <div class="card-meta">
           <span>{format_meta_when(@huddl)}</span>
-          <%= if @distance do %>
+          <%= if @huddl.distance_miles do %>
             <span class="dot"></span>
-            <span>{format_distance(@distance)}</span>
+            <span>{format_distance(@huddl.distance_miles)}</span>
           <% end %>
           <%= if @huddl.rsvp_count > 0 || @huddl.max_attendees do %>
             <span class="dot"></span>
@@ -910,25 +971,54 @@ defmodule HuddlzWeb.HuddlLive do
   defp discover_h1(:groups, _, _), do: "Browse groups"
   defp discover_h1(:huddlz, _, _), do: "Browse huddlz"
 
-  defp discover_subtitle(_, yours, _, _) when yours in [:hosting, :attending], do: nil
+  defp discover_subtitle(%{nothing_near?: true} = assigns),
+    do: "Nothing near #{place_name(assigns)} yet, so these are farther away."
 
-  defp discover_subtitle(:huddlz, _, q, location) do
+  defp discover_subtitle(%{scope: :huddlz, search_query: q} = assigns) do
     base =
       if is_binary(q) and q != "",
         do: "Showing huddlz that match your search",
         else: "Find a huddl worth showing up to. Tweak the filters to match what you're after"
 
-    location_suffix = if location, do: " near #{location}", else: ""
-    base <> location_suffix <> "."
+    near =
+      if assigns.location_text && assigns.distance_miles, do: " near #{assigns.location_text}"
+
+    "#{base}#{near}."
   end
 
-  defp discover_subtitle(:groups, _, q, _location) do
+  defp discover_subtitle(%{scope: :groups, search_query: q}) do
     if is_binary(q) and q != "" do
       "Groups matching your search."
     else
       "Communities organizing huddlz."
     end
   end
+
+  # "Cleveland, OH, USA" is "Cleveland" in a sentence.
+  defp place_name(%{location_text: text}) when text in [nil, ""], do: "here"
+  defp place_name(%{location_text: text}), do: text |> String.split(",") |> hd()
+
+  defp farther_away(%{farther_count: count, search_query: query}) do
+    about = if query, do: " for “#{query}”"
+    "#{result_count_label(count, :huddlz)}#{about} #{verb_for(count)} farther away."
+  end
+
+  defp farther_than_limit(%{farther_count: count} = assigns) do
+    "#{count} more #{verb_for(count)} farther than #{assigns.distance_miles} miles " <>
+      "from #{place_name(assigns)}."
+  end
+
+  defp verb_for(1), do: "is"
+  defp verb_for(_count), do: "are"
+
+  defp farther_path(assigns),
+    do: filter_url(%{"distance_miles" => "any", "sort" => "nearest"}, assigns)
+
+  # Someone who organizes one group starts its next huddl; anyone else chooses
+  # or creates the group first.
+  defp start_huddl_path([group]), do: ~p"/groups/#{group.slug}/huddlz/new"
+  defp start_huddl_path([]), do: ~p"/groups/new"
+  defp start_huddl_path(_groups), do: ~p"/organize"
 
   defp result_count_label(count, :huddlz),
     do: "#{count} #{if count == 1, do: "huddl", else: "huddlz"}"
@@ -937,6 +1027,11 @@ defmodule HuddlzWeb.HuddlLive do
     do: "#{count} #{if count == 1, do: "group", else: "groups"}"
 
   defp format_distance(miles) when is_number(miles) and miles < 1, do: "< 1 mi"
+
+  defp format_distance(miles) when is_number(miles) and miles >= 100 do
+    thousands = String.replace("#{round(miles)}", ~r/(?=\d{3}$)(?<=\d)/, ",")
+    "#{thousands} mi"
+  end
 
   defp format_distance(miles) when is_number(miles) do
     rounded = Float.round(miles * 1.0, 1)
@@ -1008,7 +1103,7 @@ defmodule HuddlzWeb.HuddlLive do
         "lat" => Float.to_string(assigns.location_lat),
         "lng" => Float.to_string(assigns.location_lng),
         "time_zone" => assigns.location_time_zone,
-        "distance_miles" => Integer.to_string(assigns.distance_miles)
+        "distance_miles" => to_string(assigns.distance_miles || "any")
       })
     else
       base
@@ -1033,8 +1128,8 @@ defmodule HuddlzWeb.HuddlLive do
       assigns.date_filter in ["this_week", "this_month", "past"] or assigns.location_active
   end
 
-  # The empty state carries its own "Clear filters" action, so the meta line
-  # drops its link whenever there is nothing to list.
+  # The "nothing matches" state carries its own "Clear filters" action, so the
+  # meta line drops its link then.
   defp results_empty?(%{huddls: [], groups: []}), do: true
   defp results_empty?(_), do: false
 
