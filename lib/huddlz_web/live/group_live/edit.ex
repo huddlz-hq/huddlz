@@ -5,19 +5,17 @@ defmodule HuddlzWeb.GroupLive.Edit do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.UploadComponents
-  import HuddlzWeb.Live.Helpers.UploadHelpers
 
   import HuddlzWeb.HuddlLive.FormHelpers,
     only: [
+      group_location_field: 1,
       inject_group_location_param: 2,
-      apply_group_location_to_form: 2,
+      put_group_location: 2,
       mark_untouched_group_location: 2
     ]
 
   alias Huddlz.Communities
-  alias Huddlz.Communities.GroupImage
   alias Huddlz.Storage.GroupImages
-  alias HuddlzWeb.FormFocus
   alias HuddlzWeb.Layouts
   alias HuddlzWeb.Live.Helpers.ImageUploadPipeline
   alias Phoenix.LiveView.JS
@@ -65,63 +63,15 @@ defmodule HuddlzWeb.GroupLive.Edit do
     |> assign(:form, form)
     |> assign(:original_slug, group.slug)
     |> assign(:slug_changed, false)
-    |> assign(:image_error, nil)
     |> assign(:archive_dialog_open, false)
     |> assign(:remove_image_dialog_open, false)
-    |> assign(:pending_image_id, nil)
-    |> assign(:pending_preview_url, nil)
     |> assign(:selected_location_data, build_initial_location_data(group))
-    |> assign(:upload_processing, false)
-    |> allow_image_upload(:group_image, &handle_upload_progress/3)
-  end
-
-  defp handle_upload_progress(:group_image, entry, socket) do
-    if entry.done? do
-      {:noreply, ImageUploadPipeline.start_eager_upload(socket, upload_config(socket))}
-    else
-      {:noreply, socket}
-    end
+    |> ImageUploadPipeline.allow_cover(:group_image, group.id)
   end
 
   @impl true
-  def handle_async(:prepare_cover, result, socket) do
-    {:noreply, ImageUploadPipeline.finish_eager_upload(socket, result, upload_config(socket))}
-  end
-
-  defp cleanup_pending_image(socket),
-    do: ImageUploadPipeline.cleanup_pending_image(socket, upload_config(socket))
-
-  defp upload_config(socket) do
-    group_id = socket.assigns.group.id
-
-    %{
-      upload_name: :group_image,
-      storage: GroupImages,
-      create_pending: &create_pending_group_image(group_id, &1, &2, &3),
-      cleanup: &soft_delete_pending_group_image/2
-    }
-  end
-
-  defp create_pending_group_image(group_id, actor, entry, metadata) do
-    Communities.create_pending_group_image(
-      %{
-        group_id: group_id,
-        filename: entry.client_name,
-        content_type: entry.client_type,
-        size_bytes: metadata.size_bytes,
-        storage_path: metadata.storage_path,
-        thumbnail_path: metadata.thumbnail_path
-      },
-      actor: actor
-    )
-  end
-
-  defp soft_delete_pending_group_image(socket, image_id) do
-    with {:ok, image} <- Ash.get(GroupImage, image_id),
-         true <- is_nil(image.group_id) do
-      Communities.soft_delete_group_image(image, actor: socket.assigns.current_user)
-    end
-  end
+  def handle_async(:prepare_cover, result, socket),
+    do: {:noreply, ImageUploadPipeline.finish(socket, result)}
 
   @impl true
   def render(assigns) do
@@ -163,58 +113,40 @@ defmodule HuddlzWeb.GroupLive.Edit do
             <h2>Cover image</h2>
           </div>
 
-          <%= cond do %>
-            <% @pending_preview_url -> %>
-              <.cover_upload
-                id="group-cover-upload"
-                upload={@uploads.group_image}
-                image_url={@pending_preview_url}
-                caption="New image uploaded. Save to apply."
-                processing?={@upload_processing}
-                image_error={
-                  ImageUploadPipeline.edit_cover_error(@image_error, @form, @pending_image_id)
-                }
-                saved_image_url={GroupImages.url(@group.current_image_url)}
-              >
-                <:actions>
-                  <.button
-                    variant={:primary}
-                    type="submit"
-                    class="btn-sm"
-                    phx-disable-with="Saving..."
-                  >
-                    Save
-                  </.button>
-                  <.cover_slot_button phx-click="cancel_pending_image">Remove</.cover_slot_button>
-                </:actions>
-              </.cover_upload>
-            <% @group.current_image_url -> %>
-              <.cover_upload
-                id="group-cover-upload"
-                upload={@uploads.group_image}
-                image_url={GroupImages.url(@group.current_image_url)}
-                caption="Current image. Upload a new one to replace it."
-                processing?={@upload_processing}
-                image_error={@image_error}
-                saved_image_url={GroupImages.url(@group.current_image_url)}
-              >
-                <:actions>
-                  <.cover_slot_button
-                    id="open-remove-group-image-dialog"
-                    phx-click={JS.push_focus() |> JS.push("open_remove_image_dialog")}
-                  >
-                    Remove
-                  </.cover_slot_button>
-                </:actions>
-              </.cover_upload>
-            <% true -> %>
-              <.cover_upload
-                id="group-cover-upload"
-                upload={@uploads.group_image}
-                processing?={@upload_processing}
-                image_error={@image_error}
-              />
-          <% end %>
+          <.cover_upload
+            id="group-cover-upload"
+            upload={@uploads.group_image}
+            image_url={@pending_preview_url || GroupImages.url(@group.current_image_url)}
+            caption={
+              if @pending_preview_url,
+                do: "New image uploaded. Save to apply.",
+                else: "Current image. Upload a new one to replace it."
+            }
+            processing?={@upload_processing}
+            image_error={ImageUploadPipeline.edit_cover_error(@image_error, @form, @pending_image_id)}
+            saved_image_url={GroupImages.url(@group.current_image_url)}
+          >
+            <:actions>
+              <%= if @pending_preview_url do %>
+                <.button
+                  variant={:primary}
+                  type="submit"
+                  class="btn-sm"
+                  phx-disable-with="Saving..."
+                >
+                  Save
+                </.button>
+                <.cover_slot_button phx-click="cancel_pending_image">Remove</.cover_slot_button>
+              <% else %>
+                <.cover_slot_button
+                  id="open-remove-group-image-dialog"
+                  phx-click={JS.push_focus() |> JS.push("open_remove_image_dialog")}
+                >
+                  Remove
+                </.cover_slot_button>
+              <% end %>
+            </:actions>
+          </.cover_upload>
           <.button :if={@image_error} variant={:muted} type="button" phx-click="cancel_pending_image">
             Discard replacement
           </.button>
@@ -259,27 +191,11 @@ defmodule HuddlzWeb.GroupLive.Edit do
               rows="4"
             />
 
-            <div class="form-row">
-              <label class="form-label" for="group-location-input">Location</label>
-              <.live_component
-                module={HuddlzWeb.Live.LocationAutocomplete}
-                id="group-location"
-                variant={:form}
-                field={@form[:location]}
-                field_name="form[location]"
-                value={@form[:location].value}
-                latitude={@selected_location_data && @selected_location_data.latitude}
-                longitude={@selected_location_data && @selected_location_data.longitude}
-                placeholder="Search for a city or region..."
-                types={["locality", "sublocality", "administrative_area_level_2"]}
-                fetch_coordinates={true}
-                show_clear={true}
-              />
-              <.field_errors field={@form[:location]} />
-              <p class="form-help">
-                Required. This city sets the group time zone and helps people find it nearby.
-              </p>
-            </div>
+            <.group_location_field
+              form={@form}
+              selected={@selected_location_data}
+              placeholder="Search for a city or region..."
+            />
           </div>
         </div>
 
@@ -405,47 +321,26 @@ defmodule HuddlzWeb.GroupLive.Edit do
         <.button variant={:destructive} phx-click="archive_group" phx-disable-with="Archiving...">Yes, archive group</.button>
       </.modal>
 
-      <.modal
+      <.confirm_dialog
         :if={@remove_image_dialog_open}
         id="remove-group-image-dialog"
-        show
-        on_cancel={JS.push("cancel_remove_image")}
+        icon="hero-photo"
+        eyebrow="Group cover"
+        title="Remove this group cover image?"
+        on_cancel="cancel_remove_image"
+        cancel_id="cancel-remove-group-image"
+        cancel_label="Keep image"
+        confirm_id="confirm-remove-group-image"
+        confirm_label="Remove image"
+        phx-click="remove_image"
+        phx-disable-with="Removing…"
       >
-        <div class="delete-confirm">
-          <div class="delete-confirm-icon" aria-hidden="true">
-            <.icon name="hero-photo" class="h-6 w-6" />
-          </div>
-
-          <div class="delete-confirm-copy">
-            <span class="eyebrow eyebrow-magenta">Group cover</span>
-            <h2 id="remove-group-image-dialog-title">Remove this group cover image?</h2>
-            <p>
-              The current cover for <strong>{@group.name}</strong> will be removed. Group and
-              huddl cards will use the <strong>branded group fallback</strong> until a new cover
-              is uploaded.
-            </p>
-          </div>
-        </div>
-
-        <div class="delete-confirm-actions">
-          <.button
-            variant={:muted}
-            id="cancel-remove-group-image"
-            phx-click="cancel_remove_image"
-          >
-            Keep image
-          </.button>
-          <.button
-            variant={:destructive}
-            class="delete-confirm-submit"
-            id="confirm-remove-group-image"
-            phx-click="remove_image"
-            phx-disable-with="Removing…"
-          >
-            Remove image
-          </.button>
-        </div>
-      </.modal>
+        <p>
+          The current cover for <strong>{@group.name}</strong> will be removed. Group and
+          huddl cards will use the <strong>branded group fallback</strong> until a new cover
+          is uploaded.
+        </p>
+      </.confirm_dialog>
     </Layouts.app>
     """
   end
@@ -500,7 +395,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
      socket
      |> assign(:form, form)
      |> assign(:slug_changed, slug_changed)
-     |> ImageUploadPipeline.drop_invalid_entries(upload_config(socket))}
+     |> ImageUploadPipeline.drop_invalid_entries()}
   end
 
   @impl true
@@ -510,7 +405,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
 
   @impl true
   def handle_event("cancel_pending_image", _params, socket) do
-    {:noreply, socket |> cleanup_pending_image() |> assign(:image_error, nil)}
+    {:noreply, socket |> ImageUploadPipeline.discard() |> assign(:image_error, nil)}
   end
 
   @impl true
@@ -571,47 +466,20 @@ defmodule HuddlzWeb.GroupLive.Edit do
          )
          |> redirect(to: ~p"/groups/#{updated_group.slug}")}
 
-      {:upload_error, message} ->
+      refused ->
         {:noreply,
          socket
          |> ImageUploadPipeline.refresh_saved_cover(:group, :current_image_url)
-         |> put_flash(:error, message)}
-
-      {:error, form} ->
-        {cover_error, message} = ImageUploadPipeline.save_errors(form)
-
-        {:noreply,
-         socket
-         |> ImageUploadPipeline.refresh_saved_cover(:group, :current_image_url)
-         |> assign(:form, to_form(form))
-         |> assign(:image_error, cover_error)
-         |> put_flash(:error, message)
-         |> FormFocus.first_error("edit-group-form")}
+         |> ImageUploadPipeline.save_failed(refused, "edit-group-form")}
     end
   end
 
   @impl true
-  def handle_info({:location_selected, "group-location", payload}, socket) do
-    location_data = %{
-      display_text: payload.display_text,
-      latitude: payload.latitude,
-      longitude: payload.longitude,
-      time_zone: payload.time_zone
-    }
+  def handle_info({:location_selected, "group-location", place}, socket),
+    do: {:noreply, put_group_location(socket, place)}
 
-    {:noreply,
-     socket
-     |> assign(:selected_location_data, location_data)
-     |> apply_group_location_to_form(location_data)}
-  end
-
-  @impl true
-  def handle_info({:location_cleared, "group-location"}, socket) do
-    {:noreply,
-     socket
-     |> assign(:selected_location_data, nil)
-     |> apply_group_location_to_form(nil)}
-  end
+  def handle_info({:location_cleared, "group-location"}, socket),
+    do: {:noreply, put_group_location(socket, nil)}
 
   defp soft_delete_all_group_images(group, user) do
     case Huddlz.Communities.list_group_images(group.id, actor: user) do

@@ -15,8 +15,8 @@ defmodule HuddlzWeb.HuddlLive.New do
   alias Huddlz.Communities.Huddl.CopySuggestion
   alias Huddlz.Storage.HuddlCoverImages
   alias HuddlzWeb.FormFocus
-  alias HuddlzWeb.HuddlLive.CoverUpload
   alias HuddlzWeb.Layouts
+  alias HuddlzWeb.Live.Helpers.ImageUploadPipeline
 
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_required}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
@@ -53,19 +53,11 @@ defmodule HuddlzWeb.HuddlLive.New do
     socket
     |> assign_create_form(group, user)
     |> assign(:selected_location, nil)
-    |> CoverUpload.init()
     |> assign(:copy_source, nil)
     |> assign(:copy_settled?, false)
     |> assign(:copy_cover?, false)
     |> assign(:leaving?, false)
-    |> maybe_allow_image_upload()
-  end
-
-  defp maybe_allow_image_upload(%{assigns: %{uploads: %{huddl_cover_image: _}}} = socket),
-    do: socket
-
-  defp maybe_allow_image_upload(socket) do
-    CoverUpload.allow(socket, socket.assigns.group.id)
+    |> ImageUploadPipeline.allow_cover(:huddl_cover_image, group.id)
   end
 
   defp assign_create_form(socket, group, user) do
@@ -216,11 +208,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   defp choose_location(socket, id) do
     socket = refresh_location(socket, id)
-
-    case socket.assigns.selected_location do
-      nil -> clear_saved_location(socket)
-      location -> apply_saved_location_to_form(socket, location)
-    end
+    put_saved_location(socket, socket.assigns.selected_location)
   end
 
   defp recover_location(socket, id) when is_binary(id), do: refresh_location(socket, id)
@@ -236,7 +224,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   @impl true
   def handle_async(:prepare_cover, result, socket) do
-    {:noreply, CoverUpload.finish(socket, result)}
+    {:noreply, ImageUploadPipeline.finish(socket, result)}
   end
 
   @impl true
@@ -307,28 +295,10 @@ defmodule HuddlzWeb.HuddlLive.New do
               <p class="form-help">{recurring_help(@copy_source)}</p>
             </div>
 
-            <%= if Phoenix.HTML.Form.normalize_value("checkbox", @form[:is_recurring].value) do %>
-              <div class="form-row form-row-inline">
-                <div class="form-col-md">
-                  <.select
-                    field={@form[:frequency]}
-                    label="Frequency"
-                    options={[
-                      {"Weekly", "weekly"},
-                      {"Every two weeks", "every_two_weeks"},
-                      {"Monthly", "monthly"}
-                    ]}
-                  />
-                </div>
-                <div class="form-col-md">
-                  <.input
-                    field={@form[:repeat_until]}
-                    type="date"
-                    label="Repeat until"
-                  />
-                </div>
-              </div>
-            <% end %>
+            <.repeat_fields
+              :if={Phoenix.HTML.Form.normalize_value("checkbox", @form[:is_recurring].value)}
+              form={@form}
+            />
           </:recurring_controls>
         </.when_panel>
 
@@ -397,7 +367,7 @@ defmodule HuddlzWeb.HuddlLive.New do
   end
 
   def handle_event("cancel_pending_image", _params, socket) do
-    {:noreply, CoverUpload.discard(socket)}
+    {:noreply, ImageUploadPipeline.discard(socket)}
   end
 
   @impl true
@@ -476,7 +446,7 @@ defmodule HuddlzWeb.HuddlLive.New do
       |> update_event_type_visibility(params)
       |> assign(:form, to_form(form))
 
-    socket |> settle_copy(updated) |> CoverUpload.drop_invalid_entries()
+    socket |> settle_copy(updated) |> ImageUploadPipeline.drop_invalid_entries()
   end
 
   # Someone who stopped organizing the group while the form was open leaves
@@ -518,11 +488,6 @@ defmodule HuddlzWeb.HuddlLive.New do
   @impl true
   def handle_info({:saved_location_selected, "saved-location-picker", location}, socket) do
     {:noreply, settle_copy(socket, choose_location(socket, location.id))}
-  end
-
-  @impl true
-  def handle_info({:saved_location_cleared, "saved-location-picker"}, socket) do
-    {:noreply, settle_copy(socket, clear_saved_location(socket))}
   end
 
   # Which huddl is being copied was settled when the form opened. The browser

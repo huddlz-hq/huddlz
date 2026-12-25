@@ -3,9 +3,7 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
   A LiveComponent for picking from saved group locations.
 
   Provides a searchable dropdown of saved locations and an "Add new address" link.
-  Notifies the parent via messages:
-  - `{:saved_location_selected, id, %GroupLocation{}}`
-  - `{:saved_location_cleared, id}`
+  Notifies the parent with `{:saved_location_selected, id, %GroupLocation{}}`.
   """
   use HuddlzWeb, :live_component
 
@@ -26,37 +24,27 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
   end
 
   def update(assigns, socket) do
-    socket = assign(socket, Map.drop(assigns, [:selected_location, :group_locations]))
+    selected = assigns.selected_location
+    socket = assign(socket, Map.delete(assigns, :selected_location))
 
-    socket =
-      if socket.assigns.initialized do
-        socket
-        |> assign(:group_locations, assigns.group_locations)
-        |> maybe_update_selection(assigns)
-      else
-        socket
-        |> assign(:group_locations, assigns.group_locations)
-        |> assign(:selected_location, assigns.selected_location)
-        |> assign(:filtered_locations, assigns.group_locations)
-        |> assign(:initialized, true)
-      end
+    cond do
+      !socket.assigns.initialized ->
+        {:ok,
+         assign(socket,
+           selected_location: selected,
+           filtered_locations: assigns.group_locations,
+           initialized: true
+         )}
 
-    {:ok, socket}
-  end
-
-  defp maybe_update_selection(socket, assigns) do
-    new_selection = assigns[:selected_location]
-
-    if new_selection != socket.assigns.selected_location do
       # Parent assigns are canonical. If the parent swaps to a fresh selection
       # (e.g., after the "Add new address" modal saves), drop any stashed
       # `previous_location` so the dismiss handler can't quietly restore the
       # pre-edit pick on the next click-away.
-      socket
-      |> assign(:selected_location, new_selection)
-      |> assign(:previous_location, nil)
-    else
-      socket
+      selected != socket.assigns.selected_location ->
+        {:ok, assign(socket, selected_location: selected, previous_location: nil)}
+
+      true ->
+        {:ok, socket}
     end
   end
 
@@ -202,23 +190,8 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
     {:noreply, assign(socket, show_dropdown: true, filtered_locations: filtered)}
   end
 
-  def handle_event("select", %{"id" => id}, socket) do
-    location = Enum.find(socket.assigns.group_locations, &(&1.id == id))
-
-    if location do
-      send(self(), {:saved_location_selected, socket.assigns.id, location})
-
-      {:noreply,
-       assign(socket,
-         selected_location: location,
-         previous_location: nil,
-         show_dropdown: false,
-         search_text: ""
-       )}
-    else
-      {:noreply, socket}
-    end
-  end
+  def handle_event("select", %{"id" => id}, socket),
+    do: {:noreply, pick(socket, Enum.find(socket.assigns.group_locations, &(&1.id == id)))}
 
   def handle_event("edit", _params, socket) do
     {:noreply,
@@ -231,52 +204,25 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
      )}
   end
 
-  def handle_event("clear", _params, socket) do
-    send(self(), {:saved_location_cleared, socket.assigns.id})
+  def handle_event("cancel_edit", _params, socket),
+    do: {:noreply, pick(socket, socket.assigns.previous_location)}
 
-    {:noreply,
-     assign(socket,
-       selected_location: nil,
-       previous_location: nil,
-       search_text: "",
-       show_dropdown: false
-     )}
-  end
-
-  def handle_event("cancel_edit", _params, socket) do
-    location = socket.assigns.previous_location
-
-    if location do
-      send(self(), {:saved_location_selected, socket.assigns.id, location})
-
-      {:noreply,
-       assign(socket,
-         selected_location: location,
-         previous_location: nil,
-         show_dropdown: false,
-         search_text: ""
-       )}
-    else
-      {:noreply, socket}
-    end
-  end
-
+  # Clicking away restores the previous selection.
   def handle_event("dismiss", _params, socket) do
-    if socket.assigns.previous_location do
-      # Clicking away restores the previous selection
-      location = socket.assigns.previous_location
-      send(self(), {:saved_location_selected, socket.assigns.id, location})
+    {:noreply, socket |> pick(socket.assigns.previous_location) |> assign(show_dropdown: false)}
+  end
 
-      {:noreply,
-       assign(socket,
-         selected_location: location,
-         previous_location: nil,
-         show_dropdown: false,
-         search_text: ""
-       )}
-    else
-      {:noreply, assign(socket, show_dropdown: false)}
-    end
+  defp pick(socket, nil), do: socket
+
+  defp pick(socket, location) do
+    send(self(), {:saved_location_selected, socket.assigns.id, location})
+
+    assign(socket,
+      selected_location: location,
+      previous_location: nil,
+      show_dropdown: false,
+      search_text: ""
+    )
   end
 
   defp filter_locations(locations, ""), do: locations

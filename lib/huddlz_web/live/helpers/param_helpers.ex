@@ -1,6 +1,6 @@
 defmodule HuddlzWeb.Live.Helpers.ParamHelpers do
   @moduledoc """
-  Shared URL-param parsing for LiveViews.
+  Shared `?page=` parsing and paging for LiveViews.
   """
 
   @doc """
@@ -16,4 +16,18 @@ defmodule HuddlzWeb.Live.Helpers.ParamHelpers do
 
   def parse_page(val) when is_integer(val) and val >= 1, do: val
   def parse_page(_), do: 1
+
+  @doc """
+  What a page of a list says about the rest of it. A list that is empty, or
+  could not be counted, still has one page.
+  """
+  def page_info(count, page, page_size) do
+    count = count || 0
+
+    %{
+      total_count: count,
+      current_page: page,
+      total_pages: max(ceil(count / page_size), 1)
+    }
+  end
 end

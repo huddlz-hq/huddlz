@@ -37,7 +37,7 @@ defmodule HuddlzWeb.NotificationsLive do
      |> assign(:items_empty?, true)
      |> assign(:notification_targets, %{})
      |> assign(:counts, %{inbox: 0, invites: 0})
-     |> assign(:page_info, %{total_pages: 1, current_page: 1, total_count: 0})
+     |> assign(:page_info, page_info(0, 1, @page_size))
      |> stream_configure(:notifications, dom_id: &"notification-#{&1.id}")
      |> stream_configure(:invitations, dom_id: &"invitation-#{&1.id}")
      |> stream(:notifications, [])
@@ -155,16 +155,10 @@ defmodule HuddlzWeb.NotificationsLive do
 
     case fetch_page(filter, user, offset) do
       {:ok, %Ash.Page.Offset{results: results, count: count}} ->
-        total_pages = if count && count > 0, do: ceil(count / @page_size), else: 1
-
         socket
         |> assign_results(filter, results)
         |> assign(:notification_targets, resolve_targets(filter, results, user))
-        |> assign(:page_info, %{
-          total_pages: total_pages,
-          current_page: page,
-          total_count: count || 0
-        })
+        |> assign(:page_info, page_info(count, page, @page_size))
 
       {:error, reason} ->
         Logger.warning("NotificationsLive load failed: #{inspect(reason)}")
@@ -172,7 +166,7 @@ defmodule HuddlzWeb.NotificationsLive do
         socket
         |> assign_results(filter, [])
         |> assign(:notification_targets, %{})
-        |> assign(:page_info, %{total_pages: 1, current_page: 1, total_count: 0})
+        |> assign(:page_info, page_info(0, 1, @page_size))
     end
   end
 

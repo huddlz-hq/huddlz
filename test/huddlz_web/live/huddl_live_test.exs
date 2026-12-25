@@ -598,7 +598,7 @@ defmodule HuddlzWeb.HuddlLiveTest do
           )
         )
 
-      %{huddl: huddl}
+      %{huddl: huddl, group: group}
     end
 
     test "renders a skeleton grid until the search completes", %{conn: conn, huddl: huddl} do
@@ -627,12 +627,63 @@ defmodule HuddlzWeb.HuddlLiveTest do
       refute html =~ "grid-skeleton"
     end
 
+    test "a search still running when the tab changes does not replace what is shown", %{
+      conn: conn,
+      huddl: huddl,
+      group: group
+    } do
+      hold_background_queries()
+      {:ok, view, _html} = live_navigate(conn, ~p"/discover")
+      assert_receive {:held, search}, 5_000
+
+      html = view |> element("a.scope-tab", "Groups") |> render_click()
+      assert has_element?(view, ".card-title", to_string(group.name))
+      refute html =~ "grid-skeleton"
+
+      send(search, :continue)
+      render_async(view, 5_000)
+
+      assert has_element?(view, ".card-title", to_string(group.name))
+      refute has_element?(view, ".card-title", huddl.title)
+    end
+
     test "a full page load keeps the results in the first render", %{conn: conn, huddl: huddl} do
       {:ok, _view, html} = live(conn, ~p"/discover")
 
       assert html =~ huddl.title
       refute html =~ "grid-skeleton"
     end
+  end
+
+  # Holds the search a page runs in the background at its first query, until
+  # the test tells it to continue or ends.
+  defp hold_background_queries do
+    test = self()
+    handler = "hold-search-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      handler,
+      [:huddlz, :repo, :query],
+      fn _event, _measurements, _metadata, _config ->
+        background? =
+          test in Process.get(:"$callers", []) and
+            match?({Phoenix.LiveView.Async, _, _}, Process.get(:"$initial_call"))
+
+        if background? and not Process.get(:held_once, false) do
+          Process.put(:held_once, true)
+          test_ended = Process.monitor(test)
+          send(test, {:held, self()})
+
+          receive do
+            :continue -> Process.demonitor(test_ended, [:flush])
+            {:DOWN, ^test_ended, :process, _pid, _reason} -> :ok
+          end
+        end
+      end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
   end
 
   defp live_navigate(conn, path) do

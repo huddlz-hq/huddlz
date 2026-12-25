@@ -5,20 +5,16 @@ defmodule HuddlzWeb.GroupLive.New do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.UploadComponents
-  import HuddlzWeb.Live.Helpers.UploadHelpers
 
   import HuddlzWeb.HuddlLive.FormHelpers,
     only: [
+      group_location_field: 1,
       inject_group_location_param: 2,
-      apply_group_location_to_form: 2,
+      put_group_location: 2,
       mark_untouched_group_location: 2
     ]
 
-  alias Huddlz.Communities
   alias Huddlz.Communities.Group
-  alias Huddlz.Communities.GroupImage
-  alias Huddlz.Storage.GroupImages
-  alias HuddlzWeb.FormFocus
   alias HuddlzWeb.Layouts
   alias HuddlzWeb.Live.Helpers.ImageUploadPipeline
 
@@ -39,12 +35,8 @@ defmodule HuddlzWeb.GroupLive.New do
        socket
        |> assign(:form, to_form(form))
        |> assign(:page_title, "New Group")
-       |> assign(:image_error, nil)
-       |> assign(:pending_image_id, nil)
-       |> assign(:pending_preview_url, nil)
        |> assign(:selected_location_data, nil)
-       |> assign(:upload_processing, false)
-       |> allow_image_upload(:group_image, &handle_upload_progress/3)}
+       |> ImageUploadPipeline.allow_cover(:group_image)}
     else
       {:ok,
        socket
@@ -53,50 +45,9 @@ defmodule HuddlzWeb.GroupLive.New do
     end
   end
 
-  defp handle_upload_progress(:group_image, entry, socket) do
-    if entry.done? do
-      {:noreply, ImageUploadPipeline.start_eager_upload(socket, upload_config())}
-    else
-      {:noreply, socket}
-    end
-  end
-
   @impl true
-  def handle_async(:prepare_cover, result, socket) do
-    {:noreply, ImageUploadPipeline.finish_eager_upload(socket, result, upload_config())}
-  end
-
-  defp cleanup_pending_image(socket),
-    do: ImageUploadPipeline.cleanup_pending_image(socket, upload_config())
-
-  defp upload_config do
-    %{
-      upload_name: :group_image,
-      storage: GroupImages,
-      create_pending: &create_pending_group_image/3,
-      cleanup: &soft_delete_pending_group_image/2
-    }
-  end
-
-  defp create_pending_group_image(actor, entry, metadata) do
-    Communities.create_pending_group_image(
-      %{
-        filename: entry.client_name,
-        content_type: entry.client_type,
-        size_bytes: metadata.size_bytes,
-        storage_path: metadata.storage_path,
-        thumbnail_path: metadata.thumbnail_path
-      },
-      actor: actor
-    )
-  end
-
-  defp soft_delete_pending_group_image(socket, image_id) do
-    with {:ok, image} <- Ash.get(GroupImage, image_id),
-         true <- is_nil(image.group_id) do
-      Communities.soft_delete_group_image(image, actor: socket.assigns.current_user)
-    end
-  end
+  def handle_async(:prepare_cover, result, socket),
+    do: {:noreply, ImageUploadPipeline.finish(socket, result)}
 
   @impl true
   def handle_event("validate", %{"form" => params}, socket) do
@@ -109,7 +60,7 @@ defmodule HuddlzWeb.GroupLive.New do
     {:noreply,
      socket
      |> assign(:form, to_form(form))
-     |> ImageUploadPipeline.drop_invalid_entries(upload_config())}
+     |> ImageUploadPipeline.drop_invalid_entries()}
   end
 
   @impl true
@@ -119,7 +70,7 @@ defmodule HuddlzWeb.GroupLive.New do
 
   @impl true
   def handle_event("cancel_pending_image", _params, socket) do
-    {:noreply, socket |> cleanup_pending_image() |> assign(:image_error, nil)}
+    {:noreply, socket |> ImageUploadPipeline.discard() |> assign(:image_error, nil)}
   end
 
   @impl true
@@ -138,43 +89,17 @@ defmodule HuddlzWeb.GroupLive.New do
          |> put_flash(:info, "Group created successfully")
          |> redirect(to: ~p"/groups/#{group.slug}")}
 
-      {:upload_error, message} ->
-        {:noreply, put_flash(socket, :error, message)}
-
-      {:error, form} ->
-        {cover_error, message} = ImageUploadPipeline.save_errors(form)
-
-        {:noreply,
-         socket
-         |> assign(:form, to_form(form))
-         |> assign(:image_error, cover_error)
-         |> put_flash(:error, message)
-         |> FormFocus.first_error("group-form")}
+      refused ->
+        {:noreply, ImageUploadPipeline.save_failed(socket, refused, "group-form")}
     end
   end
 
   @impl true
-  def handle_info({:location_selected, "group-location", payload}, socket) do
-    location_data = %{
-      display_text: payload.display_text,
-      latitude: payload.latitude,
-      longitude: payload.longitude,
-      time_zone: payload.time_zone
-    }
+  def handle_info({:location_selected, "group-location", place}, socket),
+    do: {:noreply, put_group_location(socket, place)}
 
-    {:noreply,
-     socket
-     |> assign(:selected_location_data, location_data)
-     |> apply_group_location_to_form(location_data)}
-  end
-
-  @impl true
-  def handle_info({:location_cleared, "group-location"}, socket) do
-    {:noreply,
-     socket
-     |> assign(:selected_location_data, nil)
-     |> apply_group_location_to_form(nil)}
-  end
+  def handle_info({:location_cleared, "group-location"}, socket),
+    do: {:noreply, put_group_location(socket, nil)}
 
   @impl true
   def render(assigns) do
@@ -219,27 +144,11 @@ defmodule HuddlzWeb.GroupLive.New do
               placeholder="Tell people what your group is about, what huddlz to expect, and who should join."
               help="Up to 5,000 characters."
             />
-            <div class="form-row">
-              <label class="form-label" for="group-location-input">Location</label>
-              <.live_component
-                module={HuddlzWeb.Live.LocationAutocomplete}
-                id="group-location"
-                variant={:form}
-                field={@form[:location]}
-                field_name="form[location]"
-                value={@form[:location].value}
-                latitude={@selected_location_data && @selected_location_data.latitude}
-                longitude={@selected_location_data && @selected_location_data.longitude}
-                placeholder="Search for a city"
-                types={["locality", "sublocality", "administrative_area_level_2"]}
-                fetch_coordinates={true}
-                show_clear={true}
-              />
-              <.field_errors field={@form[:location]} />
-              <p class="form-help">
-                Required. This city sets the group time zone and helps people find it nearby.
-              </p>
-            </div>
+            <.group_location_field
+              form={@form}
+              selected={@selected_location_data}
+              placeholder="Search for a city"
+            />
           </div>
         </div>
 
