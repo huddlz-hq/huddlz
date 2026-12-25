@@ -6,12 +6,6 @@ defmodule Huddlz.Communities.GroupMember.Validations.AssignableRole do
   use Ash.Resource.Validation
 
   @impl true
-  def init(opts), do: {:ok, opts}
-
-  @impl true
-  def supports(_opts), do: [Ash.Changeset]
-
-  @impl true
   def validate(changeset, _opts, _context) do
     case Ash.Changeset.get_argument(changeset, :role) do
       role when role in ["member", "organizer"] ->

@@ -115,8 +115,6 @@ defmodule Huddlz.Communities.DropInReminder do
       by policy; callers pass `authorize?: false`.
       """
 
-      accept []
-
       change set_attribute(:emailed_at, nil)
     end
 
@@ -167,14 +165,12 @@ defmodule Huddlz.Communities.DropInReminder do
   relationships do
     belongs_to :group, Huddlz.Communities.Group do
       read_action :read_with_archived
-      attribute_type :uuid
       allow_nil? false
       public? true
     end
 
     belongs_to :user, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
       allow_nil? false
     end
   end

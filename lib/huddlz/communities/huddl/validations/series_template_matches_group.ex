@@ -5,8 +5,6 @@ defmodule Huddlz.Communities.Huddl.Validations.SeriesTemplateMatchesGroup do
   """
   use Ash.Resource.Validation
 
-  require Ash.Query
-
   alias Huddlz.Communities.HuddlTemplate
 
   @impl true

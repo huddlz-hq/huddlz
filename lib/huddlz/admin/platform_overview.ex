@@ -25,7 +25,6 @@ defmodule Huddlz.Admin.PlatformOverview do
       """
 
       argument :period, :string do
-        allow_nil? true
         default "90d"
       end
 

@@ -150,7 +150,6 @@ defmodule Huddlz.Communities.HuddlCoverImage do
       require_atomic? false
       change Huddlz.Communities.Changes.RequireActiveGroup
       description "Soft-delete a huddl image and trigger cleanup job"
-      accept []
       # A stale discard of a pending upload must not retire a cover that has since been saved.
       change filter(expr(is_nil(deleted_at)))
       change filter(expr(is_nil(huddl_id))), where: [attributes_absent(:huddl_id)]
@@ -242,9 +241,7 @@ defmodule Huddlz.Communities.HuddlCoverImage do
     belongs_to :pending_group, Huddlz.Communities.Group
 
     belongs_to :huddl, Huddlz.Communities.Huddl do
-      attribute_type :uuid
       # Allow nil for pending images (not yet assigned to a huddl)
-      allow_nil? true
       public? true
     end
   end

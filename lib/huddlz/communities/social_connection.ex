@@ -132,7 +132,6 @@ defmodule Huddlz.Communities.SocialConnection do
 
     update :mark_needs_reconnecting do
       description "Record that the platform no longer accepts this connection"
-      accept []
 
       # Pausing already stops posting, so a paused connection keeps saying so.
       change set_attribute(:state, :needs_reconnecting),
@@ -141,13 +140,11 @@ defmodule Huddlz.Communities.SocialConnection do
 
     update :pause do
       description "Stop posting until resumed; nothing missed is sent later"
-      accept []
       change set_attribute(:state, :paused)
     end
 
     update :resume do
       description "Post again from now on"
-      accept []
       change set_attribute(:state, :posting)
       change Huddlz.Communities.SocialConnection.Changes.PlanSocialPosts
     end

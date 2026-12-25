@@ -6,12 +6,6 @@ defmodule Huddlz.TimeZone.Validation do
   alias Ash.Error.Changes.InvalidAttribute
 
   @impl true
-  def init(opts), do: {:ok, opts}
-
-  @impl true
-  def supports(_opts), do: [Ash.Changeset]
-
-  @impl true
   def validate(changeset, opts, _context) do
     attribute = Keyword.get(opts, :attribute, :time_zone)
     time_zone = Ash.Changeset.get_attribute(changeset, attribute)

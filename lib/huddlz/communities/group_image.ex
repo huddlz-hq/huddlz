@@ -138,7 +138,6 @@ defmodule Huddlz.Communities.GroupImage do
       require_atomic? false
       change Huddlz.Communities.Changes.RequireActiveGroup
       description "Soft-delete a group image and trigger cleanup job"
-      accept []
       # A stale discard of a pending upload must not retire a cover that has since been saved.
       change filter(expr(is_nil(deleted_at)))
       change filter(expr(is_nil(group_id))), where: [attributes_absent(:group_id)]
@@ -218,7 +217,6 @@ defmodule Huddlz.Communities.GroupImage do
     attribute :pending_group_id, :uuid
 
     attribute :thumbnail_path, :string do
-      allow_nil? true
       public? true
       description "Path to the resized thumbnail (1280x720) in storage"
     end
@@ -227,9 +225,7 @@ defmodule Huddlz.Communities.GroupImage do
   relationships do
     belongs_to :group, Huddlz.Communities.Group do
       read_action :read_with_archived
-      attribute_type :uuid
       # Allow nil for pending images (not yet assigned to a group)
-      allow_nil? true
       public? true
     end
   end

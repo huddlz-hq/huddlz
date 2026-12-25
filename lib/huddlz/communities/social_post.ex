@@ -149,25 +149,21 @@ defmodule Huddlz.Communities.SocialPost do
     update :deliver do
       description "Send the post, or skip it if its connection or huddl can no longer post it"
       require_atomic? false
-      accept []
       atomic_upgrade? false
       change Deliver
     end
 
     update :announce_one_off do
-      accept []
       change set_attribute(:occasion, :when_published)
     end
 
     update :skip do
       description "Record that the post's moment passed without it going out"
-      accept []
       change set_attribute(:state, :skipped)
     end
 
     update :give_up do
       description "Record that the post could not be sent after its retries"
-      accept []
       require_atomic? false
       change before_action(&Deliver.give_up/2)
     end

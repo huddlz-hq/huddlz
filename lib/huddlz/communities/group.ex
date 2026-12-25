@@ -170,7 +170,6 @@ defmodule Huddlz.Communities.Group do
       end
 
       argument :period, :string do
-        allow_nil? true
         default "90d"
       end
 
@@ -196,7 +195,6 @@ defmodule Huddlz.Communities.Group do
 
     update :unarchive do
       require_atomic? false
-      accept []
       atomic_upgrade_with :read_with_archived
       change Huddlz.Communities.Group.Changes.LockLifecycle
       change set_attribute(:archived_at, nil)
@@ -244,15 +242,12 @@ defmodule Huddlz.Communities.Group do
     read :search do
       description "Discover groups by name or description and distance from their home location. Without text search, sorts by name."
 
-      argument :search, :string do
-        allow_nil? true
-      end
+      argument :search, :string
 
       argument :search_latitude, :float, allow_nil?: true, constraints: [min: -90, max: 90]
       argument :search_longitude, :float, allow_nil?: true, constraints: [min: -180, max: 180]
 
       argument :distance_miles, :integer do
-        allow_nil? true
         default 25
         constraints min: 5, max: 100
       end
@@ -266,9 +261,7 @@ defmodule Huddlz.Communities.Group do
     read :get_by_owner do
       description "Get groups owned by the current actor. Optional `:search` arg applies trigram search."
 
-      argument :search, :string do
-        allow_nil? true
-      end
+      argument :search, :string
 
       pagination offset?: true, countable: true, required?: false, default_limit: 20
 
@@ -297,9 +290,7 @@ defmodule Huddlz.Communities.Group do
     read :get_joined do
       description "Get groups the current actor has joined but does not own. Optional `:search` arg applies trigram search."
 
-      argument :search, :string do
-        allow_nil? true
-      end
+      argument :search, :string
 
       pagination offset?: true, countable: true, required?: false, default_limit: 20
 
@@ -324,7 +315,6 @@ defmodule Huddlz.Communities.Group do
       """
 
       argument :relationship, :atom do
-        allow_nil? true
         default :all
         constraints one_of: [:all, :hosting, :joined, :dropped_in]
       end
@@ -400,7 +390,6 @@ defmodule Huddlz.Communities.Group do
 
       description "Transfer the group ownership to another user; demotes the previous owner to organizer."
 
-      accept []
       require_atomic? false
 
       argument :new_owner_id, :uuid do
@@ -532,7 +521,6 @@ defmodule Huddlz.Communities.Group do
     end
 
     attribute :description, :ci_string do
-      allow_nil? true
       public? true
       constraints max_length: 5000
     end
@@ -583,22 +571,14 @@ defmodule Huddlz.Communities.Group do
   relationships do
     belongs_to :owner, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
       allow_nil? false
-      primary_key? false
     end
 
-    has_many :group_members, Huddlz.Communities.GroupMember do
-      destination_attribute :group_id
-    end
+    has_many :group_members, Huddlz.Communities.GroupMember
 
-    has_many :drop_in_reminders, Huddlz.Communities.DropInReminder do
-      destination_attribute :group_id
-    end
+    has_many :drop_in_reminders, Huddlz.Communities.DropInReminder
 
-    has_many :group_invitations, Huddlz.Communities.GroupInvitation do
-      destination_attribute :group_id
-    end
+    has_many :group_invitations, Huddlz.Communities.GroupInvitation
 
     many_to_many :members, Huddlz.Accounts.User do
       read_action :read_for_others
@@ -607,17 +587,11 @@ defmodule Huddlz.Communities.Group do
       destination_attribute_on_join_resource :user_id
     end
 
-    has_many :huddlz, Huddlz.Communities.Huddl do
-      destination_attribute :group_id
-    end
+    has_many :huddlz, Huddlz.Communities.Huddl
 
-    has_many :group_images, Huddlz.Communities.GroupImage do
-      destination_attribute :group_id
-    end
+    has_many :group_images, Huddlz.Communities.GroupImage
 
-    has_many :group_locations, Huddlz.Communities.GroupLocation do
-      destination_attribute :group_id
-    end
+    has_many :group_locations, Huddlz.Communities.GroupLocation
   end
 
   calculations do

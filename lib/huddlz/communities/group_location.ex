@@ -135,7 +135,6 @@ defmodule Huddlz.Communities.GroupLocation do
     uuid_primary_key :id
 
     attribute :name, :string do
-      allow_nil? true
       public? true
       description "Optional friendly name (e.g., 'Community Center')"
       constraints max_length: 200
@@ -149,7 +148,6 @@ defmodule Huddlz.Communities.GroupLocation do
     end
 
     attribute :place_id, :string do
-      allow_nil? true
       public? true
 
       description "Google place id, when known; lets map links open exactly this place"
@@ -181,12 +179,9 @@ defmodule Huddlz.Communities.GroupLocation do
   relationships do
     belongs_to :group, Huddlz.Communities.Group do
       read_action :read_with_archived
-      attribute_type :uuid
       allow_nil? false
     end
 
-    has_many :huddlz, Huddlz.Communities.Huddl do
-      destination_attribute :group_location_id
-    end
+    has_many :huddlz, Huddlz.Communities.Huddl
   end
 end

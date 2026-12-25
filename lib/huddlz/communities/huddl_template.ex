@@ -54,7 +54,6 @@ defmodule Huddlz.Communities.HuddlTemplate do
       ]
 
       argument :frequency, :atom do
-        allow_nil? true
         constraints one_of: [:weekly, :every_two_weeks, :monthly]
       end
 
@@ -74,7 +73,6 @@ defmodule Huddlz.Communities.HuddlTemplate do
       ]
 
       argument :frequency, :atom do
-        allow_nil? true
         constraints one_of: [:weekly, :every_two_weeks, :monthly]
       end
 
@@ -137,13 +135,10 @@ defmodule Huddlz.Communities.HuddlTemplate do
   relationships do
     belongs_to :group, Huddlz.Communities.Group do
       read_action :read_with_archived
-      attribute_type :uuid
-      allow_nil? true
     end
 
     # Only huddlz of the series' home group; see Huddl's :huddl_template.
     has_many :huddlz, Huddlz.Communities.Huddl do
-      destination_attribute :huddl_template_id
       filter expr(group_id == parent(group_id))
     end
   end

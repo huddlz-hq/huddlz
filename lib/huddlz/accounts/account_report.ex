@@ -158,7 +158,6 @@ defmodule Huddlz.Accounts.AccountReport do
     update :reopen do
       description "Reopen an unexpired report that was handled by mistake"
       require_atomic? false
-      accept []
 
       validate present(:handled_at)
       validate compare(:expires_at, greater_than: &DateTime.utc_now/0)
@@ -169,7 +168,6 @@ defmodule Huddlz.Accounts.AccountReport do
     update :mark_handled do
       description "Close one report once an administrator has looked at it"
       require_atomic? false
-      accept []
 
       validate absent(:handled_at) do
         message "is already handled"

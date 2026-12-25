@@ -116,7 +116,6 @@ defmodule Huddlz.Communities.HuddlPhoto do
 
   attributes do
     attribute :thumbnail_path, :string do
-      allow_nil? true
       public? true
       description "Path to the resized grid thumbnail (256x256) in storage"
     end
@@ -124,14 +123,12 @@ defmodule Huddlz.Communities.HuddlPhoto do
 
   relationships do
     belongs_to :huddl, Huddlz.Communities.Huddl do
-      attribute_type :uuid
       allow_nil? false
       public? true
     end
 
     belongs_to :uploader, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
       allow_nil? false
       public? true
     end

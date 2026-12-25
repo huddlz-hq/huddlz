@@ -64,8 +64,6 @@ defmodule Huddlz.Accounts.UserBlock do
       already blocked changes nothing.
       """
 
-      accept []
-
       argument :huddl_id, :uuid do
         description "The huddl whose organizer to block"
         allow_nil? false
@@ -84,8 +82,6 @@ defmodule Huddlz.Accounts.UserBlock do
       Block the owner of a group the actor can see. Blocking someone
       already blocked changes nothing.
       """
-
-      accept []
 
       argument :group_id, :uuid do
         description "The group whose owner to block"

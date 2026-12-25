@@ -3,12 +3,7 @@ defmodule Huddlz.Communities.GroupInvitation.Validations.GroupIsPrivate do
 
   use Ash.Resource.Validation
 
-  require Ash.Query
-
   alias Huddlz.Communities.Group
-
-  @impl true
-  def init(opts), do: {:ok, opts}
 
   @impl true
   def validate(changeset, _opts, _context) do

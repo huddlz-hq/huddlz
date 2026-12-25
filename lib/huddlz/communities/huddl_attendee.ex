@@ -268,7 +268,6 @@ defmodule Huddlz.Communities.HuddlAttendee do
     create_timestamp :rsvped_at
 
     attribute :waitlisted_at, :utc_datetime_usec do
-      allow_nil? true
       public? true
       description "When set, this row is a waitlist entry; when nil, an active RSVP."
     end
@@ -276,16 +275,12 @@ defmodule Huddlz.Communities.HuddlAttendee do
 
   relationships do
     belongs_to :huddl, Huddlz.Communities.Huddl do
-      attribute_type :uuid
       allow_nil? false
-      primary_key? false
     end
 
     belongs_to :user, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
       allow_nil? false
-      primary_key? false
     end
   end
 

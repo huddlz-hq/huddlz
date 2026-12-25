@@ -8,12 +8,6 @@ defmodule Huddlz.Communities.Group.Validations.NewOwnerIsExistingMember do
   alias Huddlz.Communities
 
   @impl true
-  def init(opts), do: {:ok, opts}
-
-  @impl true
-  def supports(_opts), do: [Ash.Changeset]
-
-  @impl true
   def validate(changeset, _opts, _context) do
     new_owner_id = Ash.Changeset.get_argument(changeset, :new_owner_id)
 

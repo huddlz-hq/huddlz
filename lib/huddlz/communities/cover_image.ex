@@ -38,8 +38,6 @@ defmodule Huddlz.Communities.CoverImage do
     attribute :uploaded_by_id, :uuid
 
     attribute :deleted_at, :utc_datetime_usec do
-      allow_nil? true
-      public? false
       description "Timestamp when the image was soft-deleted"
     end
   end
