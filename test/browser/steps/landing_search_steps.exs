@@ -1,7 +1,6 @@
 defmodule BrowserLandingSearchSteps do
   use Cucumber.StepDefinition
 
-  import Huddlz.Test.BrowserHelpers
   import PhoenixTest
   import PhoenixTest.Playwright, only: [evaluate: 3, press: 3]
 
@@ -20,18 +19,33 @@ defmodule BrowserLandingSearchSteps do
     context |> Map.update!(:conn, &assert_landing_page/1) |> search(words)
   end
 
-  # Where the crowd is drawn the cards wait for it, so being on the page is not enough.
-  step "{string} is there to open", %{args: [title]} = context do
-    conn =
-      context.conn
-      |> assert_has("h3.card-title", text: title)
-      |> assert_browser("getComputedStyle(document.querySelector('.card')).opacity === '1'")
+  step "I am asked what I am into", context do
+    Map.update!(context, :conn, &assert_landing_page/1)
+  end
 
-    Map.put(context, :conn, conn)
+  step "I browse everything from the landing page", context do
+    Map.update!(context, :conn, &click_link(&1, "Browse everything"))
+  end
+
+  step "{string} is in the results", %{args: [title]} = context do
+    Map.update!(context, :conn, &assert_has(&1, "h3", text: title))
+  end
+
+  step "I open {string} from the results", %{args: [title]} = context do
+    Map.update!(context, :conn, &(&1 |> assert_has("h3", text: title) |> click_link(title)))
+  end
+
+  step "I am on the page of {string}", %{args: [title]} = context do
+    Map.update!(context, :conn, &assert_has(&1, "h1", text: title))
   end
 
   step "I go back", context do
     evaluate(context.conn, "history.back()", fn _ -> :ok end)
+    context
+  end
+
+  step "I go forward", context do
+    evaluate(context.conn, "history.forward()", fn _ -> :ok end)
     context
   end
 

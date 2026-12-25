@@ -51,9 +51,23 @@ const remember = choice => {
 // the crowd and its 3D library load after it, only here, and only add to it.
 export function createPlazaHook() {
   const page = document.documentElement
+  let clearLast = () => {}
 
   return {
     mounted() {
+      // Someone can be back before the last crowd has gone.
+      clearLast()
+      let cleared = false
+      this.clear = clearLast = () => {
+        if (cleared) return
+        cleared = true
+        this.stage?.dispose()
+        delete page.dataset.plaza
+        delete page.dataset.plazaHour
+        delete page.dataset.plazaStill
+        page.style.removeProperty("--plaza-ground")
+      }
+
       page.dataset.plazaHour = timeOfDay()
       const form = this.el.querySelector("form[role=search], #landing-search")
       this.input = form.querySelector("input[type=search]")
@@ -139,18 +153,19 @@ export function createPlazaHook() {
       this.pushEvent("cast", {}, ({huddlz}) => this.stage?.perform(huddlz))
     },
 
+    // The browser's own Back and Forward leave without a word.
+    destroyed() {
+      if (this.left) return
+      this.left = true
+      removeEventListener("phx:page-loading-start", this.leave)
+      this.clear()
+    },
+
     goTo(address) {
       if (this.left) return
       this.left = true
       removeEventListener("phx:page-loading-start", this.leave)
-      const {stage} = this
-      const clear = () => {
-        stage?.dispose()
-        delete page.dataset.plaza
-        delete page.dataset.plazaHour
-        delete page.dataset.plazaStill
-        page.style.removeProperty("--plaza-ground")
-      }
+      const {stage, clear} = this
       const opened = new Promise(resolve =>
         addEventListener("phx:page-loading-stop", resolve, {once: true}),
       )

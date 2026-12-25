@@ -64,16 +64,21 @@ const lift = (box, text) => {
   }
   Object.assign(flyer.style, from)
   document.body.append(flyer)
+  let covered = null
 
   return {
-    remove: () => flyer.remove(),
+    remove() {
+      flyer.remove()
+      if (covered) covered.style.visibility = ""
+    },
     async flyTo(target) {
       const input = target?.querySelector("input")
       // "Anything" is a search for everything, which leaves Discover's box empty.
-      if (input?.value !== text) return flyer.remove()
+      if (input?.value !== text) return this.remove()
       const to = target.getBoundingClientRect()
       const style = getComputedStyle(target)
       const inset = input.getBoundingClientRect().left - to.left
+      covered = target
       target.style.visibility = "hidden"
       await flyer.animate(
         [
@@ -91,8 +96,7 @@ const lift = (box, text) => {
         ],
         {duration: 560, easing: "cubic-bezier(.6,0,.1,1)", fill: "forwards"},
       ).finished
-      target.style.visibility = ""
-      flyer.remove()
+      this.remove()
     },
   }
 }
@@ -105,7 +109,7 @@ const lift = (box, text) => {
 export async function bringResults({stage, search, place, opened, done}) {
   const page = document.documentElement
   const theme = getComputedStyle(page)
-  const flyers = [search, place].map(part => part?.text && lift(part.box, part.text))
+  const flyers = [search, place].map(part => (part?.text ? lift(part.box, part.text) : null))
   stage.leave(theme.getPropertyValue("--bg").trim())
 
   const over = new AbortController()
@@ -118,6 +122,7 @@ export async function bringResults({stage, search, place, opened, done}) {
   // Whatever happens, the results are never held back for long, and moving on
   // or changing a filter shows them at once.
   setTimeout(end, LONGEST_WAIT)
+  addEventListener("popstate", end, {signal: over.signal})
 
   await opened
   if (over.signal.aborted) return
