@@ -1,7 +1,7 @@
 defmodule HuddlzWeb.AuthLive.Components do
   @moduledoc """
   What signing in and registering share: both ask the password strategy for a
-  short-lived token, which a hidden form then trades for a session.
+  sign-in token, which a hidden form then trades for a session.
   """
   use HuddlzWeb, :html
 
