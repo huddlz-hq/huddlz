@@ -45,6 +45,11 @@ needs an app registered on each platform; `scripts/social_setup.sh` walks
 through both consoles and records the client ids and secrets for development
 (`.dev.env`) or production (Fly secrets).
 
+Push notifications to the iOS app need an APNs key from the Apple Developer
+account, in `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY`. Without them
+the server sends no pushes. See
+[docs/notifications.md](docs/notifications.md#push-notifications).
+
 ## Working with coding agents
 
 We use [Matt Pocock's skills](https://github.com/mattpocock/skills) in huddlz.
