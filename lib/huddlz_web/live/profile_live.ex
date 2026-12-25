@@ -552,24 +552,21 @@ defmodule HuddlzWeb.ProfileLive do
 
   def handle_event("remove_avatar", _params, socket), do: {:noreply, socket}
 
+  @nowhere %{display_text: nil, latitude: nil, longitude: nil, time_zone: nil}
+
   @impl true
   def handle_info({:location_selected, "profile-location", place}, socket),
     do: {:noreply, save_home(socket, place, "Home location updated", "Failed to update location")}
 
   def handle_info({:location_cleared, "profile-location"}, socket),
-    do: {:noreply, save_home(socket, %{}, "Home location cleared", "Failed to clear location")}
+    do:
+      {:noreply, save_home(socket, @nowhere, "Home location cleared", "Failed to clear location")}
 
   defp save_home(socket, place, saved, failed) do
+    %{display_text: text, latitude: lat, longitude: lng, time_zone: time_zone} = place
     user = socket.assigns.current_user
 
-    case Accounts.update_home_location(
-           user,
-           place[:display_text],
-           place[:latitude],
-           place[:longitude],
-           place[:time_zone],
-           actor: user
-         ) do
+    case Accounts.update_home_location(user, text, lat, lng, time_zone, actor: user) do
       {:ok, updated_user} ->
         socket |> put_flash(:info, saved) |> assign(:current_user, updated_user)
 
