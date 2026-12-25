@@ -118,7 +118,7 @@ defmodule Huddlz.Accounts.User do
       enabled? true
       token_resource Huddlz.Accounts.Token
       signing_secret Huddlz.Secrets
-      token_lifetime {90, :days}
+      token_lifetime {Application.compile_env!(:huddlz, :sign_in_days), :days}
       store_all_tokens? true
       require_token_presence_for_authentication? true
     end
