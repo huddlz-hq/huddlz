@@ -178,25 +178,25 @@ defmodule Huddlz.Communities.GroupImage do
     # Note: create needs custom check since relationship isn't loaded yet
     policy action(:create) do
       description "Only group owners can upload images for their groups"
-      authorize_if Huddlz.Communities.GroupImage.Checks.IsGroupOwner
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 
     policy action(:upload) do
       description "Only group owners can upload images for their groups"
-      authorize_if Huddlz.Communities.GroupImage.Checks.IsGroupOwner
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 
     policy action(:create_pending) do
       description "Signed-in users can prepare a new group cover or edit a group they own"
       forbid_unless actor_present()
       authorize_if expr(is_nil(^arg(:group_id)))
-      authorize_if Huddlz.Communities.GroupImage.Checks.IsGroupOwner
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 
     # Group owners can assign pending images to their groups
     policy action(:assign_to_group) do
       description "Only group owners can assign images to their groups"
-      authorize_if Huddlz.Communities.GroupImage.Checks.IsGroupOwner
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 
     # Assigned images follow their group's visibility; pending uploads have no group yet.

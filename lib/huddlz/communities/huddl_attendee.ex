@@ -221,16 +221,14 @@ defmodule Huddlz.Communities.HuddlAttendee do
     # the public huddl it was made under, so the huddl must still be open to
     # its holder.
     policy action(:by_huddl) do
-      forbid_unless Huddlz.Communities.HuddlAttendee.Checks.OpenToActor
-      authorize_if Huddlz.Communities.HuddlAttendee.Checks.IsAttendee
-      forbid_if always()
+      authorize_if Huddlz.Communities.HuddlAttendee.Checks.HoldsOpenSpot
     end
 
     # Group owners and organizers can see the waitlist for huddlz they organize.
     # The waitlist is an operational view (managing capacity), so we restrict to
     # organizers rather than allowing fellow attendees as :by_huddl does.
     policy action(:waitlist_for_huddl) do
-      authorize_if Huddlz.Communities.HuddlAttendee.Checks.IsGroupOwnerOrOrganizer
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :manager, via: :huddl_id}
       forbid_if always()
     end
 

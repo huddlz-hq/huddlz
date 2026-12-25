@@ -137,11 +137,7 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     field_policy :cancellation_reason do
-      authorize_if expr(
-                     group.owner_id == ^actor(:id) or
-                       exists(group.group_members, user_id == ^actor(:id) and role == :organizer) or
-                       exists(attendees, user_id == ^actor(:id))
-                   )
+      authorize_if expr(viewer_organizes_group or exists(attendees, user_id == ^actor(:id)))
     end
 
     # Turnout is organizer planning data; members and the public never see it.
@@ -153,10 +149,7 @@ defmodule Huddlz.Communities.Huddl do
       :turnout_total,
       :show_rate
     ] do
-      authorize_if expr(
-                     group.owner_id == ^actor(:id) or
-                       exists(group.group_members, user_id == ^actor(:id) and role == :organizer)
-                   )
+      authorize_if expr(viewer_organizes_group)
     end
 
     field_policy :* do
@@ -758,6 +751,7 @@ defmodule Huddlz.Communities.Huddl do
 
       prepare Huddlz.Communities.Huddl.Preparations.FilterByVisibility
 
+      # Names the actor directly, so a read without one is refused, not empty.
       filter expr(
                group.owner_id == ^actor(:id) or
                  exists(group.group_members, user_id == ^actor(:id) and role == :organizer)
@@ -929,7 +923,7 @@ defmodule Huddlz.Communities.Huddl do
     # Creation policies
     policy action(:create) do
       description "Only group owners and organizers can create huddls"
-      authorize_if Huddlz.Communities.Huddl.Checks.GroupOwnerOrOrganizer
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :group_id}
     end
 
     policy action(:copy_source) do
@@ -971,11 +965,7 @@ defmodule Huddlz.Communities.Huddl do
 
       forbid_unless expr(not published or live)
 
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(group.group_members, user_id == ^actor(:id) and role == :organizer)
-                   )
+      authorize_if expr(viewer_organizes_group)
     end
 
     policy action([:record_turnout, :skip_turnout]) do
@@ -983,20 +973,12 @@ defmodule Huddlz.Communities.Huddl do
 
       forbid_unless expr(ended)
 
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(group.group_members, user_id == ^actor(:id) and role == :organizer)
-                   )
+      authorize_if expr(viewer_organizes_group)
     end
 
     policy action([:publish, :cancel]) do
       description "Only group owners and organizers can change a huddl lifecycle"
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(group.group_members, user_id == ^actor(:id) and role == :organizer)
-                   )
+      authorize_if expr(viewer_organizes_group)
     end
 
     policy action(:destroy_for_account_deletion) do
@@ -1006,11 +988,7 @@ defmodule Huddlz.Communities.Huddl do
     policy action(:destroy) do
       description "Only group owners and organizers can delete an unpublished draft"
       forbid_unless expr(not published)
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(group.group_members, user_id == ^actor(:id) and role == :organizer)
-                   )
+      authorize_if expr(viewer_organizes_group)
     end
   end
 
@@ -1419,8 +1397,7 @@ defmodule Huddlz.Communities.Huddl do
       description "Whether the actor may read the stored link, including organizer editing access"
 
       calculation expr(
-                    group.owner_id == ^actor(:id) or
-                      exists(group.group_members, user_id == ^actor(:id) and role == :organizer) or
+                    viewer_organizes_group or
                       (live and
                          exists(attendees, user_id == ^actor(:id) and is_nil(waitlisted_at)))
                   )

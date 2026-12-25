@@ -102,7 +102,7 @@ defmodule Huddlz.Communities.GroupLocation do
     end
 
     policy action(:create) do
-      authorize_if Huddlz.Communities.Huddl.Checks.GroupOwnerOrOrganizer
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :group_id}
     end
 
     # The address book belongs to the people who run the group. An entry may

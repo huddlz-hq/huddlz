@@ -189,24 +189,24 @@ defmodule Huddlz.Communities.HuddlCoverImage do
     # Group owners/organizers can upload images for huddlz in their groups
     policy action(:create) do
       description "Only group owners/organizers can upload images for huddlz"
-      authorize_if Huddlz.Communities.HuddlCoverImage.Checks.IsHuddlGroupOwnerOrOrganizer
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :huddl_id}
     end
 
     policy action(:upload) do
       description "Only group owners/organizers can upload images for huddlz"
-      authorize_if Huddlz.Communities.HuddlCoverImage.Checks.IsHuddlGroupOwnerOrOrganizer
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :huddl_id}
     end
 
     # Group members can create pending images (for huddlz they're creating)
     policy action(:create_pending) do
       description "Group members can create pending images"
-      authorize_if Huddlz.Communities.HuddlCoverImage.Checks.IsGroupMember
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :member, via: :group_id}
     end
 
     # Group owners/organizers can assign pending images to huddlz
     policy action(:assign_to_huddl) do
       description "Only group owners/organizers can assign images to huddlz"
-      authorize_if Huddlz.Communities.HuddlCoverImage.Checks.IsHuddlGroupOwnerOrOrganizer
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :huddl_id}
     end
 
     # Assigned images follow their group's visibility; pending uploads have no huddl yet.
@@ -219,14 +219,14 @@ defmodule Huddlz.Communities.HuddlCoverImage do
     # Group owners/organizers can destroy their huddl's images
     policy action(:destroy) do
       description "Only group owners/organizers can delete huddl images"
-      authorize_if Huddlz.Communities.HuddlCoverImage.Checks.IsHuddlGroupOwnerOrOrganizer
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :huddl_id}
     end
 
     policy action(:soft_delete) do
       description "Uploaders can discard pending covers; authorized editors can remove saved covers"
       forbid_unless actor_present()
       authorize_if expr(is_nil(huddl_id) and uploaded_by_id == ^actor(:id))
-      authorize_if Huddlz.Communities.HuddlCoverImage.Checks.IsHuddlGroupOwnerOrOrganizer
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :huddl_id}
     end
   end
 

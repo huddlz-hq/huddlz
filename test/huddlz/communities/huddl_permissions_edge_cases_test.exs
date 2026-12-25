@@ -1,6 +1,7 @@
 defmodule Huddlz.Communities.HuddlPermissionsEdgeCasesTest do
   use Huddlz.DataCase, async: true
 
+  alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
 
   setup do
@@ -289,6 +290,57 @@ defmodule Huddlz.Communities.HuddlPermissionsEdgeCasesTest do
                huddl
                |> Ash.Changeset.for_update(:update, %{title: "Updated by Member"}, actor: user)
                |> Ash.update()
+    end
+  end
+
+  describe "running a group's huddlz" do
+    test "is refused to everyone but the owner and organizers", ctx do
+      %{owner: owner, organizer: organizer, public_group: group} = ctx
+
+      upcoming = fn opts ->
+        generate(huddl([group_id: group.id, creator_id: owner.id, actor: owner] ++ opts))
+      end
+
+      ended = fn -> generate(past_huddl(group_id: group.id, creator_id: owner.id)) end
+
+      actions = [
+        publish: fn actor -> Communities.publish_huddl(upcoming.(draft: true), actor: actor) end,
+        cancel: fn actor -> Communities.cancel_huddl(upcoming.([]), nil, %{}, actor: actor) end,
+        delete_draft: fn actor ->
+          Communities.destroy_huddl(upcoming.(draft: true), actor: actor)
+        end,
+        record_turnout: fn actor ->
+          Communities.record_turnout(ended.(), %{in_room: 3}, actor: actor)
+        end,
+        skip_turnout: fn actor -> Communities.skip_turnout(ended.(), actor: actor) end
+      ]
+
+      for {name, act} <- actions do
+        for actor <- [nil, ctx.outsider, ctx.member] do
+          assert {name, {:error, %Ash.Error.Forbidden{}}} = {name, act.(actor)}
+        end
+
+        for actor <- [owner, organizer] do
+          refute match?({:error, _}, act.(actor)), "#{name} should be allowed"
+        end
+      end
+    end
+
+    test "lists huddlz only to a signed-in owner or organizer", ctx do
+      huddl =
+        generate(huddl(group_id: ctx.public_group.id, creator_id: ctx.owner.id, actor: ctx.owner))
+
+      for actor <- [ctx.owner, ctx.organizer] do
+        assert [%{id: id}] = Communities.huddlz_for_organizer!(:live, actor: actor)
+        assert id == huddl.id
+      end
+
+      for actor <- [ctx.member, ctx.outsider] do
+        assert [] = Communities.huddlz_for_organizer!(:live, actor: actor)
+      end
+
+      # Signed out is refused, not answered with an empty list.
+      assert {:error, %Ash.Error.Invalid{}} = Communities.huddlz_for_organizer(:live)
     end
   end
 
