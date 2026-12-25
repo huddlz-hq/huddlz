@@ -438,7 +438,7 @@ defmodule HuddlzWeb.HuddlLive do
         do: assigns.location_time_zone,
         else: assigns.browser_time_zone
 
-    Communities.search_huddlz_in_time_zone(
+    Communities.search_huddlz(
       assigns.search_query,
       assigns.date_filter,
       assigns.event_type_filter,
@@ -446,7 +446,7 @@ defmodule HuddlzWeb.HuddlLive do
       lng,
       assigns.distance_miles,
       if(assigns.yours != :all, do: assigns.yours),
-      time_zone,
+      %{search_time_zone: time_zone},
       [
         query: [filter: [has_readable_group: true], sort: sort_fields(assigns.sort)],
         load: @huddl_card_loads
