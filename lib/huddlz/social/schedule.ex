@@ -78,7 +78,7 @@ defmodule Huddlz.Social.Schedule do
       |> connections_of()
       |> Enum.filter(&(&1.state == :posting and :when_published in &1.moments))
       |> Enum.reject(&(&1.id in announced))
-      |> Enum.each(&schedule!(&1, huddl, occasion, now))
+      |> Enum.each(&schedule!(&1.id, huddl, occasion, now))
     end
 
     :ok
@@ -118,18 +118,12 @@ defmodule Huddlz.Social.Schedule do
     |> Ash.read!(authorize?: false)
     |> Enum.map(& &1.social_connection_id)
     |> Enum.uniq()
-    |> Enum.each(fn connection_id ->
-      SocialPost
-      |> Ash.Changeset.for_create(:schedule, %{
-        social_connection_id: connection_id,
-        huddl_id: huddl.id,
-        occasion: occasion,
-        due_at: now,
+    |> Enum.each(
+      &schedule!(&1, huddl, occasion, now, %{
         previous_starts_at: previous_starts_at,
         previous_time_zone: previous_time_zone
       })
-      |> Ash.create!(authorize?: false)
-    end)
+    )
   end
 
   @doc """
@@ -179,21 +173,23 @@ defmodule Huddlz.Social.Schedule do
       due = moment in connection.moments && due_at(moment, huddl)
 
       if due && DateTime.after?(due, now) && DateTime.before?(due, huddl.starts_at) do
-        schedule!(connection, huddl, moment, due)
+        schedule!(connection.id, huddl, moment, due)
       else
         drop_planned(social_connection_id: connection.id, huddl_id: huddl.id, occasion: moment)
       end
     end)
   end
 
-  defp schedule!(connection, huddl, occasion, due) do
-    SocialPost
-    |> Ash.Changeset.for_create(:schedule, %{
-      social_connection_id: connection.id,
+  defp schedule!(connection_id, huddl, occasion, due, previous \\ %{}) do
+    post = %{
+      social_connection_id: connection_id,
       huddl_id: huddl.id,
       occasion: occasion,
       due_at: due
-    })
+    }
+
+    SocialPost
+    |> Ash.Changeset.for_create(:schedule, Map.merge(post, previous))
     |> Ash.create!(authorize?: false)
   end
 

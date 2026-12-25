@@ -79,9 +79,7 @@ defmodule Huddlz.Communities.GroupActivity do
     read :for_group do
       description "The group's activity, newest first, for its organizers"
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
       argument :limit, :integer do
         default 20
@@ -95,7 +93,7 @@ defmodule Huddlz.Communities.GroupActivity do
                 load: [:user, :huddl, :not_a_member_yet, :rsvped_first]
               )
 
-      prepare Huddlz.Communities.GroupActivity.Preparations.LimitFromArgument
+      prepare fn query, _context -> Ash.Query.limit(query, query.arguments.limit) end
     end
   end
 

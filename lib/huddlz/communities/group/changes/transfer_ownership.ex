@@ -19,14 +19,14 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
 
   use Ash.Resource.Change
 
-  require Ash.Query
-
   alias Ash.Notifier.Notification
   alias Huddlz.Accounts.User
+  alias Huddlz.Communities
   alias Huddlz.Communities.Group
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.MembershipEvents
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
 
   @impl true
   def change(changeset, _opts, _context) do
@@ -36,78 +36,53 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
     changeset
     |> Ash.Changeset.force_change_attribute(:owner_id, new_owner_id)
     |> Ash.Changeset.after_action(fn cs, group ->
-      with {:ok, demoted?} <- demote(group.id, previous_owner_id, cs),
-           :ok <- promote(group.id, new_owner_id, cs) do
+      with {:ok, demoted} <- set_role(group, previous_owner_id, :organizer, cs),
+           {:ok, %GroupMember{}} <- set_role(group, new_owner_id, :owner, cs) do
         notify(group, previous_owner_id, new_owner_id)
-        {:ok, group, unannounced(demoted?, previous_owner_id, group, cs)}
+        {:ok, group, unannounced(demoted, previous_owner_id, group, cs)}
+      else
+        {:ok, nil} -> {:error, "new owner must already be a group member"}
+        {:error, error} -> {:error, error}
       end
     end)
   end
 
+  # The membership with its new role, or nil when there is none to change.
+  defp set_role(group, user_id, role, cs) do
+    opts = [authorize?: false, not_found_error?: false]
+
+    with {:ok, %GroupMember{} = member} <- Communities.get_group_member(group.id, user_id, opts),
+         do: Communities.set_member_role(member, role, Huddlz.Audit.nested_opts(cs))
+  end
+
   defp notify(group, previous_owner_id, new_owner_id) do
-    previous_owner =
-      case Ash.get(User, previous_owner_id, authorize?: false) do
-        {:ok, %User{} = u} -> u
-        _ -> nil
-      end
+    previous_owner = user(previous_owner_id)
+    new_owner = user(new_owner_id)
 
-    new_owner =
-      case Ash.get(User, new_owner_id, authorize?: false) do
-        {:ok, %User{} = u} -> u
-        _ -> nil
-      end
+    payload =
+      Map.merge(Payload.group(group), %{
+        "previous_owner_id" => previous_owner_id,
+        "new_owner_id" => new_owner_id,
+        "previous_owner_display_name" => previous_owner && previous_owner.display_name,
+        "new_owner_display_name" => new_owner && new_owner.display_name
+      })
 
-    base = %{
-      "group_id" => group.id,
-      "group_name" => to_string(group.name),
-      "group_slug" => group.slug,
-      "previous_owner_id" => previous_owner_id,
-      "new_owner_id" => new_owner_id,
-      "previous_owner_display_name" => previous_owner && previous_owner.display_name,
-      "new_owner_display_name" => new_owner && new_owner.display_name
-    }
-
-    if previous_owner do
-      Notifications.deliver(
-        previous_owner,
-        :group_ownership_transferred,
-        Map.put(base, "role", "previous_owner")
-      )
-    end
-
-    if new_owner do
-      Notifications.deliver(
-        new_owner,
-        :group_ownership_transferred,
-        Map.put(base, "role", "new_owner")
-      )
+    for {%User{} = user, role} <- [{previous_owner, "previous_owner"}, {new_owner, "new_owner"}] do
+      Notifications.deliver(user, :group_ownership_transferred, Map.put(payload, "role", role))
     end
   end
 
-  # Whether a membership was there to demote.
-  defp demote(_group_id, nil, _cs), do: {:ok, false}
-
-  defp demote(group_id, user_id, cs) do
-    case fetch_membership(group_id, user_id) do
-      nil ->
-        {:ok, false}
-
-      membership ->
-        membership
-        |> Ash.Changeset.for_update(:set_role, %{role: :organizer}, Huddlz.Audit.nested_opts(cs))
-        |> Ash.update(authorize?: false)
-        |> ok_or_error()
-        |> with_ok(true)
+  defp user(id) do
+    case Ash.get(User, id, authorize?: false) do
+      {:ok, user} -> user
+      _ -> nil
     end
   end
-
-  defp with_ok(:ok, value), do: {:ok, value}
-  defp with_ok(error, _value), do: error
 
   # The outgoing owner's demotion announces the handover to them. With no
   # membership to demote there is no such announcement, so one is added for
   # the same notifier, which sends it once the outermost transaction commits.
-  defp unannounced(false, previous_owner_id, group, cs) when is_binary(previous_owner_id) do
+  defp unannounced(nil, previous_owner_id, group, cs) do
     [
       Notification.new(Group,
         data: group,
@@ -119,27 +94,5 @@ defmodule Huddlz.Communities.Group.Changes.TransferOwnership do
     ]
   end
 
-  defp unannounced(_demoted?, _previous_owner_id, _group, _cs), do: []
-
-  defp promote(group_id, user_id, cs) do
-    case fetch_membership(group_id, user_id) do
-      nil ->
-        {:error, "new owner must already be a group member"}
-
-      membership ->
-        membership
-        |> Ash.Changeset.for_update(:set_role, %{role: :owner}, Huddlz.Audit.nested_opts(cs))
-        |> Ash.update(authorize?: false)
-        |> ok_or_error()
-    end
-  end
-
-  defp ok_or_error({:ok, _}), do: :ok
-  defp ok_or_error({:error, reason}), do: {:error, reason}
-
-  defp fetch_membership(group_id, user_id) do
-    GroupMember
-    |> Ash.Query.filter(group_id == ^group_id and user_id == ^user_id)
-    |> Ash.read_one!(authorize?: false)
-  end
+  defp unannounced(_demoted, _previous_owner_id, _group, _cs), do: []
 end

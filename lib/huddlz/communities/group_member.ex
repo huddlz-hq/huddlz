@@ -82,13 +82,9 @@ defmodule Huddlz.Communities.GroupMember do
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :user_id]}
       description "Add a user to a group"
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
-      argument :user_id, :uuid do
-        allow_nil? false
-      end
+      argument :user_id, :uuid, allow_nil?: false
 
       argument :role, :string do
         allow_nil? false
@@ -96,10 +92,18 @@ defmodule Huddlz.Communities.GroupMember do
       end
 
       # The :owner role is never settable through this action — owners are
-      # minted only by group creation and Group.:transfer_ownership (via the
-      # internal :add_owner action). This mirrors :change_role, which also
-      # refuses :owner.
-      validate Huddlz.Communities.GroupMember.Validations.AssignableRole
+      # minted only by group creation (:add_owner) and by
+      # Group.:transfer_ownership (:set_role), both internal. This mirrors
+      # :change_role, which also refuses :owner.
+      validate fn changeset, _context ->
+        if changeset.arguments[:role] in ["member", "organizer"],
+          do: :ok,
+          else:
+            {:error,
+             field: :role,
+             message:
+               "must be \"member\" or \"organizer\" (use transfer_ownership to set the owner)"}
+      end
 
       change manage_relationship(:group_id, :group, type: :append)
       change manage_relationship(:user_id, :user, type: :append)
@@ -111,19 +115,14 @@ defmodule Huddlz.Communities.GroupMember do
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :user_id]}
 
       description """
-      Internal helper used by group creation and Group.:transfer_ownership to
-      add the owner as an :owner member. Always forbidden by policy — callers
-      must pass `authorize?: false`. Owner promotion otherwise only happens via
-      Group.:transfer_ownership.
+      Internal helper used by group creation to add the owner as an :owner
+      member. Always forbidden by policy — callers must pass `authorize?: false`.
+      Owner promotion otherwise only happens via Group.:transfer_ownership.
       """
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
-      argument :user_id, :uuid do
-        allow_nil? false
-      end
+      argument :user_id, :uuid, allow_nil?: false
 
       change manage_relationship(:group_id, :group, type: :append)
       change manage_relationship(:user_id, :user, type: :append)
@@ -140,13 +139,9 @@ defmodule Huddlz.Communities.GroupMember do
       "added directly" notification.
       """
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
-      argument :user_id, :uuid do
-        allow_nil? false
-      end
+      argument :user_id, :uuid, allow_nil?: false
 
       argument :role, :atom do
         allow_nil? false
@@ -164,13 +159,9 @@ defmodule Huddlz.Communities.GroupMember do
       description "Remove a user from a group"
       require_atomic? false
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
-      argument :user_id, :uuid do
-        allow_nil? false
-      end
+      argument :user_id, :uuid, allow_nil?: false
 
       filter expr(group_id == ^arg(:group_id))
       filter expr(user_id == ^arg(:user_id))
@@ -188,13 +179,9 @@ defmodule Huddlz.Communities.GroupMember do
       description "JSON:API entry point that mirrors :remove_member; takes group_id + user_id, finds the membership, destroys it via :remove_member."
       constraints instance_of: Huddlz.Communities.GroupMember
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
-      argument :user_id, :uuid do
-        allow_nil? false
-      end
+      argument :user_id, :uuid, allow_nil?: false
 
       run Huddlz.Communities.GroupMember.Actions.RemoveMemberByIds
     end
@@ -208,7 +195,11 @@ defmodule Huddlz.Communities.GroupMember do
       accept [:role]
       require_atomic? false
 
-      validate Huddlz.Communities.GroupMember.Validations.CurrentOwnerCannotChangeRole
+      validate fn changeset, _context ->
+        if changeset.data.role == :owner,
+          do: {:error, field: :role, message: "the group owner cannot be demoted"},
+          else: :ok
+      end
 
       validate attribute_in(:role, [:member, :organizer]) do
         message "must be :member or :organizer (use transfer_ownership to change the owner)"
@@ -233,9 +224,7 @@ defmodule Huddlz.Communities.GroupMember do
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       description "Join a group as a regular member as the current actor"
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
       argument :source, Huddlz.Communities.JoinSource do
         description "The page or email the join came from. Optional; left out, the join has no source."
@@ -279,9 +268,7 @@ defmodule Huddlz.Communities.GroupMember do
     read :get_by_group do
       description "Get all members of a group"
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
       filter expr(group_id == ^arg(:group_id) and is_nil(user.suspended_at))
     end
@@ -295,9 +282,7 @@ defmodule Huddlz.Communities.GroupMember do
       description "Get the current actor's membership row in a specific group, or nil. Used by UIs to render member/organizer state."
       get? true
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
       filter expr(group_id == ^arg(:group_id) and user_id == ^actor(:id))
     end

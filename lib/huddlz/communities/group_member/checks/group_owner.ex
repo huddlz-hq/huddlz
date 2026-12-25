@@ -8,23 +8,12 @@ defmodule Huddlz.Communities.GroupMember.Checks.GroupOwner do
   alias Huddlz.Communities.Group
 
   @impl true
-  def describe(_opts) do
-    "actor is the owner of the group"
-  end
+  def describe(_opts), do: "actor is the owner of the group"
 
   @impl true
-  def match?(actor, %{subject: %{arguments: %{group_id: group_id}}}, _opts)
-      when is_map(actor) and is_binary(group_id) do
-    case Ash.get(Group, group_id, actor: actor) do
-      {:ok, %Huddlz.Communities.Group{owner_id: owner_id}} ->
-        actor.id == owner_id
+  def match?(%{id: id} = actor, %{subject: %{arguments: %{group_id: group_id}}}, _opts)
+      when is_binary(group_id),
+      do: match?({:ok, %{owner_id: ^id}}, Ash.get(Group, group_id, actor: actor))
 
-      _ ->
-        false
-    end
-  end
-
-  def match?(_actor, _params, _opts) do
-    false
-  end
+  def match?(_actor, _params, _opts), do: false
 end

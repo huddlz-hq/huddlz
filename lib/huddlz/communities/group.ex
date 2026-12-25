@@ -155,9 +155,7 @@ defmodule Huddlz.Communities.Group do
       "30d", "90d" (default) and "12m".
       """
 
-      argument :group_id, :uuid do
-        allow_nil? false
-      end
+      argument :group_id, :uuid, allow_nil?: false
 
       argument :period, :string do
         default "90d"
@@ -319,9 +317,7 @@ defmodule Huddlz.Communities.Group do
     read :get_by_slug do
       description "Get a group by its slug"
 
-      argument :slug, :string do
-        allow_nil? false
-      end
+      argument :slug, :string, allow_nil?: false
 
       get? true
       filter expr(slug == ^arg(:slug))
@@ -384,9 +380,7 @@ defmodule Huddlz.Communities.Group do
       accept []
       require_atomic? false
 
-      argument :new_owner_id, :uuid do
-        allow_nil? false
-      end
+      argument :new_owner_id, :uuid, allow_nil?: false
 
       validate Huddlz.Communities.Group.Validations.NewOwnerIsExistingMember
 

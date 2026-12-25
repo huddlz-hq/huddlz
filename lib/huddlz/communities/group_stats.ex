@@ -104,10 +104,10 @@ defmodule Huddlz.Communities.GroupStats do
     period_start = DateTime.add(now, -spec.days, :day)
 
     counted =
-      Enum.filter(past, &(counted?(&1) and DateTime.compare(&1.ends_at, period_start) != :lt))
+      Enum.filter(past, &(counted?(&1) and not DateTime.before?(&1.ends_at, period_start)))
 
-    rsvps = counted |> Enum.map(& &1.rsvp_count) |> Enum.sum()
-    came = counted |> Enum.map(&turnout_total/1) |> Enum.sum()
+    rsvps = Enum.sum_by(counted, & &1.rsvp_count)
+    came = Enum.sum_by(counted, &turnout_total/1)
 
     %{
       counted: length(counted),
@@ -127,18 +127,15 @@ defmodule Huddlz.Communities.GroupStats do
     |> Enum.take(@turnout_chart_limit)
     |> Enum.reverse()
     |> Enum.map(fn huddl ->
-      %{
-        id: huddl.id,
-        title: huddl.title,
-        starts_at: huddl.starts_at,
-        time_zone: huddl.time_zone,
-        rsvp_count: huddl.rsvp_count,
+      huddl
+      |> Map.take([:id, :title, :starts_at, :time_zone, :rsvp_count])
+      |> Map.merge(%{
         capacity: huddl.max_attendees,
         counted?: counted?(huddl),
         in_room: huddl.turnout_in_room,
         on_call: huddl.turnout_on_call,
         turnout: if(counted?(huddl), do: turnout_total(huddl))
-      }
+      })
     end)
   end
 
@@ -150,13 +147,13 @@ defmodule Huddlz.Communities.GroupStats do
     alike =
       Enum.filter(past, fn huddl ->
         counted?(huddl) and huddl.event_type == next.event_type and
-          DateTime.compare(huddl.ends_at, since) != :lt
+          not DateTime.before?(huddl.ends_at, since)
       end)
 
-    rsvps = alike |> Enum.map(& &1.rsvp_count) |> Enum.sum()
+    rsvps = Enum.sum_by(alike, & &1.rsvp_count)
 
     if length(alike) >= @expected_min_history and rsvps > 0 do
-      came = alike |> Enum.map(&turnout_total/1) |> Enum.sum()
+      came = Enum.sum_by(alike, &turnout_total/1)
       %{count: round(came * next.rsvp_count / rsvps), from: length(alike)}
     end
   end
@@ -233,8 +230,7 @@ defmodule Huddlz.Communities.GroupStats do
 
     %{
       count: membership.count,
-      joined_this_month:
-        Enum.count(membership.joined_at, &(DateTime.compare(&1, month_start) != :lt)),
+      joined_this_month: since(membership.joined_at, month_start),
       spark: Enum.map(ends, &members_at(membership, &1))
     }
   end
@@ -257,8 +253,8 @@ defmodule Huddlz.Communities.GroupStats do
         }
       end)
 
-    joined = buckets |> Enum.map(& &1.joined) |> Enum.sum()
-    left = buckets |> Enum.map(& &1.left) |> Enum.sum()
+    joined = Enum.sum_by(buckets, & &1.joined)
+    left = Enum.sum_by(buckets, & &1.left)
 
     %{
       unit: spec.growth,
@@ -290,7 +286,7 @@ defmodule Huddlz.Communities.GroupStats do
   defp count_at(count, started_at, ended_at, at),
     do: count - since(started_at, at) + since(ended_at, at)
 
-  defp since(timestamps, at), do: Enum.count(timestamps, &(DateTime.compare(&1, at) != :lt))
+  defp since(timestamps, at), do: Enum.count(timestamps, &(not DateTime.before?(&1, at)))
 
   defp rsvps(group, now, spec, edges) do
     {period_start, previous_start} = Periods.starts(now, spec)
@@ -298,7 +294,7 @@ defmodule Huddlz.Communities.GroupStats do
     rsvped_at =
       {:group, group.id} |> RsvpMoment.standing_since(previous_start) |> Enum.map(& &1.at)
 
-    {current, previous} = Enum.split_with(rsvped_at, &(DateTime.compare(&1, period_start) != :lt))
+    {current, previous} = Enum.split_with(rsvped_at, &(not DateTime.before?(&1, period_start)))
 
     %{
       count: length(current),
@@ -382,16 +378,17 @@ defmodule Huddlz.Communities.GroupStats do
   end
 
   defp huddl_summary(huddl) do
-    %{
-      id: huddl.id,
-      title: huddl.title,
-      starts_at: huddl.starts_at,
-      time_zone: huddl.time_zone,
-      event_type: huddl.event_type,
-      rsvp_count: huddl.rsvp_count,
-      capacity: huddl.max_attendees,
-      waitlist_count: huddl.waitlist_count
-    }
+    huddl
+    |> Map.take([
+      :id,
+      :title,
+      :starts_at,
+      :time_zone,
+      :event_type,
+      :rsvp_count,
+      :waitlist_count
+    ])
+    |> Map.put(:capacity, huddl.max_attendees)
   end
 
   # Each huddl's RSVP history, built like the membership history: today's
