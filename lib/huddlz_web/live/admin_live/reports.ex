@@ -105,10 +105,13 @@ defmodule HuddlzWeb.AdminLive.Reports do
   end
 
   # From a report an account can only be suspended, whatever the event asks for.
-  def handle_event(event, params, socket) do
-    params = Map.put(params, "action", "suspend")
-    {:noreply, account_event(event, params, socket, &(&1 |> load_reports() |> refresh_review()))}
-  end
+  def handle_event("open_action", params, socket),
+    do: {:noreply, dialog_event("open_action", Map.put(params, "action", "suspend"), socket)}
+
+  def handle_event(event, params, socket), do: {:noreply, dialog_event(event, params, socket)}
+
+  defp dialog_event(event, params, socket),
+    do: account_event(event, params, socket, &(&1 |> load_reports() |> refresh_review()))
 
   # ── data ────────────────────────────────────────────────────────────
 

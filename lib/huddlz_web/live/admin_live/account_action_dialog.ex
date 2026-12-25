@@ -17,29 +17,30 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
   alias Phoenix.LiveView.JS
 
   @doc "Answer one of the dialog's events; `reload` refreshes the page after a change."
-  def account_event("open_action", %{"id" => id} = params, socket, _reload) do
+  def account_event("open_action", %{"id" => id, "action" => action}, socket, _reload) do
     actor = socket.assigns.current_user
 
     case Accounts.get_user(id, actor: actor) do
-      {:ok, user} -> assign(socket, :action, action(params["action"], user, actor))
+      {:ok, user} -> assign(socket, :action, action(action, user, actor))
       _ -> put_flash(socket, :error, "User not found")
     end
   end
 
   def account_event("cancel_action", _params, socket, _reload), do: assign(socket, :action, nil)
 
-  def account_event(_event, _params, %{assigns: %{action: nil}} = socket, _reload), do: socket
-
   def account_event("validate_action", %{"form" => params}, socket, _reload) do
-    update(socket, :action, &%{&1 | form: AshPhoenix.Form.validate(&1.form, params)})
+    update(socket, :action, &(&1 && %{&1 | form: AshPhoenix.Form.validate(&1.form, params)}))
   end
+
+  def account_event("confirm_action", _params, %{assigns: %{action: nil}} = socket, _reload),
+    do: socket
 
   def account_event("confirm_action", params, socket, reload) do
     %{type: type, user: user} = action = socket.assigns.action
 
     case confirm(action, params["form"] || %{}, socket.assigns.current_user) do
       {:ok, updated} ->
-        socket |> assign(:action, nil) |> put_flash(:info, outcome(type, updated)) |> reload.()
+        socket |> put_flash(:info, outcome(type, updated)) |> reload.() |> assign(:action, nil)
 
       {:error, _reason} when type in [:make_admin, :remove_admin] ->
         socket |> assign(:action, nil) |> put_flash(:error, "Failed to update user role")

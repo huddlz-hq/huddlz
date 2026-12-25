@@ -92,7 +92,11 @@ defmodule HuddlzWeb.AdminLive.Users do
     |> assign(:suspended_count, Accounts.count_users_by_email!(query, true, actor: actor))
   end
 
-  defp reload(socket), do: socket |> assign(:review, nil) |> load_people()
+  # Suspending or restoring settles an open review; a role change does not.
+  defp reload(%{assigns: %{action: %{type: type}, review: review}} = socket) do
+    review = if type in [:suspend, :restore], do: nil, else: review
+    socket |> assign(:review, review) |> load_people()
+  end
 
   defp users_path(:suspended, ""), do: ~p"/admin/users?scope=suspended"
   defp users_path(:suspended, query), do: ~p"/admin/users?scope=suspended&q=#{query}"
