@@ -266,8 +266,8 @@ defmodule HuddlzWeb.HuddlLive do
 
   defp normalize_date_filter(_), do: "upcoming"
 
-  # No distance means any distance.
-  defp parse_distance("any"), do: nil
+  # No distance means any distance, which is the slider's last step, past 100 miles.
+  defp parse_distance(val) when val in ["any", "105"], do: nil
 
   defp parse_distance(val) when is_binary(val) do
     case Integer.parse(val) do
@@ -317,7 +317,7 @@ defmodule HuddlzWeb.HuddlLive do
       params =
         socket
         |> form_params_from_assigns()
-        |> Map.put("distance_miles", Integer.to_string(new_distance))
+        |> Map.put("distance_miles", to_string(new_distance || "any"))
 
       {:noreply,
        push_patch(socket,
@@ -731,13 +731,14 @@ defmodule HuddlzWeb.HuddlLive do
               type="range"
               name="distance_miles"
               min="5"
-              max="100"
+              max="105"
               step="5"
-              value={@distance_miles || 100}
+              value={@distance_miles || 105}
+              aria-valuetext={distance_label(@distance_miles)}
               phx-debounce="200"
             />
             <output for="distance" class="filter-distance-value">
-              {if @distance_miles, do: "#{@distance_miles} mi", else: "Any distance"}
+              {distance_label(@distance_miles)}
             </output>
           </form>
         </div>
@@ -1033,6 +1034,9 @@ defmodule HuddlzWeb.HuddlLive do
 
   defp result_count_label(count, :groups),
     do: "#{count} #{if count == 1, do: "group", else: "groups"}"
+
+  defp distance_label(nil), do: "Any distance"
+  defp distance_label(miles), do: "#{miles} mi"
 
   defp format_distance(miles) when is_number(miles) and miles < 1, do: "< 1 mi"
 

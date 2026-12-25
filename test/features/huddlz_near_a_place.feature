@@ -59,6 +59,14 @@ Feature: Finding huddlz near a place
     Then I should not see "Austin Picnic"
     And I should see "1 more is farther than 100 miles from New York."
 
+  Scenario: Any distance is one step past the longest one
+    When I look for huddlz near New York
+    And I expand the discover distance to 100 miles
+    Then I should not see "Austin Picnic"
+    When I expand the discover distance as far as it goes
+    Then I should see "Any distance"
+    And I should see "Austin Picnic"
+
   Scenario: Searching again stays near the same place
     When I look for huddlz near New York
     And I search from the top of the page for "chess"
