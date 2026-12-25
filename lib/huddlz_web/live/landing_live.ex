@@ -125,22 +125,27 @@ defmodule HuddlzWeb.LandingLive do
 
   # How many upcoming huddlz match: `here` to meet up in person, `online` to
   # join from anywhere, and `farther` than the visitor's place reaches.
-  # Without a place, everything is here.
+  # Without a place, everything is here. A search that fails is no answer,
+  # which is not the same as nobody having started it.
   defp find(words, %{latitude: _, longitude: _} = location) do
-    online = count(words, location, nil, :virtual)
-    near = count(words, location, @near_miles, nil)
-
-    %{here: near - online, online: online, farther: count(words, location, nil, nil) - near}
-  end
-
-  defp find(words, _no_place), do: %{here: count(words, nil, nil, nil), online: 0, farther: 0}
-
-  defp count(words, location, miles, type) do
-    case search(words, location, miles, type, page: [limit: 1, count: true]) do
-      {:ok, %{count: count}} -> count
-      {:error, _reason} -> 0
+    with {:ok, %{count: online}} <- count(words, location, nil, :virtual),
+         {:ok, %{count: near}} <- count(words, location, @near_miles, nil),
+         {:ok, %{count: all}} <- count(words, location, nil, nil) do
+      %{here: near - online, online: online, farther: all - near}
+    else
+      {:error, _reason} -> nil
     end
   end
+
+  defp find(words, _no_place) do
+    case count(words, nil, nil, nil) do
+      {:ok, %{count: count}} -> %{here: count, online: 0, farther: 0}
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp count(words, location, miles, type),
+    do: search(words, location, miles, type, page: [limit: 1, count: true])
 
   # The people in the plaza stand for real huddlz: the next ones to meet in
   # person near the visitor, one for each title so a weekly series is one.
@@ -333,7 +338,7 @@ defmodule HuddlzWeb.LandingLive do
   defp answer(nil), do: nil
   defp answer(found), do: if(nobody?(found), do: "none", else: "some")
 
-  defp headline("", _found, _location), do: "What are you into?"
+  defp headline(_query, nil, _location), do: "What are you into?"
 
   defp headline(query, %{here: 0, online: 0, farther: 0}, _location),
     do: "Nobody’s started “#{query}” yet."

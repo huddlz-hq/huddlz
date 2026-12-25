@@ -70,6 +70,16 @@ defmodule HuddlzWeb.LandingLiveTest do
     assert ["Austin picnic"] = view |> cast() |> Enum.map(& &1.title)
   end
 
+  # The database takes no text with a null byte in it, so this search fails.
+  test "a search that fails doesn't say that nobody has started it", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    view |> form("#landing-search", search: %{q: "chess\0"}) |> render_change()
+
+    assert has_element?(view, "h1", "What are you into?")
+    refute has_element?(view, "a", "Start the first one")
+  end
+
   defp cast(%Plug.Conn{} = conn) do
     {:ok, view, _html} = live(conn, ~p"/")
     cast(view)
