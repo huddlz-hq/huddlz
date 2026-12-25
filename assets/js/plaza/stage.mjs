@@ -87,8 +87,9 @@ const person = i => ({
 /**
  * Starts the plaza behind the page.
  *
- * `ui` holds the page's own elements: `say` (the question and search box),
- * `ask` (the question), `signs`, `card`, `you` and `pause`.
+ * `ui` holds the page's own elements: `bar` (the name and the links), `say`
+ * (the question and search box), `ask` (the question), `signs`, `card`, `you`
+ * and `pause`.
  * `still` draws single frames, for people who want no motion.
  * `onMode(mode)` hears what is showing: a "word", the whole "plaza", an "idea"
  * acted out, "nobody", one circle "close" up with its card, or the crowd
@@ -126,6 +127,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
   let groundH = 1
   let area = {x: 0, z: 0, w: 1, h: 1} // where words are spelled
   let block = null // the box the spelled word fills
+  let barGap = {left: 0, right: 0} // the free part of the bar, where signs can stand
   const front = {x0: 0, x1: 0, z: 0, far: 0, close: 0} // the ground under the search box
 
   let time = 0
@@ -995,7 +997,8 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
       const w = c.sign.offsetWidth
       const h = c.sign.offsetHeight
       const left = clamp(x - w / 2, 10, W - w - 10)
-      let top = Math.max(78, y - h - 24)
+      const inBar = left > barGap.left && left + w < barGap.right
+      let top = Math.max(inBar ? 14 : 78, y - h - 24)
       for (const o of placed) {
         const apart =
           left >= o.left + o.w + 8 ||
@@ -1073,6 +1076,8 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     sky.plant(groundW, groundH, W > 760)
     if (leaving) return finish()
 
+    const [name, links] = [...ui.bar.children].map(part => part.getBoundingClientRect())
+    barGap = {left: name.right + 12, right: links.left - 12}
     const top = ui.ask.getBoundingClientRect().top
     const pad = Math.max(14, W * 0.045)
     area = {

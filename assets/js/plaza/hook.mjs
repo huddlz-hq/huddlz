@@ -94,6 +94,7 @@ export function createPlazaHook() {
       this.stage = createStage({
         still: picture,
         ui: {
+          bar: this.el.querySelector(".plaza-bar"),
           say: this.el.querySelector(".plaza-say"),
           ask: this.el.querySelector("h1"),
           signs: part("signs"),
