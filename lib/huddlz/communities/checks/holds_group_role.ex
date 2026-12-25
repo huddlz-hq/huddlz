@@ -1,7 +1,8 @@
 defmodule Huddlz.Communities.Checks.HoldsGroupRole do
   @moduledoc """
-  Whether the actor holds a role in the group an action is about, for creates
-  and reads that have no record to write an expression policy against.
+  Whether the actor holds a role in the group an action names, rather than the
+  group of the record it runs on: a new record has none yet, and an image is
+  assigned to a group or huddl given as an argument.
 
     * `:role` — `:owner`, `:organizer` (the owner too) or `:member` (anyone
       with a place in the group). `:manager` reads the membership alone, so

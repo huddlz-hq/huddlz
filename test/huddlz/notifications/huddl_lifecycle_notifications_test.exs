@@ -918,7 +918,7 @@ defmodule Huddlz.Notifications.HuddlLifecycleNotificationsTest do
       refute Enum.any?(candidates, &(&1.id == stamped.id))
     end
 
-    test "ResetReminderStamps clears the column when starts_at changes" do
+    test "rescheduling clears the reminder stamp" do
       owner = generate(user(role: :user))
 
       group =
