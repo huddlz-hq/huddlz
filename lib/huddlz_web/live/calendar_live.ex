@@ -133,6 +133,7 @@ defmodule HuddlzWeb.CalendarLive do
      })
      |> assign(:grid, grid)
      |> assign(:entries, entries)
+     |> assign(:entries_by_day, Enum.group_by(entries, & &1.calendar_date))
      |> assign(:first_run?, all == [])
      |> assign(:agenda_days, agenda_days)
      |> assign(:agenda_more, agenda_more)
@@ -498,6 +499,7 @@ defmodule HuddlzWeb.CalendarLive do
         <% :month -> %>
           <.month_grid
             entries={@entries}
+            entries_by_day={@entries_by_day}
             focus_month={@focus_month}
             grid={@grid}
             today={@today}
@@ -575,6 +577,7 @@ defmodule HuddlzWeb.CalendarLive do
   attr :focus_month, Date, required: true
   attr :grid, Date.Range, required: true
   attr :entries, :list, required: true
+  attr :entries_by_day, :map, required: true
   attr :today, Date, required: true
   attr :nav, :map, required: true
   attr :open_day, :any, required: true
@@ -628,7 +631,7 @@ defmodule HuddlzWeb.CalendarLive do
                     </span>
                   </div>
                   <.calendar_entry
-                    :for={entry <- Enum.filter(@entries, &(&1.calendar_date == day))}
+                    :for={entry <- Map.get(@entries_by_day, day, [])}
                     id={"calendar-entry-#{entry.huddl.id}"}
                     huddl={entry.huddl}
                     class={pill_class_for(entry, day, @focus_month, @today)}
