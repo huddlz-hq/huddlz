@@ -51,6 +51,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
       home_longitude: nil,
       home_time_zone: nil,
       notification_preferences: %{},
+      push_preferences: %{},
       deleted_at: DateTime.utc_now()
     })
     |> Ash.Changeset.before_action(&cut_ties/1)

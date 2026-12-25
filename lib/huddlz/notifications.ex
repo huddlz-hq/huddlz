@@ -9,8 +9,9 @@ defmodule Huddlz.Notifications do
       Huddlz.Notifications.deliver(user, :password_changed, %{...})
       #=> {:ok, %Oban.Job{}}
 
-  Email preferences gate email delivery only — every triggered notification
-  is recorded in the in-app feed regardless of pref state.
+  Email preferences gate email delivery only, and push preferences gate pushes
+  only — every triggered notification is recorded in the in-app feed
+  regardless of pref state.
 
   A notification about a huddl reaches only a person who can open that huddl:
   `deliver/3` checks before anything is recorded or queued, and the queued
@@ -22,7 +23,7 @@ defmodule Huddlz.Notifications do
   for the registry of trigger codes.
   """
 
-  use Ash.Domain, otp_app: :huddlz
+  use Ash.Domain, otp_app: :huddlz, extensions: [AshJsonApi.Domain]
 
   resources do
     resource Huddlz.Notifications.Notification do
@@ -31,6 +32,16 @@ defmodule Huddlz.Notifications do
       define :list_for_user, action: :for_user
       define :mark_read, action: :mark_read
       define :mark_unread, action: :mark_unread
+    end
+
+    resource Huddlz.Notifications.PushDevice do
+      define :register_push_device, action: :register
+      define :unregister_push_device, action: :unregister
+    end
+
+    resource Huddlz.Notifications.PushSettings do
+      define :get_push_settings, action: :get
+      define :update_push_settings, action: :update, args: [:preferences]
     end
   end
 
@@ -42,6 +53,7 @@ defmodule Huddlz.Notifications do
   alias Huddlz.Notifications.HuddlAccess
   alias Huddlz.Notifications.JobMail
   alias Huddlz.Notifications.Notification
+  alias Huddlz.Notifications.PushDevice
   alias Huddlz.Notifications.SeriesReference
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
@@ -441,6 +453,31 @@ defmodule Huddlz.Notifications do
       value when is_boolean(value) -> value
       _ -> entry.default
     end
+  end
+
+  @doc """
+  Whether `trigger` should reach this person's phones. Falls back to where the
+  registry starts it, and an essential one is always sent. Unlike activity
+  email it does not wait for a confirmed address: the phone is signed in.
+  """
+  @spec push_preference_for(User.t(), atom()) :: boolean()
+  def push_preference_for(user, trigger) do
+    case Triggers.push(trigger) do
+      :always -> true
+      :never -> false
+      default -> Map.get(user.push_preferences, Triggers.preference_key(trigger), default == :on)
+    end
+  end
+
+  @doc "Stop pushes to every phone a person has."
+  @spec forget_push_devices(Ecto.UUID.t()) :: :ok
+  def forget_push_devices(user_id) do
+    PushDevice |> Ash.Query.filter(user_id == ^user_id) |> forget()
+  end
+
+  defp forget(query) do
+    Ash.bulk_destroy!(query, :unregister, %{}, authorize?: false)
+    :ok
   end
 
   @doc """
