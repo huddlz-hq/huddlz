@@ -1,54 +1,66 @@
 defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
   @moduledoc """
-  Shared eager-upload pipeline used by the huddl and group new/edit
-  LiveViews. A chosen file is uploaded at once and prepared as a pending
-  cover before the form is saved:
+  The cover picker of the huddl and group forms. A chosen file is uploaded at
+  once and prepared as a pending cover before the form is saved:
 
-    1. When the bytes have arrived (`start_eager_upload/2`), the file is
-       copied aside and the entry is kept, so the browser's own preview
-       stays in the slot, and the cover is prepared off the LiveView
-       process with `start_async/3`, so the form stays usable.
-    2. When that finishes (`finish_eager_upload/3`, from `handle_async/3`),
-       the entry is dropped and the pending image id and preview URL are
-       assigned, or the error is.
+    1. When the bytes have arrived, the file is copied aside and the entry is
+       kept, so the browser's own preview stays in the slot, and the cover is
+       prepared off the LiveView process with `start_async/3`, so the form
+       stays usable.
+    2. When that finishes (`finish/2`, from `handle_async/3` under
+       `:prepare_cover`), the entry is dropped and the pending image id and
+       preview URL are assigned, or the error is.
     3. On re-upload or cancel, the previous pending image is soft-deleted.
-
-  Call sites pass a config map:
-
-      %{
-        upload_name: :group_image | :huddl_cover_image,
-        storage: Huddlz.Storage.GroupImages,   # needs store_pending/3, url/1 and delete/1
-        create_pending: fn actor, entry, metadata -> {:ok, image} | {:error, reason} end,
-        cleanup: fn socket, image_id -> :ok end
-      }
+    4. The form's create or update action attaches the pending cover when it is
+       saved (`submit_with_cover/2`, `submit_edit/2`).
 
   The storage module can be swapped per module through the
   `:image_storage_overrides` application env (a map from module to
   module), which the browser suite uses to slow preparation down.
   """
 
-  import Phoenix.Component, only: [assign: 2, assign: 3]
-  import Phoenix.LiveView, only: [cancel_upload: 3, consume_uploaded_entries: 3, start_async: 3]
-  import HuddlzWeb.Live.Helpers.UploadHelpers, only: [format_upload_error: 1]
+  import Phoenix.Component, only: [assign: 2, assign: 3, to_form: 1]
+
+  import Phoenix.LiveView,
+    only: [cancel_upload: 3, consume_uploaded_entries: 3, put_flash: 3, start_async: 3]
+
+  import HuddlzWeb.Live.Helpers.UploadHelpers,
+    only: [allow_image_upload: 3, format_upload_error: 1]
+
+  alias Huddlz.Communities
+  alias Huddlz.Communities.GroupImage
+  alias Huddlz.Storage.GroupImages
+  alias Huddlz.Storage.HuddlCoverImages
+  alias HuddlzWeb.FormFocus
 
   require Logger
 
-  @async_name :prepare_cover
-
-  @doc "The `handle_async/3` name the pipeline reports back under."
-  def async_name, do: @async_name
-
   @doc """
-  Copy the finished upload aside, keep its entry for the preview, and
-  prepare the cover off the LiveView process.
+  Take covers under `name`, `:group_image` or `:huddl_cover_image`, for the
+  group a cover belongs to. A group that is being created has no id yet.
   """
-  def start_eager_upload(socket, %{} = config) do
-    socket = cleanup_pending_image(socket, config)
+  def allow_cover(socket, name, group_id \\ nil) do
+    socket
+    |> assign(
+      cover_upload: {name, group_id},
+      image_error: nil,
+      pending_image_id: nil,
+      pending_preview_url: nil,
+      upload_processing: false
+    )
+    |> allow_image_upload(name, fn
+      _name, %{done?: true}, socket -> {:noreply, start(socket)}
+      _name, _entry, socket -> {:noreply, socket}
+    end)
+  end
+
+  defp start(socket) do
+    socket = discard(socket)
+    {name, group_id} = socket.assigns.cover_upload
     actor = socket.assigns.current_user
-    storage = storage(config)
 
     copies =
-      consume_uploaded_entries(socket, config.upload_name, fn %{path: path}, entry ->
+      consume_uploaded_entries(socket, name, fn %{path: path}, entry ->
         copy =
           Path.join(System.tmp_dir!(), "cover-#{entry.uuid}#{Path.extname(entry.client_name)}")
 
@@ -59,11 +71,8 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
     case copies do
       [{copy, entry}] ->
         socket
-        |> assign(:upload_processing, true)
-        |> assign(:image_error, nil)
-        |> start_async(@async_name, fn ->
-          prepare(copy, entry, actor, storage, config)
-        end)
+        |> assign(upload_processing: true, image_error: nil)
+        |> start_async(:prepare_cover, fn -> prepare(copy, entry, actor, name, group_id) end)
 
       [] ->
         socket
@@ -71,17 +80,19 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
   end
 
   @doc "Apply the prepared cover, or the error, and drop the kept entry."
-  def finish_eager_upload(socket, result, %{} = config) do
-    consume_uploaded_entries(socket, config.upload_name, fn _meta, _entry -> {:ok, :done} end)
+  def finish(socket, result) do
+    {name, _group_id} = socket.assigns.cover_upload
+    consume_uploaded_entries(socket, name, fn _meta, _entry -> {:ok, :done} end)
 
     socket = assign(socket, :upload_processing, false)
 
     case result do
       {:ok, {:success, image_id, thumbnail_path}} ->
-        socket
-        |> assign(:pending_image_id, image_id)
-        |> assign(:pending_preview_url, storage(config).url(thumbnail_path))
-        |> assign(:image_error, nil)
+        assign(socket,
+          pending_image_id: image_id,
+          pending_preview_url: storage(name).url(thumbnail_path),
+          image_error: nil
+        )
 
       {:ok, {:error, reason}} ->
         assign(socket, :image_error, format_upload_error(reason))
@@ -95,7 +106,8 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
   Cancel entries the browser rules refused, so the slot can take another
   file. Called from the form's validate event.
   """
-  def drop_invalid_entries(socket, %{upload_name: name}) do
+  def drop_invalid_entries(socket) do
+    {name, _group_id} = socket.assigns.cover_upload
     upload = socket.assigns.uploads[name]
 
     Enum.reduce(upload.entries, socket, fn entry, socket ->
@@ -135,19 +147,27 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
     end
   end
 
-  @doc "Return the cover-specific error and the message for a failed form submission."
-  def save_errors(form) do
-    errors = AshPhoenix.Form.errors(form, format: :simple)
-    cover_error = errors[:pending_image_id]
+  @doc "Show why a submit was refused, on the form whose DOM id is `form_id` and in its cover slot."
+  def save_failed(socket, {:upload_error, message}, _form_id),
+    do: put_flash(socket, :error, message)
 
-    case errors do
-      [] ->
-        {nil, "Changes could not be saved."}
+  def save_failed(socket, {:error, form}, form_id) do
+    {cover_error, message} =
+      case AshPhoenix.Form.errors(form, format: :simple) do
+        [] ->
+          {nil, "Changes could not be saved."}
 
-      _ ->
-        {cover_error,
-         cover_error || Enum.join(AshPhoenix.Form.errors(form, format: :plaintext), ". ")}
-    end
+        errors ->
+          cover_error = errors[:pending_image_id]
+
+          {cover_error,
+           cover_error || Enum.join(AshPhoenix.Form.errors(form, format: :plaintext), ". ")}
+      end
+
+    socket
+    |> assign(form: to_form(form), image_error: cover_error)
+    |> put_flash(:error, message)
+    |> FormFocus.first_error(form_id)
   end
 
   @doc "Show the published cover when a form error leaves a replacement pending for retry."
@@ -158,44 +178,43 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
   def edit_cover_error(image_error, _form, _pending_id), do: image_error
 
   @doc "Soft-delete any pending image attached to the socket and clear the preview assigns."
-  def cleanup_pending_image(socket, %{cleanup: cleanup}) do
-    case socket.assigns[:pending_image_id] do
-      nil ->
-        socket
+  def discard(%{assigns: %{pending_image_id: nil}} = socket), do: socket
 
-      image_id ->
-        cleanup.(socket, image_id)
-        assign(socket, pending_image_id: nil, pending_preview_url: nil)
-    end
+  def discard(%{assigns: %{cover_upload: {name, _group_id}}} = socket) do
+    delete_pending(name, socket.assigns.pending_image_id, socket.assigns.current_user)
+    assign(socket, pending_image_id: nil, pending_preview_url: nil)
   end
 
-  @doc "The storage module for a config, honouring `:image_storage_overrides`."
-  def storage(%{storage: storage}) do
-    :huddlz
-    |> Application.get_env(:image_storage_overrides, %{})
-    |> Map.get(storage, storage)
-  end
+  defp prepare(copy, entry, actor, name, group_id) do
+    storage = storage(name)
 
-  defp prepare(copy, entry, actor, storage, config) do
     with {:ok, metadata} <- storage.store_pending(copy, entry.client_name, entry.client_type) do
-      persist_pending(metadata, actor, entry, config.create_pending, storage)
+      persist_pending(metadata, actor, entry, name, group_id)
     end
   after
     File.rm(copy)
   end
 
-  defp persist_pending(metadata, actor, entry, create_pending, storage) do
-    case create_pending.(actor, entry, metadata) do
+  defp persist_pending(metadata, actor, entry, name, group_id) do
+    attributes = %{
+      filename: entry.client_name,
+      content_type: entry.client_type,
+      size_bytes: metadata.size_bytes,
+      storage_path: metadata.storage_path,
+      thumbnail_path: metadata.thumbnail_path
+    }
+
+    case create_pending(name, group_id, attributes, actor) do
       {:ok, image} ->
         {:success, image.id, metadata.thumbnail_path}
 
       {:error, reason} ->
-        delete_stored_cover(storage, metadata)
+        delete_stored_cover(storage(name), metadata)
         {:error, reason}
     end
   rescue
     error ->
-      delete_stored_cover(storage, metadata)
+      delete_stored_cover(storage(name), metadata)
       reraise error, __STACKTRACE__
   end
 
@@ -209,5 +228,34 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
           Logger.warning("Failed to delete unpublished cover #{path}: #{inspect(reason)}")
       end
     end)
+  end
+
+  defp create_pending(:group_image, group_id, attributes, actor) do
+    attributes
+    |> Map.put(:group_id, group_id)
+    |> Communities.create_pending_group_image(actor: actor)
+  end
+
+  defp create_pending(:huddl_cover_image, group_id, attributes, actor),
+    do: Communities.create_pending_huddl_cover_image(group_id, attributes, actor: actor)
+
+  # A cover that has been attached meanwhile is no longer pending, and stays.
+  defp delete_pending(:group_image, image_id, actor) do
+    with {:ok, %{group_id: nil} = image} <- Ash.get(GroupImage, image_id),
+         do: Communities.soft_delete_group_image(image, actor: actor)
+  end
+
+  defp delete_pending(:huddl_cover_image, image_id, actor) do
+    with {:ok, %{huddl_id: nil} = image} <- Communities.get_huddl_cover_image_by_id(image_id),
+         do: Communities.soft_delete_huddl_cover_image(image, actor: actor)
+  end
+
+  defp storage(:group_image), do: storage(GroupImages)
+  defp storage(:huddl_cover_image), do: storage(HuddlCoverImages)
+
+  defp storage(module) do
+    :huddlz
+    |> Application.get_env(:image_storage_overrides, %{})
+    |> Map.get(module, module)
   end
 end

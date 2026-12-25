@@ -293,7 +293,6 @@ defmodule HuddlzWeb.ProfileLive do
             <.live_component
               module={HuddlzWeb.Live.LocationAutocomplete}
               id="profile-location"
-              variant={:form}
               field_name="home_location"
               value={@current_user.home_location}
               latitude={@current_user.home_latitude}

@@ -13,8 +13,6 @@ defmodule HuddlzWeb.HuddlLive.Edit do
   alias Huddlz.Communities.HuddlTemplate
   alias Huddlz.Storage.GroupImages
   alias Huddlz.Storage.HuddlCoverImages
-  alias HuddlzWeb.FormFocus
-  alias HuddlzWeb.HuddlLive.CoverUpload
   alias HuddlzWeb.Layouts
   alias HuddlzWeb.Live.Helpers.ImageUploadPipeline
 
@@ -72,8 +70,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
           :selected_location,
           Enum.find(group_locations, &(&1.id == huddl.group_location_id))
         )
-        |> CoverUpload.init()
-        |> CoverUpload.allow(huddl.group.id)
+        |> ImageUploadPipeline.allow_cover(:huddl_cover_image, huddl.group.id)
 
       {:noreply, socket}
     else
@@ -143,7 +140,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
   @impl true
   def handle_async(:prepare_cover, result, socket) do
-    {:noreply, CoverUpload.finish(socket, result)}
+    {:noreply, ImageUploadPipeline.finish(socket, result)}
   end
 
   @impl true
@@ -348,7 +345,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
   @impl true
   def handle_event("cancel_pending_image", _params, socket) do
-    {:noreply, socket |> CoverUpload.discard() |> assign(:image_error, nil)}
+    {:noreply, socket |> ImageUploadPipeline.discard() |> assign(:image_error, nil)}
   end
 
   @impl true
@@ -385,7 +382,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
     {:noreply,
      socket
      |> assign(:form, to_form(form))
-     |> CoverUpload.drop_invalid_entries()}
+     |> ImageUploadPipeline.drop_invalid_entries()}
   end
 
   @impl true
@@ -407,28 +404,14 @@ defmodule HuddlzWeb.HuddlLive.Edit do
            to: ~p"/groups/#{socket.assigns.huddl.group.slug}/huddlz/#{socket.assigns.huddl.id}"
          )}
 
-      {:upload_error, message} ->
+      refused ->
         {:noreply,
          socket
          |> ImageUploadPipeline.refresh_saved_cover(:huddl, [
            :current_image_url,
            group: :current_image_url
          ])
-         |> put_flash(:error, message)}
-
-      {:error, form} ->
-        {cover_error, message} = ImageUploadPipeline.save_errors(form)
-
-        {:noreply,
-         socket
-         |> ImageUploadPipeline.refresh_saved_cover(:huddl, [
-           :current_image_url,
-           group: :current_image_url
-         ])
-         |> assign(:form, to_form(form))
-         |> assign(:image_error, cover_error)
-         |> put_flash(:error, message)
-         |> FormFocus.first_error("huddl-form")}
+         |> ImageUploadPipeline.save_failed(refused, "huddl-form")}
     end
   end
 
@@ -440,7 +423,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
     {:noreply,
      socket
      |> assign(:group_locations, group_locations)
-     |> apply_saved_location_to_form(location)
+     |> put_saved_location(location)
      |> push_patch(
        to: ~p"/groups/#{socket.assigns.group_slug}/huddlz/#{socket.assigns.huddl.id}/edit"
      )}
@@ -452,12 +435,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
   @impl true
   def handle_info({:saved_location_selected, "saved-location-picker", location}, socket) do
-    {:noreply, apply_saved_location_to_form(socket, location)}
-  end
-
-  @impl true
-  def handle_info({:saved_location_cleared, "saved-location-picker"}, socket) do
-    {:noreply, clear_saved_location(socket)}
+    {:noreply, put_saved_location(socket, location)}
   end
 
   defp get_huddl(id, group_slug, user) do

@@ -63,12 +63,9 @@ defmodule HuddlzWeb.Live.AddressBookLocationForm do
         <.live_component
           module={HuddlzWeb.Live.LocationAutocomplete}
           id="modal-address-autocomplete"
-          variant={:form}
           placeholder="Search for an address or venue..."
           types={[]}
           location_bias={%{latitude: @group.latitude, longitude: @group.longitude}}
-          fetch_coordinates={true}
-          show_clear={true}
           value={@location && @location.display_text}
           notify_target={@myself}
         />

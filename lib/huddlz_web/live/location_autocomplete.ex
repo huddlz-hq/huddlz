@@ -28,12 +28,9 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
   attr :value, :string, default: nil
   attr :latitude, :float, default: nil
   attr :longitude, :float, default: nil
-  attr :label, :string, default: nil
   attr :placeholder, :string, default: "Search for a city..."
   attr :types, :list, default: ["locality"]
   attr :location_bias, :map, default: nil
-  attr :show_clear, :boolean, default: true
-  attr :fetch_coordinates, :boolean, default: true
   attr :notify_target, :any, default: nil
   attr :notify_pending, :boolean, default: false
 
@@ -46,93 +43,63 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
 
   def mount(socket) do
     {:ok,
-     assign(socket,
+     socket
+     |> assign(
        # Configuration defaults (overridden by parent via update/2)
        field: nil,
        field_name: nil,
-       label: nil,
        placeholder: "Search for a city...",
        types: ["locality"],
        location_bias: nil,
-       show_clear: true,
-       fetch_coordinates: true,
        notify_target: nil,
        notify_pending: false,
        variant: :form,
-       # Internal state
-       search_text: "",
-       suggestions: [],
-       show_suggestions: false,
-       suggestion_index: -1,
        loading: false,
-       error: nil,
-       session_token: Ecto.UUID.generate(),
-       selected: false,
-       selected_text: nil,
-       selected_place_id: nil,
-       selected_lat: nil,
-       selected_lng: nil,
-       selected_main_text: nil,
        initialized: false
-     )}
+     )
+     |> assign_blank()}
+  end
+
+  defp assign_blank(socket) do
+    assign(socket,
+      search_text: "",
+      suggestions: [],
+      show_suggestions: false,
+      suggestion_index: -1,
+      error: nil,
+      session_token: Ecto.UUID.generate(),
+      selected: false,
+      selected_text: nil,
+      selected_place_id: nil,
+      selected_main_text: nil
+    )
   end
 
   def update(assigns, socket) do
+    value = assigns[:value]
     socket = assign(socket, Map.drop(assigns, [:value, :latitude, :longitude]))
 
-    socket =
-      if socket.assigns.initialized do
-        maybe_reset(socket, assigns)
-      else
-        initialize(socket, assigns)
-      end
-
-    {:ok, socket}
-  end
-
-  defp initialize(socket, assigns) do
-    value = assigns[:value]
-    lat = assigns[:latitude]
-    lng = assigns[:longitude]
-
     cond do
-      value && value != "" && lat && lng ->
-        assign(socket,
-          selected: true,
-          selected_text: value,
-          selected_lat: lat,
-          selected_lng: lng,
-          initialized: true
-        )
+      socket.assigns.initialized && is_nil(value) && socket.assigns.selected ->
+        {:ok, reset_state(socket)}
 
-      value && value != "" ->
-        assign(socket,
-          search_text: value,
-          initialized: true
-        )
+      socket.assigns.initialized || value in [nil, ""] ->
+        {:ok, assign(socket, initialized: true)}
+
+      assigns[:latitude] && assigns[:longitude] ->
+        {:ok, assign(socket, selected: true, selected_text: value, initialized: true)}
 
       true ->
-        assign(socket, initialized: true)
+        {:ok, assign(socket, search_text: value, initialized: true)}
     end
   end
 
-  defp maybe_reset(socket, assigns) do
-    value = assigns[:value]
+  def render(assigns) do
+    assigns =
+      assigns
+      |> assign(:field_error_ids, picker_error_ids(assigns.field))
+      |> assign(:list_style, if(assigns.variant == :form, do: "min-width: 100%"))
 
-    if is_nil(value) && socket.assigns.selected do
-      reset_state(socket)
-    else
-      socket
-    end
-  end
-
-  def render(%{variant: :filter_pill} = assigns), do: render_filter_pill(assigns)
-  def render(%{variant: :form} = assigns), do: render_form(assigns)
-  def render(assigns), do: render_form(assigns)
-
-  # V3 filter-pill variant — renders inside the `.filter-location` pill chrome
-  # used by `/discover`. Same events and parent notifications as the default.
-  defp render_filter_pill(assigns) do
     ~H"""
     <div
       id={@id}
@@ -142,195 +109,141 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
       phx-hook="LocationAutocomplete"
       data-has-highlight={to_string(@suggestion_index >= 0)}
     >
-      <form class="filter-location">
-        <.stroke_icon name="pin" size="14" aria-hidden="true" />
+      <%= cond do %>
+        <% @variant == :filter_pill -> %>
+          <form class="filter-location">
+            <.stroke_icon name="pin" size="14" aria-hidden="true" />
 
-        <%= if @selected do %>
+            <%= if @selected do %>
+              <input :if={@field_name} type="hidden" name={@field_name} value={@selected_text} />
+              <input
+                type="text"
+                class="filter-location-input"
+                value={@selected_text}
+                phx-click="edit"
+                phx-target={@myself}
+                readonly
+                data-testid="location-display"
+                aria-label="Edit location"
+              />
+              <button
+                type="button"
+                class="filter-location-clear"
+                phx-click="clear"
+                phx-target={@myself}
+                aria-label="Clear location"
+              >
+                ×
+              </button>
+            <% else %>
+              <input :if={@field_name} type="hidden" name={@field_name} value={@search_text} />
+              <input
+                type="text"
+                id={"#{@id}-input"}
+                class="filter-location-input"
+                value={@search_text}
+                placeholder={@placeholder}
+                phx-change="search_input"
+                phx-target={@myself}
+                phx-debounce="300"
+                phx-keydown="keydown"
+                name={"#{@id}_search"}
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                data-testid="location-input"
+                role="combobox"
+                aria-expanded={to_string(@show_suggestions && @suggestions != [])}
+                aria-autocomplete="list"
+                aria-controls={"#{@id}-listbox"}
+              />
+              <button
+                :if={@search_text != ""}
+                type="button"
+                class="filter-location-clear"
+                phx-click="clear"
+                phx-target={@myself}
+                aria-label="Clear location"
+              >
+                ×
+              </button>
+            <% end %>
+          </form>
+        <% @selected -> %>
           <input :if={@field_name} type="hidden" name={@field_name} value={@selected_text} />
-          <input
-            type="text"
-            class="filter-location-input"
-            value={@selected_text}
-            phx-click="edit"
-            phx-target={@myself}
-            readonly
-            data-testid="location-display"
-            aria-label="Edit location"
-          />
-          <button
-            :if={@show_clear}
-            type="button"
-            class="filter-location-clear"
-            phx-click="clear"
-            phx-target={@myself}
-            aria-label="Clear location"
-          >
-            ×
-          </button>
-        <% else %>
-          <input :if={@field_name} type="hidden" name={@field_name} value={@search_text} />
-          <input
-            type="text"
-            id={"#{@id}-input"}
-            class="filter-location-input"
-            value={@search_text}
-            placeholder={@placeholder}
-            phx-change="search_input"
-            phx-target={@myself}
-            phx-debounce="300"
-            phx-keydown="keydown"
-            name={"#{@id}_search"}
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="off"
-            spellcheck="false"
-            data-testid="location-input"
-            role="combobox"
-            aria-expanded={to_string(@show_suggestions && @suggestions != [])}
-            aria-autocomplete="list"
-            aria-controls={"#{@id}-listbox"}
-          />
-          <button
-            :if={@show_clear && @search_text != ""}
-            type="button"
-            class="filter-location-clear"
-            phx-click="clear"
-            phx-target={@myself}
-            aria-label="Clear location"
-          >
-            ×
-          </button>
-        <% end %>
-      </form>
-
-      <%!-- Suggestion dropdown --%>
-      <.suggestion_loading :if={!@selected && @loading && @suggestions == []} id={@id} />
-
-      <div
-        :if={!@selected && @show_suggestions && @suggestions != []}
-        id={"#{@id}-listbox"}
-        role="listbox"
-        class={["filter-location-listbox", @loading && "is-stale"]}
-      >
-        <button
-          :for={{s, idx} <- Enum.with_index(@suggestions)}
-          type="button"
-          id={"#{@id}-option-#{idx}"}
-          role="option"
-          phx-click="select"
-          phx-value-place-id={s.place_id}
-          phx-value-display-text={s.display_text}
-          phx-value-main-text={s.main_text}
-          phx-target={@myself}
-          class={["filter-location-option", idx == @suggestion_index && "is-active"]}
-        >
-          <span class="opt-main">{s.main_text}</span>
-          <span class="opt-secondary">{s.secondary_text}</span>
-        </button>
-      </div>
-
-      <p
-        :if={!@selected && @show_suggestions && @suggestions == [] && !@loading}
-        class="filter-location-listbox empty"
-      >
-        No locations found
-      </p>
-
-      <p :if={@error} class="filter-location-error">{@error}</p>
-    </div>
-    """
-  end
-
-  # V3 panel-form variant — renders the `.location-display` block on `/profile`.
-  # When a location is selected, shows a static pill with explicit
-  # "Change location…" and "Clear" buttons;
-  # when searching, falls back to a `.form-input` + `.filter-location-listbox`
-  # dropdown so the suggestions reuse the v3 panel styling.
-  defp render_form(assigns) do
-    assigns = assign(assigns, :field_error_ids, picker_error_ids(assigns.field))
-
-    ~H"""
-    <div
-      id={@id}
-      class="filter-location-wrap"
-      phx-click-away="dismiss"
-      phx-target={@myself}
-      phx-hook="LocationAutocomplete"
-      data-has-highlight={to_string(@suggestion_index >= 0)}
-    >
-      <%= if @selected do %>
-        <input :if={@field_name} type="hidden" name={@field_name} value={@selected_text} />
-        <div class="location-display" data-testid="location-selected">
-          <div class="location-current">
-            <.icon name="hero-map-pin" class="size-4" />
-            <span data-testid="location-display">{@selected_text}</span>
+          <div class="location-display" data-testid="location-selected">
+            <div class="location-current">
+              <.icon name="hero-map-pin" class="size-4" />
+              <span data-testid="location-display">{@selected_text}</span>
+            </div>
+            <div class="location-actions">
+              <button
+                type="button"
+                class="btn-secondary"
+                phx-click="edit"
+                phx-target={@myself}
+              >
+                Change location…
+              </button>
+              <button
+                type="button"
+                class="btn-secondary muted-btn"
+                phx-click="clear"
+                phx-target={@myself}
+              >
+                Clear
+              </button>
+            </div>
           </div>
-          <div class="location-actions">
-            <button
-              type="button"
-              class="btn-secondary"
-              phx-click="edit"
+        <% true -> %>
+          <div class="location-control">
+            <input :if={@field_name} type="hidden" name={@field_name} value={@search_text} />
+            <input
+              type="text"
+              id={"#{@id}-input"}
+              class="form-input"
+              value={@search_text}
+              placeholder={@placeholder}
+              phx-change="search_input"
               phx-target={@myself}
-            >
-              Change location…
-            </button>
+              phx-debounce="300"
+              phx-keydown="keydown"
+              name={"#{@id}_search"}
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              data-testid="location-input"
+              role="combobox"
+              aria-expanded={to_string(@show_suggestions && @suggestions != [])}
+              aria-autocomplete="list"
+              aria-controls={"#{@id}-listbox"}
+              aria-invalid={@field_error_ids != [] && "true"}
+              aria-describedby={Enum.join(@field_error_ids, " ")}
+            />
             <button
-              :if={@show_clear}
+              :if={@search_text != "" && !@loading}
               type="button"
-              class="btn-secondary muted-btn"
+              class="form-clear"
               phx-click="clear"
               phx-target={@myself}
+              aria-label="Clear location"
             >
-              Clear
+              ×
             </button>
           </div>
-        </div>
-      <% else %>
-        <div class="location-control">
-          <input :if={@field_name} type="hidden" name={@field_name} value={@search_text} />
-          <input
-            type="text"
-            id={"#{@id}-input"}
-            class="form-input"
-            value={@search_text}
-            placeholder={@placeholder}
-            phx-change="search_input"
-            phx-target={@myself}
-            phx-debounce="300"
-            phx-keydown="keydown"
-            name={"#{@id}_search"}
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="off"
-            spellcheck="false"
-            data-testid="location-input"
-            role="combobox"
-            aria-expanded={to_string(@show_suggestions && @suggestions != [])}
-            aria-autocomplete="list"
-            aria-controls={"#{@id}-listbox"}
-            aria-invalid={@field_error_ids != [] && "true"}
-            aria-describedby={Enum.join(@field_error_ids, " ")}
-          />
-          <button
-            :if={@show_clear && @search_text != "" && !@loading}
-            type="button"
-            class="form-clear"
-            phx-click="clear"
-            phx-target={@myself}
-            aria-label="Clear location"
-          >
-            ×
-          </button>
-        </div>
+      <% end %>
 
-        <.suggestion_loading :if={@loading && @suggestions == []} id={@id} style="min-width: 100%" />
+      <%= if !@selected do %>
+        <.suggestion_loading :if={@loading && @suggestions == []} id={@id} style={@list_style} />
 
         <div
           :if={@show_suggestions && @suggestions != []}
           id={"#{@id}-listbox"}
           role="listbox"
           class={["filter-location-listbox", @loading && "is-stale"]}
-          style="min-width: 100%"
+          style={@list_style}
         >
           <button
             :for={{s, idx} <- Enum.with_index(@suggestions)}
@@ -352,13 +265,15 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
         <p
           :if={@show_suggestions && @suggestions == [] && !@loading}
           class="filter-location-listbox empty"
-          style="min-width: 100%"
+          style={@list_style}
         >
           No locations found
         </p>
       <% end %>
 
-      <p :if={@error} class="form-error">{@error}</p>
+      <p :if={@error} class={if @variant == :form, do: "form-error", else: "filter-location-error"}>
+        {@error}
+      </p>
     </div>
     """
   end
@@ -513,8 +428,6 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
 
     {:noreply,
      assign(socket,
-       selected_lat: lat,
-       selected_lng: lng,
        loading: false,
        session_token: Ecto.UUID.generate()
      )}
@@ -540,7 +453,7 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
   # the search box beside the error, so the picker never shows a place that
   # isn't applied.
   defp lookup_failed(socket, error) do
-    notify_lookup_failed(socket)
+    if socket.assigns.notify_pending, do: notify_parent(socket, :cleared, nil)
 
     assign(socket,
       selected: false,
@@ -570,24 +483,7 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
     end
   end
 
-  defp reset_state(socket) do
-    socket
-    |> cancel_async(:place_details)
-    |> assign(
-      selected: false,
-      selected_text: nil,
-      selected_place_id: nil,
-      selected_lat: nil,
-      selected_lng: nil,
-      selected_main_text: nil,
-      search_text: "",
-      suggestions: [],
-      show_suggestions: false,
-      suggestion_index: -1,
-      error: nil,
-      session_token: Ecto.UUID.generate()
-    )
-  end
+  defp reset_state(socket), do: socket |> cancel_async(:place_details) |> assign_blank()
 
   defp select_suggestion(socket, place_id, display_text, main_text) do
     socket =
@@ -602,26 +498,14 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
         search_text: ""
       )
 
-    if socket.assigns.fetch_coordinates do
-      session_token = socket.assigns.session_token
-      if socket.assigns.notify_pending, do: notify_parent(socket, :pending, nil)
+    session_token = socket.assigns.session_token
+    if socket.assigns.notify_pending, do: notify_parent(socket, :pending, nil)
 
-      socket
-      |> assign(loading: true)
-      |> start_async(:place_details, fn ->
-        Huddlz.Places.place_details(place_id, session_token)
-      end)
-    else
-      notify_parent(socket, :selected, %{
-        place_id: place_id,
-        display_text: display_text,
-        main_text: main_text,
-        latitude: nil,
-        longitude: nil
-      })
-
-      assign(socket, session_token: Ecto.UUID.generate())
-    end
+    socket
+    |> assign(loading: true)
+    |> start_async(:place_details, fn ->
+      Huddlz.Places.place_details(place_id, session_token)
+    end)
   end
 
   defp maybe_autocomplete(socket, text) when byte_size(text) < 2 do
@@ -660,9 +544,4 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
   defp notify_parent(socket, :pending, _data) do
     send(self(), {:location_pending, socket.assigns.id})
   end
-
-  defp notify_lookup_failed(%{assigns: %{notify_pending: true}} = socket),
-    do: notify_parent(socket, :cleared, nil)
-
-  defp notify_lookup_failed(_socket), do: :ok
 end
