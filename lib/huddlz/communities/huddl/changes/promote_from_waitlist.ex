@@ -4,7 +4,7 @@ defmodule Huddlz.Communities.Huddl.Changes.PromoteFromWaitlist do
   to an active attendee. Triggered by `:cancel_rsvp` when a real seat
   was freed.
 
-  The after-action notifier uses the promoted user IDs recorded here.
+  Whoever is promoted is told in the action's transaction.
   """
 
   use Ash.Resource.Change
@@ -14,7 +14,12 @@ defmodule Huddlz.Communities.Huddl.Changes.PromoteFromWaitlist do
   alias Huddlz.Communities.WaitlistPromotion
 
   def change(changeset, _opts, _context) do
-    Ash.Changeset.before_action(changeset, &maybe_promote/1)
+    changeset
+    |> Ash.Changeset.before_action(&maybe_promote/1)
+    |> Ash.Changeset.after_action(fn cs, huddl ->
+      WaitlistPromotion.notify(huddl, Map.get(cs.context, :promoted_user_ids, []))
+      {:ok, huddl}
+    end)
   end
 
   defp maybe_promote(%{context: %{rsvp_cancelled: true}} = cs) do

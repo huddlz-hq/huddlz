@@ -13,23 +13,12 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.Huddl.CopyDefaults
   alias Huddlz.Communities.Huddl.CoverCopy
   alias Huddlz.Communities.Huddl.GeneratedDate
   alias Huddlz.TimeZone
 
   @max_instances 104
-
-  # Fields copied from the source huddl onto every generated/reconciled instance.
-  @copied_attrs [
-    :event_type,
-    :title,
-    :description,
-    :group_location_id,
-    :virtual_link,
-    :is_private,
-    :thumbnail_url,
-    :max_attendees
-  ]
 
   @doc "Whether every date on the current schedule has already been supplied."
   def generation_complete?(template) do
@@ -305,8 +294,8 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   end
 
   defp instance_attrs(source, starts_at, ends_at) do
-    @copied_attrs
-    |> Map.new(fn attr -> {attr, Map.fetch!(source, attr)} end)
+    source
+    |> CopyDefaults.attributes()
     |> Map.merge(%{starts_at: starts_at, ends_at: ends_at})
   end
 

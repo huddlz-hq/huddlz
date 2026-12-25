@@ -50,7 +50,6 @@ defmodule Huddlz.Communities do
 
       define :get_group_huddlz, action: :by_group, args: [:group_id]
       define :get_past_group_huddlz, action: :past_by_group, args: [:group_id]
-      define :list_upcoming_huddlz, action: :upcoming, get?: false
 
       define :huddlz_for_organizer,
         action: :huddlz_for_organizer,

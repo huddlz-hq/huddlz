@@ -360,7 +360,13 @@ defmodule Huddlz.Communities.Huddl do
       change Huddlz.Communities.Huddl.Changes.AddHuddlTemplate
       change Huddlz.Communities.Huddl.Changes.ClearUnusedLocationFields
       change Huddlz.Communities.Huddl.Changes.DefaultLocationFromGroup
-      change Huddlz.Communities.Huddl.Changes.SetInitialLifecycleTimestamps
+
+      change set_attribute(:published_at, &DateTime.utc_now/0),
+        where: negate(argument_equals(:draft, true))
+
+      change set_attribute(:published_by_id, actor(:id)),
+        where: negate(argument_equals(:draft, true))
+
       change Huddlz.Communities.Huddl.Changes.NotifyNewInGroup
       change Huddlz.Communities.Huddl.Changes.PlanSocialPosts
       validate Huddlz.TimeZone.Validation
@@ -514,22 +520,13 @@ defmodule Huddlz.Communities.Huddl do
       change Huddlz.Communities.Huddl.Changes.DefaultLocationFromGroup
       change Huddlz.Communities.Huddl.Changes.EnforceCapacityFloor
       change Huddlz.Communities.Huddl.Changes.TrackScheduleHistory
-      change Huddlz.Communities.Huddl.Changes.ResetReminderStamps
+      change set_attribute(:reminder_24h_sent_at, nil), where: changing(:starts_at)
+      change set_attribute(:reminder_1h_sent_at, nil), where: changing(:starts_at)
       change Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate
       change Huddlz.Communities.Huddl.Changes.PromoteOnCapacityIncrease
       change Huddlz.Communities.Huddl.Changes.PlanSocialPosts
       validate Huddlz.TimeZone.Validation
       validate {Huddlz.Communities.Huddl.Validations.WebUrlValidation, attribute: :virtual_link}
-    end
-
-    read :by_status do
-      argument :status, :atom do
-        allow_nil? false
-        constraints one_of: [:draft, :upcoming, :in_progress, :completed, :cancelled]
-      end
-
-      filter expr(status == ^arg(:status))
-      prepare Huddlz.Communities.Huddl.Preparations.FilterByVisibility
     end
 
     read :read_for_group_lifecycle do
@@ -811,7 +808,10 @@ defmodule Huddlz.Communities.Huddl do
       require_atomic? false
 
       change Huddlz.Communities.Huddl.Changes.Rsvp
-      change Huddlz.Communities.Huddl.Changes.NotifyRsvpReceived
+
+      change {Huddlz.Communities.Huddl.Changes.NotifyOrganizers,
+              when: :rsvp_created, trigger: :rsvp_received}
+
       change Huddlz.Communities.Huddl.Changes.NotifyRsvpConfirmation
     end
 
@@ -821,9 +821,11 @@ defmodule Huddlz.Communities.Huddl do
       require_atomic? false
 
       change Huddlz.Communities.Huddl.Changes.CancelRsvp
+
+      change {Huddlz.Communities.Huddl.Changes.NotifyOrganizers,
+              when: :rsvp_cancelled, trigger: :rsvp_cancelled}
+
       change Huddlz.Communities.Huddl.Changes.PromoteFromWaitlist
-      change Huddlz.Communities.Huddl.Changes.NotifyRsvpCancelled
-      change Huddlz.Communities.Huddl.Changes.NotifyWaitlistPromoted
     end
 
     update :join_waitlist do
