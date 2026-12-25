@@ -16,25 +16,10 @@ defmodule HuddlzWeb.AuthLive.Register do
 
   @impl true
   def mount(params, _session, socket) do
-    strategy = AshAuthentication.Info.strategy!(User, :password)
-
-    context = %{
-      strategy: strategy,
-      private: %{ash_authentication?: true}
-    }
-
-    context =
-      if Map.get(strategy, :sign_in_tokens_enabled?) do
-        Map.put(context, :token_type, :sign_in)
-      else
-        context
-      end
-
     password_form =
-      User
-      |> Form.for_create(:register_with_password,
+      Form.for_create(User, :register_with_password,
         as: "user",
-        context: context,
+        context: Components.password_context(),
         post_process_errors: &AuthFormErrors.post_process/3
       )
 
@@ -42,7 +27,6 @@ defmodule HuddlzWeb.AuthLive.Register do
      socket
      |> assign(:page_title, "Create account")
      |> assign(:body_class, "is-auth")
-     |> assign(:check_errors, false)
      |> assign(:sign_in_token, nil)
      |> assign(:return_to, AuthReturnTo.validate(params["return_to"]))
      |> assign_form(password_form)}
@@ -160,76 +144,34 @@ defmodule HuddlzWeb.AuthLive.Register do
 
   @impl true
   def handle_event("generate_display_name", _params, socket) do
-    new_display_name = DisplayNameGenerator.generate()
-    current_params = Form.params(socket.assigns.form.source)
-    updated_params = Map.put(current_params, "display_name", new_display_name)
+    params =
+      socket.assigns.form
+      |> Form.params()
+      |> Map.put("display_name", DisplayNameGenerator.generate())
 
-    form =
-      socket.assigns.form.source
-      |> Form.validate(updated_params)
-
-    {:noreply, assign_form(socket, form)}
+    {:noreply, update(socket, :form, &Form.validate(&1, params))}
   end
 
-  @impl true
-  def handle_event("validate", %{"user" => params}, socket) do
-    form =
-      socket.assigns.form.source
-      |> Form.validate(params)
+  def handle_event("validate", %{"user" => params}, socket),
+    do: {:noreply, update(socket, :form, &Form.validate(&1, params))}
 
-    {:noreply,
-     socket
-     |> assign(check_errors: true)
-     |> assign_form(form)}
-  end
-
-  @impl true
   def handle_event("register", %{"user" => params}, socket) do
-    form =
-      socket.assigns.form.source
-      |> Form.validate(params)
+    form = Form.validate(socket.assigns.form.source, params)
 
-    socket =
-      if form.valid? do
-        handle_form_submission(socket, form)
-      else
-        socket
-        |> assign(check_errors: true)
-        |> assign_form(form)
-        |> FormFocus.first_error("registration-form")
-      end
-
-    {:noreply, socket}
-  end
-
-  defp handle_form_submission(socket, form) do
-    case Form.submit(form, params: nil) do
-      {:ok, result} ->
-        handle_successful_registration(socket, result)
+    with true <- form.valid?,
+         {:ok, person} <- Form.submit(form, params: nil) do
+      {:noreply, assign(socket, :sign_in_token, person.__metadata__.token)}
+    else
+      false ->
+        {:noreply, refuse(socket, form)}
 
       {:error, form} ->
-        socket
-        |> assign(check_errors: true)
-        |> assign_form(form)
-        |> put_flash(:error, get_form_errors(form))
-        |> FormFocus.first_error("registration-form")
+        {:noreply, socket |> put_flash(:error, get_form_errors(form)) |> refuse(form)}
     end
   end
 
-  defp handle_successful_registration(socket, result) do
-    token = result.__metadata__.token
-
-    if token do
-      assign(socket, :sign_in_token, token)
-    else
-      socket
-      |> put_flash(
-        :error,
-        "Registration succeeded but automatic sign-in failed. Please sign in manually."
-      )
-      |> redirect(to: AuthReturnTo.path(~p"/sign-in", socket.assigns.return_to))
-    end
-  end
+  defp refuse(socket, form),
+    do: socket |> assign_form(form) |> FormFocus.first_error("registration-form")
 
   defp assign_form(socket, form) do
     assign(socket, :form, to_form(form))

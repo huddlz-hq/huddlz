@@ -10,7 +10,6 @@ defmodule HuddlzWeb.HelpLive.Agents do
 
   use HuddlzWeb, :live_view
 
-  on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
 
   @clients [{"claude", "Claude Code"}, {"codex", "Codex CLI"}, {"other", "Other clients"}]

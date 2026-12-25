@@ -20,10 +20,13 @@ defmodule HuddlzWeb.AuthLive.ResetPasswordConfirm do
     domain = AshAuthentication.Info.authentication_domain!(User)
 
     socket =
-      socket
-      |> assign(:page_title, "Set new password")
-      |> assign(:body_class, "is-auth")
-      |> assign(:return_to, AuthReturnSession.destination(session))
+      assign(socket,
+        page_title: "Set new password",
+        body_class: "is-auth",
+        return_to: AuthReturnSession.destination(session),
+        token_valid: false,
+        trigger_action: false
+      )
 
     with {:ok, %{"act" => ^token_action, "sub" => subject} = claims, _resource} <-
            AshAuthentication.Jwt.verify(token, User),
@@ -39,26 +42,10 @@ defmodule HuddlzWeb.AuthLive.ResetPasswordConfirm do
           post_process_errors: &HuddlzWeb.AuthFormErrors.post_process/3
         )
 
-      {:ok,
-       socket
-       |> assign(:form, to_form(form))
-       |> assign(:token, token)
-       |> assign(:token_valid, true)
-       |> assign(:trigger_action, false)}
+      {:ok, assign(socket, form: to_form(form), token: token, token_valid: true)}
     else
-      _ ->
-        {:ok, assign(socket, token_valid: false, trigger_action: false)}
+      _ -> {:ok, socket}
     end
-  end
-
-  def mount(_params, session, socket) do
-    {:ok,
-     socket
-     |> assign(:page_title, "Set new password")
-     |> assign(:body_class, "is-auth")
-     |> assign(:return_to, AuthReturnSession.destination(session))
-     |> assign(:token_valid, false)
-     |> assign(:trigger_action, false)}
   end
 
   @impl true
@@ -131,10 +118,8 @@ defmodule HuddlzWeb.AuthLive.ResetPasswordConfirm do
   end
 
   @impl true
-  def handle_event("validate", %{"user" => params}, socket) do
-    form = socket.assigns.form.source |> Form.validate(params, errors: false)
-    {:noreply, assign(socket, form: to_form(form))}
-  end
+  def handle_event("validate", %{"user" => params}, socket),
+    do: {:noreply, update(socket, :form, &Form.validate(&1, params, errors: false))}
 
   def handle_event("reset_password", %{"user" => params}, socket) do
     params = Map.put_new(params, "reset_token", socket.assigns.token)

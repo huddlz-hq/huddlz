@@ -7,7 +7,6 @@ defmodule HuddlzWeb.LegalLive do
 
   alias Huddlz.Legal
 
-  on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
 
   @impl true
