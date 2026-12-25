@@ -22,7 +22,7 @@ defmodule HuddlzWeb.DiscoveryIndexingTest do
           "/discover?q=Board+games&event_type=hybrid&date_filter=this_week",
           "/discover?event_type=hybrid",
           "/discover?date_filter=past",
-          "/discover?location=London&lat=51.5074&lng=-0.1278&time_zone=Europe%2FLondon&distance=25"
+          "/discover?event_type=in_person&location=London&lat=51.5074&lng=-0.1278&time_zone=Europe%2FLondon&distance=25"
         ] do
       resp = get(conn, path)
       html = html_response(resp, 200)

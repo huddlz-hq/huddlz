@@ -1,7 +1,7 @@
 defmodule HuddlzWeb.AshJsonApiRouter do
   @moduledoc false
   use AshJsonApi.Router,
-    domains: [Huddlz.Communities, Huddlz.Accounts],
+    domains: [Huddlz.Communities, Huddlz.Accounts, Huddlz.Notifications],
     before_dispatch: {__MODULE__, :before_dispatch, []},
     open_api: "/open_api",
     modify_open_api: {__MODULE__, :modify_open_api, []}

@@ -20,6 +20,25 @@ defmodule Huddlz.Test.Helpers.Authentication do
     end
   end
 
+  @doc "The person as the API knows them: signed in, and carrying the session they came in on."
+  @spec with_session(User.t()) :: User.t()
+  def with_session(user) do
+    {:ok, _token, %{"jti" => jti}} =
+      AshAuthentication.Jwt.token_for_user(user, %{}, domain: Accounts)
+
+    Ash.Resource.put_metadata(user, :session_id, jti)
+  end
+
+  @doc """
+  Makes this test read sign-in tokens as if `seconds` had passed. The database
+  keeps its own clock.
+  """
+  def pass_time(seconds) do
+    Mimic.stub(Joken.CurrentTime.OS, :current_time, fn ->
+      System.system_time(:second) + seconds
+    end)
+  end
+
   def create_user(opts \\ []) do
     opts = Enum.into(opts, [])
     Huddlz.Generator.generate(Huddlz.Generator.user(opts))

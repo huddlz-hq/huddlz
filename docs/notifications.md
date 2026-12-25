@@ -1,10 +1,10 @@
-# Email notifications
+# Notifications
 
-Spec for huddlz email notifications. The full inventory of triggers, who gets each one, and the order to build them in.
+Spec for huddlz email notifications, and how the same triggers reach the app. The full inventory of triggers, who gets each one, and the order to build them in.
 
 Status: spec only. Implemented today: account confirmation (A1) and password reset (A2) via AshAuthentication. Everything else is unbuilt.
 
-Out of scope: mobile push, in-app notifications, SMS.
+Out of scope: in-app notifications, SMS.
 
 ## Categories
 
@@ -134,6 +134,31 @@ Toggles (and the trigger they map to):
 - Suggestion to join a group I've dropped in on (B8)
 
 Unsubscribe links in email footers deep-link to a confirmation page, then a POST flips a single key via signed token and redirects.
+
+## Push notifications
+
+The iOS app shows the same triggers as email, through the Apple Push Notification service. Email and push are independent: each has its own switches, and turning one off leaves the other alone.
+
+| Push behavior | Triggers |
+|---|---|
+| Always sent, no switch | Transactional triggers |
+| Switch, starts ON | Activity triggers |
+| Switch, starts OFF | RSVP confirmation (E3), because the phone already said so; join suggestion (B8), because Apple requires an opt-in for a push that promotes something |
+| Never pushed | A3, A4 and suspension, because the account's phones are signed out or the email is the point; digests, which have no senders |
+
+A trigger follows its category unless its registry entry sets `:push`; `Triggers.push/1` is the one place that decides. A new trigger appears in the app's settings without an app release.
+
+- **Per phone** — `Huddlz.Notifications.PushDevice` is a phone with notifications on. The app registers it on every launch (`POST /api/json/push_devices`) and removes it when the person turns notifications off or signs out (`DELETE /api/json/push_devices/:id`). A phone belongs to whoever registered it last.
+- **Per person** — `User.push_preferences` holds the switches, read at send time and shared by every phone. `GET` and `PATCH /api/json/push_settings` give the app the switches with their labels, and the kinds that are always sent.
+- **Signing out everywhere** — a new password, a suspension and an account deletion forget the person's phones in the same transaction (`ForgetPushDevices`), and turn away a phone that was still registering (`HoldAccount`, which checks that the session it signed in with still stands). A session that merely expires does neither.
+- **Sending** — `Huddlz.Notifications` queues a `PushFanOutWorker` job next to the email job. That job finds the phones and queues one `PushWorker` job for each, so trouble with phones never undoes the change being announced. `PushWorker` runs the same checks as email when it is sent (recipient rules 5 and 6, and the stale news rule below). It looks the phone up last, so one that has moved to someone else shows nothing. Rule 4 does not apply: the person is signed in on the phone. A trigger that writes only the inbox row stays off the phone too.
+- **Stale news** — a retry can go out late, after the news has changed, so what a message says is checked again when it is sent, by email too. A new huddl (C1), an update (C2), an RSVP confirmation (E3) and a promotion from the waitlist are dropped once the huddl is cancelled or over, and the last two also once the person has given up their spot. A reminder (D1, D2) is dropped once the huddl is cancelled, moved or started, or the person is no longer signed up.
+- **Words** — `Push.Message` reuses the in-app copy, except for reminders and promotions, which speak of now ("Today", "Tomorrow", "Starting soon"). It names one destination: `huddl_id`, `group_id`, or a website `url` for what the app has no page for.
+- **Apple's answers** — a phone Apple says is gone is forgotten. Trouble at Apple is retried after 15 minutes, as Apple asks, and a dropped connection within the minute. Anything else, such as a key that Apple does not accept or that cannot be read, is logged as an error and dropped.
+
+Pushes need an APNs key from the Apple Developer account in `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY` (the `.p8` file's contents). Without them the server sends none and everything else works. A Debug build of the app registers as `sandbox`, and a Release build, which TestFlight and the App Store use, as `production`, so the key must cover both.
+
+Android would add a platform to `PushDevice` and a sender beside `Apns`.
 
 ## Implementation
 

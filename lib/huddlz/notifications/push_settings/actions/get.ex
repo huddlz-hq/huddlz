@@ -1,0 +1,32 @@
+defmodule Huddlz.Notifications.PushSettings.Actions.Get do
+  @moduledoc false
+  use Ash.Resource.Actions.Implementation
+
+  alias Huddlz.Accounts
+  alias Huddlz.Notifications
+  alias Huddlz.Notifications.Triggers
+
+  @impl true
+  def run(_input, _opts, context) do
+    with {:ok, user} <- Accounts.get_current_user(scope: context), do: {:ok, settings(user)}
+  end
+
+  def settings(user) do
+    %{
+      switches:
+        for {trigger, item} <- items([:on, :off]) do
+          Map.put(item, :enabled, Notifications.push_preference_for(user, trigger))
+        end,
+      always_sent: for({_trigger, item} <- items([:always]), do: item)
+    }
+  end
+
+  defp items(modes) do
+    modes
+    |> Triggers.by_push()
+    |> Enum.sort_by(fn {_trigger, entry} -> entry.label end)
+    |> Enum.map(fn {trigger, entry} ->
+      {trigger, %{key: Triggers.preference_key(trigger), label: entry.label}}
+    end)
+  end
+end

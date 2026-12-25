@@ -138,6 +138,7 @@ defmodule Huddlz.MixProject do
       {:gettext, "~> 1.1.0"},
       {:tzdata, "~> 1.1"},
       {:jason, "~> 1.2"},
+      {:jose, "~> 1.11"},
       {:dns_cluster, "~> 0.3"},
       {:bandit, "~> 1.5"},
       {:corsica, "~> 2.1"},
