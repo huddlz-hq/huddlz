@@ -321,47 +321,26 @@ defmodule HuddlzWeb.GroupLive.Edit do
         <.button variant={:destructive} phx-click="archive_group" phx-disable-with="Archiving...">Yes, archive group</.button>
       </.modal>
 
-      <.modal
+      <.confirm_dialog
         :if={@remove_image_dialog_open}
         id="remove-group-image-dialog"
-        show
-        on_cancel={JS.push("cancel_remove_image")}
+        icon="hero-photo"
+        eyebrow="Group cover"
+        title="Remove this group cover image?"
+        on_cancel="cancel_remove_image"
+        cancel_id="cancel-remove-group-image"
+        cancel_label="Keep image"
+        confirm_id="confirm-remove-group-image"
+        confirm_label="Remove image"
+        phx-click="remove_image"
+        phx-disable-with="Removing…"
       >
-        <div class="delete-confirm">
-          <div class="delete-confirm-icon" aria-hidden="true">
-            <.icon name="hero-photo" class="h-6 w-6" />
-          </div>
-
-          <div class="delete-confirm-copy">
-            <span class="eyebrow eyebrow-magenta">Group cover</span>
-            <h2 id="remove-group-image-dialog-title">Remove this group cover image?</h2>
-            <p>
-              The current cover for <strong>{@group.name}</strong> will be removed. Group and
-              huddl cards will use the <strong>branded group fallback</strong> until a new cover
-              is uploaded.
-            </p>
-          </div>
-        </div>
-
-        <div class="delete-confirm-actions">
-          <.button
-            variant={:muted}
-            id="cancel-remove-group-image"
-            phx-click="cancel_remove_image"
-          >
-            Keep image
-          </.button>
-          <.button
-            variant={:destructive}
-            class="delete-confirm-submit"
-            id="confirm-remove-group-image"
-            phx-click="remove_image"
-            phx-disable-with="Removing…"
-          >
-            Remove image
-          </.button>
-        </div>
-      </.modal>
+        <p>
+          The current cover for <strong>{@group.name}</strong> will be removed. Group and
+          huddl cards will use the <strong>branded group fallback</strong> until a new cover
+          is uploaded.
+        </p>
+      </.confirm_dialog>
     </Layouts.app>
     """
   end

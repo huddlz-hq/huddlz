@@ -9,6 +9,8 @@ defmodule HuddlzWeb.Components.Modal do
   use Phoenix.Component
   use Gettext, backend: HuddlzWeb.Gettext
 
+  import HuddlzWeb.Components.Button, only: [button: 1]
+
   alias HuddlzWeb.Components.Flash
   alias HuddlzWeb.Components.Icon
   alias Phoenix.LiveView.JS
@@ -68,6 +70,53 @@ defmodule HuddlzWeb.Components.Modal do
         </div>
       </div>
     </div>
+    """
+  end
+
+  @doc """
+  Asks before something is removed or ended. The body says what will happen,
+  and the global attributes go to the button that does it. Without a
+  `confirm_label` the dialog has no buttons and `:details` brings its own.
+  """
+  attr :id, :string, required: true
+  attr :icon, :string, default: "hero-exclamation-triangle"
+  attr :icon_class, :string, default: "h-6 w-6"
+  attr :eyebrow, :string, default: nil
+  attr :title, :string, required: true
+  attr :on_cancel, :string, required: true, doc: "the event that closes the dialog"
+  attr :cancel_id, :string, default: nil
+  attr :cancel_label, :string, default: nil
+  attr :confirm_id, :string, default: nil
+  attr :confirm_label, :string, default: nil
+  attr :return_focus, :string, default: nil
+  attr :rest, :global, include: ~w(disabled)
+  slot :inner_block, required: true
+  slot :details, doc: "what comes between the body and the buttons"
+
+  def confirm_dialog(assigns) do
+    ~H"""
+    <.modal id={@id} show on_cancel={JS.push(@on_cancel)} return_focus={@return_focus}>
+      <div class="delete-confirm">
+        <div class="delete-confirm-icon" aria-hidden="true">
+          <Icon.icon name={@icon} class={@icon_class} />
+        </div>
+
+        <div class="delete-confirm-copy">
+          <span :if={@eyebrow} class="eyebrow eyebrow-magenta">{@eyebrow}</span>
+          <h2 id={"#{@id}-title"}>{@title}</h2>
+          {render_slot(@inner_block)}
+        </div>
+      </div>
+
+      {render_slot(@details)}
+
+      <div :if={@confirm_label} class="delete-confirm-actions">
+        <.button variant={:muted} id={@cancel_id} phx-click={@on_cancel}>{@cancel_label}</.button>
+        <.button variant={:destructive} class="delete-confirm-submit" id={@confirm_id} {@rest}>
+          {@confirm_label}
+        </.button>
+      </div>
+    </.modal>
     """
   end
 

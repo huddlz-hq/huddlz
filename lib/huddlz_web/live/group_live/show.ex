@@ -18,7 +18,6 @@ defmodule HuddlzWeb.GroupLive.Show do
   alias HuddlzWeb.Layouts
   alias HuddlzWeb.MetaHelpers
   alias HuddlzWeb.ReportAccount
-  alias Phoenix.LiveView.JS
   alias Plug.Conn.Query
 
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
@@ -462,55 +461,39 @@ defmodule HuddlzWeb.GroupLive.Show do
       <.share_modal id="share-group-modal" url={@meta.url} label="group" />
       <.report_account_dialog :if={@report} report={@report} />
 
-      <.modal
+      <.confirm_dialog
         :if={@leave_dialog_open}
         id="leave-group-dialog"
-        show
-        on_cancel={JS.push("cancel_leave_group")}
+        icon="hero-arrow-right-start-on-rectangle"
+        icon_class="size-5"
+        title={"Leave #{@group.name}?"}
+        on_cancel="cancel_leave_group"
+        cancel_id="leave-group-dialog-cancel"
+        cancel_label="Cancel"
+        confirm_label="Yes, leave group"
+        phx-click="leave_group"
+        phx-disable-with="Leaving..."
       >
-        <div class="delete-confirm">
-          <div class="delete-confirm-icon" aria-hidden="true">
-            <.icon name="hero-arrow-right-start-on-rectangle" class="size-5" />
-          </div>
-
-          <div class="delete-confirm-copy">
-            <h2 id="leave-group-dialog-title">Leave {@group.name}?</h2>
-            <p>Leaving this group will:</p>
-            <ul class="leave-confirm-list">
-              <li>
-                <.icon name="hero-user-group" class="size-4" />
-                <span>Remove you from the <strong>member roster</strong></span>
-              </li>
-              <li>
-                <.icon name="hero-rectangle-stack" class="size-4" />
-                <span>Remove this group from <strong>Groups</strong></span>
-              </li>
-              <li>
-                <.icon name="hero-bell-slash" class="size-4" />
-                <span>Stop <strong>notifications</strong> from this group</span>
-              </li>
-            </ul>
-            <p class="leave-confirm-note">
-              Leaving does not cancel your existing RSVPs.
-              You can rejoin later if the group is public or you receive another invitation.
-            </p>
-          </div>
-        </div>
-
-        <div class="delete-confirm-actions">
-          <.button id="leave-group-dialog-cancel" variant={:muted} phx-click="cancel_leave_group">
-            Cancel
-          </.button>
-          <.button
-            variant={:destructive}
-            class="delete-confirm-submit"
-            phx-click="leave_group"
-            phx-disable-with="Leaving..."
-          >
-            Yes, leave group
-          </.button>
-        </div>
-      </.modal>
+        <p>Leaving this group will:</p>
+        <ul class="leave-confirm-list">
+          <li>
+            <.icon name="hero-user-group" class="size-4" />
+            <span>Remove you from the <strong>member roster</strong></span>
+          </li>
+          <li>
+            <.icon name="hero-rectangle-stack" class="size-4" />
+            <span>Remove this group from <strong>Groups</strong></span>
+          </li>
+          <li>
+            <.icon name="hero-bell-slash" class="size-4" />
+            <span>Stop <strong>notifications</strong> from this group</span>
+          </li>
+        </ul>
+        <p class="leave-confirm-note">
+          Leaving does not cancel your existing RSVPs.
+          You can rejoin later if the group is public or you receive another invitation.
+        </p>
+      </.confirm_dialog>
     </Layouts.app>
     """
   end

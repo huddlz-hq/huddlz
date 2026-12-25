@@ -651,139 +651,92 @@ defmodule HuddlzWeb.HuddlLive.Show do
       <.share_modal id="share-huddl-modal" url={@meta.url} label="huddl" />
       <.report_account_dialog :if={@report} report={@report} />
 
-      <.modal
+      <.confirm_dialog
         :if={@confirming_delete?}
         id="delete-huddl-modal"
-        show
-        on_cancel={JS.push("cancel_delete_huddl")}
+        eyebrow="Permanent action"
+        title="Delete this huddl?"
+        on_cancel="cancel_delete_huddl"
+        cancel_id="cancel-delete-huddl"
+        cancel_label="Keep huddl"
+        confirm_id="confirm-delete-huddl"
+        confirm_label="Delete huddl"
+        phx-click="delete_huddl"
+        phx-disable-with="Deleting…"
       >
-        <div class="delete-confirm">
-          <div class="delete-confirm-icon" aria-hidden="true">
-            <.icon name="hero-exclamation-triangle" class="h-6 w-6" />
-          </div>
+        <p>
+          <strong>{@huddl.title}</strong> will be permanently deleted. All RSVPs will be
+          canceled, and everyone who RSVP'd will be notified.
+        </p>
+        <p :if={@huddl.in_series} class="delete-confirm-series-note">
+          This deletes only the selected occurrence. Other occurrences in the recurring
+          series will remain.
+        </p>
+      </.confirm_dialog>
 
-          <div class="delete-confirm-copy">
-            <span class="eyebrow eyebrow-magenta">Permanent action</span>
-            <h2 id="delete-huddl-modal-title">Delete this huddl?</h2>
-            <p>
-              <strong>{@huddl.title}</strong> will be permanently deleted. All RSVPs will be
-              canceled, and everyone who RSVP'd will be notified.
-            </p>
-            <p :if={@huddl.in_series} class="delete-confirm-series-note">
-              This deletes only the selected occurrence. Other occurrences in the recurring
-              series will remain.
-            </p>
-          </div>
-        </div>
-
-        <div class="delete-confirm-actions">
-          <.button
-            variant={:muted}
-            id="cancel-delete-huddl"
-            phx-click="cancel_delete_huddl"
-          >
-            Keep huddl
-          </.button>
-          <.button
-            variant={:destructive}
-            class="delete-confirm-submit"
-            id="confirm-delete-huddl"
-            phx-click="delete_huddl"
-            phx-disable-with="Deleting…"
-          >
-            Delete huddl
-          </.button>
-        </div>
-      </.modal>
-
-      <.modal
+      <.confirm_dialog
         :if={@confirming_cancel?}
         id="cancel-huddl-modal"
-        show
-        on_cancel={JS.push("cancel_cancel_huddl")}
+        eyebrow="Attendees will be notified"
+        title="Cancel this huddl?"
+        on_cancel="cancel_cancel_huddl"
       >
-        <div class="delete-confirm">
-          <div class="delete-confirm-icon" aria-hidden="true">
-            <.icon name="hero-exclamation-triangle" class="h-6 w-6" />
-          </div>
+        <p>
+          <strong>{@huddl.title}</strong> will remain in calendars and RSVP history with a
+          clear cancelled state.
+        </p>
+        <:details>
+          <.form for={@cancel_form} id="cancel-huddl-form" phx-submit="cancel_huddl">
+            <.input
+              field={@cancel_form[:cancellation_reason]}
+              type="textarea"
+              label="Explanation (optional)"
+              placeholder="Share a brief reason with attendees."
+            />
+            <div class="delete-confirm-actions">
+              <.button
+                variant={:muted}
+                id="keep-published-huddl"
+                type="button"
+                phx-click="cancel_cancel_huddl"
+              >
+                Keep huddl
+              </.button>
+              <.button
+                variant={:destructive}
+                id="confirm-cancel-huddl"
+                type="submit"
+                phx-disable-with="Cancelling…"
+              >
+                Cancel huddl
+              </.button>
+            </div>
+          </.form>
+        </:details>
+      </.confirm_dialog>
 
-          <div class="delete-confirm-copy">
-            <span class="eyebrow eyebrow-magenta">Attendees will be notified</span>
-            <h2 id="cancel-huddl-modal-title">Cancel this huddl?</h2>
-            <p>
-              <strong>{@huddl.title}</strong> will remain in calendars and RSVP history with a
-              clear cancelled state.
-            </p>
-          </div>
-        </div>
-
-        <.form for={@cancel_form} id="cancel-huddl-form" phx-submit="cancel_huddl">
-          <.input
-            field={@cancel_form[:cancellation_reason]}
-            type="textarea"
-            label="Explanation (optional)"
-            placeholder="Share a brief reason with attendees."
-          />
-          <div class="delete-confirm-actions">
-            <.button
-              variant={:muted}
-              id="keep-published-huddl"
-              type="button"
-              phx-click="cancel_cancel_huddl"
-            >
-              Keep huddl
-            </.button>
-            <.button
-              variant={:destructive}
-              id="confirm-cancel-huddl"
-              type="submit"
-              phx-disable-with="Cancelling…"
-            >
-              Cancel huddl
-            </.button>
-          </div>
-        </.form>
-      </.modal>
-
-      <.modal
+      <.confirm_dialog
         :if={@confirming_delete_photo_id}
         id="delete-photo-modal"
         return_focus={"#delete-photo-#{@confirming_delete_photo.id}"}
-        show
-        on_cancel={JS.push("cancel_delete_photo")}
+        eyebrow="Permanent action"
+        title="Delete this photo?"
+        on_cancel="cancel_delete_photo"
+        cancel_id="cancel-delete-photo"
+        cancel_label="Keep photo"
+        confirm_id="confirm-delete-photo"
+        confirm_label="Delete photo"
+        phx-click="delete_photo"
+        phx-disable-with="Deleting…"
       >
-        <div class="delete-confirm">
-          <div class="delete-confirm-icon" aria-hidden="true">
-            <.icon name="hero-exclamation-triangle" class="h-6 w-6" />
-          </div>
-
-          <div class="delete-confirm-copy">
-            <span class="eyebrow eyebrow-magenta">Permanent action</span>
-            <h2 id="delete-photo-modal-title">Delete this photo?</h2>
-            <p>This photo will be permanently deleted.</p>
-          </div>
-        </div>
-
-        <figure :if={@confirming_delete_photo} class="photo-delete-preview">
-          <img src={@confirming_delete_photo.thumbnail_url} alt={@confirming_delete_photo.filename} />
-          <figcaption>Shared by {@confirming_delete_photo.uploader_name}</figcaption>
-        </figure>
-
-        <div class="delete-confirm-actions">
-          <.button variant={:muted} id="cancel-delete-photo" phx-click="cancel_delete_photo">
-            Keep photo
-          </.button>
-          <.button
-            variant={:destructive}
-            class="delete-confirm-submit"
-            id="confirm-delete-photo"
-            phx-click="delete_photo"
-            phx-disable-with="Deleting…"
-          >
-            Delete photo
-          </.button>
-        </div>
-      </.modal>
+        <p>This photo will be permanently deleted.</p>
+        <:details>
+          <figure :if={@confirming_delete_photo} class="photo-delete-preview">
+            <img src={@confirming_delete_photo.thumbnail_url} alt={@confirming_delete_photo.filename} />
+            <figcaption>Shared by {@confirming_delete_photo.uploader_name}</figcaption>
+          </figure>
+        </:details>
+      </.confirm_dialog>
 
       <.modal
         :if={@selected_photo_url}

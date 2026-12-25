@@ -165,57 +165,33 @@ defmodule HuddlzWeb.GroupLive.Locations do
         <% end %>
       </.panel>
 
-      <.modal
+      <.confirm_dialog
         :if={@deleting_location}
         id="delete-location-modal"
-        show
-        on_cancel={JS.push("cancel_delete_location")}
+        eyebrow={if @delete_location_blocked?, do: "In use", else: "Permanent action"}
+        title="Delete this saved location?"
+        on_cancel="cancel_delete_location"
+        cancel_id="cancel-delete-location"
+        cancel_label="Keep location"
+        confirm_id="confirm-delete-location"
+        confirm_label="Delete location"
+        phx-click="delete_location"
+        phx-disable-with="Deleting…"
+        disabled={@delete_location_blocked?}
       >
-        <div class="delete-confirm">
-          <div class="delete-confirm-icon" aria-hidden="true">
-            <.icon name="hero-exclamation-triangle" class="h-6 w-6" />
-          </div>
-
-          <div class="delete-confirm-copy">
-            <span class="eyebrow eyebrow-magenta">
-              {if @delete_location_blocked?, do: "In use", else: "Permanent action"}
-            </span>
-            <h2 id="delete-location-modal-title">Delete this saved location?</h2>
-            <p>
-              <strong>{@deleting_location.name || @deleting_location.address}</strong>
-              <span :if={@deleting_location.name}>{" — " <>
-                @deleting_location.address}</span>
-            </p>
-            <p :if={!@delete_location_blocked?}>
-              It will no longer appear in future venue pickers. Past huddlz keep their
-              saved venue address.
-            </p>
-            <p :if={@delete_location_blocked?} class="delete-confirm-series-note">
-              {DeletionImpact.error_message(@delete_location_reference_count)}
-            </p>
-          </div>
-        </div>
-
-        <div class="delete-confirm-actions">
-          <.button
-            variant={:muted}
-            id="cancel-delete-location"
-            phx-click="cancel_delete_location"
-          >
-            Keep location
-          </.button>
-          <.button
-            variant={:destructive}
-            class="delete-confirm-submit"
-            id="confirm-delete-location"
-            phx-click="delete_location"
-            phx-disable-with="Deleting…"
-            disabled={@delete_location_blocked?}
-          >
-            Delete location
-          </.button>
-        </div>
-      </.modal>
+        <p>
+          <strong>{@deleting_location.name || @deleting_location.address}</strong>
+          <span :if={@deleting_location.name}>{" — " <>
+            @deleting_location.address}</span>
+        </p>
+        <p :if={!@delete_location_blocked?}>
+          It will no longer appear in future venue pickers. Past huddlz keep their
+          saved venue address.
+        </p>
+        <p :if={@delete_location_blocked?} class="delete-confirm-series-note">
+          {DeletionImpact.error_message(@delete_location_reference_count)}
+        </p>
+      </.confirm_dialog>
 
       <.modal
         :if={@live_action == :new_location}
@@ -272,13 +248,8 @@ defmodule HuddlzWeb.GroupLive.Locations do
            override_params: params
          ) do
       {:ok, _} ->
-        locations = load_group_locations(socket.assigns.group.id, socket.assigns.current_user)
-
         {:noreply,
-         socket
-         |> assign(:locations, locations)
-         |> assign(:editing_location_id, nil)
-         |> assign(:rename_form, nil)}
+         socket |> refresh_locations() |> assign(editing_location_id: nil, rename_form: nil)}
 
       {:error, form} ->
         {:noreply,
@@ -329,18 +300,11 @@ defmodule HuddlzWeb.GroupLive.Locations do
 
     case Communities.delete_group_location(location, actor: user) do
       :ok ->
-        {:noreply,
-         socket
-         |> refresh_locations()
-         |> clear_delete_location()
-         |> put_flash(:info, "Location deleted")}
+        {:noreply, socket |> refresh_locations() |> close_delete(:info, "Location deleted")}
 
       {:ok, :already_deleted} ->
         {:noreply,
-         socket
-         |> refresh_locations()
-         |> clear_delete_location()
-         |> put_flash(:info, "Location was already deleted.")}
+         socket |> refresh_locations() |> close_delete(:info, "Location was already deleted.")}
 
       {:error, _error} ->
         handle_failed_deletion(socket, location)
@@ -349,11 +313,9 @@ defmodule HuddlzWeb.GroupLive.Locations do
 
   @impl true
   def handle_info({:address_book_location_created, _location}, socket) do
-    locations = load_group_locations(socket.assigns.group.id, socket.assigns.current_user)
-
     {:noreply,
      socket
-     |> assign(:locations, locations)
+     |> refresh_locations()
      |> put_flash(:info, "Location saved")
      |> push_patch(to: ~p"/groups/#{socket.assigns.group.slug}/locations")}
   end
@@ -385,10 +347,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
         check_failed_deletion(assign(socket, :locations, locations), location)
 
       {:error, _error} ->
-        {:noreply,
-         socket
-         |> clear_delete_location()
-         |> put_flash(:error, "Failed to delete location. Please try again.")}
+        {:noreply, deletion_failed(socket)}
     end
   end
 
@@ -402,18 +361,15 @@ defmodule HuddlzWeb.GroupLive.Locations do
            |> put_flash(:error, "This location cannot be deleted while it is in use.")}
 
         {:error, _error} ->
-          {:noreply,
-           socket
-           |> clear_delete_location()
-           |> put_flash(:error, "Failed to delete location. Please try again.")}
+          {:noreply, deletion_failed(socket)}
       end
     else
-      {:noreply,
-       socket
-       |> clear_delete_location()
-       |> put_flash(:info, "Location was already deleted.")}
+      {:noreply, close_delete(socket, :info, "Location was already deleted.")}
     end
   end
+
+  defp deletion_failed(socket),
+    do: close_delete(socket, :error, "Failed to delete location. Please try again.")
 
   defp list_locations(socket) do
     Communities.list_group_locations(socket.assigns.group.id, actor: socket.assigns.current_user)
@@ -423,6 +379,9 @@ defmodule HuddlzWeb.GroupLive.Locations do
     locations = load_group_locations(socket.assigns.group.id, socket.assigns.current_user)
     assign(socket, :locations, locations)
   end
+
+  defp close_delete(socket, kind, message),
+    do: socket |> clear_delete_location() |> put_flash(kind, message)
 
   defp clear_delete_location(socket) do
     socket

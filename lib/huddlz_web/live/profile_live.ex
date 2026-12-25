@@ -369,46 +369,25 @@ defmodule HuddlzWeb.ProfileLive do
           </div>
         </.form>
 
-        <.modal
+        <.confirm_dialog
           :if={@remove_avatar_dialog_open}
           id="remove-avatar-dialog"
-          show
-          on_cancel={JS.push("cancel_remove_avatar")}
+          icon="hero-user-circle"
+          eyebrow="Profile picture"
+          title="Remove your profile picture?"
+          on_cancel="cancel_remove_avatar"
+          cancel_id="cancel-remove-avatar"
+          cancel_label="Keep picture"
+          confirm_id="confirm-remove-avatar"
+          confirm_label="Remove picture"
+          phx-click="remove_avatar"
+          phx-disable-with="Removing…"
         >
-          <div class="delete-confirm">
-            <div class="delete-confirm-icon" aria-hidden="true">
-              <.icon name="hero-user-circle" class="h-6 w-6" />
-            </div>
-
-            <div class="delete-confirm-copy">
-              <span class="eyebrow eyebrow-magenta">Profile picture</span>
-              <h2 id="remove-avatar-dialog-title">Remove your profile picture?</h2>
-              <p>
-                Your current picture will be removed. Your
-                <strong>initials will appear instead</strong> everywhere your profile is shown.
-              </p>
-            </div>
-          </div>
-
-          <div class="delete-confirm-actions">
-            <.button
-              variant={:muted}
-              id="cancel-remove-avatar"
-              phx-click="cancel_remove_avatar"
-            >
-              Keep picture
-            </.button>
-            <.button
-              variant={:destructive}
-              class="delete-confirm-submit"
-              id="confirm-remove-avatar"
-              phx-click="remove_avatar"
-              phx-disable-with="Removing…"
-            >
-              Remove picture
-            </.button>
-          </div>
-        </.modal>
+          <p>
+            Your current picture will be removed. Your <strong>initials will appear instead</strong>
+            everywhere your profile is shown.
+          </p>
+        </.confirm_dialog>
       </div>
     </Layouts.app>
     """
