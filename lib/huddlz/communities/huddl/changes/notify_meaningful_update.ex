@@ -15,6 +15,8 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate do
   use Ash.Resource.Change
 
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
+  alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
 
   @attendee_affecting_attrs [
     :title,
@@ -49,18 +51,9 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate do
   @doc false
   @spec payload(struct(), struct(), [atom()]) :: map()
   def payload(huddl, group, changed_fields) do
-    %{
-      "huddl_id" => huddl.id,
-      "huddl_title" => to_string(huddl.title),
-      "starts_at_iso" => DateTime.to_iso8601(huddl.starts_at),
-      "ends_at_iso" => DateTime.to_iso8601(huddl.ends_at),
-      "time_zone" => huddl.time_zone,
-      "description" => huddl.description,
-      "physical_location" => huddl.physical_location,
-      "group_name" => to_string(group.name),
-      "group_slug" => to_string(group.slug),
-      "changed_fields" => Enum.map(changed_fields, &to_string/1)
-    }
+    %{huddl | group: group}
+    |> Payload.huddl([:starts_at, :ends_at, :time_zone, :description, :physical_location])
+    |> Map.put("changed_fields", Enum.map(changed_fields, &to_string/1))
     |> use_accessible_target(huddl)
   end
 
@@ -78,7 +71,7 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate do
       recipients =
         RecipientHelpers.rsvp_user_ids(huddl.id, exclude: RecipientHelpers.actor_id(cs))
 
-      RecipientHelpers.deliver_each(
+      Notifications.deliver_many(
         recipients,
         :huddl_updated,
         payload(loaded, loaded.group, fields)

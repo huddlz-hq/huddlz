@@ -11,30 +11,22 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyRsvpConfirmation do
 
   use Ash.Resource.Change
 
+  alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
 
   @impl true
   def change(changeset, _opts, _context) do
-    Ash.Changeset.after_action(changeset, &notify/2)
-  end
-
-  defp notify(cs, huddl) do
-    with true <- cs.context[:rsvp_created] == true,
-         %{id: _} = actor <- cs.context[:private][:actor] do
-      huddl = Ash.load!(huddl, [:group], authorize?: false)
-
-      Notifications.deliver(actor, :rsvp_confirmation, %{
-        "huddl_id" => huddl.id,
-        "huddl_title" => to_string(huddl.title),
-        "group_name" => to_string(huddl.group.name),
-        "group_slug" => to_string(huddl.group.slug),
-        "starts_at_iso" => DateTime.to_iso8601(huddl.starts_at),
-        "time_zone" => huddl.time_zone
-      })
-
-      {:ok, huddl}
-    else
-      _ -> {:ok, huddl}
-    end
+    Ash.Changeset.after_action(changeset, fn cs, huddl ->
+      with true <- cs.context[:rsvp_created] == true,
+           %{id: _} = actor <- RecipientHelpers.actor(cs) do
+        huddl = Ash.load!(huddl, [:group], authorize?: false)
+        payload = Payload.huddl(huddl, [:starts_at, :time_zone])
+        Notifications.deliver(actor, :rsvp_confirmation, payload)
+        {:ok, huddl}
+      else
+        _ -> {:ok, huddl}
+      end
+    end)
   end
 end

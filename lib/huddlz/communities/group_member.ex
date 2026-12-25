@@ -113,7 +113,7 @@ defmodule Huddlz.Communities.GroupMember do
       change manage_relationship(:group_id, :group, type: :append)
       change manage_relationship(:user_id, :user, type: :append)
       change set_attribute(:role, arg(:role))
-      change Huddlz.Communities.GroupMember.Changes.NotifyAdded
+      change {Huddlz.Communities.GroupMember.Changes.Notify, trigger: :group_member_added}
     end
 
     create :add_owner do
@@ -137,7 +137,6 @@ defmodule Huddlz.Communities.GroupMember do
       change manage_relationship(:group_id, :group, type: :append)
       change manage_relationship(:user_id, :user, type: :append)
       change set_attribute(:role, :owner)
-      change Huddlz.Communities.GroupMember.Changes.NotifyAdded
     end
 
     create :accept_invitation do
@@ -189,7 +188,7 @@ defmodule Huddlz.Communities.GroupMember do
         message "the group owner cannot be removed; transfer ownership first"
       end
 
-      change Huddlz.Communities.GroupMember.Changes.NotifyRemoved
+      change {Huddlz.Communities.GroupMember.Changes.Notify, trigger: :group_member_removed}
       change Huddlz.Communities.GroupMember.Changes.CloseDropInReminder
       change Huddlz.Communities.GroupMember.Changes.ReleaseMembersOnlySpots
     end
@@ -224,7 +223,7 @@ defmodule Huddlz.Communities.GroupMember do
         message "must be :member or :organizer (use transfer_ownership to change the owner)"
       end
 
-      change Huddlz.Communities.GroupMember.Changes.NotifyRoleChanged
+      change {Huddlz.Communities.GroupMember.Changes.Notify, trigger: :group_role_changed}
     end
 
     update :set_role do
@@ -255,7 +254,7 @@ defmodule Huddlz.Communities.GroupMember do
       change relate_actor(:user)
       change set_attribute(:role, :member)
       change set_attribute(:join_source, arg(:source))
-      change Huddlz.Communities.GroupMember.Changes.NotifyJoined
+      change {Huddlz.Communities.GroupMember.Changes.Notify, trigger: :group_member_joined}
     end
 
     destroy :leave_group do

@@ -27,6 +27,7 @@ defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
   alias Huddlz.Communities
   alias Huddlz.Notifications
   alias Huddlz.Notifications.HuddlAccess
+  alias Huddlz.Notifications.Payload
 
   @impl true
   def change(changeset, _opts, _context) do
@@ -98,15 +99,5 @@ defmodule Huddlz.Communities.Huddl.Changes.SuggestJoining do
   defp keep_or_release({:skipped, _reason}, _reminder), do: {:ok, :skipped}
   defp keep_or_release(result, _reminder), do: result
 
-  defp payload(huddl) do
-    %{
-      "huddl_id" => huddl.id,
-      "huddl_title" => to_string(huddl.title),
-      "group_id" => huddl.group_id,
-      "group_name" => to_string(huddl.group.name),
-      "group_slug" => to_string(huddl.group.slug),
-      "starts_at_iso" => DateTime.to_iso8601(huddl.starts_at),
-      "time_zone" => huddl.time_zone
-    }
-  end
+  defp payload(huddl), do: Payload.huddl(huddl, [:group_id, :starts_at, :time_zone])
 end

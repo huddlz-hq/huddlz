@@ -21,6 +21,8 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyNewInGroup do
 
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
+  alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
 
   @impl true
   def change(changeset, _opts, _context) do
@@ -54,21 +56,9 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyNewInGroup do
       |> Enum.uniq()
       |> Enum.reject(&(&1 == actor_id))
 
-    payload = %{
-      "huddl_id" => huddl.id,
-      "huddl_title" => to_string(huddl.title),
-      "starts_at_iso" => DateTime.to_iso8601(huddl.starts_at),
-      "ends_at_iso" => huddl.ends_at && DateTime.to_iso8601(huddl.ends_at),
-      "time_zone" => huddl.time_zone,
-      "event_type" => to_string(huddl.event_type),
-      "physical_location" => huddl.physical_location,
-      "group_name" => to_string(huddl.group.name),
-      "group_slug" => to_string(huddl.group.slug)
-    }
+    payload =
+      Payload.huddl(huddl, [:starts_at, :ends_at, :time_zone, :event_type, :physical_location])
 
-    case RecipientHelpers.deliver_each(user_ids, :huddl_new, payload) do
-      :ok -> {:ok, huddl}
-      {:error, reason} -> {:error, reason}
-    end
+    with :ok <- Notifications.deliver_many(user_ids, :huddl_new, payload), do: {:ok, huddl}
   end
 end

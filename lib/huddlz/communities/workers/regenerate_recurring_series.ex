@@ -11,6 +11,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlTemplate
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
   alias Huddlz.Repo
   import Ecto.Query, only: [from: 2]
   require Ash.Query
@@ -100,7 +101,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
       Notifications.deliver(
         failure_recipient(huddl),
         :recurring_huddl_generation_failed,
-        failure_payload(huddl)
+        Map.put(Payload.huddl(huddl), "series_id", huddl.huddl_template_id)
       )
     end
   end
@@ -127,15 +128,5 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
     else
       group.owner
     end
-  end
-
-  defp failure_payload(huddl) do
-    %{
-      "huddl_id" => huddl.id,
-      "series_id" => huddl.huddl_template_id,
-      "huddl_title" => huddl.title,
-      "group_name" => huddl.group.name,
-      "group_slug" => huddl.group.slug
-    }
   end
 end

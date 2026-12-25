@@ -8,6 +8,7 @@ defmodule Huddlz.Communities.WaitlistPromotion do
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
 
   @doc "Fill at most one seat using the capacity read under the huddl lock after release."
   @spec fill_released_seat(Huddl.t(), keyword()) :: [Ecto.UUID.t()]
@@ -55,14 +56,7 @@ defmodule Huddlz.Communities.WaitlistPromotion do
   defp deliver(_huddl, []), do: :ok
 
   defp deliver(huddl, user_ids) do
-    payload = %{
-      "huddl_id" => huddl.id,
-      "huddl_title" => to_string(huddl.title),
-      "group_name" => to_string(huddl.group.name),
-      "group_slug" => to_string(huddl.group.slug),
-      "starts_at_iso" => DateTime.to_iso8601(huddl.starts_at),
-      "time_zone" => huddl.time_zone
-    }
+    payload = Payload.huddl(huddl, [:starts_at, :time_zone])
 
     Enum.each(user_ids, fn user_id ->
       with {:ok, user} <- Ash.get(User, user_id, authorize?: false) do
