@@ -80,6 +80,17 @@ if config_env() != :test do
     ]
 end
 
+# Push notifications to the iOS app, through a signing key from the Apple
+# Developer account. Until all three are set the server sends no pushes, and
+# everything else carries on. Tests set their own in config/test.exs.
+if config_env() != :test do
+  config :huddlz, :apns,
+    key_id: optional("APNS_KEY_ID"),
+    team_id: optional("APNS_TEAM_ID"),
+    private_key: optional("APNS_PRIVATE_KEY"),
+    topic: optional("APNS_TOPIC", "com.huddlz.Huddlz")
+end
+
 # =============================================================================
 # Mailer Configuration
 # =============================================================================

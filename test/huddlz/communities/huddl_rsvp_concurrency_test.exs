@@ -1284,7 +1284,11 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       Repo.delete_all(from version in resource, where: version.actor_id in ^ids)
     end
 
-    Repo.query!("DELETE FROM oban_jobs WHERE args->>'user_id' = ANY($1)", [ids])
+    Repo.query!(
+      "DELETE FROM oban_jobs WHERE args->>'user_id' = ANY($1) OR args->'user_ids' ?| $1",
+      [ids]
+    )
+
     uuids = Enum.map(ids, &Ecto.UUID.dump!/1)
     Repo.query!("DELETE FROM groups WHERE owner_id = ANY($1::uuid[])", [uuids])
     Repo.query!("DELETE FROM profile_pictures WHERE user_id = ANY($1::uuid[])", [uuids])

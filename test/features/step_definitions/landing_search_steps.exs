@@ -12,6 +12,30 @@ defmodule LandingSearchSteps do
   import Phoenix.LiveViewTest
   import ExUnit.Assertions
 
+  step "I say I'm into {string}", %{args: [words]} = context do
+    on_page(context, &fill_in(&1, "What are you into?", with: words))
+  end
+
+  step "I search the landing page for {string}", %{args: [words]} = context do
+    on_page(context, &(&1 |> fill_in("What are you into?", with: words) |> submit()))
+  end
+
+  step "I pick Austin as my place", context do
+    stub_places_autocomplete(%{"aus" => [:austin]})
+    stub_place_details(:defaults)
+
+    on_page(context, fn %{view: view} = session ->
+      view
+      |> element("#location-autocomplete-input")
+      |> render_change(%{"location-autocomplete_search" => "aus"})
+
+      render_async(view)
+      view |> element("[role='option']", "Austin") |> render_click()
+      render_async(view)
+      session
+    end)
+  end
+
   step "I pick {string} from the location suggestions while its details are still loading",
        %{args: [text]} = context do
     scenario = self()
@@ -35,7 +59,7 @@ defmodule LandingSearchSteps do
   step "the search waits for the place", context do
     session = context[:session] || context[:conn]
     assert_path(session, "/")
-    assert_has(session, "button", text: "Find a huddl")
+    assert_has(session, "button", text: "Find huddlz")
     context
   end
 
@@ -85,6 +109,11 @@ defmodule LandingSearchSteps do
     {path, _flash} = assert_redirect(session.view, 1_000)
     session = visit(session, path)
     assert_has(session, "[data-testid='location-display'][value='#{place}']")
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  defp on_page(context, act) do
+    session = act.(context[:session] || context[:conn])
     Map.merge(context, %{session: session, conn: session})
   end
 end

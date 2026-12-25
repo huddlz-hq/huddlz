@@ -79,6 +79,11 @@ defmodule HuddlzWeb.Components.ListingCards do
 
   defp format_distance(miles) when miles < 1, do: "< 1 mi"
 
+  defp format_distance(miles) when miles >= 100 do
+    thousands = String.replace("#{round(miles)}", ~r/(?=\d{3}$)(?<=\d)/, ",")
+    "#{thousands} mi"
+  end
+
   defp format_distance(miles) do
     rounded = Float.round(miles * 1.0, 1)
     if rounded == trunc(rounded), do: "#{trunc(rounded)} mi", else: "#{rounded} mi"

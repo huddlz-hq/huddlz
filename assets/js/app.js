@@ -31,6 +31,7 @@ import {mountFormFocus} from "./form_focus.mjs"
 import {mountPageRevisit} from "./page_revisit.mjs"
 import {createPopoverMenuHook} from "./popover_menu.mjs"
 import {createNativeShareHook} from "./native_share.mjs"
+import {createPlazaHook, openPlaza} from "./plaza/hook.mjs"
 
 // The appearance setting lives on <html data-theme>, outside any LiveView.
 // The header menu pushes a "theme" event after saving; "system" drops the attribute
@@ -49,6 +50,8 @@ Hooks.CoverImage = createCoverImageHook()
 Hooks.CoverCrop = createCoverCropHook()
 Hooks.PopoverMenu = createPopoverMenuHook()
 Hooks.NativeShare = createNativeShareHook()
+Hooks.Plaza = createPlazaHook()
+openPlaza()
 
 Hooks.LocationAutocomplete = {
   mounted() {

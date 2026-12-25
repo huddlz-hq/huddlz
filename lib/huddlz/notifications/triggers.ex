@@ -12,6 +12,8 @@ defmodule Huddlz.Notifications.Triggers do
     * `:default` — the boolean preference value used when the user has not
       explicitly opted in or out.
     * `:label` — human-readable label used by the settings page UI.
+    * `:push` — how the trigger behaves on a phone, when it differs from what
+      its category implies. See `push/1`.
 
   See `docs/notifications.md` for the full spec and rationale.
   """
@@ -24,19 +26,23 @@ defmodule Huddlz.Notifications.Triggers do
       category: :transactional,
       sender: Senders.PasswordChanged,
       default: true,
-      label: "Password changed"
+      label: "Password changed",
+      # A new password signs every phone out, so none is left to tell.
+      push: :never
     },
     email_changed: %{
       category: :transactional,
       sender: Senders.EmailChanged,
       default: true,
-      label: "Email address changed"
+      label: "Email address changed",
+      push: :never
     },
     account_suspended: %{
       category: :transactional,
       sender: Senders.AccountSuspended,
       default: true,
-      label: "Your account was suspended"
+      label: "Your account was suspended",
+      push: :never
     },
     account_role_changed: %{
       category: :activity,
@@ -68,7 +74,9 @@ defmodule Huddlz.Notifications.Triggers do
       category: :activity,
       sender: Senders.GroupJoinSuggestion,
       default: true,
-      label: "Suggestion to join a group I've dropped in on"
+      label: "Suggestion to join a group I've dropped in on",
+      # Apple asks for an explicit opt-in before a push that promotes something.
+      push: :off
     },
     group_member_removed: %{
       category: :transactional,
@@ -164,7 +172,9 @@ defmodule Huddlz.Notifications.Triggers do
       category: :activity,
       sender: Senders.RsvpConfirmation,
       default: true,
-      label: "Confirmation when I RSVP to a huddl"
+      label: "Confirmation when I RSVP to a huddl",
+      # The phone the RSVP was made on already said so.
+      push: :off
     },
     waitlist_promoted: %{
       category: :transactional,
@@ -200,6 +210,31 @@ defmodule Huddlz.Notifications.Triggers do
   @spec fetch!(atom()) :: map()
   def fetch!(trigger), do: Map.fetch!(@triggers, trigger)
 
+  @doc """
+  How a trigger behaves on a phone with notifications on:
+
+    * `:always` — sent, with no switch of its own
+    * `:on` or `:off` — the person can switch it, and this is where it starts
+    * `:never` — email only
+
+  Follows the category unless the entry says otherwise. Digests have no
+  senders yet, so they have nothing to push either.
+  """
+  @spec push(atom()) :: :always | :on | :off | :never
+  def push(trigger) do
+    case fetch!(trigger) do
+      %{push: push} -> push
+      %{category: :transactional} -> :always
+      %{category: :activity} -> :on
+      %{category: :digest} -> :never
+    end
+  end
+
+  @doc "Trigger entries whose `push/1` is one of `modes`, keyed by atom."
+  @spec by_push([atom()]) :: %{atom() => map()}
+  def by_push(modes),
+    do: Map.filter(@triggers, fn {trigger, _entry} -> push(trigger) in modes end)
+
   @doc "All trigger entries in a given category."
   @spec by_category(:transactional | :activity | :digest) :: %{atom() => map()}
   def by_category(category) do
@@ -209,7 +244,8 @@ defmodule Huddlz.Notifications.Triggers do
   end
 
   @doc """
-  The string key used in `User.notification_preferences` for this trigger.
+  The string key used in `User.notification_preferences` and
+  `User.push_preferences` for this trigger.
 
   JSONB keys come back from postgres as strings, so we store and look up with
   the string form.
