@@ -1702,16 +1702,20 @@ defmodule HuddlzWeb.OrganizeLive do
     socket = close_member_action(socket)
 
     case result do
-      {:error, _error} ->
-        {:noreply,
-         put_flash(socket, :error, "The membership could not be updated. Please try again.")}
-
-      _done ->
-        {:noreply,
-         socket
-         |> put_flash(:info, member_action_copy(action, group).done)
-         |> refresh_after_membership_change()}
+      :ok -> {:noreply, member_action_done(socket, action, group)}
+      {:ok, _updated} -> {:noreply, member_action_done(socket, action, group)}
+      {:error, _error} -> {:noreply, member_action_failed(socket)}
     end
+  end
+
+  defp member_action_done(socket, action, group) do
+    socket
+    |> put_flash(:info, member_action_copy(action, group).done)
+    |> refresh_after_membership_change()
+  end
+
+  defp member_action_failed(socket) do
+    put_flash(socket, :error, "The membership could not be updated. Please try again.")
   end
 
   defp close_member_action(socket) do
