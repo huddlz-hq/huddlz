@@ -2,6 +2,7 @@ defmodule HuddlzWeb.Api.Json.PushNotificationsTest do
   use HuddlzWeb.ApiCase, async: true
 
   alias Huddlz.Accounts
+  alias Huddlz.Notifications
   alias Huddlz.Notifications.PushDevice
 
   @token String.duplicate("0f", 32)
@@ -158,6 +159,35 @@ defmodule HuddlzWeb.Api.Json.PushNotificationsTest do
       Accounts.delete_account!(leaving, "Password123!", actor: leaving)
       assert devices() == []
       assert Ash.get!(Accounts.User, leaving.id, authorize?: false).push_preferences == %{}
+    end
+
+    test "a phone already registering when the session ends is turned away" do
+      changing = generate(user_with_password())
+
+      changing
+      |> Ash.Changeset.for_update(
+        :change_password,
+        %{
+          current_password: "Password123!",
+          password: "NewPassword456!",
+          password_confirmation: "NewPassword456!"
+        },
+        actor: changing
+      )
+      |> Ash.update!()
+
+      suspended = generate(user())
+      Accounts.suspend_user!(suspended, "Spam", actor: generate(user(role: :admin)))
+
+      # Each is still the person the request was signed in as when it arrived.
+      for person <- [changing, suspended] do
+        assert {:error, _} =
+                 Notifications.register_push_device(%{platform: :ios, token: @token},
+                   actor: person
+                 )
+      end
+
+      assert devices() == []
     end
 
     test "any other change to the account keeps them", %{conn: conn} do

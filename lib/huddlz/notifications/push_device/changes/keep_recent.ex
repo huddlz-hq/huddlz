@@ -1,7 +1,8 @@
 defmodule Huddlz.Notifications.PushDevice.Changes.KeepRecent do
   @moduledoc """
   Keeps a person's ten most recently registered phones and drops the rest, so
-  no account can make every notification fan out without limit.
+  no account can make every notification fan out without limit. `HoldAccount`
+  keeps two of their phones from registering at once and each missing the other.
   """
 
   use Ash.Resource.Change

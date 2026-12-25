@@ -57,7 +57,7 @@ defmodule Huddlz.Notifications.PushDevice do
 
       accept [:platform, :token, :environment]
 
-      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
+      change Huddlz.Notifications.PushDevice.Changes.HoldAccount
       change relate_actor(:user, allow_nil?: true)
       change set_attribute(:registered_at, &DateTime.utc_now/0)
       change Huddlz.Notifications.PushDevice.Changes.KeepRecent
@@ -110,7 +110,7 @@ defmodule Huddlz.Notifications.PushDevice do
     end
 
     attribute :environment, :atom do
-      description "Apple's sandbox for apps run from Xcode; production for TestFlight and the App Store"
+      description "Apple's sandbox for Debug builds; production for Release builds, as on TestFlight and the App Store"
       allow_nil? false
       public? true
       default :production
