@@ -5356,18 +5356,6 @@ html[data-plaza="leaving"] :is(.page-head, .scope-tabs, .discover-meta) {
   animation: plaza-in 400ms ease 500ms both;
 }
 
-.plaza-flyer {
-  position: fixed;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  background: #ffffff;
-  color: #1b1503;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
 @keyframes plaza-in { from { opacity: 0; } }
 @keyframes plaza-rise { from { opacity: 0; transform: translateY(24px); } }
 

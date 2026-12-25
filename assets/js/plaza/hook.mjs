@@ -163,14 +163,7 @@ export function createPlazaHook() {
       const {pathname} = new URL(address, location.href)
       if (!stage || this.still || pathname !== "/discover") return opened.then(clear)
 
-      const near = this.el.querySelector("[data-testid=location-display]")
-      bringResults({
-        stage,
-        opened,
-        done: clear,
-        search: {box: this.input, text: this.input.value.trim()},
-        place: near && {box: near, text: near.value},
-      })
+      bringResults({stage, opened, done: clear})
     },
   }
 }

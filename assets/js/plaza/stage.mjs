@@ -2,7 +2,6 @@
 // ahead to hold a place for every search result. The page tells it what to do;
 // it draws on a canvas behind the page and tells the page very little back.
 import * as THREE from "../../vendor/three.mjs"
-import {createBirds} from "./birds.mjs"
 import {createCrowd} from "./crowd.mjs"
 import {timeOfDay} from "./hours.mjs"
 import {kindOf, suggestions} from "./kinds.mjs"
@@ -193,7 +192,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
 
   // The nearest free person takes each place; the others stroll or leave.
   const assign = (slots, strollers) => {
-    const free = people.filter(p => !p.gathering)
+    const free = [...people]
     for (const p of free) p.slot = null
 
     const order = slots.map(slot => [random(), slot]).sort((a, b) => a[0] - b[0])
@@ -709,43 +708,6 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     word(idea.word, 3.9)
   }
 
-  // Twelve people run over to wherever the visitor points.
-  const gatherings = []
-  const disperse = gathering => {
-    for (const p of gathering.people) {
-      p.gathering = null
-      p.slot = null
-      p.role = "stroll"
-    }
-  }
-  const gather = (x, z) => {
-    const size = 12
-    const r = 44
-    const gathering = {at: time}
-    gathering.people = people
-      .filter(p => !p.gathering)
-      .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
-      .slice(0, size)
-      .sort((a, b) => Math.atan2(a.z - z, a.x - x) - Math.atan2(b.z - z, b.x - x))
-    gathering.people.forEach((p, i) => {
-      const a = -Math.PI + ((i + 0.5) / size) * TAU
-      p.gathering = gathering
-      p.wait = 0
-      p.role = "cast"
-      p.slot = (t, q) => {
-        const cheer = t - gathering.at < 3
-        q.x = x + Math.cos(a) * r
-        q.z = z + Math.sin(a) * r
-        q.a = a + Math.PI
-        q.s = cheer ? 1.2 + Math.sin(t * 12 + i) * 0.3 : 0
-        q.up = cheer ? Math.abs(Math.sin(t * 8 + i)) * 6 : 0
-        q.f = Math.max(0, Math.sin(t + i * 2) - 0.6)
-      }
-    })
-    gatherings.push(gathering)
-    if (gatherings.length > 6) disperse(gatherings.shift())
-  }
-
   // ---------- movement ----------
   let columns = 1
   let rows = 1
@@ -954,7 +916,6 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     for (let i = tasks.length - 1; i >= 0; i--)
       if (tasks[i].at <= time) tasks.splice(i, 1)[0].run()
     joy += (cheering - joy) * (1 - Math.exp(-dt * 6))
-    while (gatherings.length && time - gatherings[0].at > 11) disperse(gatherings.shift())
 
     surveyFront()
     fillGrid()
@@ -1064,32 +1025,12 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
 
   // ---------- drawing ----------
   const sky = createSky({scene, renderer: gl, crowdGlow: crowd.glow, small, start, onHour})
-  const birds = createBirds({scene, count: small ? 12 : 26})
-  const perch = () =>
-    mode === "word"
-      ? {
-          x: (random() < 0.5 ? -1 : 1) * groundW * 0.3,
-          z: groundH / 2 - ((H - (ui.say.offsetTop - 60)) / scale) * 0.7,
-        }
-      : {x: (random() - 0.5) * groundW * 0.7, z: -groundH * (0.3 + random() * 0.25)}
-  const flap = dt =>
-    birds.update(dt, {
-      time,
-      crowd: people,
-      you,
-      width: groundW,
-      leaving,
-      hidden: still && mode === "close",
-      perch,
-    })
-
   const frame = dt => {
     sky.raise(!leaving, dt)
     move(dt)
     film(dt)
     sky.update(dt, time, hour || start, clusters)
     props()
-    flap(dt)
     gl.render(scene, eye)
     placeSigns()
   }
@@ -1106,7 +1047,6 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     for (const c of going) c.gone = 1
     for (let i = 0; i < 80; i++) move(0.03)
     props()
-    flap(0.0001)
     film(0.001)
     gl.render(scene, eye)
     placeSigns()
@@ -1276,17 +1216,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
       const cluster = clusters.find(
         c => c.sign && Math.hypot((x - c.x) / (c.r + 10), (z - c.z) / (c.rz + 10)) < 1,
       )
-      if (cluster) return visit(cluster)
-      if (still) return
-      gather(x, z)
-      if (!you.on) {
-        you.on = 1
-        you.x = x + 90
-        you.z = z + 90
-      }
-      you.tx = x
-      you.tz = z
-      until = Math.max(until, time + 4)
+      if (cluster) visit(cluster)
     },
     {signal},
   )
@@ -1440,7 +1370,6 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
       you.on = 0
       you.goal = null
       ui.you.hidden = true
-      birds.leave(groundW)
       later(0.3, () => sky.fadeTo(paper))
     },
 
