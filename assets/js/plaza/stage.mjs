@@ -1260,11 +1260,17 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
       if (typed && !anyFound) nobody()
       return drawStill()
     }
-    const middle = {x: -groundW * 0.09, z: area.z + area.h / 2}
+    // Someone in the front row, so nobody stands between the camera and the question.
+    const middle = {x: -groundW * 0.09, z: block.z1}
     const distance = p => Math.hypot(p.x - middle.x, p.z - middle.z)
     const host = people.filter(p => p.slot).reduce((a, b) => (distance(b) < distance(a) ? b : a))
+    for (const p of people)
+      if (!p.slot && p.z > host.z && Math.abs(p.x - host.x) < 220)
+        p.x += Math.sign(p.x - host.x || 1) * 220
     const rise = aim
-    aim = {x: host.x, z: host.z + 20, y: 26, dist: 270, tilt: 1.12, yaw: -0.35, lift: 0.04}
+    // The higher the question starts, the higher everyone stands.
+    const lift = Math.max(0.04, 0.65 - ui.ask.getBoundingClientRect().top / H)
+    aim = {x: host.x, z: host.z + 20, y: 26, dist: 270, tilt: 1.12, yaw: -0.35, lift}
     jumpToAim()
     ease = 0.5
     later(0.65, () => {
