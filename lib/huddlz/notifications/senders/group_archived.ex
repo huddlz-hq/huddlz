@@ -11,20 +11,23 @@ defmodule Huddlz.Notifications.Senders.GroupArchived do
 
   use HuddlzWeb, :verified_routes
 
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Footer
   alias Huddlz.Notifications.Layout
 
   @impl true
   def build(user, %{"archived_at" => _, "group_slug" => slug} = payload) do
-    Layout.email(%{
-      to: user.email,
-      subject: "#{group_name(payload)} has been archived",
+    group = text(payload, "group_name", "a group")
+
+    email(user, :group_archived, %{
+      subject: "#{group} has been archived",
       kicker: "Archived",
-      title: Layout.sentence_case("#{group_name(payload)} has been archived"),
+      title: Layout.sentence_case("#{group} has been archived"),
       paragraphs: [
         [
           "Hi #{user.display_name}, the group ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           " has been archived on huddlz."
         ],
         "New activity is closed. Your membership and the group's history are preserved, and the owner can restore the group later."
@@ -36,15 +39,16 @@ defmodule Huddlz.Notifications.Senders.GroupArchived do
   end
 
   def build(user, payload) do
-    Layout.email(%{
-      to: user.email,
-      subject: "#{group_name(payload)} has been deleted",
+    group = text(payload, "group_name", "a group")
+
+    email(user, :group_archived, %{
+      subject: "#{group} has been deleted",
       kicker: "Deleted",
-      title: Layout.sentence_case("#{group_name(payload)} has been deleted"),
+      title: Layout.sentence_case("#{group} has been deleted"),
       paragraphs: [
         [
           "Hi #{user.display_name}, the group ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           " has been deleted on huddlz. You no longer have access to its huddlz or member-only content."
         ]
       ],
@@ -53,7 +57,4 @@ defmodule Huddlz.Notifications.Senders.GroupArchived do
         Footer.account("You're receiving this email because you were a member of this group.")
     })
   end
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "a group"
 end

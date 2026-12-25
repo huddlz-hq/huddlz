@@ -16,9 +16,8 @@ defmodule Huddlz.Notifications.Senders.HuddlSeriesUpdated do
 
   @behaviour Huddlz.Notifications.Sender
 
-  import Swoosh.Email, only: [attachment: 2]
+  import Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
   alias Huddlz.Notifications.ICS
   alias Huddlz.Notifications.Layout
   alias Huddlz.Notifications.Senders.ChangedFields
@@ -26,28 +25,29 @@ defmodule Huddlz.Notifications.Senders.HuddlSeriesUpdated do
 
   @impl true
   def build(user, payload) do
-    Layout.email(%{
-      to: user.email,
-      subject: "Recurring series updated: #{huddl_title(payload)}",
-      kicker: "Series updated · #{group_name(payload)}",
-      title: "The #{huddl_title(payload)} series has been updated",
+    huddl = text(payload, "huddl_title", "the next instance")
+    group = text(payload, "group_name", "a group")
+
+    email(user, :huddl_series_updated, %{
+      subject: "Recurring series updated: #{huddl}",
+      kicker: "Series updated · #{group}",
+      title: "The #{huddl} series has been updated",
       paragraphs: [
         [
           "Hi #{user.display_name}, the recurring huddl series in ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           " has been updated."
         ],
         ["What changed: ", {:strong, ChangedFields.summary(payload)}, "."],
         [
           "Your next upcoming instance, ",
-          {:strong, huddl_title(payload)},
+          {:strong, huddl},
           ", is now scheduled as below."
         ]
       ],
       facts: Layout.huddl_facts(payload),
       action: {"See the next huddl", Urls.huddl_url(payload)},
-      aside: calendar_aside(payload),
-      footer: Footer.activity(user, :huddl_series_updated)
+      aside: calendar_aside(payload)
     })
     |> attach_calendars(payload)
   end
@@ -66,19 +66,7 @@ defmodule Huddlz.Notifications.Senders.HuddlSeriesUpdated do
     Enum.reduce(Map.get(payload, "calendar_huddlz", []), email, fn huddl, email ->
       {_filename, content} = ICS.updated_huddl(huddl)
 
-      attachment(
-        email,
-        Swoosh.Attachment.new({:data, content},
-          filename: "huddl-#{huddl["huddl_id"]}.ics",
-          content_type: "text/calendar"
-        )
-      )
+      attach_calendar(email, {"huddl-#{huddl["huddl_id"]}.ics", content})
     end)
   end
-
-  defp huddl_title(%{"huddl_title" => title}) when is_binary(title), do: title
-  defp huddl_title(_), do: "the next instance"
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "a group"
 end

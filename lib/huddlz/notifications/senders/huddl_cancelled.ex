@@ -15,24 +15,28 @@ defmodule Huddlz.Notifications.Senders.HuddlCancelled do
 
   @behaviour Huddlz.Notifications.Sender
 
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Footer
   alias Huddlz.Notifications.Layout
   alias Huddlz.Notifications.Senders.Urls
 
   @impl true
   def build(user, payload) do
-    Layout.email(%{
-      to: user.email,
-      subject: "Cancelled: #{huddl_title(payload)}",
+    huddl = text(payload, "huddl_title", "a huddl")
+    group = text(payload, "group_name", "a group")
+
+    email(user, :huddl_cancelled, %{
+      subject: "Cancelled: #{huddl}",
       kicker: "Cancelled",
-      title: Layout.sentence_case("#{huddl_title(payload)} has been cancelled"),
+      title: Layout.sentence_case("#{huddl} has been cancelled"),
       paragraphs:
         [
           [
             "Hi #{user.display_name}, ",
-            {:strong, huddl_title(payload)},
+            {:strong, huddl},
             " with ",
-            {:strong, group_name(payload)},
+            {:strong, group},
             " has been cancelled. It was scheduled for the time below."
           ]
         ] ++
@@ -43,12 +47,6 @@ defmodule Huddlz.Notifications.Senders.HuddlCancelled do
       footer: Footer.account("You're receiving this email because you had RSVP'd to this huddl.")
     })
   end
-
-  defp huddl_title(%{"huddl_title" => title}) when is_binary(title), do: title
-  defp huddl_title(_), do: "a huddl"
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "a group"
 
   defp reason_paragraphs(%{"cancellation_reason" => reason})
        when is_binary(reason) and reason != "" do

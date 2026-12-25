@@ -9,8 +9,8 @@ defmodule Huddlz.Notifications.Senders.GroupInvitation do
 
   @behaviour Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
+  import Huddlz.Notifications.Sender
+
   alias HuddlzWeb.Endpoint
 
   @impl true
@@ -19,8 +19,7 @@ defmodule Huddlz.Notifications.Senders.GroupInvitation do
     inviter_name = Map.get(payload, "inviter_name", "A group organizer")
     role = Map.get(payload, "role", "member")
 
-    Layout.email(%{
-      to: user.email,
+    email(user, :group_invitation, %{
       subject: "Invitation to #{group_name}",
       kicker: "Invitation",
       title: "#{inviter_name} invited you to #{group_name}",
@@ -35,12 +34,7 @@ defmodule Huddlz.Notifications.Senders.GroupInvitation do
         "Joining is always your choice."
       ],
       action: {"Review invitation", Endpoint.url() <> "/invitations/#{payload["invitation_id"]}"},
-      aside: "If you weren't expecting this invitation, you can ignore this email.",
-      footer: Footer.activity(user, :group_invitation)
+      aside: "If you weren't expecting this invitation, you can ignore this email."
     })
-  end
-
-  defp article(word) do
-    if String.starts_with?(to_string(word), ["a", "e", "i", "o", "u"]), do: "an", else: "a"
   end
 end

@@ -8,23 +8,26 @@ defmodule Huddlz.Notifications.Senders.RecurringHuddlGenerationFailed do
 
   @behaviour Huddlz.Notifications.Sender
 
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
   alias Huddlz.Notifications.Senders.Urls
 
   @impl true
   def build(user, payload) do
-    Layout.email(%{
-      to: user.email,
-      subject: "Recurring dates need attention: #{huddl_title(payload)}",
+    huddl = text(payload, "huddl_title", "your recurring huddl")
+    group = text(payload, "group_name", "your group")
+
+    email(user, :recurring_huddl_generation_failed, %{
+      subject: "Recurring dates need attention: #{huddl}",
       kicker: "Needs attention",
       title: "Some recurring dates could not be created",
       paragraphs: [
         [
           "Hi #{user.display_name}, we couldn't generate all recurring dates for ",
-          {:strong, huddl_title(payload)},
+          {:strong, huddl},
           " in ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           "."
         ],
         "The original huddl is still available. Review it, then save the series again to retry."
@@ -33,10 +36,4 @@ defmodule Huddlz.Notifications.Senders.RecurringHuddlGenerationFailed do
       footer: Footer.account("You're receiving this email because you organize this huddl.")
     })
   end
-
-  defp huddl_title(%{"huddl_title" => title}) when is_binary(title), do: title
-  defp huddl_title(_), do: "your recurring huddl"
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "your group"
 end

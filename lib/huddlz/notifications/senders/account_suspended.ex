@@ -7,19 +7,16 @@ defmodule Huddlz.Notifications.Senders.AccountSuspended do
 
   @behaviour Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
+  import Huddlz.Notifications.Sender
 
   @impl true
   def build(user, _payload) do
     {_name, support} = Huddlz.Mailer.from()
     date = Calendar.strftime(user.suspended_at || DateTime.utc_now(), "%b %-d, %Y")
 
-    Layout.email(%{
-      to: user.email,
+    email(user, :account_suspended, %{
       subject: "Your huddlz account has been suspended",
       kicker: "Your account",
-      title: "Your huddlz account has been suspended",
       paragraphs: [
         [
           "An administrator suspended the huddlz account for ",
@@ -32,8 +29,7 @@ defmodule Huddlz.Notifications.Senders.AccountSuspended do
           {:link, support, "mailto:#{support}"},
           " from this address and a person will look at it."
         ]
-      ],
-      footer: Footer.account()
+      ]
     })
   end
 end

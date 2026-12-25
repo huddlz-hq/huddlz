@@ -21,19 +21,21 @@ defmodule Huddlz.Notifications.Senders.HuddlNew do
 
   @behaviour Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Layout
   alias Huddlz.Notifications.Senders.Urls
 
   @impl true
   def build(user, payload) do
-    group = group_name(payload)
+    huddl = text(payload, "huddl_title", "a new huddl")
+    group = text(payload, "group_name", "a group")
+    group = group
 
-    Layout.email(%{
-      to: user.email,
-      subject: "New huddl in #{group}: #{huddl_title(payload)}",
+    email(user, :huddl_new, %{
+      subject: "New huddl in #{group}: #{huddl}",
       kicker: "New huddl · #{group}",
-      title: Layout.sentence_case(huddl_title(payload)),
+      title: Layout.sentence_case(huddl),
       paragraphs: [
         [
           "Hi #{user.display_name}, ",
@@ -42,14 +44,7 @@ defmodule Huddlz.Notifications.Senders.HuddlNew do
         ]
       ],
       facts: Layout.huddl_facts(payload),
-      action: {"See the huddl and RSVP", Urls.huddl_url(payload)},
-      footer: Footer.activity(user, :huddl_new)
+      action: {"See the huddl and RSVP", Urls.huddl_url(payload)}
     })
   end
-
-  defp huddl_title(%{"huddl_title" => title}) when is_binary(title), do: title
-  defp huddl_title(_), do: "a new huddl"
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "a group"
 end

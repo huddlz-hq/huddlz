@@ -14,51 +14,32 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1h do
 
   @behaviour Huddlz.Notifications.Sender
 
-  use HuddlzWeb, :verified_routes
-  import Swoosh.Email, only: [attachment: 2]
+  import Huddlz.Notifications.Sender
 
   alias Huddlz.Communities.Huddl
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.HuddlAccess
-  alias Huddlz.Notifications.ICS
-  alias Huddlz.Notifications.Layout
 
   @impl true
   def build(user, payload) do
-    huddl = fetch_huddl!(payload, user)
-    huddl_url = url(~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}")
-    {ics_filename, ics_content} = ICS.event_for(huddl)
-    {action, aside} = call_to_action(huddl, huddl_url)
+    huddl_email(user, :huddl_reminder_1h, payload, fn huddl, huddl_url ->
+      {action, aside} = call_to_action(huddl, huddl_url)
 
-    Layout.email(%{
-      to: user.email,
-      subject: "Starting soon: #{huddl.title}",
-      kicker: "Reminder · in about an hour",
-      title: "#{huddl.title} starts soon",
-      paragraphs: [
-        [
-          "Hi #{user.display_name}, ",
-          {:strong, huddl.title},
-          " with ",
-          {:strong, huddl.group.name},
-          " starts in about an hour."
-        ]
-      ],
-      facts: Layout.huddl_facts(huddl),
-      action: action,
-      aside: aside,
-      footer: Footer.activity(user, :huddl_reminder_1h)
-    })
-    |> attachment(
-      Swoosh.Attachment.new({:data, ics_content},
-        filename: ics_filename,
-        content_type: "text/calendar"
-      )
-    )
-  end
-
-  defp fetch_huddl!(%{"huddl_id" => id}, user) when is_binary(id) do
-    HuddlAccess.for_recipient!(id, user)
+      %{
+        subject: "Starting soon: #{huddl.title}",
+        kicker: "Reminder · in about an hour",
+        title: "#{huddl.title} starts soon",
+        paragraphs: [
+          [
+            "Hi #{user.display_name}, ",
+            {:strong, huddl.title},
+            " with ",
+            {:strong, huddl.group.name},
+            " starts in about an hour."
+          ]
+        ],
+        action: action,
+        aside: aside
+      }
+    end)
   end
 
   defp call_to_action(%Huddl{virtual_link: link}, huddl_url)

@@ -18,10 +18,10 @@ defmodule Huddlz.Notifications.Senders.GroupJoinSuggestion do
 
   use HuddlzWeb, :verified_routes
 
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
 
   @upcoming 3
 
@@ -31,8 +31,7 @@ defmodule Huddlz.Notifications.Senders.GroupJoinSuggestion do
     group = huddl.group
     upcoming = upcoming_huddlz(group, user)
 
-    Layout.email(%{
-      to: user.email,
+    email(user, :group_join_suggestion, %{
       subject: "Hear about #{group.name}'s next huddlz",
       kicker: to_string(group.name),
       title: "Hear about their next huddlz",
@@ -42,8 +41,7 @@ defmodule Huddlz.Notifications.Senders.GroupJoinSuggestion do
         {"See #{group.name}", url(~p"/groups/#{group.slug}?#{[from: :join_suggestion_email]}")},
       aside:
         "This is the only time we'll suggest it for #{group.name}. " <>
-          "Joining is one click on the group page, and leaving is just as easy.",
-      footer: Footer.activity(user, :group_join_suggestion)
+          "Joining is one click on the group page, and leaving is just as easy."
     })
   end
 

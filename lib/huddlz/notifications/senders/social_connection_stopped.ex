@@ -12,19 +12,18 @@ defmodule Huddlz.Notifications.Senders.SocialConnectionStopped do
 
   use HuddlzWeb, :verified_routes
 
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
 
   @impl true
   def build(user, payload) do
     channel = payload["channel_name"] || "a connected channel"
     platform = payload["platform"] || "The platform"
 
-    Layout.email(%{
-      to: user.email,
+    email(user, :social_connection_stopped, %{
       subject: "Posts to #{channel} have stopped",
       kicker: "Needs reconnecting",
-      title: "Posts to #{channel} have stopped",
       paragraphs: [
         [
           "Hi #{user.display_name}, huddlz could not post ",

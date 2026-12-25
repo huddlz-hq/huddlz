@@ -9,24 +9,24 @@ defmodule Huddlz.Notifications.Senders.GroupRoleChanged do
 
   @behaviour Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Senders.Urls
 
   @impl true
   def build(user, payload) do
-    previous = role_label(role_value(payload, "previous_role"))
-    new_role = role_label(role_value(payload, "new_role"))
+    group = text(payload, "group_name", "the group")
+    previous = to_string(payload["previous_role"] || "member")
+    new_role = to_string(payload["new_role"] || "member")
 
-    Layout.email(%{
-      to: user.email,
-      subject: "Your role in #{group_name(payload)} changed",
+    email(user, :group_role_changed, %{
+      subject: "Your role in #{group} changed",
       kicker: "Your role",
-      title: "You're now #{article(new_role)} #{new_role} of #{group_name(payload)}",
+      title: "You're now #{article(new_role)} #{new_role} of #{group}",
       paragraphs: [
         [
           "Hi #{user.display_name}, your role in ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           " changed from ",
           {:strong, previous},
           " to ",
@@ -34,26 +34,7 @@ defmodule Huddlz.Notifications.Senders.GroupRoleChanged do
           "."
         ]
       ],
-      action: {"Open the group", Urls.group_url(payload)},
-      footer: Footer.activity(user, :group_role_changed)
+      action: {"Open the group", Urls.group_url(payload)}
     })
-  end
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "the group"
-
-  defp role_value(payload, key) do
-    case Map.get(payload, key) do
-      value when is_binary(value) -> value
-      value when is_atom(value) and not is_nil(value) -> Atom.to_string(value)
-      _ -> ""
-    end
-  end
-
-  defp role_label(""), do: "member"
-  defp role_label(role), do: role
-
-  defp article(word) do
-    if String.starts_with?(word, ["a", "e", "i", "o", "u"]), do: "an", else: "a"
   end
 end

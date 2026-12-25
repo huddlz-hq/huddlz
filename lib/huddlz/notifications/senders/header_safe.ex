@@ -8,8 +8,8 @@ defmodule Huddlz.Notifications.Senders.HeaderSafe do
   this defensively, but explicit sanitization at the boundary is
   cheaper than auditing every transport.
 
-  Plain-text and HTML bodies do not need this treatment; HTML bodies
-  use `HtmlEscape`.
+  Plain-text and HTML bodies do not need this treatment; `Layout` escapes
+  HTML bodies.
   """
 
   @doc """
