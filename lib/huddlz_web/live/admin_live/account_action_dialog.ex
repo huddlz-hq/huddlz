@@ -52,9 +52,7 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
   defp action("make_admin", user, _actor), do: %{type: :make_admin, user: user, form: nil}
   defp action("remove_admin", user, _actor), do: %{type: :remove_admin, user: user, form: nil}
   defp action("restore", user, actor), do: suspension(:restore, user, actor)
-
-  defp action(suspend, user, actor) when suspend in ["suspend", nil],
-    do: suspension(:suspend, user, actor)
+  defp action("suspend", user, actor), do: suspension(:suspend, user, actor)
 
   defp suspension(type, user, actor) do
     form = AshPhoenix.Form.for_update(user, type, actor: actor, as: "form")

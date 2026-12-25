@@ -104,10 +104,11 @@ defmodule HuddlzWeb.AdminLive.Reports do
     end
   end
 
-  def handle_event(event, params, socket),
-    do:
-      {:noreply,
-       account_event(event, params, socket, &(&1 |> load_reports() |> refresh_review()))}
+  # From a report an account can only be suspended, whatever the event asks for.
+  def handle_event(event, params, socket) do
+    params = Map.put(params, "action", "suspend")
+    {:noreply, account_event(event, params, socket, &(&1 |> load_reports() |> refresh_review()))}
+  end
 
   # ── data ────────────────────────────────────────────────────────────
 
@@ -360,7 +361,9 @@ defmodule HuddlzWeb.AdminLive.Reports do
         <.source_label
           source={@report.source}
           type={@report.source_type}
-          through={if @report.source_type == :huddl, do: "the huddl page for", else: "the members of"}
+          through={
+            if @report.source_type == :huddl, do: "the huddl page for ", else: "the members of "
+          }
         />.
       </p>
       <div class="review-facts review-facts-3">
@@ -452,12 +455,12 @@ defmodule HuddlzWeb.AdminLive.Reports do
   attr :source, :any, required: true
   attr :type, :atom, required: true
 
-  attr :through, :string, default: nil, doc: "the page of the source it came through"
+  attr :through, :string, default: nil, doc: "words before the source, ending in a space"
 
   defp source_label(assigns) do
     ~H"""
     <span :if={is_nil(@source)}>from {closed_door(@type)}</span>
-    <span :if={@source}>from {@through} <.link navigate={source_path(@source)}>{@source.name}</.link></span>
+    <span :if={@source}>from {@through}<.link navigate={source_path(@source)}>{@source.name}</.link></span>
     """
   end
 
