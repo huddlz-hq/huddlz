@@ -80,29 +80,22 @@ defmodule HuddlzWeb.AuthLive.ResetPassword do
   end
 
   @impl true
-  def handle_event("validate", %{"form" => params}, socket) do
-    form = socket.assigns.form.source |> Form.validate(params)
-    {:noreply, assign(socket, form: to_form(form))}
-  end
+  def handle_event("validate", %{"form" => params}, socket),
+    do: {:noreply, update(socket, :form, &Form.validate(&1, params))}
 
   def handle_event("request_reset", %{"form" => params}, socket) do
-    form = socket.assigns.form.source |> Form.validate(params)
+    form = Form.validate(socket.assigns.form.source, params)
 
     if form.valid? do
-      input = Ash.ActionInput.for_action(User, :request_password_reset_token, params)
+      # Whatever happened, the page says the same.
+      User
+      |> Ash.ActionInput.for_action(:request_password_reset_token, params)
+      |> Ash.run_action()
 
-      case Ash.run_action(input) do
-        :ok ->
-          {:noreply, assign(socket, :submitted, true)}
-
-        {:error, _} ->
-          {:noreply, assign(socket, :submitted, true)}
-      end
+      {:noreply, assign(socket, :submitted, true)}
     else
       {:noreply,
-       socket
-       |> assign(form: to_form(form))
-       |> FormFocus.first_error("reset-password-form")}
+       socket |> assign(:form, to_form(form)) |> FormFocus.first_error("reset-password-form")}
     end
   end
 end

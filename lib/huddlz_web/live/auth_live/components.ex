@@ -1,5 +1,20 @@
 defmodule HuddlzWeb.AuthLive.Components do
+  @moduledoc """
+  What signing in and registering share: both ask the password strategy for a
+  short-lived token, which a hidden form then trades for a session.
+  """
   use HuddlzWeb, :html
+
+  alias Huddlz.Accounts.User
+
+  @doc "The context that makes a password action return a sign-in token."
+  def password_context do
+    %{
+      strategy: AshAuthentication.Info.strategy!(User, :password),
+      token_type: :sign_in,
+      private: %{ash_authentication?: true}
+    }
+  end
 
   attr :token, :string, default: nil
   attr :return_to, :string, default: nil

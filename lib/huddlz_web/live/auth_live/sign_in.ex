@@ -23,7 +23,6 @@ defmodule HuddlzWeb.AuthLive.SignIn do
         id="password-sign-in-form"
         phx-submit="sign_in_with_password"
         phx-change="validate_password"
-        phx-trigger-action={@trigger_action}
         action={AuthReturnTo.path("/auth/user/password/sign_in", @return_to)}
         method="post"
         novalidate
@@ -65,103 +64,48 @@ defmodule HuddlzWeb.AuthLive.SignIn do
 
   @impl true
   def mount(params, _session, socket) do
-    strategy = AshAuthentication.Info.strategy!(User, :password)
-
-    context = %{
-      strategy: strategy,
-      private: %{ash_authentication?: true}
-    }
-
-    context =
-      if Map.get(strategy, :sign_in_tokens_enabled?) do
-        Map.put(context, :token_type, :sign_in)
-      else
-        context
-      end
-
     password_form =
-      User
-      |> Form.for_action(:sign_in_with_password,
+      Form.for_action(User, :sign_in_with_password,
         as: "user",
         actor: socket.assigns[:current_user],
-        context: context
+        context: Components.password_context()
       )
-      |> to_form()
 
     {:ok,
      socket
      |> assign(:page_title, "Sign in")
      |> assign(:body_class, "is-auth")
-     |> assign(:password_form, password_form)
+     |> assign(:password_form, to_form(password_form))
      |> assign(:return_to, AuthReturnTo.validate(params["return_to"]))
-     |> assign(:sign_in_token, nil)
-     |> assign(:trigger_action, false)}
+     |> assign(:sign_in_token, nil)}
   end
 
   @impl true
+  def handle_event("validate_password", %{"user" => params}, socket),
+    do: {:noreply, update(socket, :password_form, &Form.validate(&1, params))}
+
   def handle_event("sign_in_with_password", %{"user" => params}, socket) do
-    strategy = AshAuthentication.Info.strategy!(User, :password)
-
-    {:noreply,
-     sign_in_with_password(
-       socket,
-       params,
-       Map.get(strategy, :sign_in_tokens_enabled?)
-     )}
-  end
-
-  @impl true
-  def handle_event("validate_password", %{"user" => params}, socket) do
-    form =
-      socket.assigns.password_form.source
-      |> Form.validate(params, errors: true)
-      |> to_form()
-
-    {:noreply, assign(socket, :password_form, form)}
-  end
-
-  defp sign_in_with_password(socket, params, true) do
     form = Form.validate(socket.assigns.password_form.source, params)
 
-    if form.valid? do
-      submit_password_form(socket, form)
+    with true <- form.valid?,
+         {:ok, user} <- Form.submit(form, params: nil, read_one?: true) do
+      {:noreply, assign(socket, :sign_in_token, user.__metadata__.token)}
     else
-      socket
-      |> assign_password_form(form)
-      |> FormFocus.first_error("password-sign-in-form")
-    end
-  end
-
-  defp sign_in_with_password(socket, params, false) do
-    form =
-      socket.assigns.password_form.source
-      |> Form.validate(params)
-      |> to_form()
-
-    socket
-    |> assign(:password_form, form)
-    |> assign(:trigger_action, form.source.valid?)
-    |> FormFocus.first_error("password-sign-in-form")
-  end
-
-  defp submit_password_form(socket, form) do
-    case Form.submit(form, params: nil, read_one?: true) do
-      {:ok, user} ->
-        assign(socket, :sign_in_token, user.__metadata__.token)
+      false ->
+        {:noreply, refuse(socket, form)}
 
       {:error, form} ->
-        socket
-        |> put_flash(:error, "Incorrect email or password")
-        |> assign_password_form(form)
-        |> FormFocus.first_error("password-sign-in-form")
+        {:noreply, socket |> put_flash(:error, "Incorrect email or password") |> refuse(form)}
     end
   end
 
-  defp assign_password_form(socket, form) do
+  defp refuse(socket, form) do
     form = Form.clear_value(form, :password)
     # Keep the submitted field visible to LiveView's used-input tracking.
     form = %{form | params: Map.put(form.params, "password", "")}
 
-    assign(socket, :password_form, to_form(form))
+    socket
+    |> assign(:password_form, to_form(form))
+    |> FormFocus.first_error("password-sign-in-form")
   end
 end
