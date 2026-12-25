@@ -18,7 +18,8 @@ defmodule Huddlz.Communities.HuddlCoverImage do
     fragments: [
       Huddlz.Audit.Trail,
       Huddlz.Storage.PictureRecord,
-      Huddlz.Communities.CoverImage
+      Huddlz.Communities.CoverImage,
+      Huddlz.Accounts.ConfirmedWrites
     ]
 
   # Public API and persisted job identities remain stable across the internal rename.
@@ -193,14 +194,8 @@ defmodule Huddlz.Communities.HuddlCoverImage do
   end
 
   policies do
-    # Group owners/organizers can upload images for huddlz in their groups
-    policy action(:create) do
-      description "Only group owners/organizers can upload images for huddlz"
-      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :huddl_id}
-    end
-
-    policy action(:upload) do
-      description "Only group owners/organizers can upload images for huddlz"
+    policy action([:create, :upload, :assign_to_huddl, :destroy]) do
+      description "Only group owners/organizers can manage a huddl's images"
       authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :huddl_id}
     end
 
@@ -210,23 +205,11 @@ defmodule Huddlz.Communities.HuddlCoverImage do
       authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :member, via: :group_id}
     end
 
-    # Group owners/organizers can assign pending images to huddlz
-    policy action(:assign_to_huddl) do
-      description "Only group owners/organizers can assign images to huddlz"
-      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :huddl_id}
-    end
-
     # Assigned images follow their group's visibility; pending uploads have no huddl yet.
     policy action_type(:read) do
       authorize_if expr(is_nil(huddl_id))
       authorize_if expr(huddl.group.is_public == true and is_nil(huddl.group.archived_at))
       authorize_if relates_to_actor_via([:huddl, :group, :members])
-    end
-
-    # Group owners/organizers can destroy their huddl's images
-    policy action(:destroy) do
-      description "Only group owners/organizers can delete huddl images"
-      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :huddl_id}
     end
 
     policy action(:soft_delete) do
@@ -249,9 +232,7 @@ defmodule Huddlz.Communities.HuddlCoverImage do
     belongs_to :pending_group, Huddlz.Communities.Group
 
     belongs_to :huddl, Huddlz.Communities.Huddl do
-      attribute_type :uuid
       # Allow nil for pending images (not yet assigned to a huddl)
-      allow_nil? true
       public? true
     end
   end

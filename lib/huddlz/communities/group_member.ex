@@ -9,7 +9,8 @@ defmodule Huddlz.Communities.GroupMember do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Huddlz.Communities.MembershipEvents, Huddlz.Communities.ActivityLog],
-    extensions: [AshPaperTrail.Resource, AshJsonApi.Resource, AshGraphql.Resource]
+    extensions: [AshJsonApi.Resource, AshGraphql.Resource],
+    fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
   graphql do
     type :group_member
@@ -45,17 +46,7 @@ defmodule Huddlz.Communities.GroupMember do
   end
 
   paper_trail do
-    change_tracking_mode :snapshot
-    store_action_name? true
-    reference_source? false
-    sensitive_attributes :ignore
     ignore_attributes [:inserted_at, :updated_at]
-    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
-    metadata :impersonation_id, :uuid
-    metadata :impersonator_id, :uuid
-    metadata :automatic?, :boolean
-    version_extensions authorizers: [Ash.Policy.Authorizer]
-    mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
   alias Huddlz.Communities.GroupLock
@@ -313,12 +304,6 @@ defmodule Huddlz.Communities.GroupMember do
   end
 
   policies do
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
     # Owners may add members or organizers; organizers may add regular
     # members only. Granting the organizer role is owner-only (mirroring
     # :change_role), so an organizer cannot escalate a confederate — or
@@ -382,13 +367,8 @@ defmodule Huddlz.Communities.GroupMember do
       authorize_if expr(exists(group.group_members, user_id == ^actor(:id)))
     end
 
-    policy action(:get_by_user) do
-      description "Users can read their own memberships"
-      authorize_if actor_present()
-    end
-
-    policy action(:get_in_group) do
-      description "Users can look up their own membership in any group"
+    policy action([:get_by_user, :get_in_group]) do
+      description "Users can look up their own memberships in any group"
       authorize_if actor_present()
     end
 
@@ -418,16 +398,12 @@ defmodule Huddlz.Communities.GroupMember do
   relationships do
     belongs_to :group, Huddlz.Communities.Group do
       read_action :read_with_archived
-      attribute_type :uuid
       allow_nil? false
-      primary_key? false
     end
 
     belongs_to :user, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
       allow_nil? false
-      primary_key? false
     end
   end
 

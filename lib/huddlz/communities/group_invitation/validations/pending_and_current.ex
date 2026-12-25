@@ -4,9 +4,6 @@ defmodule Huddlz.Communities.GroupInvitation.Validations.PendingAndCurrent do
   use Ash.Resource.Validation
 
   @impl true
-  def init(opts), do: {:ok, opts}
-
-  @impl true
   def validate(changeset, _opts, _context) do
     invitation = changeset.data
 

@@ -107,14 +107,7 @@ defmodule Huddlz.Communities.GroupActivity do
     end
 
     policy action(:read) do
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(
-                       group.group_members,
-                       user_id == ^actor(:id) and role == :organizer
-                     )
-                   )
+      authorize_if Huddlz.Communities.Checks.OrganizesGroup
     end
   end
 

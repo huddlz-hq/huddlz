@@ -15,7 +15,7 @@ defmodule Huddlz.Communities.Huddl do
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Ash.Notifier.PubSub],
     extensions: [AshOban, AshJsonApi.Resource, AshGraphql.Resource],
-    fragments: [Huddlz.Audit.Trail],
+    fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites],
     primary_read_warning?: false
 
   @doc "Whether the viewer can open the edit form for a huddl with its group loaded."
@@ -298,7 +298,6 @@ defmodule Huddlz.Communities.Huddl do
       argument :start_time, :time, allow_nil?: true
 
       argument :duration_minutes, :integer do
-        allow_nil? true
         constraints min: 15, max: 1440
       end
 
@@ -314,8 +313,6 @@ defmodule Huddlz.Communities.Huddl do
       argument :series_template_id, :uuid, allow_nil?: true, public?: false
 
       argument :copied_from_id, :uuid do
-        allow_nil? true
-
         description "Another huddl of the same group to copy. Details you leave out come from it; the date is always yours."
       end
 
@@ -389,7 +386,6 @@ defmodule Huddlz.Communities.Huddl do
       require_atomic? false
 
       argument :cancellation_reason, :string do
-        allow_nil? true
         constraints allow_empty?: true, max_length: 1000
       end
 
@@ -406,12 +402,10 @@ defmodule Huddlz.Communities.Huddl do
       require_atomic? false
 
       argument :in_room, :integer do
-        allow_nil? true
         constraints min: 0
       end
 
       argument :on_call, :integer do
-        allow_nil? true
         constraints min: 0
       end
 
@@ -453,7 +447,6 @@ defmodule Huddlz.Communities.Huddl do
       argument :start_time, :time, allow_nil?: true
 
       argument :duration_minutes, :integer do
-        allow_nil? true
         constraints min: 15, max: 1440
       end
 
@@ -568,9 +561,7 @@ defmodule Huddlz.Communities.Huddl do
     read :search do
       description "Discover huddlz matching the supplied filters. Defaults to start time ascending unless an explicit field sort is supplied."
 
-      argument :query, :ci_string do
-        allow_nil? true
-      end
+      argument :query, :ci_string
 
       argument :date_filter, :atom do
         allow_nil? false
@@ -579,7 +570,6 @@ defmodule Huddlz.Communities.Huddl do
       end
 
       argument :event_type, :atom do
-        allow_nil? true
         constraints one_of: [:in_person, :virtual, :hybrid]
       end
 
@@ -588,7 +578,6 @@ defmodule Huddlz.Communities.Huddl do
 
       argument :distance_miles, :integer do
         description "How far in-person and hybrid huddlz may be from the place searched. Send null for any distance."
-        allow_nil? true
         default 25
         constraints min: 5, max: 100
       end
@@ -601,20 +590,15 @@ defmodule Huddlz.Communities.Huddl do
         waitlisted rows; use :waitlisted to find those instead.
         """
 
-        allow_nil? true
         constraints one_of: [:hosting, :attending, :waitlisted, :member]
       end
 
       argument :search_time_zone, :string do
         description "IANA time zone used for relative calendar date filters"
-        allow_nil? true
         constraints min_length: 1, max_length: 100
       end
 
-      argument :now, :utc_datetime do
-        allow_nil? true
-        public? false
-      end
+      argument :now, :utc_datetime, public?: false
 
       pagination keyset?: true,
                  offset?: true,
@@ -933,12 +917,6 @@ defmodule Huddlz.Communities.Huddl do
       authorize_if actor_present()
     end
 
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
     policy action([
              :siblings_in_series,
              :archive_blockers,
@@ -1091,7 +1069,6 @@ defmodule Huddlz.Communities.Huddl do
     attribute :description, :string do
       filterable? false
       sortable? false
-      allow_nil? true
       public? true
       constraints max_length: 5000
     end
@@ -1132,19 +1109,16 @@ defmodule Huddlz.Communities.Huddl do
     attribute :physical_location, :string do
       filterable? false
       sortable? false
-      allow_nil? true
       public? true
       constraints max_length: 606
     end
 
     attribute :place_id, :string do
-      allow_nil? true
       description "Google place id snapshotted from the saved location, used for map links"
       constraints max_length: 300
     end
 
     attribute :virtual_link, :string do
-      allow_nil? true
       sensitive? true
       sortable? false
       filterable? false
@@ -1158,31 +1132,26 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :thumbnail_url, :string do
-      allow_nil? true
       public? true
     end
 
     attribute :max_attendees, :integer do
-      allow_nil? true
       public? true
     end
 
     attribute :published_at, :utc_datetime_usec do
-      allow_nil? true
       public? true
 
       description "When an organizer published the huddl. A draft has none."
     end
 
     attribute :cancelled_at, :utc_datetime_usec do
-      allow_nil? true
       public? true
 
       description "When an organizer called the huddl off. Its publication stays on record."
     end
 
     attribute :cancellation_reason, :string do
-      allow_nil? true
       public? true
       sortable? false
       filterable? false
@@ -1190,19 +1159,16 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :latitude, :float do
-      allow_nil? true
       description "Geocoded latitude of physical_location or inherited from group"
       constraints min: -90, max: 90
     end
 
     attribute :longitude, :float do
-      allow_nil? true
       description "Geocoded longitude of physical_location or inherited from group"
       constraints min: -180, max: 180
     end
 
     attribute :turnout_in_room, :integer do
-      allow_nil? true
       public? true
       sortable? false
       filterable? false
@@ -1211,7 +1177,6 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :turnout_on_call, :integer do
-      allow_nil? true
       public? true
       sortable? false
       filterable? false
@@ -1220,7 +1185,6 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :turnout_recorded_at, :utc_datetime_usec do
-      allow_nil? true
       public? true
       sortable? false
       filterable? false
@@ -1228,7 +1192,6 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :turnout_skipped_at, :utc_datetime_usec do
-      allow_nil? true
       public? true
       sortable? false
       filterable? false
@@ -1236,23 +1199,14 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     attribute :join_suggestions_sent_at, :utc_datetime_usec do
-      allow_nil? true
-      public? false
-
       description "Stamped when the join suggestion has gone out to this ended huddl's drop-ins. Huddlz that ended before the suggestion worked were stamped by migrations, so nobody is emailed about them."
     end
 
     attribute :reminder_24h_sent_at, :utc_datetime_usec do
-      allow_nil? true
-      public? false
-
       description "Stamped when the 24-hour reminder has been sent for this huddl. Reset to nil when starts_at changes."
     end
 
     attribute :reminder_1h_sent_at, :utc_datetime_usec do
-      allow_nil? true
-      public? false
-
       description "Stamped when the 1-hour reminder has been sent for this huddl. Reset to nil when starts_at changes."
     end
 
@@ -1263,58 +1217,37 @@ defmodule Huddlz.Communities.Huddl do
   relationships do
     belongs_to :creator, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
       allow_nil? false
-      primary_key? false
     end
 
     belongs_to :published_by, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
-      allow_nil? true
-      primary_key? false
     end
 
     belongs_to :cancelled_by, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
-      allow_nil? true
-      primary_key? false
     end
 
     belongs_to :group, Huddlz.Communities.Group do
       read_action :read_with_archived
-      attribute_type :uuid
       attribute_public? false
       allow_nil? false
-      primary_key? false
       public? true
     end
 
-    belongs_to :group_location, Huddlz.Communities.GroupLocation do
-      attribute_type :uuid
-      allow_nil? true
-      primary_key? false
-    end
+    belongs_to :group_location, Huddlz.Communities.GroupLocation
 
     # A huddl's series is a series of its own group. Every action that links
     # the two keeps them in one group, and nothing in the database does, so
     # the series is also read by its home group: a row naming a series of any
     # other group has none.
     belongs_to :huddl_template, Huddlz.Communities.HuddlTemplate do
-      attribute_type :uuid
-      allow_nil? true
-      primary_key? false
       filter expr(group_id == parent(group_id))
     end
 
-    has_many :attendees, Huddlz.Communities.HuddlAttendee do
-      destination_attribute :huddl_id
-    end
+    has_many :attendees, Huddlz.Communities.HuddlAttendee
 
-    has_many :huddl_cover_images, Huddlz.Communities.HuddlCoverImage do
-      destination_attribute :huddl_id
-    end
+    has_many :huddl_cover_images, Huddlz.Communities.HuddlCoverImage
 
     has_many :organizer_blocks, Huddlz.Accounts.UserBlock do
       description "Blocks people have placed on this huddl's organizer"
@@ -1486,7 +1419,6 @@ defmodule Huddlz.Communities.Huddl do
 
     calculate :turnout_pending, :boolean do
       description "Whether the organizer should still be prompted to record turnout"
-      public? false
       sortable? false
       calculation expr(is_nil(turnout_recorded_at) and is_nil(turnout_skipped_at))
     end

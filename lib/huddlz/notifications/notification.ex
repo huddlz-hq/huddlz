@@ -139,18 +139,15 @@ defmodule Huddlz.Notifications.Notification do
     end
 
     attribute :description, :string do
-      allow_nil? true
       public? true
     end
 
     attribute :source_url, :string do
-      allow_nil? true
       public? true
       description "Path within the app this notification points to, e.g. /groups/foo/huddlz/<id>."
     end
 
     attribute :read_at, :utc_datetime_usec do
-      allow_nil? true
       public? true
       description "Set when the user marks the notification as read; nil = unread."
     end
@@ -158,9 +155,7 @@ defmodule Huddlz.Notifications.Notification do
 
   relationships do
     belongs_to :user, Huddlz.Accounts.User do
-      attribute_type :uuid
       allow_nil? false
-      primary_key? false
     end
   end
 end

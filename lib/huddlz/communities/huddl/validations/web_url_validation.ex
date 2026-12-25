@@ -13,9 +13,6 @@ defmodule Huddlz.Communities.Huddl.Validations.WebUrlValidation do
   end
 
   @impl true
-  def supports(_opts), do: [Ash.Changeset]
-
-  @impl true
   def describe(_opts) do
     [
       message: "Must be a valid web address starting with http:// or https://",

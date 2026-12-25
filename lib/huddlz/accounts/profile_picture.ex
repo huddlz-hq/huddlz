@@ -171,21 +171,17 @@ defmodule Huddlz.Accounts.ProfilePicture do
 
   attributes do
     attribute :thumbnail_path, :string do
-      allow_nil? true
       public? true
       description "Path to the resized thumbnail in storage"
     end
 
     attribute :deleted_at, :utc_datetime_usec do
-      allow_nil? true
-      public? false
       description "Timestamp when the picture was soft-deleted"
     end
   end
 
   relationships do
     belongs_to :user, Huddlz.Accounts.User do
-      attribute_type :uuid
       allow_nil? false
     end
   end

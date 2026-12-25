@@ -13,7 +13,7 @@ defmodule Huddlz.Communities.HuddlPhoto do
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Ash.Notifier.PubSub],
     data_layer: AshPostgres.DataLayer,
-    fragments: [Huddlz.Audit.Trail, Huddlz.Storage.PictureRecord]
+    fragments: [Huddlz.Audit.Trail, Huddlz.Storage.PictureRecord, Huddlz.Accounts.ConfirmedWrites]
 
   postgres do
     table "huddl_photos"
@@ -80,12 +80,6 @@ defmodule Huddlz.Communities.HuddlPhoto do
   end
 
   policies do
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
     policy action(:create) do
       authorize_if Huddlz.Communities.HuddlPhoto.Checks.CanSharePhoto
     end
@@ -116,7 +110,6 @@ defmodule Huddlz.Communities.HuddlPhoto do
 
   attributes do
     attribute :thumbnail_path, :string do
-      allow_nil? true
       public? true
       description "Path to the resized grid thumbnail (256x256) in storage"
     end
@@ -124,14 +117,12 @@ defmodule Huddlz.Communities.HuddlPhoto do
 
   relationships do
     belongs_to :huddl, Huddlz.Communities.Huddl do
-      attribute_type :uuid
       allow_nil? false
       public? true
     end
 
     belongs_to :uploader, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
       allow_nil? false
       public? true
     end

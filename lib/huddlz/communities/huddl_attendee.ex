@@ -10,7 +10,7 @@ defmodule Huddlz.Communities.HuddlAttendee do
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Huddlz.Communities.ActivityLog, Ash.Notifier.PubSub],
     extensions: [AshJsonApi.Resource, AshGraphql.Resource],
-    fragments: [Huddlz.Audit.Trail]
+    fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
   graphql do
     type :huddl_attendee
@@ -173,25 +173,9 @@ defmodule Huddlz.Communities.HuddlAttendee do
   end
 
   policies do
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
-    # Users can RSVP to huddlz they have access to
-    policy action(:rsvp) do
-      description "Allow users to RSVP to accessible huddlz"
-      # User must be RSVPing for themselves
-      forbid_unless expr(^arg(:user_id) == ^actor(:id))
-      # And they must have access to view the huddl
-      # The huddl access check will be done in the LiveView
-      authorize_if always()
-    end
-
-    # Users can join a waitlist for huddlz they have access to
-    policy action(:join_waitlist) do
-      description "Allow users to join a waitlist for accessible huddlz"
+    # The huddl's own actions decide whether the person may open it.
+    policy action([:rsvp, :join_waitlist]) do
+      description "Allow users to RSVP or join a waitlist for themselves"
       forbid_unless expr(^arg(:user_id) == ^actor(:id))
       authorize_if always()
     end
@@ -234,18 +218,8 @@ defmodule Huddlz.Communities.HuddlAttendee do
       forbid_if always()
     end
 
-    # Users can see their own RSVPs
-    policy action(:by_user) do
-      authorize_if actor_present()
-    end
-
-    # Users can see their own spots in groups they have dropped in on
-    policy action(:drop_in_spots) do
-      authorize_if actor_present()
-    end
-
-    # Users can check their own RSVP status
-    policy action(:check_rsvp) do
+    # Each is narrowed to the actor's own spots by its filter.
+    policy action([:by_user, :drop_in_spots, :check_rsvp]) do
       authorize_if actor_present()
     end
   end
@@ -270,7 +244,6 @@ defmodule Huddlz.Communities.HuddlAttendee do
     create_timestamp :rsvped_at
 
     attribute :waitlisted_at, :utc_datetime_usec do
-      allow_nil? true
       public? true
       description "When set, this row is a waitlist entry; when nil, an active RSVP."
     end
@@ -278,16 +251,12 @@ defmodule Huddlz.Communities.HuddlAttendee do
 
   relationships do
     belongs_to :huddl, Huddlz.Communities.Huddl do
-      attribute_type :uuid
       allow_nil? false
-      primary_key? false
     end
 
     belongs_to :user, Huddlz.Accounts.User do
       read_action :read_for_others
-      attribute_type :uuid
       allow_nil? false
-      primary_key? false
     end
   end
 
