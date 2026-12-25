@@ -9,3 +9,8 @@ Ecto.Adapters.SQL.Sandbox.mode(Huddlz.Repo, :manual)
 # without needing explicit Mox expectations. Individual tests can override
 # with Mox.expect/3 or Mox.stub/3.
 Mox.stub_with(Huddlz.MockGeocoding, Huddlz.GeocodingStub)
+
+# The iOS push client signs its requests; give the run a throwaway key.
+{_, signing_key} = JOSE.JWK.to_pem(JOSE.JWK.generate_key({:ec, "P-256"}))
+apns = Application.fetch_env!(:huddlz, :apns)
+Application.put_env(:huddlz, :apns, Keyword.put(apns, :private_key, signing_key))
