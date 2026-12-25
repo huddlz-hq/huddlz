@@ -83,14 +83,7 @@ defmodule HuddlzWeb.Components.Input do
   attr :rest, :global, include: ~w(autocomplete disabled form list max maxlength min minlength
                 pattern placeholder readonly required step inputmode)
 
-  def input(%{field: %FormField{} = field} = assigns) do
-    assigns
-    |> assign(field: nil, id: assigns.id || field.id)
-    |> assign(:errors, visible_errors(field))
-    |> assign_new(:name, fn -> field.name end)
-    |> assign_new(:value, fn -> field.value end)
-    |> input()
-  end
+  def input(%{field: %FormField{}} = assigns), do: assigns |> from_field() |> input()
 
   def input(assigns) do
     assigns = prepare_accessibility(assigns)
@@ -104,14 +97,7 @@ defmodule HuddlzWeb.Components.Input do
         <.input_control {assigns} />
       </div>
       <p :if={@help} id={help_id(@id)} class="form-help">{@help}</p>
-      <p
-        :for={{msg, index} <- Enum.with_index(@errors)}
-        id={error_id(@id, index)}
-        class="form-error"
-        role="alert"
-      >
-        {msg}
-      </p>
+      <.error_lines id={@id} errors={@errors} />
       {render_slot(@details)}
     </div>
     """
@@ -159,14 +145,7 @@ defmodule HuddlzWeb.Components.Input do
   attr :rest, :global, include: ~w(autocomplete disabled form maxlength minlength
                 placeholder readonly required rows cols)
 
-  def textarea(%{field: %FormField{} = field} = assigns) do
-    assigns
-    |> assign(field: nil, id: assigns.id || field.id)
-    |> assign(:errors, visible_errors(field))
-    |> assign_new(:name, fn -> field.name end)
-    |> assign_new(:value, fn -> field.value end)
-    |> textarea()
-  end
+  def textarea(%{field: %FormField{}} = assigns), do: assigns |> from_field() |> textarea()
 
   def textarea(assigns) do
     assigns = prepare_accessibility(assigns)
@@ -183,14 +162,7 @@ defmodule HuddlzWeb.Components.Input do
         {@rest}
       >{Form.normalize_value("textarea", @value)}</textarea>
       <p :if={@help} id={help_id(@id)} class="form-help">{@help}</p>
-      <p
-        :for={{msg, index} <- Enum.with_index(@errors)}
-        id={error_id(@id, index)}
-        class="form-error"
-        role="alert"
-      >
-        {msg}
-      </p>
+      <.error_lines id={@id} errors={@errors} />
     </div>
     """
   end
@@ -208,14 +180,7 @@ defmodule HuddlzWeb.Components.Input do
 
   attr :rest, :global, include: ~w(autocomplete disabled form multiple required size)
 
-  def select(%{field: %FormField{} = field} = assigns) do
-    assigns
-    |> assign(field: nil, id: assigns.id || field.id)
-    |> assign(:errors, visible_errors(field))
-    |> assign_new(:name, fn -> field.name end)
-    |> assign_new(:value, fn -> field.value end)
-    |> select()
-  end
+  def select(%{field: %FormField{}} = assigns), do: assigns |> from_field() |> select()
 
   def select(assigns) do
     assigns = prepare_accessibility(assigns)
@@ -235,14 +200,7 @@ defmodule HuddlzWeb.Components.Input do
         {Phoenix.HTML.Form.options_for_select(@options, @value)}
       </select>
       <p :if={@help} id={help_id(@id)} class="form-help">{@help}</p>
-      <p
-        :for={{msg, index} <- Enum.with_index(@errors)}
-        id={error_id(@id, index)}
-        class="form-error"
-        role="alert"
-      >
-        {msg}
-      </p>
+      <.error_lines id={@id} errors={@errors} />
     </div>
     """
   end
@@ -268,6 +226,12 @@ defmodule HuddlzWeb.Components.Input do
       |> Phoenix.Component.assign(:id, assigns.id || field.id)
       |> Phoenix.Component.assign(:errors, visible_errors(field))
 
+    ~H"""
+    <.error_lines id={@id} errors={@errors} />
+    """
+  end
+
+  defp error_lines(assigns) do
     ~H"""
     <p
       :for={{msg, index} <- Enum.with_index(@errors)}
@@ -301,6 +265,14 @@ defmodule HuddlzWeb.Components.Input do
     Enum.reduce(opts, msg, fn {key, value}, acc ->
       String.replace(acc, "%{#{key}}", fn _ -> to_string(value) end)
     end)
+  end
+
+  defp from_field(%{field: field} = assigns) do
+    assigns
+    |> assign(field: nil, id: assigns.id || field.id)
+    |> assign(:errors, visible_errors(field))
+    |> assign_new(:name, fn -> field.name end)
+    |> assign_new(:value, fn -> field.value end)
   end
 
   defp prepare_accessibility(assigns) do
