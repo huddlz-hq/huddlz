@@ -26,11 +26,11 @@ defmodule Huddlz.Communities.Group do
     # group that is gone, and says so in its own words instead of a visit's.
     notifiers: [Huddlz.Communities.MembershipEvents, Ash.Notifier.PubSub],
     extensions: [
-      AshPaperTrail.Resource,
       AshJsonApi.Resource,
       AshGraphql.Resource,
       AshArchival.Resource
-    ]
+    ],
+    fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
   graphql do
     type :group
@@ -107,17 +107,7 @@ defmodule Huddlz.Communities.Group do
   end
 
   paper_trail do
-    change_tracking_mode :snapshot
-    store_action_name? true
-    reference_source? false
-    sensitive_attributes :ignore
     ignore_attributes [:inserted_at, :updated_at]
-    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
-    metadata :impersonation_id, :uuid
-    metadata :impersonator_id, :uuid
-    metadata :automatic?, :boolean
-    version_extensions authorizers: [Ash.Policy.Authorizer]
-    mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
   archive do
@@ -407,31 +397,18 @@ defmodule Huddlz.Communities.Group do
       authorize_if actor_present()
     end
 
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
-    # Anyone signed in can create a group, administrators included.
+    # Anyone with a confirmed address can create a group, administrators included.
     policy action(:create_group) do
       authorize_if actor_present()
     end
 
-    # Only the owner can update group details
-    policy action(:update_details) do
+    # Decided from the record in hand, before the owner is looked up.
+    policy action([:update_details, :transfer_ownership]) do
       authorize_if expr(owner_id == ^actor(:id))
     end
 
-    # Only the current owner can transfer ownership.
-    policy action(:transfer_ownership) do
-      authorize_if expr(owner_id == ^actor(:id))
-    end
-
-    # Group owner can do anything with their groups (for non-create actions)
+    # Whatever is done to a group after it is created is its owner's to do.
     policy action_type([:update, :destroy]) do
-      # Explicitly forbid users that are not the owner
-      forbid_unless relates_to_actor_via(:owner)
       authorize_if relates_to_actor_via(:owner)
     end
 

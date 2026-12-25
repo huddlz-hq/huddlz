@@ -10,7 +10,8 @@ defmodule Huddlz.Communities.GroupLocation do
     domain: Huddlz.Communities,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    extensions: [AshPaperTrail.Resource, AshJsonApi.Resource, AshGraphql.Resource]
+    extensions: [AshJsonApi.Resource, AshGraphql.Resource],
+    fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
   graphql do
     type :group_location
@@ -40,17 +41,7 @@ defmodule Huddlz.Communities.GroupLocation do
   end
 
   paper_trail do
-    change_tracking_mode :snapshot
-    store_action_name? true
-    reference_source? false
-    sensitive_attributes :ignore
     ignore_attributes [:inserted_at, :updated_at]
-    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
-    metadata :impersonation_id, :uuid
-    metadata :impersonator_id, :uuid
-    metadata :automatic?, :boolean
-    version_extensions authorizers: [Ash.Policy.Authorizer]
-    mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
   postgres do
@@ -95,12 +86,6 @@ defmodule Huddlz.Communities.GroupLocation do
   end
 
   policies do
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
     policy action(:create) do
       authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :organizer, via: :group_id}
     end
@@ -109,14 +94,7 @@ defmodule Huddlz.Communities.GroupLocation do
     # be used only by a members-only huddl or a draft, or not at all, so
     # everyone else learns a place from a huddl they can see, never from here.
     policy action_type([:read, :update, :destroy]) do
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(
-                       group.group_members,
-                       user_id == ^actor(:id) and role == :organizer
-                     )
-                   )
+      authorize_if Huddlz.Communities.Checks.OrganizesGroup
     end
   end
 

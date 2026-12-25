@@ -12,7 +12,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Huddlz.Communities.ActivityLog],
-    extensions: [AshPaperTrail.Resource]
+    fragments: [Huddlz.Audit.Trail]
 
   postgres do
     table "group_invitations"
@@ -58,17 +58,7 @@ defmodule Huddlz.Communities.GroupInvitation do
   alias Huddlz.Communities.GroupMember.Checks.GroupOwner
 
   paper_trail do
-    change_tracking_mode :snapshot
-    store_action_name? true
-    reference_source? false
-    sensitive_attributes :ignore
     ignore_attributes [:inserted_at, :updated_at, :email]
-    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
-    metadata :impersonation_id, :uuid
-    metadata :impersonator_id, :uuid
-    metadata :automatic?, :boolean
-    version_extensions authorizers: [Ash.Policy.Authorizer]
-    mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
   actions do
@@ -294,14 +284,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     end
 
     policy action(:for_group) do
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(
-                       group.group_members,
-                       user_id == ^actor(:id) and role == :organizer
-                     )
-                   )
+      authorize_if Huddlz.Communities.Checks.OrganizesGroup
     end
 
     policy action([:accept, :decline]) do
@@ -322,26 +305,12 @@ defmodule Huddlz.Communities.GroupInvitation do
 
     policy action(:expire) do
       authorize_if expr(invitee_id == ^actor(:id))
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(
-                       group.group_members,
-                       user_id == ^actor(:id) and role == :organizer
-                     )
-                   )
+      authorize_if Huddlz.Communities.Checks.OrganizesGroup
     end
 
     policy action(:read) do
       authorize_if expr(invitee_id == ^actor(:id) and invitee_confirmed?)
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(
-                       group.group_members,
-                       user_id == ^actor(:id) and role == :organizer
-                     )
-                   )
+      authorize_if Huddlz.Communities.Checks.OrganizesGroup
     end
   end
 

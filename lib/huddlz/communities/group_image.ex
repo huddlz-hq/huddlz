@@ -18,7 +18,8 @@ defmodule Huddlz.Communities.GroupImage do
     fragments: [
       Huddlz.Audit.Trail,
       Huddlz.Storage.PictureRecord,
-      Huddlz.Communities.CoverImage
+      Huddlz.Communities.CoverImage,
+      Huddlz.Accounts.ConfirmedWrites
     ]
 
   graphql do
@@ -173,15 +174,8 @@ defmodule Huddlz.Communities.GroupImage do
   end
 
   policies do
-    # Group owners can upload images for their groups
-    # Note: create needs custom check since relationship isn't loaded yet
-    policy action(:create) do
-      description "Only group owners can upload images for their groups"
-      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
-    end
-
-    policy action(:upload) do
-      description "Only group owners can upload images for their groups"
+    policy action([:create, :upload, :assign_to_group]) do
+      description "Only group owners can upload and assign images for their groups"
       authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 
@@ -189,12 +183,6 @@ defmodule Huddlz.Communities.GroupImage do
       description "Signed-in users can prepare a new group cover or edit a group they own"
       forbid_unless actor_present()
       authorize_if expr(is_nil(^arg(:group_id)))
-      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
-    end
-
-    # Group owners can assign pending images to their groups
-    policy action(:assign_to_group) do
-      description "Only group owners can assign images to their groups"
       authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 

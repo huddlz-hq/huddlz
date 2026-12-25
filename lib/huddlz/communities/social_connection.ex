@@ -17,7 +17,8 @@ defmodule Huddlz.Communities.SocialConnection do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Huddlz.Communities.ActivityLog],
-    extensions: [AshGraphql.Resource, AshJsonApi.Resource]
+    extensions: [AshGraphql.Resource, AshJsonApi.Resource],
+    fragments: [Huddlz.Accounts.ConfirmedWrites]
 
   alias Huddlz.Communities.SocialConnection.{EncryptedString, Kind, Moment}
 
@@ -176,10 +177,6 @@ defmodule Huddlz.Communities.SocialConnection do
   end
 
   policies do
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
     policy action(:connect) do
       authorize_if Huddlz.Communities.GroupMember.Checks.GroupOwner
     end
@@ -203,25 +200,11 @@ defmodule Huddlz.Communities.SocialConnection do
     end
 
     policy action([:pause, :resume]) do
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(
-                       group.group_members,
-                       user_id == ^actor(:id) and role == :organizer
-                     )
-                   )
+      authorize_if Huddlz.Communities.Checks.OrganizesGroup
     end
 
     policy action_type(:read) do
-      authorize_if expr(group.owner_id == ^actor(:id))
-
-      authorize_if expr(
-                     exists(
-                       group.group_members,
-                       user_id == ^actor(:id) and role == :organizer
-                     )
-                   )
+      authorize_if Huddlz.Communities.Checks.OrganizesGroup
     end
   end
 

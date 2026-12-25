@@ -15,7 +15,7 @@ defmodule Huddlz.Communities.Huddl do
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Ash.Notifier.PubSub],
     extensions: [AshOban, AshJsonApi.Resource, AshGraphql.Resource],
-    fragments: [Huddlz.Audit.Trail],
+    fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites],
     primary_read_warning?: false
 
   @doc "Whether the viewer can open the edit form for a huddl with its group loaded."
@@ -885,12 +885,6 @@ defmodule Huddlz.Communities.Huddl do
   policies do
     policy action([:count_for_organizer, :latest_uncounted_for_group]) do
       authorize_if actor_present()
-    end
-
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
     end
 
     policy action([

@@ -22,12 +22,6 @@ defmodule Huddlz.Communities.CoverImage do
   end
 
   policies do
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
     policy action([:cleanup_orphaned, :orphaned_pending, :hard_delete]) do
       description "Cleanup is called by background jobs"
       authorize_if always()
