@@ -1117,7 +1117,7 @@ defmodule HuddlzWeb.CalendarLive do
         <span :if={@entry.huddl.group} class="cal-agenda-meta">
           <span>{@entry.huddl.group.name}</span>
           <span class="dot" aria-hidden="true"></span>
-          <span>{place_label(@entry.huddl)}</span>
+          <span>{HuddlCardHelpers.place_label(@entry.huddl)}</span>
         </span>
       </div>
       <div class="cal-agenda-side">
@@ -1214,11 +1214,4 @@ defmodule HuddlzWeb.CalendarLive do
   defp countdown?(%EntryStatus{variant: :muted}), do: false
   defp countdown?(%EntryStatus{key: "cancelled"}), do: false
   defp countdown?(_status), do: true
-
-  defp place_label(%{event_type: :virtual}), do: "Online"
-
-  defp place_label(%{physical_location: place}) when is_binary(place) and place != "",
-    do: place
-
-  defp place_label(%{event_type: type}), do: HuddlCardHelpers.tag_label(type)
 end

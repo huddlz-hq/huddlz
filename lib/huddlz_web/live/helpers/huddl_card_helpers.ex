@@ -13,6 +13,12 @@ defmodule HuddlzWeb.Live.Helpers.HuddlCardHelpers do
   def tag_label(:virtual), do: "Online"
   def tag_label(:hybrid), do: "Hybrid"
 
+  @doc "Where a huddl meets, in as few words as a list row has room for."
+  def place_label(%{event_type: :virtual}), do: tag_label(:virtual)
+
+  def place_label(%{physical_location: place}) when is_binary(place) and place != "", do: place
+  def place_label(%{event_type: type}), do: tag_label(type)
+
   def huddl_month(%{starts_at: %DateTime{}} = huddl),
     do: huddl |> local_starts_at() |> Calendar.strftime("%b") |> String.upcase()
 
