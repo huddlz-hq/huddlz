@@ -8,6 +8,8 @@ defmodule HuddlzWeb.ProfileLive do
 
   import HuddlzWeb.Components.UploadComponents, only: [crop_sheet: 1]
 
+  alias Huddlz.Accounts
+  alias Huddlz.Accounts.EmailChange
   alias Huddlz.Storage.ProfilePictures
   alias HuddlzWeb.AuthFormErrors
   alias HuddlzWeb.Avatar
@@ -23,44 +25,15 @@ defmodule HuddlzWeb.ProfileLive do
   def mount(_params, _session, socket) do
     user = socket.assigns.current_user
 
-    form =
-      user
-      |> AshPhoenix.Form.for_update(:update_display_name,
-        domain: Huddlz.Accounts,
-        forms: [auto?: true],
-        actor: user
-      )
-      |> to_form()
-
-    password_form = password_form(user)
-
-    email_form = email_form(user)
-
-    # Load user with profile picture calculation
-    {:ok, user_with_avatar} =
-      Ash.load(
-        user,
-        [
-          :current_profile_picture_url,
-          :home_location,
-          :home_latitude,
-          :home_longitude,
-          :home_time_zone
-        ],
-        actor: user
-      )
-
     {:ok,
      socket
      |> assign(:page_title, "Profile")
-     |> assign(:form, form)
-     |> assign(:email_form, email_form)
-     |> assign(:password_form, password_form)
+     |> assign(:form, form(user, :update_display_name))
+     |> assign(:email_form, email_form(user))
+     |> assign(:password_form, password_form(user))
      |> assign(:password_input_reset_generation, 0)
-     |> assign(:current_user, user_with_avatar)
      |> assign(:avatar_error, nil)
      |> assign(:remove_avatar_dialog_open, false)
-     |> assign(:location_error, nil)
      |> UploadHelpers.allow_image_upload(:avatar, &handle_upload_progress/3)}
   end
 
@@ -95,16 +68,15 @@ defmodule HuddlzWeb.ProfileLive do
                   <label for={@uploads.avatar.ref} class="btn-secondary">
                     Upload a photo…
                   </label>
-                  <%= if @current_user.current_profile_picture_url do %>
-                    <button
-                      id="open-remove-avatar-dialog"
-                      type="button"
-                      class="btn-secondary muted-btn"
-                      phx-click={JS.push_focus() |> JS.push("open_remove_avatar_dialog")}
-                    >
-                      Remove
-                    </button>
-                  <% end %>
+                  <button
+                    :if={@current_user.current_profile_picture_url}
+                    id="open-remove-avatar-dialog"
+                    type="button"
+                    class="btn-secondary muted-btn"
+                    phx-click={JS.push_focus() |> JS.push("open_remove_avatar_dialog")}
+                  >
+                    Remove
+                  </button>
                 </div>
                 <p id="avatar-upload-help" class="form-help">JPG, PNG, or WebP · 5 MB max</p>
                 <div id="avatar-upload-status" aria-live="polite">
@@ -162,12 +134,15 @@ defmodule HuddlzWeb.ProfileLive do
                     <span>{@current_user.email}</span>
                     <span
                       id="email-confirmation-status"
-                      class={["pill", confirmation_pill(@current_user)]}
+                      class={["pill", confirmation(@current_user).pill]}
                     >
-                      {confirmation_label(@current_user)}
+                      {confirmation(@current_user).label}
                     </span>
-                    <span class={["pill", role_pill_color(@current_user.role)]}>
-                      {role_label(@current_user.role)}
+                    <span class={[
+                      "pill",
+                      if(@current_user.role == :admin, do: "magenta", else: "cyan")
+                    ]}>
+                      {String.capitalize("#{@current_user.role}")}
                     </span>
                   </div>
                   <button
@@ -179,7 +154,7 @@ defmodule HuddlzWeb.ProfileLive do
                     Resend confirmation
                   </button>
                 </div>
-                <p class="form-help">{confirmation_help(@current_user)}</p>
+                <p class="form-help">{confirmation(@current_user).help}</p>
               </div>
               <.input
                 field={@form[:display_name]}
@@ -203,10 +178,10 @@ defmodule HuddlzWeb.ProfileLive do
           <div class="space-y-4 break-words">
             <h2 class="text-base font-semibold">Pending email change</h2>
             <p>Proposed address: {@current_user.pending_email_change["new_email"]}</p>
-            <p :if={Huddlz.Accounts.EmailChange.active?(@current_user.pending_email_change)}>
-              {Huddlz.Accounts.EmailChange.status(@current_user.pending_email_change)}
+            <p :if={EmailChange.active?(@current_user.pending_email_change)}>
+              {EmailChange.status(@current_user.pending_email_change)}
             </p>
-            <p :if={!Huddlz.Accounts.EmailChange.active?(@current_user.pending_email_change)}>
+            <p :if={!EmailChange.active?(@current_user.pending_email_change)}>
               This request has expired. Request a new email change below.
             </p>
             <p>
@@ -214,7 +189,7 @@ defmodule HuddlzWeb.ProfileLive do
             </p>
             <div class="flex flex-wrap gap-3">
               <.button
-                :if={Huddlz.Accounts.EmailChange.active?(@current_user.pending_email_change)}
+                :if={EmailChange.active?(@current_user.pending_email_change)}
                 phx-click="resend_email_change"
                 phx-disable-with="Sending…"
               >Resend approval emails</.button>
@@ -284,7 +259,6 @@ defmodule HuddlzWeb.ProfileLive do
               longitude={@current_user.home_longitude}
               placeholder="e.g. Austin, TX"
             />
-            <p :if={@location_error} class="form-error">{@location_error}</p>
           </form>
         </div>
 
@@ -305,19 +279,18 @@ defmodule HuddlzWeb.ProfileLive do
               }
             />
             <div class="form-grid">
-              <%= if @current_user.hashed_password do %>
-                <.input
-                  field={@password_form[:current_password]}
-                  id={"password-#{@password_input_reset_generation}-current-password"}
-                  value=""
-                  type="password"
-                  icon="hero-lock-closed"
-                  phx-update="ignore"
-                  label="Current password"
-                  placeholder="Enter your current password"
-                  autocomplete="current-password"
-                />
-              <% end %>
+              <.input
+                :if={@current_user.hashed_password}
+                field={@password_form[:current_password]}
+                id={"password-#{@password_input_reset_generation}-current-password"}
+                value=""
+                type="password"
+                icon="hero-lock-closed"
+                phx-update="ignore"
+                label="Current password"
+                placeholder="Enter your current password"
+                autocomplete="current-password"
+              />
               <.input
                 field={@password_form[:password]}
                 id={"password-#{@password_input_reset_generation}-password"}
@@ -378,52 +351,39 @@ defmodule HuddlzWeb.ProfileLive do
 
   defp big_avatar(assigns) do
     ~H"""
-    <%= cond do %>
-      <% url = Avatar.picture_url(@user) -> %>
-        <img id="profile-avatar" class="big-avatar" src={url} alt="" aria-hidden="true" />
-      <% initials = Avatar.initials(@user) -> %>
-        <div id="profile-avatar" class="big-avatar">{initials}</div>
-      <% true -> %>
-        <div id="profile-avatar" class="big-avatar"></div>
-    <% end %>
+    <img
+      :if={url = Avatar.picture_url(@user)}
+      id="profile-avatar"
+      class="big-avatar"
+      src={url}
+      alt=""
+      aria-hidden="true"
+    />
+    <div :if={!Avatar.picture_url(@user)} id="profile-avatar" class="big-avatar">
+      {Avatar.initials(@user)}
+    </div>
     """
   end
 
-  defp role_label(:admin), do: "Admin"
-  defp role_label(role) when is_atom(role), do: role |> to_string() |> String.capitalize()
-  defp role_label(_), do: "Member"
-
   # The email row's confirmation status.
-  defp confirmation_pill(%{confirmed_at: nil}), do: "warn"
-  defp confirmation_pill(_user), do: "cyan"
+  defp confirmation(%{confirmed_at: nil}) do
+    %{
+      pill: "warn",
+      label: "Not confirmed",
+      help:
+        "We sent a confirmation link to this address. Huddl reminders and group updates wait until it's confirmed."
+    }
+  end
 
-  defp confirmation_label(%{confirmed_at: nil}), do: "Not confirmed"
-  defp confirmation_label(_user), do: "Confirmed"
-
-  defp confirmation_help(%{confirmed_at: nil}),
-    do:
-      "We sent a confirmation link to this address. Huddl reminders and group updates wait until it's confirmed."
-
-  defp confirmation_help(_user), do: "This is the email you use to sign in."
-
-  defp role_pill_color(:admin), do: "magenta"
-  defp role_pill_color(_), do: "cyan"
+  defp confirmation(_user),
+    do: %{pill: "cyan", label: "Confirmed", help: "This is the email you use to sign in."}
 
   defp avatar_upload_error_messages(upload, avatar_error) do
-    entry_errors =
-      Enum.flat_map(upload.entries, fn entry ->
-        upload
-        |> upload_errors(entry)
-        |> Enum.map(&UploadHelpers.upload_error_to_string/1)
-      end)
+    entry_errors = Enum.flat_map(upload.entries, &upload_errors(upload, &1))
 
-    config_errors =
-      upload
-      |> upload_errors()
-      |> Enum.map(&UploadHelpers.upload_error_to_string/1)
-
-    [avatar_error | entry_errors ++ config_errors]
-    |> Enum.reject(&is_nil/1)
+    (entry_errors ++ upload_errors(upload))
+    |> Enum.map(&UploadHelpers.upload_error_to_string/1)
+    |> then(&if avatar_error, do: [avatar_error | &1], else: &1)
     |> Enum.uniq()
   end
 
@@ -445,61 +405,38 @@ defmodule HuddlzWeb.ProfileLive do
     {:noreply, put_flash(socket, :error, "Only the account holder can change sign-in settings.")}
   end
 
-  def handle_event("validate", %{"form" => params}, socket) do
-    form =
-      socket.assigns.form.source
-      |> AshPhoenix.Form.validate(params)
-      |> to_form()
+  def handle_event("validate", %{"form" => params}, socket),
+    do: {:noreply, validate(socket, :form, params)}
 
-    {:noreply, assign(socket, :form, form)}
-  end
+  def handle_event("validate_email", %{"email_change" => params}, socket),
+    do: {:noreply, validate(socket, :email_form, params)}
 
-  @impl true
+  def handle_event("validate_password", %{"form" => params}, socket),
+    do: {:noreply, validate(socket, :password_form, params)}
+
   def handle_event("save", %{"form" => params}, socket) do
-    case AshPhoenix.Form.submit(socket.assigns.form.source, params: params) do
+    case AshPhoenix.Form.submit(socket.assigns.form, params: params) do
       {:ok, updated_user} ->
-        form =
-          updated_user
-          |> AshPhoenix.Form.for_update(:update_display_name,
-            domain: Huddlz.Accounts,
-            forms: [auto?: true],
-            actor: updated_user
-          )
-          |> to_form()
-
         {:noreply,
          socket
          |> put_flash(:info, "Display name updated successfully")
          |> assign(:current_user, updated_user)
-         |> assign(:form, form)}
+         |> assign(:form, form(updated_user, :update_display_name))}
 
       {:error, form} ->
         {:noreply,
          socket
          |> put_flash(:error, "Failed to update display name. Please check the errors below.")
-         |> assign(:form, form |> to_form())
+         |> assign(:form, form)
          |> FormFocus.first_error("profile-form")}
     end
   end
 
-  @impl true
   def handle_event("resend_email_change", _params, socket) do
-    user = socket.assigns.current_user
-
-    case user
-         |> Ash.Changeset.for_update(
-           :resend_email_change,
-           %{request_id: user.pending_email_change["id"]},
-           actor: user
-         )
-         |> Ash.update() do
-      {:ok, updated} ->
-        updated = Ash.load!(updated, [:current_profile_picture_url], actor: updated)
-
+    case update_email_change(socket, :resend_email_change) do
+      {:ok, socket} ->
         {:noreply,
-         socket
-         |> assign(:current_user, updated)
-         |> put_flash(:info, "Approval emails sent. Check your inboxes and junk folders.")}
+         put_flash(socket, :info, "Approval emails sent. Check your inboxes and junk folders.")}
 
       {:error, error} ->
         message =
@@ -515,22 +452,10 @@ defmodule HuddlzWeb.ProfileLive do
     end
   end
 
-  @impl true
   def handle_event("cancel_email_change", _params, socket) do
-    user = socket.assigns.current_user
-
-    case user
-         |> Ash.Changeset.for_update(
-           :cancel_email_change,
-           %{request_id: user.pending_email_change["id"]},
-           actor: user
-         )
-         |> Ash.update() do
-      {:ok, updated} ->
-        updated = Ash.load!(updated, [:current_profile_picture_url], actor: updated)
-
-        {:noreply,
-         socket |> assign(:current_user, updated) |> put_flash(:info, "Email change cancelled")}
+    case update_email_change(socket, :cancel_email_change) do
+      {:ok, socket} ->
+        {:noreply, put_flash(socket, :info, "Email change cancelled")}
 
       {:error, _} ->
         {:noreply,
@@ -542,39 +467,16 @@ defmodule HuddlzWeb.ProfileLive do
     end
   end
 
-  @impl true
-  def handle_event("validate_email", %{"email_change" => params}, socket) do
-    form =
-      socket.assigns.email_form.source
-      |> AshPhoenix.Form.validate(params)
-      |> to_form()
-
-    {:noreply, assign(socket, :email_form, form)}
-  end
-
-  @impl true
   def handle_event("change_email", %{"email_change" => params}, socket) do
     case AshPhoenix.Form.submit(socket.assigns.email_form.source, params: params) do
       {:ok, updated_user} ->
-        updated_user =
-          Ash.load!(
-            updated_user,
-            [
-              :current_profile_picture_url,
-              :home_location,
-              :home_latitude,
-              :home_longitude,
-              :home_time_zone
-            ],
-            actor: updated_user
-          )
+        socket = assign_with_picture(socket, updated_user)
 
         {:noreply,
          socket
          |> clear_flash(:error)
          |> put_flash(:info, "Check both inboxes to approve your email change")
-         |> assign(:current_user, updated_user)
-         |> assign(:email_form, email_form(updated_user))}
+         |> assign(:email_form, email_form(socket.assigns.current_user))}
 
       {:error, form} ->
         form = AshPhoenix.Form.clear_value(form, :current_password)
@@ -589,43 +491,32 @@ defmodule HuddlzWeb.ProfileLive do
     end
   end
 
-  @impl true
-  def handle_event("validate_password", %{"form" => params}, socket) do
-    form =
-      socket.assigns.password_form.source
-      |> AshPhoenix.Form.validate(params)
-      |> to_form()
-
-    {:noreply, assign(socket, :password_form, form)}
-  end
-
-  @impl true
   def handle_event("update_password", %{"form" => params}, socket) do
-    case AshPhoenix.Form.submit(socket.assigns.password_form.source, params: params) do
+    socket = update(socket, :password_input_reset_generation, &(&1 + 1))
+
+    case AshPhoenix.Form.submit(socket.assigns.password_form, params: params) do
       {:ok, updated_user} ->
         {:noreply,
          socket
          |> put_flash(:info, "Password updated successfully")
          |> assign(:current_user, updated_user)
-         |> assign(:password_form, password_form(updated_user))
-         |> update(:password_input_reset_generation, &(&1 + 1))}
+         |> assign(:password_form, password_form(updated_user))}
 
       {:error, form} ->
         {:noreply,
          socket
          |> put_flash(:error, "Failed to update password. Please check the errors below.")
-         |> assign(:password_form, form |> to_form())
-         |> update(:password_input_reset_generation, &(&1 + 1))
+         |> assign(:password_form, form)
          |> FormFocus.first_error("password-form")}
     end
   end
 
-  @impl true
+  # A newly chosen picture leaves the last refusal behind.
   def handle_event("validate_avatar", _params, socket) do
-    {:noreply, clear_avatar_error_for_new_entry(socket, socket.assigns.uploads.avatar.entries)}
+    error = if socket.assigns.uploads.avatar.entries == [], do: socket.assigns.avatar_error
+    {:noreply, assign(socket, :avatar_error, error)}
   end
 
-  @impl true
   def handle_event("open_remove_avatar_dialog", _params, socket) do
     {:noreply,
      assign(
@@ -635,117 +526,85 @@ defmodule HuddlzWeb.ProfileLive do
      )}
   end
 
-  @impl true
   def handle_event("cancel_remove_avatar", _params, socket) do
     {:noreply, assign(socket, :remove_avatar_dialog_open, false)}
   end
 
-  @impl true
   def handle_event(
         "remove_avatar",
         _params,
         %{assigns: %{remove_avatar_dialog_open: true}} = socket
       ) do
     user = socket.assigns.current_user
+    socket = assign(socket, :remove_avatar_dialog_open, false)
 
-    # Soft-delete all profile pictures for the user
-    case soft_delete_all_profile_pictures(user) do
-      :ok ->
-        # Reload user to clear the profile picture
-        {:ok, updated_user} =
-          Ash.load(user, [:current_profile_picture_url], actor: user)
+    case Accounts.list_profile_pictures(user.id, actor: user) do
+      {:ok, pictures} ->
+        Enum.each(pictures, &Accounts.soft_delete_profile_picture(&1, actor: user))
 
         {:noreply,
-         socket
-         |> put_flash(:info, "Profile picture removed")
-         |> assign(:remove_avatar_dialog_open, false)
-         |> assign(:current_user, updated_user)}
+         socket |> put_flash(:info, "Profile picture removed") |> assign_with_picture(user)}
 
       {:error, _} ->
-        {:noreply,
-         socket
-         |> assign(:remove_avatar_dialog_open, false)
-         |> put_flash(:error, "Failed to remove profile picture")}
+        {:noreply, put_flash(socket, :error, "Failed to remove profile picture")}
     end
   end
 
   def handle_event("remove_avatar", _params, socket), do: {:noreply, socket}
 
+  @nowhere %{display_text: nil, latitude: nil, longitude: nil, time_zone: nil}
+
   @impl true
-  def handle_info(
-        {:location_selected, "profile-location",
-         %{display_text: text, latitude: lat, longitude: lng, time_zone: time_zone}},
-        socket
-      ) do
+  def handle_info({:location_selected, "profile-location", place}, socket),
+    do: {:noreply, save_home(socket, place, "Home location updated", "Failed to update location")}
+
+  def handle_info({:location_cleared, "profile-location"}, socket),
+    do:
+      {:noreply, save_home(socket, @nowhere, "Home location cleared", "Failed to clear location")}
+
+  defp save_home(socket, place, saved, failed) do
+    %{display_text: text, latitude: lat, longitude: lng, time_zone: time_zone} = place
     user = socket.assigns.current_user
 
-    case Huddlz.Accounts.update_home_location(user, text, lat, lng, time_zone, actor: user) do
+    case Accounts.update_home_location(user, text, lat, lng, time_zone, actor: user) do
       {:ok, updated_user} ->
-        {:ok, updated_user} =
-          Ash.load(
-            updated_user,
-            [:home_location, :home_latitude, :home_longitude, :home_time_zone],
-            actor: user
-          )
-
-        {:noreply,
-         socket
-         |> put_flash(:info, "Home location updated")
-         |> assign(:current_user, updated_user)
-         |> assign(:location_error, nil)}
+        socket |> put_flash(:info, saved) |> assign(:current_user, updated_user)
 
       {:error, _} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Failed to update location")}
+        put_flash(socket, :error, failed)
     end
   end
 
-  def handle_info({:location_cleared, "profile-location"}, socket) do
+  defp update_email_change(socket, action) do
     user = socket.assigns.current_user
 
-    case Huddlz.Accounts.update_home_location(user, nil, nil, nil, nil, actor: user) do
-      {:ok, updated_user} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "Home location cleared")
-         |> assign(:current_user, updated_user)}
-
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Failed to clear location")}
+    user
+    |> Ash.Changeset.for_update(action, %{request_id: user.pending_email_change["id"]},
+      actor: user
+    )
+    |> Ash.update()
+    |> case do
+      {:ok, updated} -> {:ok, assign_with_picture(socket, updated)}
+      error -> error
     end
   end
 
-  defp clear_avatar_error_for_new_entry(socket, [_entry | _rest]),
-    do: assign(socket, :avatar_error, nil)
+  defp assign_with_picture(socket, user),
+    do:
+      assign(socket, :current_user, Ash.load!(user, [:current_profile_picture_url], actor: user))
 
-  defp clear_avatar_error_for_new_entry(socket, []), do: socket
+  defp validate(socket, name, params),
+    do: update(socket, name, &AshPhoenix.Form.validate(&1, params))
 
-  defp soft_delete_all_profile_pictures(user) do
-    case Huddlz.Accounts.list_profile_pictures(user.id, actor: user) do
-      {:ok, pictures} ->
-        Enum.each(pictures, fn picture ->
-          Huddlz.Accounts.soft_delete_profile_picture(picture, actor: user)
-        end)
-
-        :ok
-
-      {:error, reason} ->
-        {:error, reason}
-    end
-  end
+  defp form(user, action, opts \\ []),
+    do: user |> AshPhoenix.Form.for_update(action, [actor: user] ++ opts) |> to_form()
 
   defp email_form(user) do
-    user
-    |> AshPhoenix.Form.for_update(:change_email,
-      domain: Huddlz.Accounts,
-      forms: [auto?: true],
-      actor: user,
+    form(user, :change_email,
       as: "email_change",
       params: %{"email" => ""},
       post_process_errors: &email_change_error/3
     )
-    |> to_form()
   end
 
   defp email_change_error(form, path, error) do
@@ -760,68 +619,50 @@ defmodule HuddlzWeb.ProfileLive do
 
   defp password_form(user) do
     action = if user.hashed_password, do: :change_password, else: :set_password
-
-    user
-    |> AshPhoenix.Form.for_update(action,
-      domain: Huddlz.Accounts,
-      forms: [auto?: true],
-      actor: user,
-      post_process_errors: &AuthFormErrors.post_process/3
-    )
-    |> to_form()
+    form(user, action, post_process_errors: &AuthFormErrors.post_process/3)
   end
 
+  defp handle_upload_progress(:avatar, %{done?: false}, socket), do: {:noreply, socket}
+
   defp handle_upload_progress(:avatar, entry, socket) do
-    if entry.done? do
-      process_auto_upload(socket)
+    user = socket.assigns.current_user
+
+    stored =
+      consume_uploaded_entry(socket, entry, fn %{path: path} ->
+        {:ok, ProfilePictures.store(path, entry.client_name, entry.client_type, user.id)}
+      end)
+
+    with {:ok, metadata} <- stored,
+         :ok <- replace_picture(user, entry, metadata) do
+      {:noreply,
+       socket
+       |> put_flash(:info, "Profile picture updated successfully")
+       |> assign(:avatar_error, nil)
+       |> assign_with_picture(user)}
     else
-      {:noreply, socket}
+      {:error, reason} ->
+        {:noreply, assign(socket, :avatar_error, UploadHelpers.format_upload_error(reason))}
     end
   end
 
-  defp process_auto_upload(socket) do
-    user = socket.assigns.current_user
+  defp replace_picture(user, entry, metadata) do
+    attributes =
+      metadata
+      |> Map.take([:size_bytes, :storage_path, :thumbnail_path])
+      |> Map.merge(%{
+        filename: entry.client_name,
+        content_type: entry.client_type,
+        user_id: user.id
+      })
 
-    result =
-      consume_uploaded_entries(socket, :avatar, fn %{path: path}, e ->
-        case ProfilePictures.store(path, e.client_name, e.client_type, user.id) do
-          {:ok, metadata} -> {:ok, {:success, metadata, e}}
-          {:error, reason} -> {:ok, {:error, reason}}
-        end
-      end)
-
-    handle_upload_result(socket, user, result)
-  end
-
-  defp handle_upload_result(socket, user, [{:success, metadata, e}]) do
-    case Huddlz.Accounts.replace_profile_picture(
-           %{
-             filename: e.client_name,
-             content_type: e.client_type,
-             size_bytes: metadata.size_bytes,
-             storage_path: metadata.storage_path,
-             thumbnail_path: metadata.thumbnail_path,
-             user_id: user.id
-           },
-           actor: user
-         ) do
+    case Accounts.replace_profile_picture(attributes, actor: user) do
       {:ok, _new_picture} ->
-        {:noreply, reload_user_avatar(socket, user, "Profile picture updated successfully")}
+        :ok
 
       {:error, reason} ->
         cleanup_stored_profile_picture(metadata, reason)
-
-        {:noreply,
-         assign(socket, :avatar_error, "Failed to save profile picture. Please try again.")}
+        {:error, "Failed to save profile picture. Please try again."}
     end
-  end
-
-  defp handle_upload_result(socket, _user, [{:error, reason}]) do
-    {:noreply, assign(socket, :avatar_error, UploadHelpers.format_upload_error(reason))}
-  end
-
-  defp handle_upload_result(socket, _user, []) do
-    {:noreply, socket}
   end
 
   defp cleanup_stored_profile_picture(metadata, replacement_error) do
@@ -836,14 +677,5 @@ defmodule HuddlzWeb.ProfileLive do
           inspect(%{replacement_error: replacement_error, cleanup_errors: cleanup_errors})
       )
     end
-  end
-
-  defp reload_user_avatar(socket, user, flash_message) do
-    {:ok, updated_user} = Ash.load(user, [:current_profile_picture_url], actor: user)
-
-    socket
-    |> put_flash(:info, flash_message)
-    |> assign(:current_user, updated_user)
-    |> assign(:avatar_error, nil)
   end
 end

@@ -30,136 +30,85 @@ defmodule HuddlzWeb.HelpLive do
       </.page_head>
 
       <div id="help-directory" class="help-directory">
-        <.panel id="help-support">
-          <:head>
-            <div>
-              <h2>Support</h2>
-              <div class="panel-sub">Talk to a person or report something that needs fixing.</div>
-            </div>
-          </:head>
-          <div class="settings-list row-list">
-            <a class="row help-link-row" href="mailto:support@huddlz.com">
-              <div>
-                <div class="row-title">Email support</div>
-                <div class="row-desc">support@huddlz.com</div>
-              </div>
-              <.pill>Email</.pill>
-            </a>
-            <a
-              class="row help-link-row"
-              href="https://github.com/huddlz-hq/huddlz/issues"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <div>
-                <div class="row-title">Report a bug on GitHub</div>
-                <div class="row-desc">Open an issue in the public huddlz repository.</div>
-              </div>
-              <.pill>GitHub ↗</.pill>
-            </a>
-          </div>
-        </.panel>
+        <.directory
+          id="help-support"
+          title="Support"
+          sub="Talk to a person or report something that needs fixing."
+        >
+          <.help_link href="mailto:support@huddlz.com" title="Email support" action="Email">
+            support@huddlz.com
+          </.help_link>
+          <.help_link
+            href="https://github.com/huddlz-hq/huddlz/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Report a bug on GitHub"
+            action="GitHub ↗"
+          >
+            Open an issue in the public huddlz repository.
+          </.help_link>
+        </.directory>
 
-        <.panel id="help-developers">
-          <:head>
-            <div>
-              <h2>Developers</h2>
-              <div class="panel-sub">Use the interfaces that are available today.</div>
-            </div>
-          </:head>
-          <div class="settings-list row-list">
-            <.link navigate={~p"/help/agents"} class="row help-link-row">
-              <div>
-                <div class="row-title">Connect an agent</div>
-                <div class="row-desc">
-                  Set up Claude Code, Codex or another MCP client with an API key.
-                </div>
-              </div>
-              <.pill>Set up →</.pill>
-            </.link>
-            <.link
-              :if={confirmed?(@current_user)}
-              navigate={~p"/profile/api-keys"}
-              class="row help-link-row"
-            >
-              <div>
-                <div class="row-title">API keys</div>
-                <div class="row-desc">Create and revoke the keys scripts and agents use.</div>
-              </div>
-              <.pill>Manage →</.pill>
-            </.link>
-            <a
-              class="row help-link-row"
-              href={~p"/api/json/swaggerui"}
-              target="_blank"
-              rel="noopener"
-            >
-              <div>
-                <div class="row-title">JSON:API explorer</div>
-                <div class="row-desc">Browse the OpenAPI schema and available JSON endpoints.</div>
-              </div>
-              <.pill>Explore ↗</.pill>
-            </a>
-            <a
-              class="row help-link-row"
-              href={~p"/gql/playground"}
-              target="_blank"
-              rel="noopener"
-            >
-              <div>
-                <div class="row-title">GraphQL playground</div>
-                <div class="row-desc">Inspect the schema and run GraphQL operations.</div>
-              </div>
-              <.pill>Open ↗</.pill>
-            </a>
-            <a
-              class="row help-link-row"
-              href="https://github.com/huddlz-hq/huddlz"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <div>
-                <div class="row-title">Source code</div>
-                <div class="row-desc">
-                  Read the code, follow development, or contribute on GitHub.
-                </div>
-              </div>
-              <.pill>GitHub ↗</.pill>
-            </a>
-          </div>
-        </.panel>
+        <.directory
+          id="help-developers"
+          title="Developers"
+          sub="Use the interfaces that are available today."
+        >
+          <.help_link navigate={~p"/help/agents"} title="Connect an agent" action="Set up →">
+            Set up Claude Code, Codex or another MCP client with an API key.
+          </.help_link>
+          <.help_link
+            :if={match?(%{confirmed_at: %DateTime{}}, @current_user)}
+            navigate={~p"/profile/api-keys"}
+            title="API keys"
+            action="Manage →"
+          >
+            Create and revoke the keys scripts and agents use.
+          </.help_link>
+          <.help_link
+            href={~p"/api/json/swaggerui"}
+            target="_blank"
+            rel="noopener"
+            title="JSON:API explorer"
+            action="Explore ↗"
+          >
+            Browse the OpenAPI schema and available JSON endpoints.
+          </.help_link>
+          <.help_link
+            href={~p"/gql/playground"}
+            target="_blank"
+            rel="noopener"
+            title="GraphQL playground"
+            action="Open ↗"
+          >
+            Inspect the schema and run GraphQL operations.
+          </.help_link>
+          <.help_link
+            href="https://github.com/huddlz-hq/huddlz"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Source code"
+            action="GitHub ↗"
+          >
+            Read the code, follow development, or contribute on GitHub.
+          </.help_link>
+        </.directory>
 
-        <.panel id="help-legal">
-          <:head>
-            <div>
-              <h2>Legal and community</h2>
-              <div class="panel-sub">The rules, responsibilities, and privacy commitments.</div>
-            </div>
-          </:head>
-          <div class="settings-list row-list">
-            <.link navigate={~p"/terms"} class="row help-link-row">
-              <div>
-                <div class="row-title">Terms of Service</div>
-                <div class="row-desc">The agreement governing use of huddlz.</div>
-              </div>
-              <.pill>Read →</.pill>
-            </.link>
-            <.link navigate={~p"/code-of-conduct"} class="row help-link-row">
-              <div>
-                <div class="row-title">Code of Conduct</div>
-                <div class="row-desc">How people are expected to treat each other.</div>
-              </div>
-              <.pill>Read →</.pill>
-            </.link>
-            <.link navigate={~p"/privacy"} class="row help-link-row">
-              <div>
-                <div class="row-title">Privacy Policy</div>
-                <div class="row-desc">What huddlz collects, uses, shares, and retains.</div>
-              </div>
-              <.pill>Read →</.pill>
-            </.link>
-          </div>
-        </.panel>
+        <.directory
+          id="help-legal"
+          title="Legal and community"
+          sub="The rules, responsibilities, and privacy commitments."
+        >
+          <.help_link navigate={~p"/terms"} title="Terms of Service" action="Read →">
+            The agreement governing use of huddlz.
+          </.help_link>
+          <.help_link navigate={~p"/code-of-conduct"} title="Code of Conduct" action="Read →">
+            How people are expected to treat each other.
+          </.help_link>
+          <.help_link navigate={~p"/privacy"} title="Privacy Policy" action="Read →">
+            What huddlz collects, uses, shares, and retains.
+          </.help_link>
+        </.directory>
 
         <.panel id="help-about">
           <:head>
@@ -176,6 +125,39 @@ defmodule HuddlzWeb.HelpLive do
     """
   end
 
-  defp confirmed?(%{confirmed_at: %DateTime{}}), do: true
-  defp confirmed?(_user), do: false
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :sub, :string, required: true
+  slot :inner_block, required: true
+
+  defp directory(assigns) do
+    ~H"""
+    <.panel id={@id}>
+      <:head>
+        <div>
+          <h2>{@title}</h2>
+          <div class="panel-sub">{@sub}</div>
+        </div>
+      </:head>
+      <div class="settings-list row-list">{render_slot(@inner_block)}</div>
+    </.panel>
+    """
+  end
+
+  attr :title, :string, required: true
+  attr :action, :string, required: true, doc: "what following the link does"
+  attr :rest, :global, include: ~w(href navigate target rel)
+  slot :inner_block, required: true
+
+  defp help_link(assigns) do
+    ~H"""
+    <.link class="row help-link-row" {@rest}>
+      <div>
+        <div class="row-title">{@title}</div>
+        <div class="row-desc">{render_slot(@inner_block)}</div>
+      </div>
+      <.pill>{@action}</.pill>
+    </.link>
+    """
+  end
 end

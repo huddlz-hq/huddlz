@@ -10,6 +10,8 @@ defmodule HuddlzWeb.Components.HeldChart do
   """
   use Phoenix.Component
 
+  import HuddlzWeb.Components.ChartScale, only: [nice_step: 1]
+
   @height 270
   @left 36
   @right 20
@@ -119,15 +121,6 @@ defmodule HuddlzWeb.Components.HeldChart do
     most = max(Enum.max(values, fn -> 0 end), 1)
     step = nice_step(most / @gridlines)
     {div(most + step - 1, step) * step, step}
-  end
-
-  defp nice_step(raw) do
-    magnitude = :math.pow(10, floor(:math.log10(max(raw, 1))))
-
-    Enum.find_value([1, 2, 5, 10], fn m ->
-      step = round(m * magnitude)
-      if step >= raw, do: step
-    end)
   end
 
   defp description(buckets, unit) do

@@ -34,20 +34,6 @@ defmodule Huddlz.Communities do
         ],
         get?: false
 
-      define :search_huddlz_in_time_zone,
-        action: :search,
-        args: [
-          :query,
-          {:optional, :date_filter},
-          {:optional, :event_type},
-          {:optional, :search_latitude},
-          {:optional, :search_longitude},
-          {:optional, :distance_miles},
-          {:optional, :relationship},
-          :search_time_zone
-        ],
-        get?: false
-
       define :get_group_huddlz, action: :by_group, args: [:group_id]
       define :get_past_group_huddlz, action: :past_by_group, args: [:group_id]
 

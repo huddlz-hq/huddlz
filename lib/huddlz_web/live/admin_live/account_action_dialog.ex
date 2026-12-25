@@ -1,9 +1,10 @@
 defmodule HuddlzWeb.AdminLive.AccountActionDialog do
   @moduledoc """
-  The one confirmation dialog for account administration: suspend (with
-  its reason), restore, and the administrator role. Users and Reports
-  open it with an `action` of `%{type, user, form}`; the LiveView answers
-  `validate_action`, `confirm_action` and `cancel_action`.
+  What the account administration pages share: the one confirmation dialog
+  for suspending an account (with its reason), restoring it and the
+  administrator role, and how a suspension reads. Users and Reports open the
+  dialog with an `action` of `%{type, user, form}` and answer its
+  `validate_action`, `confirm_action` and `cancel_action` themselves.
   """
   use Phoenix.Component
 
@@ -11,13 +12,29 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
   import HuddlzWeb.Components.Input
   import HuddlzWeb.Components.Modal
 
+  alias Huddlz.Accounts.User
   alias Phoenix.LiveView.JS
 
   @doc "The dialog's action for suspending or restoring `user`, with its form."
   def account_action(type, user, actor) when type in [:suspend, :restore] do
     form = AshPhoenix.Form.for_update(user, type, actor: actor, as: "form")
-    %{type: type, user: user, form: Phoenix.Component.to_form(form)}
+    %{type: type, user: user, form: to_form(form)}
   end
+
+  @doc "The dialog's action with what has been typed so far checked."
+  def validate_action(%{form: form} = action, params) when not is_nil(form),
+    do: %{action | form: AshPhoenix.Form.validate(form, params)}
+
+  def validate_action(action, _params), do: action
+
+  def suspended_by_name(%{suspended_by: %User{display_name: name}}), do: name
+  def suspended_by_name(_user), do: "an administrator"
+
+  def format_date(nil), do: "—"
+  def format_date(at), do: Calendar.strftime(at, "%b %-d, %Y")
+
+  def format_datetime(nil), do: "—"
+  def format_datetime(at), do: Calendar.strftime(at, "%b %-d, %Y, %-I:%M %p UTC")
 
   attr :action, :map, required: true
 
@@ -59,7 +76,7 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
             variant={if @action.type == :suspend, do: :destructive, else: :primary}
             phx-disable-with="Saving..."
           >
-            {action_confirm_label(@action.type)}
+            {action_label(@action.type)}
           </.button>
         </div>
       </.form>
@@ -108,8 +125,9 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
 
   defp action_effects(_type), do: []
 
-  defp action_confirm_label(:suspend), do: "Suspend account"
-  defp action_confirm_label(:restore), do: "Restore account"
-  defp action_confirm_label(:make_admin), do: "Make an administrator"
-  defp action_confirm_label(:remove_admin), do: "Remove as administrator"
+  @doc "An action's words, on its menu item and on the dialog's button."
+  def action_label(:suspend), do: "Suspend account"
+  def action_label(:restore), do: "Restore account"
+  def action_label(:make_admin), do: "Make an administrator"
+  def action_label(:remove_admin), do: "Remove as administrator"
 end

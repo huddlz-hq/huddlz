@@ -173,4 +173,7 @@ defmodule HuddlzWeb.Components.Card do
       [first, second | _] -> String.upcase(String.first(first) <> String.first(second))
     end
   end
+
+  @doc "The colour of a group's initials tile, by its place in a list."
+  def group_mark_variant(index), do: elem({"", "mark-magenta", "mark-warm"}, rem(index, 3))
 end

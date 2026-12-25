@@ -15,7 +15,7 @@ defmodule HuddlzWeb.LegalLive do
 
   @impl true
   def handle_params(_params, _uri, socket) do
-    document = Legal.document(document_key(socket.assigns.live_action))
+    document = Legal.document(socket.assigns.live_action)
 
     {:noreply,
      socket
@@ -43,29 +43,26 @@ defmodule HuddlzWeb.LegalLive do
 
         <nav class="legal-document-nav" aria-label="Legal documents">
           <.link
-            navigate={~p"/terms"}
-            aria-current={if @live_action == :terms, do: "page"}
+            :for={
+              {page, title, path} <- [
+                {:terms, "Terms of Service", ~p"/terms"},
+                {:conduct, "Code of Conduct", ~p"/code-of-conduct"},
+                {:privacy, "Privacy Policy", ~p"/privacy"}
+              ]
+            }
+            navigate={path}
+            aria-current={@live_action == page && "page"}
           >
-            Terms of Service
-          </.link>
-          <.link
-            navigate={~p"/code-of-conduct"}
-            aria-current={if @live_action == :conduct, do: "page"}
-          >
-            Code of Conduct
-          </.link>
-          <.link
-            navigate={~p"/privacy"}
-            aria-current={if @live_action == :privacy, do: "page"}
-          >
-            Privacy Policy
+            {title}
           </.link>
         </nav>
 
         <div class="legal-document-body">
-          <%= for {block, index} <- Enum.with_index(@document.blocks) do %>
-            <.legal_block block={block} index={index} />
-          <% end %>
+          <.legal_block
+            :for={{block, index} <- Enum.with_index(@document.blocks)}
+            block={block}
+            index={index}
+          />
         </div>
       </article>
     </Layouts.app>
@@ -75,51 +72,24 @@ defmodule HuddlzWeb.LegalLive do
   attr :block, :any, required: true
   attr :index, :integer, required: true
 
-  defp legal_block(%{block: {:heading, 2, text}} = assigns) do
-    assigns = assign(assigns, :text, text)
-
+  defp legal_block(assigns) do
     ~H"""
-    <h2 id={"legal-section-#{@index}"}>{@text}</h2>
+    <%= case @block do %>
+      <% {:heading, 2, text} -> %>
+        <h2 id={"legal-section-#{@index}"}>{text}</h2>
+      <% {:heading, 3, text} -> %>
+        <h3 id={"legal-subsection-#{@index}"}>{text}</h3>
+      <% {:paragraph, text} -> %>
+        <p>{text}</p>
+      <% {:unordered_list, items} -> %>
+        <ul>
+          <li :for={item <- items}>{item}</li>
+        </ul>
+      <% {:ordered_list, items} -> %>
+        <ol>
+          <li :for={item <- items}>{item}</li>
+        </ol>
+    <% end %>
     """
   end
-
-  defp legal_block(%{block: {:heading, 3, text}} = assigns) do
-    assigns = assign(assigns, :text, text)
-
-    ~H"""
-    <h3 id={"legal-subsection-#{@index}"}>{@text}</h3>
-    """
-  end
-
-  defp legal_block(%{block: {:paragraph, text}} = assigns) do
-    assigns = assign(assigns, :text, text)
-
-    ~H"""
-    <p>{@text}</p>
-    """
-  end
-
-  defp legal_block(%{block: {:unordered_list, items}} = assigns) do
-    assigns = assign(assigns, :items, items)
-
-    ~H"""
-    <ul>
-      <li :for={item <- @items}>{item}</li>
-    </ul>
-    """
-  end
-
-  defp legal_block(%{block: {:ordered_list, items}} = assigns) do
-    assigns = assign(assigns, :items, items)
-
-    ~H"""
-    <ol>
-      <li :for={item <- @items}>{item}</li>
-    </ol>
-    """
-  end
-
-  defp document_key(:terms), do: :terms
-  defp document_key(:conduct), do: :conduct
-  defp document_key(:privacy), do: :privacy
 end

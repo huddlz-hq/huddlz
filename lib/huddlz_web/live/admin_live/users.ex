@@ -28,7 +28,6 @@ defmodule HuddlzWeb.AdminLive.Users do
        :open_report_count,
        Accounts.count_account_reports!(false, actor: socket.assigns.current_user)
      )
-     |> assign(:search_query, "")
      |> assign(:action, nil)
      |> assign(:review, nil)}
   end
@@ -69,8 +68,10 @@ defmodule HuddlzWeb.AdminLive.Users do
   end
 
   def handle_event("open_action", %{"id" => id, "action" => action}, socket) do
-    case Accounts.get_user(id, actor: socket.assigns.current_user) do
-      {:ok, user} -> {:noreply, assign(socket, :action, build_action(action, user, socket))}
+    actor = socket.assigns.current_user
+
+    case Accounts.get_user(id, actor: actor) do
+      {:ok, user} -> {:noreply, assign(socket, :action, build_action(action, user, actor))}
       _ -> {:noreply, put_flash(socket, :error, "User not found")}
     end
   end
@@ -80,65 +81,52 @@ defmodule HuddlzWeb.AdminLive.Users do
   end
 
   def handle_event("validate_action", %{"form" => params}, socket) do
-    case socket.assigns.action do
-      %{form: form} = action ->
-        {:noreply,
-         assign(socket, :action, %{action | form: AshPhoenix.Form.validate(form, params)})}
-
-      _ ->
-        {:noreply, socket}
-    end
+    {:noreply, update(socket, :action, &validate_action(&1, params))}
   end
 
-  def handle_event("confirm_action", params, socket) do
-    case socket.assigns.action do
-      nil -> {:noreply, socket}
-      action -> confirm(action, params["form"] || %{}, socket)
-    end
-  end
+  def handle_event("confirm_action", _params, %{assigns: %{action: nil}} = socket),
+    do: {:noreply, socket}
+
+  def handle_event("confirm_action", params, socket),
+    do: {:noreply, confirm(socket.assigns.action, params["form"] || %{}, socket)}
 
   # ── actions ─────────────────────────────────────────────────────────
 
-  defp build_action("suspend", user, socket),
-    do: account_action(:suspend, user, socket.assigns.current_user)
+  defp build_action("suspend", user, actor), do: account_action(:suspend, user, actor)
+  defp build_action("restore", user, actor), do: account_action(:restore, user, actor)
+  defp build_action("make_admin", user, _actor), do: %{type: :make_admin, user: user, form: nil}
 
-  defp build_action("restore", user, socket),
-    do: account_action(:restore, user, socket.assigns.current_user)
+  defp build_action("remove_admin", user, _actor),
+    do: %{type: :remove_admin, user: user, form: nil}
 
-  defp build_action(role, user, _socket) when role in ["make_admin", "remove_admin"] do
-    %{type: String.to_existing_atom(role), user: user, form: nil}
-  end
+  defp confirm(%{type: :make_admin, user: user}, _params, socket),
+    do: change_role(user, :admin, socket)
 
-  defp confirm(%{type: type, user: user, form: form}, params, socket)
-       when type in [:suspend, :restore] do
+  defp confirm(%{type: :remove_admin, user: user}, _params, socket),
+    do: change_role(user, :user, socket)
+
+  defp confirm(%{form: form} = action, params, socket) do
     case AshPhoenix.Form.submit(form, params: params) do
-      {:ok, updated} ->
-        {:noreply,
-         socket
-         |> assign(:action, nil)
-         |> assign(:review, nil)
-         |> put_flash(:info, outcome(type, updated))
-         |> load_people()}
+      {:ok, user} ->
+        socket
+        |> assign(action: nil, review: nil)
+        |> put_flash(:info, outcome(action.type, user))
+        |> load_people()
 
       {:error, form} ->
-        {:noreply, assign(socket, :action, %{type: type, user: user, form: form})}
+        assign(socket, :action, %{action | form: form})
     end
   end
 
-  defp confirm(%{type: type, user: user}, _params, socket) do
-    role = if type == :make_admin, do: :admin, else: :user
+  defp change_role(user, role, socket) do
+    socket = assign(socket, :action, nil)
 
     case Accounts.update_role(user, role, actor: socket.assigns.current_user) do
-      {:ok, _updated} ->
-        {:noreply,
-         socket
-         |> assign(:action, nil)
-         |> put_flash(:info, "User role updated successfully")
-         |> load_people()}
+      {:ok, _user} ->
+        socket |> put_flash(:info, "User role updated successfully") |> load_people()
 
       {:error, _reason} ->
-        {:noreply,
-         socket |> assign(:action, nil) |> put_flash(:error, "Failed to update user role")}
+        put_flash(socket, :error, "Failed to update user role")
     end
   end
 
@@ -149,17 +137,13 @@ defmodule HuddlzWeb.AdminLive.Users do
 
   defp load_people(%{assigns: %{scope: scope, search_query: query}} = socket) do
     actor = socket.assigns.current_user
-    suspended? = scope == :suspended
 
     people =
-      Accounts.search_by_email!(query, %{suspended: suspended?},
+      Accounts.search_by_email!(query, %{suspended: scope == :suspended},
         actor: actor,
         load: [:current_profile_picture_url, :is_admin, :suspended_by],
         query: [sort: [display_name: :asc]]
       )
-
-    active_count = Accounts.count_users_by_email!(query, false, actor: actor)
-    suspended_count = Accounts.count_users_by_email!(query, true, actor: actor)
 
     {admins, others} = Enum.split_with(people, &User.admin?/1)
 
@@ -167,8 +151,8 @@ defmodule HuddlzWeb.AdminLive.Users do
     |> assign(:people, people)
     |> assign(:admins, admins)
     |> assign(:others, others)
-    |> assign(:active_count, active_count)
-    |> assign(:suspended_count, suspended_count)
+    |> assign(:active_count, Accounts.count_users_by_email!(query, false, actor: actor))
+    |> assign(:suspended_count, Accounts.count_users_by_email!(query, true, actor: actor))
   end
 
   defp users_path(:suspended, ""), do: ~p"/admin/users?scope=suspended"
@@ -238,14 +222,12 @@ defmodule HuddlzWeb.AdminLive.Users do
             :if={@admins != []}
             id="role-admins"
             heading="Administrators"
-            count={length(@admins)}
             people={@admins}
             current_user={@current_user}
           />
           <.roster_section
             id="role-people"
             heading="People"
-            count={length(@others)}
             people={@others}
             current_user={@current_user}
             empty="No accounts match."
@@ -294,7 +276,6 @@ defmodule HuddlzWeb.AdminLive.Users do
 
   attr :id, :string, required: true
   attr :heading, :string, required: true
-  attr :count, :integer, required: true
   attr :people, :list, required: true
   attr :current_user, :map, required: true
   attr :empty, :string, default: nil
@@ -304,7 +285,7 @@ defmodule HuddlzWeb.AdminLive.Users do
     <section class="role-section" aria-labelledby={"#{@id}-heading"}>
       <div class="role-section-head">
         <h3 id={"#{@id}-heading"}>{@heading}</h3>
-        <span class="muted count">{@count}</span>
+        <span class="muted count">{length(@people)}</span>
       </div>
       <div class="row-list">
         <p :if={@people == [] and @empty} class="muted role-section-empty">{@empty}</p>
@@ -325,126 +306,66 @@ defmodule HuddlzWeb.AdminLive.Users do
     """
   end
 
+  # The actions each view's menu can offer, in order, with their icons.
+  @menu_actions %{
+    accounts: [
+      make_admin: "hero-shield-check",
+      remove_admin: "hero-shield-exclamation",
+      suspend: "hero-no-symbol"
+    ],
+    suspended: [restore: "hero-arrow-uturn-left"]
+  }
+
   attr :user, :map, required: true
   attr :current_user, :map, required: true
   attr :scope, :atom, required: true
 
   defp account_menu(assigns) do
+    %{user: user, current_user: admin, scope: scope} = assigns
+
     assigns =
       assign(assigns,
-        can_view_as: viewable_as?(assigns.user, assigns.current_user),
-        can_change_role: Ash.can?({assigns.user, :update_role}, assigns.current_user),
-        can_suspend: Ash.can?({assigns.user, :suspend}, assigns.current_user),
-        can_restore: Ash.can?({assigns.user, :restore}, assigns.current_user),
-        label: "Manage #{assigns.user.display_name}",
-        menu_id: "account-menu-#{assigns.user.id}"
+        can_view_as: scope == :accounts and viewable_as?(user, admin),
+        actions:
+          Enum.filter(@menu_actions[scope], fn {action, _} -> offer?(action, user, admin) end),
+        menu_id: "account-menu-#{user.id}"
       )
 
     ~H"""
-    <div :if={@can_view_as or @can_change_role or @can_suspend or @can_restore} class="member-menu">
-      <button
-        type="button"
-        id={"#{@menu_id}-trigger"}
-        class="icon-pill member-menu-trigger"
-        popovertarget={@menu_id}
-        aria-label={@label}
-        aria-haspopup="menu"
+    <.row_menu :if={@can_view_as or @actions != []} id={@menu_id} name={@user.display_name}>
+      <.link
+        :if={@can_view_as}
+        href={~p"/admin/impersonations/#{@user.id}"}
+        method="post"
+        class="row-menu-item"
+        role="menuitem"
+        aria-label={"View as #{@user.email}"}
       >
-        <.icon name="hero-ellipsis-horizontal" class="size-4" />
-      </button>
-      <div
-        id={@menu_id}
-        class="row-menu"
-        popover="auto"
-        role="menu"
-        aria-label={@label}
-        phx-hook="PopoverMenu"
+        <.icon name="hero-eye" class="size-4 row-menu-icon" /> View as
+      </.link>
+      <.row_menu_item
+        :for={{action, icon} <- @actions}
+        menu={@menu_id}
+        icon={icon}
+        danger={action == :suspend}
+        id={"#{String.replace(to_string(action), "_", "-")}-#{@user.id}"}
+        phx-click="open_action"
+        phx-value-id={@user.id}
+        phx-value-action={action}
       >
-        <%= if @scope == :accounts do %>
-          <.link
-            :if={@can_view_as}
-            href={~p"/admin/impersonations/#{@user.id}"}
-            method="post"
-            class="row-menu-item"
-            role="menuitem"
-            aria-label={"View as #{@user.email}"}
-          >
-            <.icon name="hero-eye" class="size-4 row-menu-icon" /> View as
-          </.link>
-          <.account_menu_item
-            :if={@can_change_role and not User.admin?(@user)}
-            id={"make-admin-#{@user.id}"}
-            menu={@menu_id}
-            user={@user}
-            action="make_admin"
-            icon="hero-shield-check"
-          >
-            Make an administrator
-          </.account_menu_item>
-          <.account_menu_item
-            :if={@can_change_role and User.admin?(@user)}
-            id={"remove-admin-#{@user.id}"}
-            menu={@menu_id}
-            user={@user}
-            action="remove_admin"
-            icon="hero-shield-exclamation"
-          >
-            Remove as administrator
-          </.account_menu_item>
-          <.account_menu_item
-            :if={@can_suspend}
-            id={"suspend-#{@user.id}"}
-            menu={@menu_id}
-            user={@user}
-            action="suspend"
-            icon="hero-no-symbol"
-            danger
-          >
-            Suspend account
-          </.account_menu_item>
-        <% else %>
-          <.account_menu_item
-            :if={@can_restore}
-            id={"restore-#{@user.id}"}
-            menu={@menu_id}
-            user={@user}
-            action="restore"
-            icon="hero-arrow-uturn-left"
-          >
-            Restore account
-          </.account_menu_item>
-        <% end %>
-      </div>
-    </div>
+        {action_label(action)}
+      </.row_menu_item>
+    </.row_menu>
     """
   end
 
-  attr :id, :string, required: true
-  attr :menu, :string, required: true
-  attr :user, :map, required: true
-  attr :action, :string, required: true
-  attr :icon, :string, required: true
-  attr :danger, :boolean, default: false
-  slot :inner_block, required: true
+  defp offer?(:make_admin, user, admin),
+    do: not User.admin?(user) and Ash.can?({user, :update_role}, admin)
 
-  defp account_menu_item(assigns) do
-    ~H"""
-    <button
-      type="button"
-      id={@id}
-      class={["row-menu-item", @danger && "is-danger"]}
-      role="menuitem"
-      phx-click="open_action"
-      phx-value-id={@user.id}
-      phx-value-action={@action}
-      popovertarget={@menu}
-      popovertargetaction="hide"
-    >
-      <.icon name={@icon} class="size-4 row-menu-icon" />
-      {render_slot(@inner_block)}
-    </button>
-    """
-  end
+  defp offer?(:remove_admin, user, admin),
+    do: User.admin?(user) and Ash.can?({user, :update_role}, admin)
+
+  defp offer?(action, user, admin), do: Ash.can?({user, action}, admin)
 
   attr :review, :map, required: true
 
@@ -457,9 +378,7 @@ defmodule HuddlzWeb.AdminLive.Users do
       </p>
       <p>
         <.link navigate={~p"/admin/reports?account_id=#{@review.user.id}"}>
-          {@review.user.open_report_count} {if @review.user.open_report_count == 1,
-            do: "open report",
-            else: "open reports"}
+          {ngettext("1 open report", "%{count} open reports", @review.user.open_report_count)}
         </.link>
       </p>
       <div class="review-facts">
@@ -550,13 +469,4 @@ defmodule HuddlzWeb.AdminLive.Users do
   defp suspension_meta(user) do
     "#{user.email} · Suspended #{format_date(user.suspended_at)} by #{suspended_by_name(user)} · #{user.suspension_reason}"
   end
-
-  defp suspended_by_name(%{suspended_by: %User{display_name: name}}), do: name
-  defp suspended_by_name(_user), do: "an administrator"
-
-  defp format_date(%DateTime{} = at), do: Calendar.strftime(at, "%b %-d, %Y")
-  defp format_date(_), do: "—"
-
-  defp format_datetime(%DateTime{} = at), do: Calendar.strftime(at, "%b %-d, %Y, %-I:%M %p UTC")
-  defp format_datetime(_), do: "—"
 end

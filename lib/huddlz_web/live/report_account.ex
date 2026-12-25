@@ -17,6 +17,7 @@ defmodule HuddlzWeb.ReportAccount do
   import HuddlzWeb.Components.Icon
   import HuddlzWeb.Components.Input, only: [textarea: 1, visible_errors: 1]
   import HuddlzWeb.Components.Modal
+  import HuddlzWeb.Components.RowMenu
   import Phoenix.LiveView
 
   alias Huddlz.Accounts
@@ -131,19 +132,9 @@ defmodule HuddlzWeb.ReportAccount do
   @doc "A ⋯ trigger and the one-item menu behind it."
   def person_menu(assigns) do
     ~H"""
-    <div class={["member-menu person-menu", @class]}>
-      <button
-        type="button"
-        id={"#{@id}-trigger"}
-        class="icon-pill member-menu-trigger"
-        popovertarget={@id}
-        aria-label={"Manage #{@name}"}
-        aria-haspopup="menu"
-      >
-        <.icon name="hero-ellipsis-horizontal" class="size-4" />
-      </button>
-      <.report_menu id={@id} name={@name} user_id={@user_id} source={@source} />
-    </div>
+    <.row_menu id={@id} name={@name} class={["person-menu", @class]}>
+      <.report_menu_item menu={@id} user_id={@user_id} source={@source} />
+    </.row_menu>
     """
   end
 
@@ -155,16 +146,9 @@ defmodule HuddlzWeb.ReportAccount do
   @doc "The popover menu alone, for a caller that supplies its own trigger."
   def report_menu(assigns) do
     ~H"""
-    <div
-      id={@id}
-      class="row-menu"
-      popover="auto"
-      role="menu"
-      aria-label={"Manage #{@name}"}
-      phx-hook="PopoverMenu"
-    >
+    <.row_menu_popover id={@id} name={@name}>
       <.report_menu_item menu={@id} user_id={@user_id} source={@source} />
-    </div>
+    </.row_menu_popover>
     """
   end
 
@@ -180,20 +164,17 @@ defmodule HuddlzWeb.ReportAccount do
 
     ~H"""
     <hr :if={@divider} class="row-menu-divider" role="separator" />
-    <button
-      type="button"
+    <.row_menu_item
+      menu={@menu}
+      icon="hero-flag"
       id={"#{@menu}-report"}
-      class="row-menu-item"
-      role="menuitem"
       phx-click="open_report"
       phx-value-user-id={@user_id}
       phx-value-source-type={@source_type}
       phx-value-source-id={@source_id}
-      popovertarget={@menu}
-      popovertargetaction="hide"
     >
-      <.icon name="hero-flag" class="size-4 row-menu-icon" /> Report account
-    </button>
+      Report account
+    </.row_menu_item>
     """
   end
 

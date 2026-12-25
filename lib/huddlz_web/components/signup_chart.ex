@@ -9,6 +9,8 @@ defmodule HuddlzWeb.Components.SignupChart do
   """
   use Phoenix.Component
 
+  import HuddlzWeb.Components.ChartScale, only: [ceiling: 1]
+
   @height 200
   @left 32
   @right 16
@@ -107,18 +109,6 @@ defmodule HuddlzWeb.Components.SignupChart do
       last_y: y.(List.last(curve)),
       day_labels: day_labels(n - 1, x)
     }
-  end
-
-  # The top gridline: the largest value rounded up to something round.
-  defp ceiling(values) do
-    max = values |> Enum.reject(&is_nil/1) |> Enum.max(fn -> 0 end) |> ceil()
-
-    cond do
-      max <= 5 -> 5
-      max <= 10 -> 10
-      max <= 50 -> div(max + 4, 5) * 5
-      true -> div(max + 9, 10) * 10
-    end
   end
 
   defp gridlines(hi, y) do

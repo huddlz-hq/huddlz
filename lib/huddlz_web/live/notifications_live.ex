@@ -26,6 +26,11 @@ defmodule HuddlzWeb.NotificationsLive do
   @page_size 20
   @valid_filters ~w(inbox invites)
 
+  # Names, not atoms: a stored notification can name a trigger that is gone.
+  @transactional_triggers for {trigger, %{category: :transactional}} <-
+                                Notifications.Triggers.all(),
+                              do: Atom.to_string(trigger)
+
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_required}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
 
@@ -131,78 +136,50 @@ defmodule HuddlzWeb.NotificationsLive do
 
   defp load_counts(user) do
     %{
-      inbox: count_unread_inbox(user),
-      invites: count_invites(user)
+      inbox: count_or_zero(Notifications.unread_count(user)),
+      invites: count_or_zero(Communities.count_pending_group_invitations_for_user(actor: user))
     }
   end
 
-  defp count_unread_inbox(user) do
-    case Notifications.unread_count(user) do
-      {:ok, count} -> count
-      _ -> 0
-    end
-  end
-
-  defp count_invites(user) do
-    case Communities.count_pending_group_invitations_for_user(actor: user) do
-      {:ok, count} -> count
-      _ -> 0
-    end
-  end
+  defp count_or_zero({:ok, count}), do: count
+  defp count_or_zero(_error), do: 0
 
   defp load_results(socket, filter, page, user) do
-    offset = (page - 1) * @page_size
-
-    case fetch_page(filter, user, offset) do
-      {:ok, %Ash.Page.Offset{results: results, count: count}} ->
-        socket
-        |> assign_results(filter, results)
-        |> assign(:notification_targets, resolve_targets(filter, results, user))
-        |> assign(:page_info, page_info(count, page, @page_size))
-
-      {:error, reason} ->
-        Logger.warning("NotificationsLive load failed: #{inspect(reason)}")
-
-        socket
-        |> assign_results(filter, [])
-        |> assign(:notification_targets, %{})
-        |> assign(:page_info, page_info(0, 1, @page_size))
-    end
-  end
-
-  defp assign_results(socket, :inbox, notifications) do
-    socket
-    |> assign(:items_empty?, notifications == [])
-    |> stream(:notifications, notifications, reset: true)
-  end
-
-  defp assign_results(socket, :invites, invitations) do
-    socket
-    |> assign(:items_empty?, invitations == [])
-    |> stream(:invitations, invitations, reset: true)
-  end
-
-  defp fetch_page(:inbox, user, offset) do
-    Notifications.list_for_user(
+    opts = [
       actor: user,
-      page: [limit: @page_size, offset: offset, count: true]
-    )
+      page: [limit: @page_size, offset: (page - 1) * @page_size, count: true]
+    ]
+
+    {results, page_info} =
+      case fetch_page(filter, opts) do
+        {:ok, %Ash.Page.Offset{results: results, count: count}} ->
+          {results, page_info(count, page, @page_size)}
+
+        {:error, reason} ->
+          Logger.warning("NotificationsLive load failed: #{inspect(reason)}")
+          {[], page_info(0, 1, @page_size)}
+      end
+
+    socket
+    |> assign(:items_empty?, results == [])
+    |> assign(:notification_targets, resolve_targets(filter, results, user))
+    |> assign(:page_info, page_info)
+    |> stream(stream_name(filter), results, reset: true)
   end
 
-  defp fetch_page(:invites, user, offset) do
-    Communities.list_pending_group_invitations_for_user(
-      actor: user,
-      page: [limit: @page_size, offset: offset, count: true]
-    )
+  defp stream_name(:inbox), do: :notifications
+  defp stream_name(:invites), do: :invitations
+
+  defp fetch_page(:inbox, opts), do: Notifications.list_for_user(opts)
+
+  defp fetch_page(:invites, opts),
+    do: Communities.list_pending_group_invitations_for_user(opts)
+
+  defp filter_path(filter, page) do
+    filter = if filter == :inbox, do: [], else: [filter: filter]
+    page = if page > 1, do: [page: page], else: []
+    ~p"/notifications?#{filter ++ page}"
   end
-
-  defp filter_path(:inbox, page) when page > 1, do: ~p"/notifications?#{[page: page]}"
-  defp filter_path(:inbox, _page), do: ~p"/notifications"
-
-  defp filter_path(filter, page) when page > 1,
-    do: ~p"/notifications?#{[filter: filter, page: page]}"
-
-  defp filter_path(filter, _page), do: ~p"/notifications?#{[filter: filter]}"
 
   @impl true
   def render(assigns) do
@@ -281,8 +258,7 @@ defmodule HuddlzWeb.NotificationsLive do
   attr :target, :any, required: true
 
   defp notification_row(assigns) do
-    read? = !is_nil(assigns.notification.read_at)
-    assigns = assign(assigns, :unread, !read?)
+    assigns = assign(assigns, :unread, is_nil(assigns.notification.read_at))
 
     ~H"""
     <div
@@ -398,21 +374,8 @@ defmodule HuddlzWeb.NotificationsLive do
 
   defp mark_color(%{read_at: %DateTime{}}), do: "muted"
 
-  defp mark_color(%{trigger: trigger}) when is_binary(trigger) do
-    if trigger in transactional_triggers(), do: "warn", else: "cyan"
-  end
-
-  defp mark_color(_), do: "cyan"
-
-  # Memoized at module load — Triggers.all/0 is a compile-time map. Using a
-  # string set lets us match the DB-stored trigger string directly without
-  # converting to an atom (which would risk ArgumentError on stale rows).
-  @transactional_triggers Notifications.Triggers.all()
-                          |> Enum.filter(fn {_, e} -> e.category == :transactional end)
-                          |> Enum.map(fn {trigger, _} -> Atom.to_string(trigger) end)
-                          |> MapSet.new()
-
-  defp transactional_triggers, do: @transactional_triggers
+  defp mark_color(%{trigger: trigger}),
+    do: if(trigger in @transactional_triggers, do: "warn", else: "cyan")
 
   defp meta_line(%{description: desc, inserted_at: %DateTime{} = at})
        when is_binary(desc) and desc != "" do

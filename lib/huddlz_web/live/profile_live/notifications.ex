@@ -32,8 +32,6 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
     {:ok,
      socket
      |> assign(:page_title, "Notifications")
-     |> assign(:triggers_by_category, group_triggers())
-     |> assign(:current_user, user)
      |> assign(:form, preferences_form(user))
      |> assign(:saved, nil)
      |> assign(:failed, nil)
@@ -53,26 +51,20 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
     )
     |> Ash.update()
     |> case do
-      {:ok, updated_user} ->
-        {:noreply,
-         socket
-         |> assign(:current_user, updated_user)
-         |> assign(:form, preferences_form(updated_user))
-         |> assign(:saved, key)
-         |> assign(:failed, nil)
-         |> update(:save_seq, &(&1 + 1))}
-
-      {:error, _changeset} ->
-        {:noreply,
-         socket
-         |> assign(:form, preferences_form(user))
-         |> assign(:saved, nil)
-         |> assign(:failed, key)
-         |> update(:save_seq, &(&1 + 1))}
+      {:ok, updated_user} -> {:noreply, answer(socket, updated_user, saved: key, failed: nil)}
+      {:error, _changeset} -> {:noreply, answer(socket, user, saved: nil, failed: key)}
     end
   end
 
   def handle_event("toggle", _params, socket), do: {:noreply, socket}
+
+  defp answer(socket, user, outcome) do
+    socket
+    |> assign(:current_user, user)
+    |> assign(:form, preferences_form(user))
+    |> assign(outcome)
+    |> update(:save_seq, &(&1 + 1))
+  end
 
   @impl true
   def render(assigns) do
@@ -92,14 +84,14 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
         <.category_panel
           title="Activity"
           description="Things that happen in groups and huddlz you're part of."
-          triggers={@triggers_by_category.activity}
+          triggers={triggers(:activity)}
           form={@form}
           saved={@saved}
           failed={@failed}
           save_seq={@save_seq}
         />
 
-        <.always_sent_panel triggers={@triggers_by_category.transactional} />
+        <.always_sent_panel triggers={triggers(:transactional)} />
       </form>
     </Layouts.app>
     """
@@ -175,14 +167,7 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
     |> to_form(as: :prefs)
   end
 
-  defp group_triggers do
-    %{
-      transactional: sort_entries(Triggers.by_category(:transactional)),
-      activity: sort_entries(Triggers.by_category(:activity))
-    }
-  end
-
-  defp sort_entries(entries) do
-    Enum.sort_by(entries, fn _atom_entry = {_atom, entry} -> entry.label end)
+  defp triggers(category) do
+    category |> Triggers.by_category() |> Enum.sort_by(fn {_trigger, entry} -> entry.label end)
   end
 end

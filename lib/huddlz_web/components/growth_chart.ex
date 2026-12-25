@@ -11,6 +11,8 @@ defmodule HuddlzWeb.Components.GrowthChart do
   """
   use Phoenix.Component
 
+  import HuddlzWeb.Components.ChartScale, only: [nice_step: 1]
+
   @left 36
   @right 20
   @top 26
@@ -207,15 +209,6 @@ defmodule HuddlzWeb.Components.GrowthChart do
     floor = max(div(lo, step) * step, 0)
     ceiling = max(div(hi + step - 1, step) * step, floor + step)
     {floor, ceiling, step}
-  end
-
-  defp nice_step(raw) do
-    magnitude = :math.pow(10, floor(:math.log10(max(raw, 1))))
-
-    Enum.find_value([1, 2, 5, 10], fn m ->
-      step = round(m * magnitude)
-      if step >= raw, do: step
-    end)
   end
 
   defp joined_label(0), do: "0"

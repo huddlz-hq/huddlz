@@ -10,6 +10,8 @@ defmodule HuddlzWeb.Components.TurnoutChart do
   """
   use Phoenix.Component
 
+  import HuddlzWeb.Components.ChartScale, only: [ceiling: 1]
+
   alias HuddlzWeb.HuddlSchedule
 
   @height 300
@@ -185,18 +187,6 @@ defmodule HuddlzWeb.Components.TurnoutChart do
   defp label_y(bar_y, nil), do: bar_y - 5
   defp label_y(bar_y, cap_y) when abs(bar_y - cap_y) < 12, do: min(bar_y, cap_y) - 5
   defp label_y(bar_y, _cap_y), do: bar_y - 5
-
-  # The top gridline: the largest value rounded up to something round.
-  defp ceiling(values) do
-    max = values |> Enum.reject(&is_nil/1) |> Enum.max(fn -> 0 end)
-
-    cond do
-      max <= 5 -> 5
-      max <= 10 -> 10
-      max <= 50 -> div(max + 4, 5) * 5
-      true -> div(max + 9, 10) * 10
-    end
-  end
 
   defp description(huddlz) do
     counted = Enum.count(huddlz, & &1.counted?)
