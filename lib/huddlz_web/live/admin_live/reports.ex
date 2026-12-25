@@ -104,52 +104,10 @@ defmodule HuddlzWeb.AdminLive.Reports do
     end
   end
 
-  def handle_event("open_action", %{"id" => id}, socket) do
-    case Accounts.get_user(id, actor: socket.assigns.current_user) do
-      {:ok, user} ->
-        {:noreply,
-         assign(socket, :action, account_action(:suspend, user, socket.assigns.current_user))}
-
-      _ ->
-        {:noreply, put_flash(socket, :error, "User not found")}
-    end
-  end
-
-  def handle_event("cancel_action", _params, socket) do
-    {:noreply, assign(socket, :action, nil)}
-  end
-
-  def handle_event("validate_action", %{"form" => params}, socket) do
-    case socket.assigns.action do
-      %{form: form} = action ->
-        {:noreply,
-         assign(socket, :action, %{action | form: AshPhoenix.Form.validate(form, params)})}
-
-      _ ->
-        {:noreply, socket}
-    end
-  end
-
-  def handle_event("confirm_action", params, socket) do
-    case socket.assigns.action do
-      nil ->
-        {:noreply, socket}
-
-      %{user: user, form: form} = action ->
-        case AshPhoenix.Form.submit(form, params: params["form"] || %{}) do
-          {:ok, suspended} ->
-            {:noreply,
-             socket
-             |> assign(:action, nil)
-             |> put_flash(:info, "#{suspended.display_name} is suspended")
-             |> load_reports()
-             |> refresh_review()}
-
-          {:error, form} ->
-            {:noreply, assign(socket, :action, %{action | user: user, form: form})}
-        end
-    end
-  end
+  def handle_event(event, params, socket),
+    do:
+      {:noreply,
+       account_event(event, params, socket, &(&1 |> load_reports() |> refresh_review()))}
 
   # ── data ────────────────────────────────────────────────────────────
 
@@ -163,23 +121,16 @@ defmodule HuddlzWeb.AdminLive.Reports do
 
   defp load_reports(%{assigns: %{scope: scope}} = socket) do
     actor = socket.assigns.current_user
+    filter = %{reported_user_id: socket.assigns.account_id}
 
     reports =
-      Accounts.list_account_reports!(
-        scope == :handled,
-        %{reported_user_id: socket.assigns.account_id},
-        actor: actor,
-        load: @loads
-      )
-
-    filter = %{reported_user_id: socket.assigns.account_id}
-    open_count = Accounts.count_account_reports!(false, filter, actor: actor)
+      Accounts.list_account_reports!(scope == :handled, filter, actor: actor, load: @loads)
 
     socket
     |> assign(:reports_empty, reports == [])
     |> assign(:report_summary, summary(reports))
     |> stream(:reports, reports, reset: true)
-    |> assign(:open_count, open_count)
+    |> assign(:open_count, Accounts.count_account_reports!(false, filter, actor: actor))
     |> assign(:handled_count, Accounts.count_account_reports!(true, filter, actor: actor))
     |> assign(:open_report_count, Accounts.count_account_reports!(false, actor: actor))
   end
@@ -211,19 +162,17 @@ defmodule HuddlzWeb.AdminLive.Reports do
 
   defp set_review(socket, review) do
     previous = socket.assigns.review
-    socket = assign(socket, :review, review)
-    socket = refresh_review_row(socket, previous)
-    refresh_review_row(socket, review)
+    socket |> assign(:review, review) |> refresh_row(previous) |> refresh_row(review)
   end
 
-  defp refresh_review_row(socket, nil), do: socket
-  defp refresh_review_row(socket, %{report: report}), do: stream_insert(socket, :reports, report)
+  defp refresh_row(socket, nil), do: socket
+  defp refresh_row(socket, %{report: report}), do: stream_insert(socket, :reports, report)
 
   defp refresh_review(%{assigns: %{review: nil}} = socket), do: socket
 
   defp refresh_review(%{assigns: %{review: %{report: %{id: id}}}} = socket) do
     review = build_review(id, socket)
-    socket |> assign(:review, review) |> refresh_review_row(review)
+    socket |> assign(:review, review) |> refresh_row(review)
   end
 
   defp reports_path(scope, nil), do: ~p"/admin/reports?scope=#{scope}"
@@ -356,66 +305,37 @@ defmodule HuddlzWeb.AdminLive.Reports do
     assigns =
       assign(assigns,
         can_suspend: can_suspend?(assigns.report.reported_user, assigns.current_user),
-        label: "Manage #{assigns.report.reported_user.display_name}",
         menu_id: "report-menu-#{assigns.report.id}"
       )
 
     ~H"""
-    <div class="member-menu">
-      <button
-        type="button"
-        id={"#{@menu_id}-trigger"}
-        class="icon-pill member-menu-trigger"
-        popovertarget={@menu_id}
-        aria-label={@label}
-        aria-haspopup="menu"
+    <.row_menu id={@menu_id} name={@report.reported_user.display_name}>
+      <.link navigate={users_link(@report.reported_user)} class="row-menu-item" role="menuitem">
+        <.icon name="hero-user" class="size-4 row-menu-icon" /> Open in Users
+      </.link>
+      <.row_menu_item
+        :if={@can_suspend}
+        menu={@menu_id}
+        icon="hero-no-symbol"
+        danger
+        id={"suspend-#{@report.id}"}
+        phx-click="open_action"
+        phx-value-id={@report.reported_user.id}
       >
-        <.icon name="hero-ellipsis-horizontal" class="size-4" />
-      </button>
-      <div
-        id={@menu_id}
-        class="row-menu"
-        popover="auto"
-        role="menu"
-        aria-label={@label}
-        phx-hook="PopoverMenu"
+        Suspend account
+      </.row_menu_item>
+      <hr :if={not @report.handled} class="row-menu-divider" role="separator" />
+      <.row_menu_item
+        :if={not @report.handled}
+        menu={@menu_id}
+        icon="hero-check-circle"
+        id={"handle-#{@report.id}"}
+        phx-click="mark_handled"
+        phx-value-id={@report.id}
       >
-        <.link
-          navigate={users_link(@report.reported_user)}
-          class="row-menu-item"
-          role="menuitem"
-        >
-          <.icon name="hero-user" class="size-4 row-menu-icon" /> Open in Users
-        </.link>
-        <button
-          :if={@can_suspend}
-          type="button"
-          id={"suspend-#{@report.id}"}
-          class="row-menu-item is-danger"
-          role="menuitem"
-          phx-click="open_action"
-          phx-value-id={@report.reported_user.id}
-          popovertarget={@menu_id}
-          popovertargetaction="hide"
-        >
-          <.icon name="hero-no-symbol" class="size-4 row-menu-icon" /> Suspend account
-        </button>
-        <hr :if={not @report.handled} class="row-menu-divider" role="separator" />
-        <button
-          :if={not @report.handled}
-          type="button"
-          id={"handle-#{@report.id}"}
-          class="row-menu-item"
-          role="menuitem"
-          phx-click="mark_handled"
-          phx-value-id={@report.id}
-          popovertarget={@menu_id}
-          popovertargetaction="hide"
-        >
-          <.icon name="hero-check-circle" class="size-4 row-menu-icon" /> Mark handled
-        </button>
-      </div>
-    </div>
+        Mark handled
+      </.row_menu_item>
+    </.row_menu>
     """
   end
 
@@ -437,7 +357,11 @@ defmodule HuddlzWeb.AdminLive.Reports do
       <p class="review-lead">
         <strong>Reported by {@report.reporter.display_name}</strong>
         on {format_datetime(@report.inserted_at)},
-        <.source_sentence source={@report.source} type={@report.source_type} />.
+        <.source_label
+          source={@report.source}
+          type={@report.source_type}
+          through={if @report.source_type == :huddl, do: "the huddl page for", else: "the members of"}
+        />.
       </p>
       <div class="review-facts review-facts-3">
         <div>
@@ -528,36 +452,12 @@ defmodule HuddlzWeb.AdminLive.Reports do
   attr :source, :any, required: true
   attr :type, :atom, required: true
 
-  defp source_label(%{source: nil} = assigns) do
-    ~H"""
-    <span>from {closed_door(@type)}</span>
-    """
-  end
+  attr :through, :string, default: nil, doc: "the page of the source it came through"
 
   defp source_label(assigns) do
     ~H"""
-    <span>from <.link navigate={source_path(@source)}>{@source.name}</.link></span>
-    """
-  end
-
-  attr :source, :any, required: true
-  attr :type, :atom, required: true
-
-  defp source_sentence(%{source: nil} = assigns) do
-    ~H"""
-    <span>from {closed_door(@type)}</span>
-    """
-  end
-
-  defp source_sentence(%{type: :huddl} = assigns) do
-    ~H"""
-    <span>from the huddl page for <.link navigate={source_path(@source)}>{@source.name}</.link></span>
-    """
-  end
-
-  defp source_sentence(assigns) do
-    ~H"""
-    <span>from the members of <.link navigate={source_path(@source)}>{@source.name}</.link></span>
+    <span :if={is_nil(@source)}>from {closed_door(@type)}</span>
+    <span :if={@source}>from {@through} <.link navigate={source_path(@source)}>{@source.name}</.link></span>
     """
   end
 
@@ -576,11 +476,10 @@ defmodule HuddlzWeb.AdminLive.Reports do
 
   defp summary(reports) do
     accounts = reports |> Enum.map(& &1.reported_user_id) |> Enum.uniq() |> length()
-    "#{plural(length(reports), "report")} · #{plural(accounts, "account")}"
-  end
 
-  defp plural(1, noun), do: "1 #{noun}"
-  defp plural(n, noun), do: "#{n} #{noun}s"
+    ngettext("1 report", "%{count} reports", length(reports)) <>
+      " · " <> ngettext("1 account", "%{count} accounts", accounts)
+  end
 
   defp reason_label(:spam), do: "Spam or advertising"
   defp reason_label(:other), do: "Other"
@@ -594,9 +493,6 @@ defmodule HuddlzWeb.AdminLive.Reports do
 
   defp account_status(user), do: "Active · joined #{format_date(user.inserted_at)}"
 
-  defp suspended_by_name(%{suspended_by: %User{display_name: name}}), do: name
-  defp suspended_by_name(_user), do: "an administrator"
-
   defp handled_by_name(%{handled_by: %User{display_name: name}}), do: name
   defp handled_by_name(_report), do: "an administrator"
 
@@ -604,10 +500,4 @@ defmodule HuddlzWeb.AdminLive.Reports do
     do: ~p"/admin/users?scope=suspended&q=#{user.email}"
 
   defp users_link(user), do: ~p"/admin/users?q=#{user.email}"
-
-  defp format_date(%DateTime{} = at), do: Calendar.strftime(at, "%b %-d, %Y")
-  defp format_date(_), do: "—"
-
-  defp format_datetime(%DateTime{} = at), do: Calendar.strftime(at, "%b %-d, %Y, %-I:%M %p UTC")
-  defp format_datetime(_), do: "—"
 end

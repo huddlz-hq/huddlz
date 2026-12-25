@@ -1,23 +1,86 @@
 defmodule HuddlzWeb.AdminLive.AccountActionDialog do
   @moduledoc """
-  The one confirmation dialog for account administration: suspend (with
-  its reason), restore, and the administrator role. Users and Reports
-  open it with an `action` of `%{type, user, form}`; the LiveView answers
-  `validate_action`, `confirm_action` and `cancel_action`.
+  What the account administration pages share: the one confirmation dialog
+  for suspending an account (with its reason), restoring it and the
+  administrator role, and how a suspension reads. Users and Reports assign
+  `:action` and pass the dialog's events to `account_event/4`.
   """
   use Phoenix.Component
 
   import HuddlzWeb.Components.Button
   import HuddlzWeb.Components.Input
   import HuddlzWeb.Components.Modal
+  import Phoenix.LiveView, only: [put_flash: 3]
 
+  alias Huddlz.Accounts
+  alias Huddlz.Accounts.User
   alias Phoenix.LiveView.JS
 
-  @doc "The dialog's action for suspending or restoring `user`, with its form."
-  def account_action(type, user, actor) when type in [:suspend, :restore] do
-    form = AshPhoenix.Form.for_update(user, type, actor: actor, as: "form")
-    %{type: type, user: user, form: Phoenix.Component.to_form(form)}
+  @doc "Answer one of the dialog's events; `reload` refreshes the page after a change."
+  def account_event("open_action", %{"id" => id} = params, socket, _reload) do
+    actor = socket.assigns.current_user
+
+    case Accounts.get_user(id, actor: actor) do
+      {:ok, user} -> assign(socket, :action, action(params["action"], user, actor))
+      _ -> put_flash(socket, :error, "User not found")
+    end
   end
+
+  def account_event("cancel_action", _params, socket, _reload), do: assign(socket, :action, nil)
+
+  def account_event(_event, _params, %{assigns: %{action: nil}} = socket, _reload), do: socket
+
+  def account_event("validate_action", %{"form" => params}, socket, _reload) do
+    update(socket, :action, &%{&1 | form: AshPhoenix.Form.validate(&1.form, params)})
+  end
+
+  def account_event("confirm_action", params, socket, reload) do
+    %{type: type, user: user} = action = socket.assigns.action
+
+    case confirm(action, params["form"] || %{}, socket.assigns.current_user) do
+      {:ok, updated} ->
+        socket |> assign(:action, nil) |> put_flash(:info, outcome(type, updated)) |> reload.()
+
+      {:error, _reason} when type in [:make_admin, :remove_admin] ->
+        socket |> assign(:action, nil) |> put_flash(:error, "Failed to update user role")
+
+      {:error, form} ->
+        assign(socket, :action, %{type: type, user: user, form: form})
+    end
+  end
+
+  defp action("make_admin", user, _actor), do: %{type: :make_admin, user: user, form: nil}
+  defp action("remove_admin", user, _actor), do: %{type: :remove_admin, user: user, form: nil}
+  defp action("restore", user, actor), do: suspension(:restore, user, actor)
+
+  defp action(suspend, user, actor) when suspend in ["suspend", nil],
+    do: suspension(:suspend, user, actor)
+
+  defp suspension(type, user, actor) do
+    form = AshPhoenix.Form.for_update(user, type, actor: actor, as: "form")
+    %{type: type, user: user, form: to_form(form)}
+  end
+
+  defp confirm(%{type: :make_admin, user: user}, _params, actor),
+    do: Accounts.update_role(user, :admin, actor: actor)
+
+  defp confirm(%{type: :remove_admin, user: user}, _params, actor),
+    do: Accounts.update_role(user, :user, actor: actor)
+
+  defp confirm(%{form: form}, params, _actor), do: AshPhoenix.Form.submit(form, params: params)
+
+  defp outcome(:suspend, user), do: "#{user.display_name} is suspended"
+  defp outcome(:restore, user), do: "#{user.display_name} is restored"
+  defp outcome(_role, _user), do: "User role updated successfully"
+
+  def suspended_by_name(%{suspended_by: %User{display_name: name}}), do: name
+  def suspended_by_name(_user), do: "an administrator"
+
+  def format_date(nil), do: "—"
+  def format_date(at), do: Calendar.strftime(at, "%b %-d, %Y")
+
+  def format_datetime(nil), do: "—"
+  def format_datetime(at), do: Calendar.strftime(at, "%b %-d, %Y, %-I:%M %p UTC")
 
   attr :action, :map, required: true
 
@@ -59,7 +122,7 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
             variant={if @action.type == :suspend, do: :destructive, else: :primary}
             phx-disable-with="Saving..."
           >
-            {action_confirm_label(@action.type)}
+            {action_label(@action.type)}
           </.button>
         </div>
       </.form>
@@ -108,8 +171,9 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
 
   defp action_effects(_type), do: []
 
-  defp action_confirm_label(:suspend), do: "Suspend account"
-  defp action_confirm_label(:restore), do: "Restore account"
-  defp action_confirm_label(:make_admin), do: "Make an administrator"
-  defp action_confirm_label(:remove_admin), do: "Remove as administrator"
+  @doc "An action's words, on its menu item and on the dialog's button."
+  def action_label(:suspend), do: "Suspend account"
+  def action_label(:restore), do: "Restore account"
+  def action_label(:make_admin), do: "Make an administrator"
+  def action_label(:remove_admin), do: "Remove as administrator"
 end
