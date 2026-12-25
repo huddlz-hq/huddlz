@@ -12,6 +12,7 @@ defmodule Huddlz.Communities.Group.Changes.NotifyArchived do
 
   require Ash.Query
 
+  alias Huddlz.Accounts.User
   alias Huddlz.Communities.GroupLock
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
@@ -45,8 +46,15 @@ defmodule Huddlz.Communities.Group.Changes.NotifyArchived do
   end
 
   defp notify(cs, group) do
-    recipients = cs.context.group_member_ids -- [RecipientHelpers.actor_id(cs)]
-    Notifications.deliver_many(recipients, :group_archived, payload(cs.action.name, group))
+    payload = payload(cs.action.name, group)
+
+    # One at a time: the group closes even if somebody's notice cannot be
+    # queued, and that must not cost everyone after them theirs.
+    for user_id <- cs.context.group_member_ids -- [RecipientHelpers.actor_id(cs)],
+        {:ok, user} <- [Ash.get(User, user_id, authorize?: false)] do
+      Notifications.deliver(user, :group_archived, payload)
+    end
+
     {:ok, group}
   end
 

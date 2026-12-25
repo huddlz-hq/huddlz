@@ -5,6 +5,7 @@ defmodule Huddlz.Communities.HuddlLifecycleNotificationFailureTest do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Notifications
 
   defmodule FailingNotificationQueue do
     @behaviour Huddlz.Notifications.Queue
@@ -74,5 +75,29 @@ defmodule Huddlz.Communities.HuddlLifecycleNotificationFailureTest do
     assert Huddl.published?(reloaded)
     assert reloaded.cancelled_at == nil
     assert reloaded.cancellation_reason == nil
+  end
+
+  test "archiving a group still tells every member when emails cannot be queued", context do
+    organizer = generate(user(role: :user))
+
+    generate(
+      group_member(
+        group_id: context.group.id,
+        user_id: organizer.id,
+        role: :organizer,
+        actor: context.owner
+      )
+    )
+
+    Application.put_env(:huddlz, :notification_queue, FailingNotificationQueue)
+
+    assert :ok = Communities.archive_group(context.group, actor: context.owner)
+
+    for person <- [context.member, organizer] do
+      assert [_notice] =
+               [actor: person]
+               |> Notifications.list_for_user!()
+               |> Enum.filter(&(&1.trigger == "group_archived"))
+    end
   end
 end

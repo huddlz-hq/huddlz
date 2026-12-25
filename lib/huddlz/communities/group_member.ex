@@ -92,9 +92,9 @@ defmodule Huddlz.Communities.GroupMember do
       end
 
       # The :owner role is never settable through this action — owners are
-      # minted only by group creation and Group.:transfer_ownership (via the
-      # internal :add_owner action). This mirrors :change_role, which also
-      # refuses :owner.
+      # minted only by group creation (:add_owner) and by
+      # Group.:transfer_ownership (:set_role), both internal. This mirrors
+      # :change_role, which also refuses :owner.
       validate fn changeset, _context ->
         if changeset.arguments[:role] in ["member", "organizer"],
           do: :ok,
@@ -115,10 +115,9 @@ defmodule Huddlz.Communities.GroupMember do
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :user_id]}
 
       description """
-      Internal helper used by group creation and Group.:transfer_ownership to
-      add the owner as an :owner member. Always forbidden by policy — callers
-      must pass `authorize?: false`. Owner promotion otherwise only happens via
-      Group.:transfer_ownership.
+      Internal helper used by group creation to add the owner as an :owner
+      member. Always forbidden by policy — callers must pass `authorize?: false`.
+      Owner promotion otherwise only happens via Group.:transfer_ownership.
       """
 
       argument :group_id, :uuid, allow_nil?: false
