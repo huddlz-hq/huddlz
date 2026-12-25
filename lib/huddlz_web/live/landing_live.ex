@@ -187,7 +187,7 @@ defmodule HuddlzWeb.LandingLive do
   defp search(words, location, miles, type, opts) do
     {latitude, longitude, time_zone} = coordinates(location)
 
-    Communities.search_huddlz_in_time_zone(
+    Communities.search_huddlz(
       words,
       :upcoming,
       type,
@@ -195,7 +195,7 @@ defmodule HuddlzWeb.LandingLive do
       longitude,
       miles,
       nil,
-      time_zone,
+      %{search_time_zone: time_zone},
       [query: [filter: [has_readable_group: true], sort: [starts_at: :asc]]] ++ opts
     )
   end
