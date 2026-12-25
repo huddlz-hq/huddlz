@@ -7,6 +7,7 @@ defmodule Huddlz.Accounts.User do
 
   alias Huddlz.Accounts.Checks.ImpersonatedActor
   alias Huddlz.Accounts.DisplayName
+  alias Huddlz.Accounts.User.Changes.EmailChangeStep
   alias Huddlz.Accounts.User.Changes.LimitResends
   alias Huddlz.RateLimit.Keys
 
@@ -550,7 +551,7 @@ defmodule Huddlz.Accounts.User do
         where present(:current_password)
       end
 
-      change Huddlz.Accounts.User.Changes.RequestEmailChange
+      change {EmailChangeStep, step: :request}
     end
 
     update :resend_email_change do
@@ -558,7 +559,7 @@ defmodule Huddlz.Accounts.User do
       require_atomic? false
       argument :request_id, :uuid, allow_nil?: false
       change get_and_lock(:for_update)
-      change Huddlz.Accounts.User.Changes.ResendEmailChange
+      change {EmailChangeStep, step: :resend}
     end
 
     update :cancel_email_change do
@@ -566,7 +567,7 @@ defmodule Huddlz.Accounts.User do
       require_atomic? false
       argument :request_id, :uuid, allow_nil?: false
       change get_and_lock(:for_update)
-      change Huddlz.Accounts.User.Changes.CancelEmailChange
+      change {EmailChangeStep, step: :cancel}
     end
 
     update :report_email_change do
@@ -574,7 +575,7 @@ defmodule Huddlz.Accounts.User do
       require_atomic? false
       argument :token, :string, allow_nil?: false, sensitive?: true
       change get_and_lock(:for_update)
-      change Huddlz.Accounts.User.Changes.ReportEmailChange
+      change {EmailChangeStep, step: :report}
     end
 
     update :approve_email_change do
@@ -582,7 +583,7 @@ defmodule Huddlz.Accounts.User do
       require_atomic? false
       argument :token, :string, allow_nil?: false, sensitive?: true
       change get_and_lock(:for_update)
-      change Huddlz.Accounts.User.Changes.ApproveEmailChange
+      change {EmailChangeStep, step: :approve}
     end
 
     update :change_password do
@@ -652,12 +653,10 @@ defmodule Huddlz.Accounts.User do
 
       argument :email, :ci_string do
         description "The email to use for retrieving the user."
-        allow_nil? true
       end
 
       argument :password, :string do
         description "The password to check for the matching user."
-        allow_nil? true
         sensitive? true
       end
 
@@ -675,33 +674,6 @@ defmodule Huddlz.Accounts.User do
 
       # validates the provided email and password and generates a token
       prepare AshAuthentication.Strategy.Password.SignInPreparation
-
-      metadata :token, :string do
-        description "A JWT that can be used to authenticate the user."
-        allow_nil? false
-      end
-    end
-
-    read :sign_in_with_token do
-      # In the generated sign in components, we validate the
-      # email and password directly in the LiveView
-      # and generate a short-lived token that can be used to sign in over
-      # a standard controller action, exchanging it for a standard token.
-      # This action performs that exchange. If you do not use the generated
-      # liveviews, you may remove this action, and set
-      # `sign_in_tokens_enabled? false` in the password strategy.
-
-      description "Attempt to sign in using a short-lived sign in token."
-      get? true
-
-      argument :token, :string do
-        description "The short-lived sign in token."
-        allow_nil? false
-        sensitive? true
-      end
-
-      # validates the provided sign in token and generates a token
-      prepare AshAuthentication.Strategy.Password.SignInWithTokenPreparation
 
       metadata :token, :string do
         description "A JWT that can be used to authenticate the user."
@@ -887,9 +859,10 @@ defmodule Huddlz.Accounts.User do
       authorize_if actor_attribute_equals(:role, :admin)
     end
 
-    # Broad admin bypass — applies to everything EXCEPT :update_role, which
-    # is gated by the regular policy above so admins are not exempt from the
-    # self-role-change block.
+    # Broad admin bypass — applies to everything except the actions refused
+    # here, so their own policies hold for admins too: no one changes their
+    # own role or suspends themselves. Viewing as someone else never counts
+    # as being an admin.
     bypass actor_attribute_equals(:role, :admin) do
       forbid_if ImpersonatedActor
       forbid_if action(:update_role)
@@ -905,18 +878,20 @@ defmodule Huddlz.Accounts.User do
       authorize_if actor_attribute_equals(:role, :admin)
     end
 
-    # Basic read permissions - needed for auth
-    policy action(:read) do
-      authorize_if always()
-    end
+    policy action([
+             :read,
+             :read_for_others,
+             :public_profile,
+             :get_by_subject,
+             :get_by_email,
+             :search_by_email
+           ]) do
+      description """
+      Anyone can look a person up. The actions decide what comes back:
+      `:read_for_others` neutralizes suspended accounts and `:search_by_email`
+      finds nobody for someone who is not an administrator.
+      """
 
-    policy action(:read_for_others) do
-      description "Anyone can read a person as others see them; the read itself neutralizes suspended accounts"
-      authorize_if always()
-    end
-
-    policy action(:public_profile) do
-      description "Anyone can view the public profile of any user"
       authorize_if always()
     end
 
@@ -925,21 +900,8 @@ defmodule Huddlz.Accounts.User do
       authorize_if actor_present()
     end
 
-    policy action(:get_by_subject) do
-      authorize_if always()
-    end
-
-    policy action(:get_by_email) do
-      authorize_if always()
-    end
-
     policy action(:count_by_email) do
       authorize_if actor_attribute_equals(:role, :admin)
-    end
-
-    policy action(:search_by_email) do
-      description "All users can search, but results are filtered"
-      authorize_if always()
     end
 
     policy action(:create) do
@@ -947,82 +909,35 @@ defmodule Huddlz.Accounts.User do
       forbid_if always()
     end
 
-    policy action(:register_with_password) do
-      description "Anyone can register with password"
+    policy action([
+             :register_with_password,
+             :sign_in_with_password,
+             :request_password_reset_token,
+             :reset_password_with_token,
+             :approve_email_change,
+             :report_email_change
+           ]) do
+      description "Anyone can try; the password or the token sent to an inbox decides"
       authorize_if always()
-    end
-
-    policy action(:sign_in_with_password) do
-      description "Anyone can attempt to sign in with password"
-      authorize_if always()
-    end
-
-    policy action(:request_password_reset_token) do
-      description "Anyone can request a password reset"
-      authorize_if always()
-    end
-
-    policy action(:reset_password_with_token) do
-      description "Anyone with a valid token can reset password"
-      authorize_if always()
-    end
-
-    policy action(:update_display_name) do
-      description "Users can update their own display_name"
-      authorize_if expr(id == ^actor(:id))
-    end
-
-    policy action(:update_home_location) do
-      description "Users can update their own home location"
-      authorize_if expr(id == ^actor(:id))
-    end
-
-    policy action(:change_password) do
-      description "Users can change their own password"
-      authorize_if expr(id == ^actor(:id))
-    end
-
-    policy action([:approve_email_change, :report_email_change]) do
-      description "A valid approval token authorizes only its own pending request"
-      authorize_if always()
-    end
-
-    policy action([:change_email, :cancel_email_change, :resend_email_change]) do
-      description "Users can change their own email"
-      authorize_if expr(id == ^actor(:id))
     end
 
     policy action([
+             :update_display_name,
+             :update_home_location,
+             :update_notification_preferences,
+             :update_push_preferences,
+             :update_theme_preference,
+             :set_password,
+             :change_password,
+             :change_email,
+             :cancel_email_change,
+             :resend_email_change,
              :resend_confirmation,
              :record_confirmation_resend,
-             :remember_confirmation_destination
+             :remember_confirmation_destination,
+             :delete_account
            ]) do
-      description "People can ask for their own confirmation email again"
-      authorize_if expr(id == ^actor(:id))
-    end
-
-    policy action(:delete_account) do
-      description "People can delete only their own account"
-      authorize_if expr(id == ^actor(:id))
-    end
-
-    policy action(:set_password) do
-      description "Users can set their own password"
-      authorize_if expr(id == ^actor(:id))
-    end
-
-    policy action(:update_notification_preferences) do
-      description "Users can update their own notification preferences"
-      authorize_if expr(id == ^actor(:id))
-    end
-
-    policy action(:update_push_preferences) do
-      description "Users can update their own push preferences"
-      authorize_if expr(id == ^actor(:id))
-    end
-
-    policy action(:update_theme_preference) do
-      description "Users can update their own appearance preference"
+      description "People change only their own account"
       authorize_if expr(id == ^actor(:id))
     end
   end
@@ -1104,24 +1019,20 @@ defmodule Huddlz.Accounts.User do
 
     attribute :home_location, :string do
       description "User's home city/region for pre-filling location search"
-      allow_nil? true
       public? true
       constraints max_length: 200
     end
 
     attribute :home_latitude, :float do
-      allow_nil? true
       constraints min: -90, max: 90
     end
 
     attribute :home_longitude, :float do
-      allow_nil? true
       constraints min: -180, max: 180
     end
 
     attribute :home_time_zone, :string do
       description "IANA time zone for the user's saved home search location"
-      allow_nil? true
       constraints min_length: 1, max_length: 100
     end
 
@@ -1160,13 +1071,11 @@ defmodule Huddlz.Accounts.User do
 
     attribute :legal_terms_accepted_at, :utc_datetime_usec do
       description "UTC timestamp of the user's most recent affirmative legal acceptance"
-      allow_nil? true
       sensitive? true
     end
 
     attribute :legal_documents_version, :string do
       description "Version of the Terms, Code of Conduct, and Privacy Policy accepted by the user"
-      allow_nil? true
       sensitive? true
     end
   end

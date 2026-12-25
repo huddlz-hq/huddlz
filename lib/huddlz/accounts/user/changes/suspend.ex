@@ -15,11 +15,10 @@ defmodule Huddlz.Accounts.User.Changes.Suspend do
 
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts.{ApiKey, Token, User}
+  alias Huddlz.Accounts.{Credentials, User}
   alias Huddlz.Communities.ReleaseSpots
   alias Huddlz.Notifications
 
-  require Ash.Query
   require Logger
 
   @impl true
@@ -30,36 +29,12 @@ defmodule Huddlz.Accounts.User.Changes.Suspend do
   end
 
   defp cut_access(changeset, %User{} = user) do
-    revoke_tokens(user)
-    destroy_api_keys(changeset, user)
-    ReleaseSpots.release_upcoming(user, Huddlz.Audit.nested_opts(changeset))
+    opts = Huddlz.Audit.nested_opts(changeset)
+
+    Credentials.revoke_tokens(user)
+    Credentials.destroy_api_keys(user, opts)
+    ReleaseSpots.release_upcoming(user, opts)
     {:ok, user}
-  end
-
-  defp revoke_tokens(user) do
-    subject = AshAuthentication.user_to_subject(user)
-
-    %{status: :success} =
-      Token
-      |> Ash.bulk_update(:revoke_all_stored_for_subject, %{subject: subject},
-        authorize?: false,
-        strategy: [:atomic, :atomic_batches, :stream],
-        return_errors?: true,
-        stop_on_error?: true
-      )
-
-    :ok
-  end
-
-  defp destroy_api_keys(changeset, user) do
-    ApiKey
-    |> Ash.Query.filter(user_id == ^user.id)
-    |> Ash.read!(authorize?: false)
-    |> Enum.each(fn key ->
-      key
-      |> Ash.Changeset.for_destroy(:destroy, %{}, Huddlz.Audit.nested_opts(changeset))
-      |> Ash.destroy!(authorize?: false)
-    end)
   end
 
   defp notify(_changeset, {:ok, %User{} = user}) do

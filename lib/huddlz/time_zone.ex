@@ -39,6 +39,4 @@ defmodule Huddlz.TimeZone do
   end
 
   def resolve_interval(_date, _time, _minutes, _time_zone), do: :incomplete
-
-  def eastern, do: @eastern
 end

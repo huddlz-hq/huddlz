@@ -29,16 +29,30 @@ defmodule Huddlz.Accounts.EmailChange do
   def active?(_), do: false
 
   def review(token) do
-    with {:ok, {user_id, request_id, side}} <- verify(token),
+    with {:ok, {user_id, _request_id, _side} = link} <- verify(token),
          {:ok, user} <- Ash.get(User, user_id, authorize?: false),
-         %{"id" => ^request_id} = pending <- user.pending_email_change,
-         true <- active?(pending),
-         false <- pending[side <> "_approved"] do
+         {:ok, pending, _side} <- decided_by(link, user) do
       {:ok, pending}
     else
       _ -> {:error, :invalid}
     end
   end
+
+  @doc "The account's request this link still decides, and which inbox it speaks for."
+  def pending(token, user) do
+    with {:ok, link} <- verify(token), do: decided_by(link, user)
+  end
+
+  defp decided_by({user_id, request_id, side}, %User{
+         id: user_id,
+         pending_email_change: %{"id" => request_id} = pending
+       }) do
+    if active?(pending) and pending[side <> "_approved"] == false,
+      do: {:ok, pending, side},
+      else: {:error, :invalid}
+  end
+
+  defp decided_by(_link, _user), do: {:error, :invalid}
 
   def approve(token, actor \\ nil), do: apply_token(token, :approve_email_change, actor)
   def report(token, actor \\ nil), do: apply_token(token, :report_email_change, actor)
