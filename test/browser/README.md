@@ -32,6 +32,7 @@ The command builds the actual app assets, starts the test endpoint and Chromium,
 | Overview cards | The Show rate card is as tall as its neighbours before turnout is recorded and after recording it in place |
 | Sidebar scroll | A 1280×520 window: the aside is the one scroll region, Tab reaches Sign out with it scrolled into view, and scrolling the account area moves the same content |
 | Home location | ArrowDown/Enter select a suggestion without a native form submission |
+| Landing search | Enter in the landing page's search opens the results in Discover, and Back returns to the question. Test browsers have no graphics card, so this is the page without its crowd |
 | Calendar | Actual `Intl` time-zone detection moves a late Denver huddl to the next New York calendar day |
 | Report review | Review and menu controls stay together on desktop and phone; reopening returns to the open report; Users links to account reports |
 | Organizer | Native Tab, arrow keys, Space, visible focus, and switch state survive LiveView patches |

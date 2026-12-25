@@ -24,6 +24,19 @@ defmodule LocationAutocompleteSteps do
     Map.merge(context, %{session: session, conn: session})
   end
 
+  step "I press Enter after typing {string} in the location field", %{args: [text]} = context do
+    setup_autocomplete_stub(text)
+    session = context[:session] || context[:conn]
+    component_id = find_component_id(session.view)
+
+    session.view
+    |> form("##{component_id} form", %{"#{component_id}_search" => text})
+    |> render_submit()
+
+    render_async(session.view)
+    Map.merge(context, %{session: session, conn: session})
+  end
+
   step "I should see location suggestions", context do
     session = context[:session] || context[:conn]
     assert_has(session, "[role='option']")

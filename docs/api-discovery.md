@@ -2,6 +2,28 @@
 
 Anonymous clients can discover public huddlz with `GET /api/json/huddlz`.
 
+## Huddlz near a place
+
+Send `search_latitude` and `search_longitude` to measure from a place.
+`distance_miles` limits how far away in-person and hybrid huddlz may be. It
+defaults to 25 miles and accepts 5–100.
+
+Virtual huddlz are found from every place, however far away their group is.
+To leave them out, ask for one `event_type`.
+
+For huddlz at any distance from the place, send `distance_miles` empty
+(`distance_miles=`), or `null` in GraphQL. Unlike omitting the coordinates,
+this keeps the place, so results still carry a distance and can be ordered by
+it.
+
+`distance_miles` is also a field on each huddl: the miles from the place
+searched. It is `null` for virtual huddlz and in searches without a place. It
+is left out of JSON:API responses unless requested:
+
+```text
+/api/json/huddlz?date_filter=upcoming&search_latitude=30.2672&search_longitude=-97.7431&sort=distance_miles&fields[huddl]=title,distance_miles
+```
+
 ## Group location search
 
 `GET /api/json/groups/search` and GraphQL `searchGroups` accept
@@ -93,6 +115,7 @@ ascending unless prefixed with `-`; comma-separated fields are applied in order.
 | --- | --- | --- |
 | Soonest | `starts_at` | Start time ascending |
 | Newest | `-inserted_at` | Creation time descending |
+| Nearest | `distance_miles` | Distance from the place searched ascending, virtual huddlz last |
 
 For example: `/api/json/huddlz?date_filter=upcoming&sort=-inserted_at&page[limit]=20`.
 The creation timestamp is named `inserted_at`, not `created_at`, and is a public,

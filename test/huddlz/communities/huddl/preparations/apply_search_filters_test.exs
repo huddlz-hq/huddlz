@@ -189,6 +189,104 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFiltersTest do
     end
   end
 
+  describe "virtual huddlz near a place" do
+    setup %{owner: owner, group: group} do
+      far_away = [
+        latitude: 40.7128,
+        longitude: -74.006,
+        creator_id: owner.id
+      ]
+
+      private_group = generate(group(owner_id: owner.id, is_public: false, actor: owner))
+
+      %{
+        virtual:
+          generate(huddl_at_location([group_id: group.id, event_type: :virtual] ++ far_away)),
+        unplaced:
+          generate(
+            huddl_at_location(group_id: group.id, creator_id: owner.id, event_type: :virtual)
+          ),
+        hybrid:
+          generate(huddl_at_location([group_id: group.id, event_type: :hybrid] ++ far_away)),
+        private:
+          generate(
+            huddl_at_location(
+              [group_id: private_group.id, event_type: :virtual, is_private: true] ++ far_away
+            )
+          )
+      }
+    end
+
+    test "are found however far away their group is", context do
+      found = ids_near_austin(generate(user(role: :user)))
+
+      assert context.virtual.id in found
+      assert context.unplaced.id in found
+    end
+
+    test "do not widen the search to hybrid huddlz", context do
+      refute context.hybrid.id in ids_near_austin(context.owner)
+    end
+
+    test "stay hidden when their group is private", context do
+      assert context.private.id in ids_near_austin(context.owner)
+      refute context.private.id in ids_near_austin(generate(user(role: :user)))
+      refute context.private.id in ids_near_austin(nil)
+    end
+
+    defp ids_near_austin(actor) do
+      Huddlz.Communities.search_huddlz!(nil, :upcoming, nil, 30.2672, -97.7431, 25, nil,
+        actor: actor,
+        page: [limit: 50]
+      ).results
+      |> Enum.map(& &1.id)
+    end
+  end
+
+  describe "distance from the place searched" do
+    test "orders huddlz across pages", %{owner: owner} = context do
+      # Austin to Waco, Houston and Dallas, in that order.
+      waco =
+        generate(
+          huddl_at_location(
+            group_id: context.group.id,
+            creator_id: owner.id,
+            latitude: 31.5493,
+            longitude: -97.1467
+          )
+        )
+
+      first = nearest_to_austin(owner, limit: 2)
+      last = List.last(first.results).__metadata__.keyset
+      second = nearest_to_austin(owner, limit: 2, after: last)
+
+      assert Enum.map(first.results ++ second.results, & &1.id) == [
+               context.austin_huddl.id,
+               waco.id
+             ]
+    end
+
+    test "is unknown when no place is searched", %{owner: owner} do
+      huddlz =
+        Huddlz.Communities.search_huddlz!(nil, :upcoming, nil, nil, nil, nil, nil,
+          actor: owner,
+          load: [:distance_miles],
+          page: [limit: 50]
+        ).results
+
+      assert huddlz != []
+      assert Enum.all?(huddlz, &is_nil(&1.distance_miles))
+    end
+
+    defp nearest_to_austin(actor, page) do
+      Huddlz.Communities.search_huddlz!(nil, :upcoming, nil, 30.2672, -97.7431, 100, nil,
+        actor: actor,
+        query: [sort: [distance_miles: :asc_nils_last]],
+        page: page
+      )
+    end
+  end
+
   describe "relationship filter" do
     setup %{group: host_group, owner: owner} do
       attendee = generate(user(role: :user))

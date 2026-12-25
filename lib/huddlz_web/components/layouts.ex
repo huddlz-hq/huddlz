@@ -53,6 +53,10 @@ defmodule HuddlzWeb.Layouts do
 
   attr :query, :string, default: "", doc: "current search query — prefilled in topbar input"
 
+  attr :search_place, :list,
+    default: [],
+    doc: "the place a topbar search stays near, as query params"
+
   attr :return_to, :string,
     default: nil,
     doc: "page to come back to after the signed-out Sign in / Sign up links"
@@ -323,6 +327,7 @@ defmodule HuddlzWeb.Layouts do
             placeholder="Search huddlz"
             value={@query}
           />
+          <input :for={{name, value} <- @search_place} type="hidden" name={name} value={value} />
         </form>
         <div class="content-actions">
           <%= if @signed_in do %>
