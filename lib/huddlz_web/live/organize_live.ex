@@ -16,6 +16,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
   import HuddlzWeb.Components.Sparkline
   import HuddlzWeb.Components.GrowthChart
+  import HuddlzWeb.Components.ListingCards, only: [day_rail: 1]
   import HuddlzWeb.Components.SignupChart
   import HuddlzWeb.Components.TurnoutChart
   import HuddlzWeb.ReportAccount, only: [report_menu_item: 1, report_account_dialog: 1]
@@ -888,22 +889,7 @@ defmodule HuddlzWeb.OrganizeLive do
           class="cal-agenda-day"
           data-today={day.today? || nil}
         >
-          <div class="cal-agenda-rail">
-            <span class="cal-agenda-weekday" aria-hidden="true">
-              {Calendar.strftime(day.date, "%a")}
-            </span>
-            <time
-              datetime={Date.to_iso8601(day.date)}
-              class={["cal-agenda-daynum", day.today? && "is-today"]}
-              aria-label={Calendar.strftime(day.date, "%A, %B %-d, %Y")}
-            >
-              {day.date.day}
-            </time>
-            <span :if={day.today?} class="cal-agenda-day-context">Today</span>
-            <span :if={day.other_month?} class="cal-agenda-day-context">
-              {Calendar.strftime(day.date, "%b %Y")}
-            </span>
-          </div>
+          <.day_rail day={day} month="%b %Y" />
           <div class="cal-agenda-entries">
             <.organizer_huddl_row
               :for={huddl <- day.huddlz}

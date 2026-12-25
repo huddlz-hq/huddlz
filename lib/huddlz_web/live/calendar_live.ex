@@ -21,6 +21,8 @@ defmodule HuddlzWeb.CalendarLive do
   """
   use HuddlzWeb, :live_view
 
+  import HuddlzWeb.Components.ListingCards, only: [day_rail: 1]
+
   alias Huddlz.Communities
   alias HuddlzWeb.HuddlSchedule
   alias HuddlzWeb.HuddlStatus
@@ -30,14 +32,28 @@ defmodule HuddlzWeb.CalendarLive do
   alias Phoenix.LiveView.JS
   require Logger
 
-  defmodule EntryStatus do
-    @moduledoc false
-
-    @enforce_keys [:key, :label, :variant, :rank]
-    defstruct [:key, :label, :variant, :rank]
-  end
-
   @card_loads [:status, :group, :display_image_url]
+
+  # What an entry says about the person's part in it, and in what order the
+  # legend lists it.
+  @statuses %{
+    hosting_going: %{key: "hosting-going", label: "Hosting + Going", variant: :magenta, rank: 0},
+    hosting: %{key: "hosting", label: "Hosting", variant: :magenta, rank: 1},
+    going: %{key: "going", label: "Going", variant: :cyan, rank: 2},
+    waitlisted: %{key: "waitlist", label: "Waitlist", variant: :warn, rank: 3},
+    open: %{key: "open", label: "No RSVP", variant: :outline, rank: 9}
+  }
+  @past_statuses %{
+    hosting_going: %{
+      key: "past-hosting-attended",
+      label: "Hosting + Attended · Past",
+      variant: :muted,
+      rank: 4
+    },
+    hosting: %{key: "past-hosting", label: "Hosting · Past", variant: :muted, rank: 5},
+    going: %{key: "past-attended", label: "Attended · Past", variant: :muted, rank: 6},
+    waitlisted: %{key: "past-waitlisted", label: "Waitlisted · Past", variant: :muted, rank: 7}
+  }
 
   # How many days with huddlz the agenda shows after today before pointing
   # at the month view for the rest.
@@ -66,12 +82,12 @@ defmodule HuddlzWeb.CalendarLive do
 
     focus_month =
       if view_mode == :week,
-        do: first_of_month(focus_week),
+        do: Date.beginning_of_month(focus_week),
         else: parse_month(params["month"], today)
 
     focus_week = if view_mode == :week, do: focus_week, else: week_for_month(focus_month, today)
-    open_day = parse_day(params["day"])
-    {grid_start, grid_end} = month_grid_window(focus_month)
+    open_day = parse_date(params["day"])
+    grid = month_grid_window(focus_month)
     user = socket.assigns.current_user
 
     scope = parse_scope(params["scope"])
@@ -79,21 +95,16 @@ defmodule HuddlzWeb.CalendarLive do
     group_extras = load_group_extras(user, socket.assigns.time_zone, own, today)
     everything = merge_entries(own, group_extras)
     all = if scope == :groups, do: everything, else: own
-    entries = grid_entries(all, grid_start, grid_end, socket.assigns.time_zone)
+    entries = Enum.filter(all, &(&1.calendar_date in grid))
     {agenda_days, agenda_more} = agenda_window(all, today)
-    agenda_entries = Enum.flat_map(agenda_days, & &1.entries)
     week_days = week_days(all, focus_week, today)
-    week_entries = Enum.flat_map(week_days, & &1.entries)
-    day_entries = if open_day, do: Enum.filter(all, &(&1.calendar_date == open_day)), else: []
-
-    entries_by_day = group_by_day(entries)
-    in_month_count = Enum.count(entries, &in_focus_month?(&1, focus_month))
+    window = %{today: today, week: focus_week, month: focus_month}
 
     visible =
       case view_mode do
         :month -> entries
-        :week -> week_entries
-        :agenda -> agenda_entries
+        :week -> Enum.flat_map(week_days, & &1.entries)
+        :agenda -> Enum.flat_map(agenda_days, & &1.entries)
       end
 
     legend_items = legend_items(visible, today)
@@ -113,49 +124,41 @@ defmodule HuddlzWeb.CalendarLive do
        today: today
      })
      |> assign(:open_day, open_day)
-     |> assign(:day_entries, day_entries)
-     |> assign(
-       :counts,
-       scope_counts(view_mode, own, everything, %{
-         today: today,
-         week: focus_week,
-         month: focus_month
-       })
-     )
-     |> assign(:grid_start, grid_start)
-     |> assign(:grid_end, grid_end)
+     |> assign(:day_entries, Enum.filter(all, &(&1.calendar_date == open_day)))
+     # What each scope would show in the current view, so a chip's count
+     # answers "how many here", not "how many ever".
+     |> assign(:counts, %{
+       mine: count_in_view(view_mode, own, window),
+       groups: count_in_view(view_mode, everything, window)
+     })
+     |> assign(:grid, grid)
      |> assign(:entries, entries)
      |> assign(:first_run?, all == [])
-     |> assign(:entries_by_day, entries_by_day)
-     |> assign(:in_month_count, in_month_count)
      |> assign(:agenda_days, agenda_days)
      |> assign(:agenda_more, agenda_more)
-     |> assign(:agenda_count, length(agenda_entries))
      |> assign(:week_days, week_days)
-     |> assign(:week_count, length(week_entries))
      |> assign(:legend_empty?, legend_items == [])
      |> stream(:legend_items, legend_items, reset: true)}
   end
 
-  defp parse_month(nil, today), do: first_of_month(today)
-
-  defp parse_month(value, today) when is_binary(value) do
-    case Regex.run(~r/^(\d{4})-(\d{2})$/, value) do
-      [_, y, m] ->
-        with {year, ""} <- Integer.parse(y),
-             {month, ""} <- Integer.parse(m),
-             {:ok, date} <- Date.new(year, month, 1) do
-          date
-        else
-          _ -> first_of_month(today)
-        end
-
-      _ ->
-        first_of_month(today)
+  defp parse_date(value) when is_binary(value) do
+    case Date.from_iso8601(value) do
+      {:ok, date} -> date
+      _ -> nil
     end
   end
 
-  defp parse_month(_, today), do: first_of_month(today)
+  defp parse_date(_), do: nil
+
+  # `YYYY-MM`. Anything unreadable means this month.
+  defp parse_month(<<_::binary-size(7)>> = value, today),
+    do: Date.beginning_of_month(parse_date(value <> "-01") || today)
+
+  defp parse_month(_, today), do: Date.beginning_of_month(today)
+
+  # Any date in the week names it; the week runs Sunday to Saturday, like
+  # the month grid. Anything unreadable means this week.
+  defp parse_week(value, today), do: Date.beginning_of_week(parse_date(value) || today, :sunday)
 
   defp page_title(:agenda), do: "Agenda"
   defp page_title(_view), do: "Calendar"
@@ -170,46 +173,20 @@ defmodule HuddlzWeb.CalendarLive do
   defp nav_key(:agenda), do: "agenda"
   defp nav_key(_view), do: "calendar"
 
-  # Any date in the week names it; the week runs Sunday to Saturday, like
-  # the month grid. Anything unreadable means this week.
-  defp parse_week(value, today) when is_binary(value) do
-    case Date.from_iso8601(value) do
-      {:ok, date} -> Date.beginning_of_week(date, :sunday)
-      _ -> Date.beginning_of_week(today, :sunday)
-    end
-  end
-
-  defp parse_week(_, today), do: Date.beginning_of_week(today, :sunday)
-
-  defp parse_day(value) when is_binary(value) do
-    case Date.from_iso8601(value) do
-      {:ok, date} -> date
-      _ -> nil
-    end
-  end
-
-  defp parse_day(_), do: nil
-
   # The week the Week tab opens from a month: this week when today is in
   # that month, otherwise the month's first week.
   defp week_for_month(month_first, today) do
-    if day_in_focus?(today, month_first),
-      do: Date.beginning_of_week(today, :sunday),
-      else: Date.beginning_of_week(month_first, :sunday)
+    day = if in_month?(today, month_first), do: today, else: month_first
+    Date.beginning_of_week(day, :sunday)
   end
 
   defp parse_scope("groups"), do: :groups
   defp parse_scope(_), do: :mine
 
-  defp first_of_month(date), do: %{date | day: 1}
-
+  # Six weeks, starting on the Sunday on or before the first of the month.
   defp month_grid_window(month_first) do
-    # Sunday-first grid. Date.day_of_week returns Mon=1..Sun=7.
-    # rem(day_of_week, 7) gives Sun=0..Sat=6 — the leading offset.
-    offset = rem(Date.day_of_week(month_first), 7)
-    grid_start = Date.add(month_first, -offset)
-    grid_end = Date.add(grid_start, 41)
-    {grid_start, grid_end}
+    first = Date.beginning_of_week(month_first, :sunday)
+    Date.range(first, Date.add(first, 41))
   end
 
   # Every huddl the person hosts, attends or waits on, in calendar time,
@@ -243,15 +220,6 @@ defmodule HuddlzWeb.CalendarLive do
     Enum.sort_by(own ++ extras, & &1.huddl.starts_at, DateTime)
   end
 
-  # What each scope would show in the current view, so a chip's count
-  # answers "how many here", not "how many ever".
-  defp scope_counts(view_mode, own, everything, window) do
-    %{
-      mine: count_in_view(view_mode, own, window),
-      groups: count_in_view(view_mode, everything, window)
-    }
-  end
-
   defp count_in_view(:agenda, entries, %{today: today}) do
     {days, _more} = agenda_window(entries, today)
     days |> Enum.map(&length(&1.entries)) |> Enum.sum()
@@ -261,17 +229,7 @@ defmodule HuddlzWeb.CalendarLive do
     do: Enum.count(entries, &(Date.diff(&1.calendar_date, week) in 0..6))
 
   defp count_in_view(:month, entries, %{month: month}),
-    do: Enum.count(entries, &in_focus_month?(&1, month))
-
-  defp grid_entries(entries, grid_start, grid_end, time_zone) do
-    grid_start_dt = utc_boundary(grid_start, ~T[00:00:00], time_zone)
-    grid_end_dt = utc_boundary(grid_end, ~T[23:59:59], time_zone)
-
-    Enum.filter(entries, fn %{huddl: h} ->
-      DateTime.compare(h.starts_at, grid_start_dt) != :lt &&
-        DateTime.compare(h.starts_at, grid_end_dt) != :gt
-    end)
-  end
+    do: Enum.count(entries, &in_month?(&1.calendar_date, month))
 
   defp fetch(user, role) do
     case Communities.search_huddlz(
@@ -308,127 +266,69 @@ defmodule HuddlzWeb.CalendarLive do
     Map.merge(entry, %{calendar_starts_at: datetime, calendar_date: DateTime.to_date(datetime)})
   end
 
-  defp group_by_day(entries) do
-    Enum.group_by(entries, & &1.calendar_date)
-  end
-
-  defp in_focus_month?(%{calendar_date: date}, %Date{year: y, month: m}) do
-    date.year == y && date.month == m
-  end
-
-  defp in_focus_month?(_, _), do: false
-
-  defp utc_boundary(date, time, time_zone) do
-    date
-    |> DateTime.new!(time, time_zone)
-    |> DateTime.shift_zone!("Etc/UTC")
-  end
-
-  defp shift_month(date, delta) do
-    total = date.year * 12 + (date.month - 1) + delta
-    Date.new!(Integer.floor_div(total, 12), Integer.mod(total, 12) + 1, 1)
-  end
-
   # The page's own URL, from the current state (`@nav`) with anything in
   # `overrides` changed. Each view has its own path; the month only
   # matters to the month view and the week to the week view; the defaults
   # (this week, this month, own RSVPs, no day open) are left out, and an
   # open day never outlives a view change.
   defp calendar_path(nav, overrides \\ []) do
-    view = Keyword.get(overrides, :view, nav.view)
-    month = Keyword.get(overrides, :month, nav.month)
-    week = Keyword.get(overrides, :week, nav.week)
-    scope = Keyword.get(overrides, :scope, nav.scope)
-    day = Keyword.get(overrides, :day)
+    nav = Enum.into(overrides, Map.put(nav, :day, nil))
 
     params =
       [
-        month: view == :month && month_param(month, nav.today),
-        week: view == :week && week_param(week, nav.today),
-        scope: scope == :groups && "groups",
-        day: day && Date.to_iso8601(day)
+        month: nav.view == :month && month_param(nav.month, nav.today),
+        week: nav.view == :week && week_param(nav.week, nav.today),
+        scope: nav.scope == :groups && "groups",
+        day: nav.day && Date.to_iso8601(nav.day)
       ]
       |> Enum.filter(fn {_key, value} -> value end)
 
-    page_path(view, params)
+    page_path(nav.view, params)
   end
 
-  defp page_path(:agenda, []), do: ~p"/agenda"
   defp page_path(:agenda, params), do: ~p"/agenda?#{params}"
-  defp page_path(:week, []), do: ~p"/calendar/week"
   defp page_path(:week, params), do: ~p"/calendar/week?#{params}"
-  defp page_path(:month, []), do: ~p"/calendar/month"
   defp page_path(:month, params), do: ~p"/calendar/month?#{params}"
 
   defp month_param(month, today) do
-    today_first = first_of_month(today)
-    if Date.compare(month, today_first) == :eq, do: nil, else: format_month_param(month)
+    if month != Date.beginning_of_month(today), do: Calendar.strftime(month, "%Y-%m")
   end
 
   defp week_param(week, today) do
-    if Date.compare(week, Date.beginning_of_week(today, :sunday)) == :eq,
-      do: nil,
-      else: Date.to_iso8601(week)
+    if week != Date.beginning_of_week(today, :sunday), do: Date.to_iso8601(week)
   end
 
   # "Sep 6 – 12, 2026", naming the second month or year only when it
   # changes across the week.
-  defp format_week(%Date{} = start) do
+  defp format_week(start) do
     finish = Date.add(start, 6)
+    start_format = if start.year == finish.year, do: "%b %-d", else: "%b %-d, %Y"
+    finish_format = if start.month == finish.month, do: "%-d, %Y", else: "%b %-d, %Y"
 
-    cond do
-      start.year != finish.year ->
-        "#{Calendar.strftime(start, "%b %-d, %Y")} – #{Calendar.strftime(finish, "%b %-d, %Y")}"
-
-      start.month != finish.month ->
-        "#{Calendar.strftime(start, "%b %-d")} – #{Calendar.strftime(finish, "%b %-d, %Y")}"
-
-      true ->
-        "#{Calendar.strftime(start, "%b %-d")} – #{Calendar.strftime(finish, "%-d, %Y")}"
-    end
+    Calendar.strftime(start, start_format) <> " – " <> Calendar.strftime(finish, finish_format)
   end
 
-  defp format_month_param(%Date{year: y, month: m}) do
-    "#{y}-#{String.pad_leading(to_string(m), 2, "0")}"
-  end
+  defp format_month(month), do: Calendar.strftime(month, "%B %Y")
 
-  defp format_month(%Date{year: y, month: m}) do
-    {:ok, date} = Date.new(y, m, 1)
-    Calendar.strftime(date, "%B %Y")
-  end
+  defp format_count(count), do: ngettext("1 huddl", "%{count} huddlz", count)
 
-  defp format_count(0), do: "0 huddlz"
-  defp format_count(1), do: "1 huddl"
-  defp format_count(n), do: "#{n} huddlz"
-
-  defp days_in_grid(grid_start) do
-    Enum.map(0..41, &Date.add(grid_start, &1))
-  end
-
-  defp weeks_in_grid(grid_start) do
-    grid_start
-    |> days_in_grid()
-    |> Enum.chunk_every(7)
-  end
-
-  defp day_in_focus?(%Date{} = day, %Date{year: y, month: m}),
-    do: day.year == y and day.month == m
+  defp in_month?(day, month_first), do: Date.beginning_of_month(day) == month_first
 
   defp format_full_date(%Date{} = day), do: Calendar.strftime(day, "%A, %B %-d, %Y")
 
   defp day_accessible_label(day, focus_month, today) do
     [
       format_full_date(day),
-      Date.compare(day, today) == :eq && "today",
-      !day_in_focus?(day, focus_month) && "outside the selected month"
+      day == today && "today",
+      !in_month?(day, focus_month) && "outside the selected month"
     ]
-    |> Enum.reject(&(&1 in [nil, false]))
+    |> Enum.filter(& &1)
     |> Enum.join(", ")
   end
 
   defp pill_class_for(entry, day, focus_month, today) do
     base = base_pill_class(entry, today)
-    if day_in_focus?(day, focus_month), do: base, else: base <> " out-of-month-pill"
+    if in_month?(day, focus_month), do: base, else: base <> " out-of-month-pill"
   end
 
   defp base_pill_class(entry, today) do
@@ -451,10 +351,25 @@ defmodule HuddlzWeb.CalendarLive do
     "#{entry.huddl.title}, #{calendar_status_label(entry, today)}, #{date_and_time}"
   end
 
+  # How a screen reader hears the status; the label on the page is shorter.
   defp calendar_status_label(entry, today) do
+    waitlisted? = :waitlisted in entry.roles
+
     case entry_status(entry, today) do
-      %{variant: :muted} -> past_relationship_label(entry)
-      %{label: label} -> label
+      %{key: "past-hosting-attended"} ->
+        "Hosted and attended, past"
+
+      %{key: "past-hosting"} ->
+        if waitlisted?, do: "Hosted and waitlisted, past", else: "Hosted, past"
+
+      %{key: "past-waitlisted"} ->
+        "Waitlisted, past"
+
+      %{key: "past-attended"} ->
+        "Attended, past"
+
+      %{label: label} ->
+        label
     end
   end
 
@@ -477,101 +392,19 @@ defmodule HuddlzWeb.CalendarLive do
   end
 
   defp entry_status(%{huddl: %{status: status}} = entry, %Date{} = today) do
-    case HuddlStatus.contextual_override(status) do
-      nil -> timed_entry_status(entry, today)
-      presentation -> struct!(EntryStatus, presentation)
-    end
+    past? = status != :in_progress and Date.before?(entry.calendar_date, today)
+    statuses = if past?, do: @past_statuses, else: @statuses
+    HuddlStatus.contextual_override(status) || Map.fetch!(statuses, relationship(entry.roles))
   end
 
-  defp timed_entry_status(%{huddl: %{status: :in_progress}} = entry, _today),
-    do: relationship_status(entry)
-
-  defp timed_entry_status(entry, today) do
-    case Date.compare(entry.calendar_date, today) do
-      :lt -> past_status(entry)
-      _ -> relationship_status(entry)
-    end
-  end
-
-  defp relationship_status(%{roles: roles}) do
-    hosting? = MapSet.member?(roles, :hosting)
-    attending? = MapSet.member?(roles, :attending)
-    waitlisted? = MapSet.member?(roles, :waitlisted)
-
+  # Hosting comes first, and going is named beside it.
+  defp relationship(roles) do
     cond do
-      hosting? and attending? ->
-        %EntryStatus{
-          key: "hosting-going",
-          label: "Hosting + Going",
-          variant: :magenta,
-          rank: 0
-        }
-
-      hosting? ->
-        %EntryStatus{key: "hosting", label: "Hosting", variant: :magenta, rank: 1}
-
-      waitlisted? ->
-        %EntryStatus{key: "waitlist", label: "Waitlist", variant: :warn, rank: 3}
-
-      attending? ->
-        %EntryStatus{key: "going", label: "Going", variant: :cyan, rank: 2}
-
-      true ->
-        %EntryStatus{key: "open", label: "No RSVP", variant: :outline, rank: 9}
-    end
-  end
-
-  defp past_status(%{roles: roles}) do
-    hosting? = MapSet.member?(roles, :hosting)
-    attending? = MapSet.member?(roles, :attending)
-    waitlisted? = MapSet.member?(roles, :waitlisted)
-
-    cond do
-      hosting? and attending? ->
-        %EntryStatus{
-          key: "past-hosting-attended",
-          label: "Hosting + Attended · Past",
-          variant: :muted,
-          rank: 4
-        }
-
-      hosting? ->
-        %EntryStatus{
-          key: "past-hosting",
-          label: "Hosting · Past",
-          variant: :muted,
-          rank: 5
-        }
-
-      waitlisted? ->
-        %EntryStatus{
-          key: "past-waitlisted",
-          label: "Waitlisted · Past",
-          variant: :muted,
-          rank: 7
-        }
-
-      attending? ->
-        %EntryStatus{
-          key: "past-attended",
-          label: "Attended · Past",
-          variant: :muted,
-          rank: 6
-        }
-    end
-  end
-
-  defp past_relationship_label(%{roles: roles}) do
-    hosting? = MapSet.member?(roles, :hosting)
-    attending? = MapSet.member?(roles, :attending)
-    waitlisted? = MapSet.member?(roles, :waitlisted)
-
-    cond do
-      hosting? and attending? -> "Hosted and attended, past"
-      hosting? and waitlisted? -> "Hosted and waitlisted, past"
-      hosting? -> "Hosted, past"
-      waitlisted? -> "Waitlisted, past"
-      attending? -> "Attended, past"
+      :hosting in roles and :attending in roles -> :hosting_going
+      :hosting in roles -> :hosting
+      :waitlisted in roles -> :waitlisted
+      :attending in roles -> :going
+      true -> :open
     end
   end
 
@@ -602,14 +435,14 @@ defmodule HuddlzWeb.CalendarLive do
         <%= case @view_mode do %>
           <% :month -> %>
             <.period_nav
-              previous={calendar_path(@nav, month: shift_month(@focus_month, -1))}
-              today={calendar_path(@nav, month: first_of_month(@today))}
-              next={calendar_path(@nav, month: shift_month(@focus_month, 1))}
+              previous={calendar_path(@nav, month: Date.shift(@focus_month, month: -1))}
+              today={calendar_path(@nav, month: Date.beginning_of_month(@today))}
+              next={calendar_path(@nav, month: Date.shift(@focus_month, month: 1))}
               unit="month"
             />
             <div class="cal-month-title">
               <span class="cal-month-name">{format_month(@focus_month)}</span>
-              <span class="cal-month-count">{format_count(@in_month_count)}</span>
+              <span class="cal-month-count">{format_count(@counts[@scope])}</span>
             </div>
           <% :week -> %>
             <.period_nav
@@ -620,12 +453,12 @@ defmodule HuddlzWeb.CalendarLive do
             />
             <div class="cal-month-title">
               <span class="cal-month-name">{format_week(@focus_week)}</span>
-              <span class="cal-month-count">{format_count(@week_count)}</span>
+              <span class="cal-month-count">{format_count(@counts[@scope])}</span>
             </div>
           <% :agenda -> %>
             <div class="cal-month-title">
               <span class="cal-month-name">What's next</span>
-              <span class="cal-month-count">{format_count(@agenda_count)}</span>
+              <span class="cal-month-count">{format_count(@counts[@scope])}</span>
             </div>
         <% end %>
 
@@ -666,8 +499,7 @@ defmodule HuddlzWeb.CalendarLive do
           <.month_grid
             entries={@entries}
             focus_month={@focus_month}
-            grid_start={@grid_start}
-            entries_by_day={@entries_by_day}
+            grid={@grid}
             today={@today}
             nav={@nav}
             open_day={@open_day}
@@ -741,14 +573,18 @@ defmodule HuddlzWeb.CalendarLive do
   end
 
   attr :focus_month, Date, required: true
-  attr :grid_start, Date, required: true
+  attr :grid, Date.Range, required: true
   attr :entries, :list, required: true
-  attr :entries_by_day, :map, required: true
   attr :today, Date, required: true
   attr :nav, :map, required: true
   attr :open_day, :any, required: true
 
   defp month_grid(assigns) do
+    assigns =
+      assigns
+      |> assign(:weeks, Enum.chunk_every(assigns.grid, 7))
+      |> assign(:entries_by_day, Enum.group_by(assigns.entries, & &1.calendar_date))
+
     ~H"""
     <div>
       <div class="cal-calendar-panel">
@@ -758,18 +594,18 @@ defmodule HuddlzWeb.CalendarLive do
           </caption>
           <thead>
             <tr>
-              <th :for={{short, full} <- weekday_names()} scope="col" class="cal-day-name">
-                <abbr title={full}>{short}</abbr>
+              <th :for={day <- hd(@weeks)} scope="col" class="cal-day-name">
+                <abbr title={Calendar.strftime(day, "%A")}>{Calendar.strftime(day, "%a")}</abbr>
               </th>
             </tr>
           </thead>
           <tbody>
-            <tr :for={week <- weeks_in_grid(@grid_start)}>
+            <tr :for={week <- @weeks}>
               <td
                 :for={day <- week}
                 class={cell_class(day, @focus_month, @open_day)}
                 aria-label={day_accessible_label(day, @focus_month, @today)}
-                aria-current={if Date.compare(day, @today) == :eq, do: "date"}
+                aria-current={if day == @today, do: "date"}
               >
                 <div class="cal-cell-content">
                   <div class="cal-day-heading">
@@ -782,14 +618,14 @@ defmodule HuddlzWeb.CalendarLive do
                       {day.day}
                     </.link>
                     <span
-                      :if={Date.compare(day, @today) == :eq}
+                      :if={day == @today}
                       class="cal-day-context"
                       aria-hidden="true"
                     >
                       Today
                     </span>
                     <span
-                      :if={!day_in_focus?(day, @focus_month)}
+                      :if={!in_month?(day, @focus_month)}
                       class="cal-day-context"
                       aria-hidden="true"
                     >
@@ -854,28 +690,16 @@ defmodule HuddlzWeb.CalendarLive do
     """
   end
 
-  defp weekday_names do
-    [
-      {"Sun", "Sunday"},
-      {"Mon", "Monday"},
-      {"Tue", "Tuesday"},
-      {"Wed", "Wednesday"},
-      {"Thu", "Thursday"},
-      {"Fri", "Friday"},
-      {"Sat", "Saturday"}
-    ]
-  end
-
   defp cell_class(day, focus_month, open_day) do
     [
       "cal-cell",
-      !day_in_focus?(day, focus_month) && "out-of-month",
-      open_day && Date.compare(day, open_day) == :eq && "is-open"
+      !in_month?(day, focus_month) && "out-of-month",
+      day == open_day && "is-open"
     ]
   end
 
   defp day_num_class(day, today) do
-    if Date.compare(day, today) == :eq, do: "cal-day-num is-today", else: "cal-day-num"
+    if day == today, do: "cal-day-num is-today", else: "cal-day-num"
   end
 
   # The first run: no huddl in any month. Says what the page holds and
@@ -932,7 +756,7 @@ defmodule HuddlzWeb.CalendarLive do
       assigns
       |> assign(:close, calendar_path(assigns.nav))
       |> assign(:return_focus, "#calendar-day-link-#{Date.to_iso8601(assigns.day)}")
-      |> assign(:today?, Date.compare(assigns.day, assigns.today) == :eq)
+      |> assign(:today?, assigns.day == assigns.today)
 
     ~H"""
     <div
@@ -1024,7 +848,7 @@ defmodule HuddlzWeb.CalendarLive do
         />
         <p :if={@more} id="calendar-agenda-more" class="cal-agenda-more">
           More after {Calendar.strftime(List.last(@days).date, "%A, %B %-d")}.
-          <.link patch={calendar_path(@nav, view: :month, month: first_of_month(@more))}>
+          <.link patch={calendar_path(@nav, view: :month, month: Date.beginning_of_month(@more))}>
             Open {format_month(@more)} in the month view
           </.link>
         </p>
@@ -1052,22 +876,7 @@ defmodule HuddlzWeb.CalendarLive do
         data-past={day.past? || nil}
         data-blank={day.blank? || nil}
       >
-        <div class="cal-agenda-rail">
-          <span class="cal-agenda-weekday" aria-hidden="true">
-            {Calendar.strftime(day.date, "%a")}
-          </span>
-          <time
-            datetime={Date.to_iso8601(day.date)}
-            class={["cal-agenda-daynum", day.today? && "is-today"]}
-            aria-label={format_full_date(day.date)}
-          >
-            {day.date.day}
-          </time>
-          <span :if={day.today?} class="cal-agenda-day-context">Today</span>
-          <span :if={day.other_month?} class="cal-agenda-day-context">
-            {Calendar.strftime(day.date, "%b")}
-          </span>
-        </div>
+        <.day_rail day={day} month="%b" />
         <div class="cal-agenda-entries">
           <.agenda_entry
             :for={entry <- day.entries}
@@ -1149,13 +958,14 @@ defmodule HuddlzWeb.CalendarLive do
     shown = MapSet.new(shown)
     windowed = Enum.filter(upcoming, &MapSet.member?(shown, &1.calendar_date))
 
-    {agenda_days(windowed, first_of_month(today), today, anchor_today: true), List.first(rest)}
+    {agenda_days(windowed, Date.beginning_of_month(today), today, anchor_today: true),
+     List.first(rest)}
   end
 
   defp current_or_future?(%{huddl: %{status: :in_progress}}, _today), do: true
 
   defp current_or_future?(entry, today),
-    do: Date.compare(entry.calendar_date, today) != :lt
+    do: not Date.before?(entry.calendar_date, today)
 
   # Groups entries by calendar day, in date order. With `anchor_today: true`
   # the list always gets a row for today, with or without a huddl on it, so
@@ -1163,24 +973,23 @@ defmodule HuddlzWeb.CalendarLive do
   # name their month on the rail.
   defp agenda_days(entries, reference_month, today, anchor_today: anchor?) do
     grouped = Enum.group_by(entries, & &1.calendar_date)
+    grouped = if anchor?, do: Map.put_new(grouped, today, []), else: grouped
 
-    dates =
-      if anchor?,
-        do: Enum.uniq([today | Map.keys(grouped)]),
-        else: Map.keys(grouped)
-
-    dates
-    |> Enum.sort(Date)
-    |> Enum.map(fn date ->
-      %{
-        date: date,
-        entries: Map.get(grouped, date, []),
-        today?: Date.compare(date, today) == :eq,
-        past?: Date.compare(date, today) == :lt,
-        other_month?: !day_in_focus?(date, reference_month),
-        blank?: false
-      }
+    grouped
+    |> Enum.sort_by(fn {date, _entries} -> date end, Date)
+    |> Enum.map(fn {date, entries} ->
+      agenda_day(date, entries, today, other_month?: !in_month?(date, reference_month))
     end)
+  end
+
+  defp agenda_day(date, entries, today, marks) do
+    Enum.into(marks, %{
+      date: date,
+      entries: entries,
+      today?: date == today,
+      past?: Date.before?(date, today),
+      blank?: false
+    })
   end
 
   # The seven days of the week starting on `week_start`, every one drawn.
@@ -1188,30 +997,21 @@ defmodule HuddlzWeb.CalendarLive do
   # it. The rail names the month only where it changes mid-week; the
   # toolbar already names the week.
   defp week_days(entries, week_start, today) do
-    grouped =
-      entries
-      |> Enum.filter(&(Date.diff(&1.calendar_date, week_start) in 0..6))
-      |> Enum.group_by(& &1.calendar_date)
+    grouped = Enum.group_by(entries, & &1.calendar_date)
 
-    Enum.map(0..6, fn offset ->
-      date = Date.add(week_start, offset)
-      day_entries = Map.get(grouped, date, [])
-      today? = Date.compare(date, today) == :eq
+    for date <- Date.range(week_start, Date.add(week_start, 6)) do
+      entries = Map.get(grouped, date, [])
 
-      %{
-        date: date,
-        entries: day_entries,
-        today?: today?,
-        past?: Date.compare(date, today) == :lt,
-        other_month?: offset > 0 && date.day == 1,
-        blank?: day_entries == [] && !today?
-      }
-    end)
+      agenda_day(date, entries, today,
+        other_month?: date != week_start && date.day == 1,
+        blank?: entries == [] && date != today
+      )
+    end
   end
 
   # A countdown only makes sense for something still going ahead: not for
   # the past, and not for a cancelled huddl.
-  defp countdown?(%EntryStatus{variant: :muted}), do: false
-  defp countdown?(%EntryStatus{key: "cancelled"}), do: false
+  defp countdown?(%{variant: :muted}), do: false
+  defp countdown?(%{key: "cancelled"}), do: false
   defp countdown?(_status), do: true
 end
