@@ -127,6 +127,13 @@ Feature: Landing surface
     And I click the "Find huddlz" button
     Then the location filter should be active with "Austin, TX, USA"
 
+  Scenario: Pressing Enter on a place offers places and keeps the search
+    When I visit "/"
+    And I say I'm into "falconry"
+    And I press Enter after typing "aus" in the location field
+    Then I should see location suggestions
+    And I should see "Nobody’s started “falconry” yet." as the page heading
+
   Scenario: A landing search waits for the picked place before opening Discover
     When I visit "/"
     And I type "aus" in the location field
