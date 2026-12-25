@@ -3,7 +3,7 @@ defmodule EmailConfirmationSteps do
 
   import ExUnit.Assertions
   import HuddlzWeb.ApiCase
-  import Phoenix.ConnTest, only: [build_conn: 0, json_response: 2]
+  import Phoenix.ConnTest, only: [build_conn: 0, init_test_session: 2, json_response: 2]
   import PhoenixTest
   import Swoosh.TestAssertions
 
@@ -44,6 +44,18 @@ defmodule EmailConfirmationSteps do
 
   step "I hide the confirmation reminder", %{session: session} = context do
     session = session |> visit("/agenda") |> click_button("Hide until next time")
+    Map.merge(context, %{conn: session, session: session})
+  end
+
+  step "{int} hours have passed since I hid it", %{args: [hours], session: session} = context do
+    hidden_at = System.system_time(:second) - hours * 60 * 60
+
+    browser =
+      session.conn
+      |> Plug.Conn.get_session()
+      |> Map.replace("confirmation_reminder_hidden_at", hidden_at)
+
+    session = build_conn() |> init_test_session(browser) |> visit("/agenda")
     Map.merge(context, %{conn: session, session: session})
   end
 

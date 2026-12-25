@@ -79,6 +79,19 @@ defmodule Huddlz.Notifications.Triggers do
                %{category: category, sender: sender, default: category != :digest, label: label}}
             end)
 
+  # How a category's triggers behave on a phone, and the ones that differ.
+  @push_by_category %{transactional: :always, activity: :on, digest: :never}
+  @push %{
+    # A new password signs every phone out, so none is left to tell.
+    password_changed: :never,
+    email_changed: :never,
+    account_suspended: :never,
+    # Apple asks for an explicit opt-in before a push that promotes something.
+    group_join_suggestion: :off,
+    # The phone the RSVP was made on already said so.
+    rsvp_confirmation: :off
+  }
+
   @doc "All trigger entries, keyed by atom."
   @spec all() :: %{atom() => map()}
   def all, do: @triggers
@@ -91,6 +104,27 @@ defmodule Huddlz.Notifications.Triggers do
   @spec fetch!(atom()) :: map()
   def fetch!(trigger), do: Map.fetch!(@triggers, trigger)
 
+  @doc """
+  How a trigger behaves on a phone with notifications on:
+
+    * `:always` — sent, with no switch of its own
+    * `:on` or `:off` — the person can switch it, and this is where it starts
+    * `:never` — email only
+
+  Follows the category unless `@push` says otherwise. Digests have no
+  senders yet, so they have nothing to push either.
+  """
+  @spec push(atom()) :: :always | :on | :off | :never
+  def push(trigger) do
+    %{category: category} = fetch!(trigger)
+    Map.get(@push, trigger, @push_by_category[category])
+  end
+
+  @doc "Trigger entries whose `push/1` is one of `modes`, keyed by atom."
+  @spec by_push([atom()]) :: %{atom() => map()}
+  def by_push(modes),
+    do: Map.filter(@triggers, fn {trigger, _entry} -> push(trigger) in modes end)
+
   @doc "All trigger entries in a given category."
   @spec by_category(:transactional | :activity | :digest) :: %{atom() => map()}
   def by_category(category) do
@@ -100,7 +134,8 @@ defmodule Huddlz.Notifications.Triggers do
   end
 
   @doc """
-  The string key used in `User.notification_preferences` for this trigger.
+  The string key used in `User.notification_preferences` and
+  `User.push_preferences` for this trigger.
 
   JSONB keys come back from postgres as strings, so we store and look up with
   the string form.
