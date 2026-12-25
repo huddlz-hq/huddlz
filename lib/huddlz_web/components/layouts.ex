@@ -653,12 +653,4 @@ defmodule HuddlzWeb.Layouts do
   end
 
   defp impersonation(_user), do: nil
-
-  defp group_mark_variant(idx) do
-    case rem(idx, 3) do
-      0 -> ""
-      1 -> "mark-magenta"
-      2 -> "mark-warm"
-    end
-  end
 end
