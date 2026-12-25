@@ -637,14 +637,14 @@ defmodule HuddlzWeb.HuddlLiveTest do
       assert_receive {:held, search}, 5_000
 
       html = view |> element("a.scope-tab", "Groups") |> render_click()
-      assert html =~ to_string(group.name)
+      assert has_element?(view, ".card-title", to_string(group.name))
       refute html =~ "grid-skeleton"
 
       send(search, :continue)
-      html = render_async(view, 5_000)
+      render_async(view, 5_000)
 
-      assert html =~ to_string(group.name)
-      refute html =~ huddl.title
+      assert has_element?(view, ".card-title", to_string(group.name))
+      refute has_element?(view, ".card-title", huddl.title)
     end
 
     test "a full page load keeps the results in the first render", %{conn: conn, huddl: huddl} do
@@ -656,7 +656,7 @@ defmodule HuddlzWeb.HuddlLiveTest do
   end
 
   # Holds the search a page runs in the background at its first query, until
-  # the test tells it to continue.
+  # the test tells it to continue or ends.
   defp hold_background_queries do
     test = self()
     handler = "hold-search-#{System.unique_integer([:positive])}"
@@ -665,16 +665,18 @@ defmodule HuddlzWeb.HuddlLiveTest do
       handler,
       [:huddlz, :repo, :query],
       fn _event, _measurements, _metadata, _config ->
-        background? = test in Process.get(:"$callers", []) and view_task?()
+        background? =
+          test in Process.get(:"$callers", []) and
+            match?({Phoenix.LiveView.Async, _, _}, Process.get(:"$initial_call"))
 
         if background? and not Process.get(:held_once, false) do
           Process.put(:held_once, true)
+          test_ended = Process.monitor(test)
           send(test, {:held, self()})
 
           receive do
-            :continue -> :ok
-          after
-            5_000 -> :ok
+            :continue -> Process.demonitor(test_ended, [:flush])
+            {:DOWN, ^test_ended, :process, _pid, _reason} -> :ok
           end
         end
       end,
@@ -682,11 +684,6 @@ defmodule HuddlzWeb.HuddlLiveTest do
     )
 
     on_exit(fn -> :telemetry.detach(handler) end)
-  end
-
-  defp view_task? do
-    match?([view | _] when is_pid(view), Process.get(:"$ancestors", [])) and
-      not match?({Phoenix.LiveView.Channel, _, _}, Process.get(:"$initial_call"))
   end
 
   defp live_navigate(conn, path) do
