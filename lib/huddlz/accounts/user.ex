@@ -7,6 +7,7 @@ defmodule Huddlz.Accounts.User do
 
   alias Huddlz.Accounts.Checks.ImpersonatedActor
   alias Huddlz.Accounts.DisplayName
+  alias Huddlz.Accounts.User.Changes.EmailChangeStep
   alias Huddlz.Accounts.User.Changes.LimitResends
   alias Huddlz.RateLimit.Keys
 
@@ -524,7 +525,7 @@ defmodule Huddlz.Accounts.User do
         where present(:current_password)
       end
 
-      change Huddlz.Accounts.User.Changes.RequestEmailChange
+      change {EmailChangeStep, step: :request}
     end
 
     update :resend_email_change do
@@ -532,7 +533,7 @@ defmodule Huddlz.Accounts.User do
       require_atomic? false
       argument :request_id, :uuid, allow_nil?: false
       change get_and_lock(:for_update)
-      change Huddlz.Accounts.User.Changes.ResendEmailChange
+      change {EmailChangeStep, step: :resend}
     end
 
     update :cancel_email_change do
@@ -540,7 +541,7 @@ defmodule Huddlz.Accounts.User do
       require_atomic? false
       argument :request_id, :uuid, allow_nil?: false
       change get_and_lock(:for_update)
-      change Huddlz.Accounts.User.Changes.CancelEmailChange
+      change {EmailChangeStep, step: :cancel}
     end
 
     update :report_email_change do
@@ -548,7 +549,7 @@ defmodule Huddlz.Accounts.User do
       require_atomic? false
       argument :token, :string, allow_nil?: false, sensitive?: true
       change get_and_lock(:for_update)
-      change Huddlz.Accounts.User.Changes.ReportEmailChange
+      change {EmailChangeStep, step: :report}
     end
 
     update :approve_email_change do
@@ -556,7 +557,7 @@ defmodule Huddlz.Accounts.User do
       require_atomic? false
       argument :token, :string, allow_nil?: false, sensitive?: true
       change get_and_lock(:for_update)
-      change Huddlz.Accounts.User.Changes.ApproveEmailChange
+      change {EmailChangeStep, step: :approve}
     end
 
     update :change_password do
