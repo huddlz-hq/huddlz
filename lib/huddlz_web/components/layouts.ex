@@ -64,14 +64,10 @@ defmodule HuddlzWeb.Layouts do
   slot :inner_block, required: true
 
   def app(assigns) do
-    assigns =
-      assigns
-      |> assign_new(:signed_in, fn -> assigns.current_user != nil end)
-
     ~H"""
     <.skip_link />
     <.impersonation_banner current_user={@current_user} />
-    <%= if @signed_in do %>
+    <%= if @current_user do %>
       <button
         type="button"
         class="nav-scrim"
@@ -102,38 +98,18 @@ defmodule HuddlzWeb.Layouts do
         </div>
 
         <nav class="sb-nav">
-          <.link
-            class={["sb-item", @active == "discover" && "active"]}
-            navigate={~p"/discover"}
-            aria-current={@active == "discover" && "page"}
-          >
+          <.sb_item to={~p"/discover"} label="Discover" on={@active == "discover"}>
             <.stroke_icon name="search" />
-            <span class="label">Discover</span>
-          </.link>
-          <.link
-            class={["sb-item", @active == "agenda" && "active"]}
-            navigate={~p"/agenda"}
-            aria-current={@active == "agenda" && "page"}
-          >
+          </.sb_item>
+          <.sb_item to={~p"/agenda"} label="Agenda" on={@active == "agenda"}>
             <.icon name="hero-list-bullet" class="sb-icon" />
-            <span class="label">Agenda</span>
-          </.link>
-          <.link
-            class={["sb-item", @active == "groups" && "active"]}
-            navigate={~p"/groups"}
-            aria-current={@active == "groups" && "page"}
-          >
+          </.sb_item>
+          <.sb_item to={~p"/groups"} label="Groups" on={@active == "groups"}>
             <.stroke_icon name="users" />
-            <span class="label">Groups</span>
-          </.link>
-          <.link
-            class={["sb-item", @active == "calendar" && "active"]}
-            navigate={~p"/calendar/week"}
-            aria-current={@active == "calendar" && "page"}
-          >
+          </.sb_item>
+          <.sb_item to={~p"/calendar/week"} label="Calendar" on={@active == "calendar"}>
             <.stroke_icon name="calendar" />
-            <span class="label">Calendar</span>
-          </.link>
+          </.sb_item>
 
           <div class="sb-orgs">
             <%= for {group, idx} <- Enum.with_index(@sidebar_owned_groups) do %>
@@ -161,42 +137,37 @@ defmodule HuddlzWeb.Layouts do
                 </span>
               </.link>
               <div :if={@active_group_slug == group.slug} class="sb-sub">
-                <.link
-                  class={["sb-sub-item", @active_organize_section == :overview && "active"]}
-                  navigate={~p"/organize/#{group.slug}"}
-                  aria-current={@active_organize_section == :overview && "page"}
+                <.sb_sub_item
+                  to={~p"/organize/#{group.slug}"}
+                  on={@active_organize_section == :overview}
                 >
                   Overview
-                </.link>
-                <.link
-                  class={["sb-sub-item", @active_organize_section == :huddlz && "active"]}
-                  navigate={~p"/organize/#{group.slug}/huddlz"}
-                  aria-current={@active_organize_section == :huddlz && "page"}
+                </.sb_sub_item>
+                <.sb_sub_item
+                  to={~p"/organize/#{group.slug}/huddlz"}
+                  on={@active_organize_section == :huddlz}
                 >
                   Huddlz
-                </.link>
-                <.link
-                  class={["sb-sub-item", @active_organize_section == :members && "active"]}
-                  navigate={~p"/organize/#{group.slug}/members"}
-                  aria-current={@active_organize_section == :members && "page"}
+                </.sb_sub_item>
+                <.sb_sub_item
+                  to={~p"/organize/#{group.slug}/members"}
+                  on={@active_organize_section == :members}
                 >
                   Members
-                </.link>
-                <.link
-                  class={["sb-sub-item", @active_organize_section == :social && "active"]}
-                  navigate={~p"/organize/#{group.slug}/social"}
-                  aria-current={@active_organize_section == :social && "page"}
+                </.sb_sub_item>
+                <.sb_sub_item
+                  to={~p"/organize/#{group.slug}/social"}
+                  on={@active_organize_section == :social}
                 >
                   Social
-                </.link>
-                <.link
+                </.sb_sub_item>
+                <.sb_sub_item
                   :if={group.owner_id == @current_user.id}
-                  class={["sb-sub-item", @active_organize_section == :settings && "active"]}
-                  navigate={~p"/organize/#{group.slug}/settings"}
-                  aria-current={@active_organize_section == :settings && "page"}
+                  to={~p"/organize/#{group.slug}/settings"}
+                  on={@active_organize_section == :settings}
                 >
                   Group settings
-                </.link>
+                </.sb_sub_item>
               </div>
             <% end %>
             <.link class="sb-org-row create" navigate={~p"/groups/new"}>
@@ -207,39 +178,27 @@ defmodule HuddlzWeb.Layouts do
         </nav>
 
         <div class="sb-account">
-          <.link
-            class={["sb-item", @active == "profile" && "active"]}
-            navigate={~p"/profile"}
-            aria-current={@active == "profile" && "page"}
-          >
+          <.sb_item to={~p"/profile"} label="Profile" on={@active == "profile"}>
             <.stroke_icon name="user" />
-            <span class="label">Profile</span>
-          </.link>
-          <.link
-            class={["sb-item", @active == "preferences" && "active"]}
-            navigate={~p"/profile/notifications"}
-            aria-current={@active == "preferences" && "page"}
+          </.sb_item>
+          <.sb_item
+            to={~p"/profile/notifications"}
+            label="Notifications"
+            on={@active == "preferences"}
           >
             <.stroke_icon name="bell" size="16" />
-            <span class="label">Notifications</span>
-          </.link>
-          <.link
-            :if={confirmed?(@current_user)}
-            class={["sb-item", @active == "api_keys" && "active"]}
-            navigate={~p"/profile/api-keys"}
-            aria-current={@active == "api_keys" && "page"}
+          </.sb_item>
+          <.sb_item
+            :if={@current_user.confirmed_at}
+            to={~p"/profile/api-keys"}
+            label="API keys"
+            on={@active == "api_keys"}
           >
             <.icon name="hero-key" class="size-[18px]" />
-            <span class="label">API keys</span>
-          </.link>
-          <.link
-            class={["sb-item", @active == "help" && "active"]}
-            navigate={~p"/help"}
-            aria-current={@active == "help" && "page"}
-          >
+          </.sb_item>
+          <.sb_item to={~p"/help"} label="Help" on={@active == "help"}>
             <.stroke_icon name="help" />
-            <span class="label">Help</span>
-          </.link>
+          </.sb_item>
           <.link
             id="sign-out-link"
             class="sb-item"
@@ -251,39 +210,27 @@ defmodule HuddlzWeb.Layouts do
             <span class="label">Sign out</span>
           </.link>
           <%= if User.admin?(@current_user) do %>
-            <.link
-              class={["sb-item", @active == "admin" && "active"]}
-              navigate={~p"/admin"}
-              aria-current={@active == "admin" && is_nil(@active_admin_section) && "page"}
+            <.sb_item
+              to={~p"/admin"}
+              label="Admin"
+              on={@active == "admin"}
+              current={@active == "admin" && is_nil(@active_admin_section)}
             >
               <.stroke_icon name="shield" />
-              <span class="label">Admin</span>
-            </.link>
+            </.sb_item>
             <div :if={@active == "admin"} class="sb-sub">
-              <.link
-                class={["sb-sub-item", @active_admin_section == :overview && "active"]}
-                navigate={~p"/admin"}
-                aria-current={@active_admin_section == :overview && "page"}
-              >
+              <.sb_sub_item to={~p"/admin"} on={@active_admin_section == :overview}>
                 Overview
-              </.link>
-              <.link
-                class={["sb-sub-item", @active_admin_section == :users && "active"]}
-                navigate={~p"/admin/users"}
-                aria-current={@active_admin_section == :users && "page"}
-              >
+              </.sb_sub_item>
+              <.sb_sub_item to={~p"/admin/users"} on={@active_admin_section == :users}>
                 Users
-              </.link>
-              <.link
-                class={["sb-sub-item", @active_admin_section == :reports && "active"]}
-                navigate={~p"/admin/reports"}
-                aria-current={@active_admin_section == :reports && "page"}
-              >
+              </.sb_sub_item>
+              <.sb_sub_item to={~p"/admin/reports"} on={@active_admin_section == :reports}>
                 Reports
                 <span :if={@open_report_count && @open_report_count > 0} class="sb-sub-count">
                   {@open_report_count}
                 </span>
-              </.link>
+              </.sb_sub_item>
             </div>
           <% end %>
         </div>
@@ -300,7 +247,7 @@ defmodule HuddlzWeb.Layouts do
 
     <div class="main" data-mobile-nav-background>
       <header class="content-topbar">
-        <%= if @signed_in do %>
+        <%= if @current_user do %>
           <button
             type="button"
             id="mobile-nav-trigger"
@@ -330,7 +277,7 @@ defmodule HuddlzWeb.Layouts do
           <input :for={{name, value} <- @search_place} type="hidden" name={name} value={value} />
         </form>
         <div class="content-actions">
-          <%= if @signed_in do %>
+          <%= if @current_user do %>
             <.theme_menu current={theme_current(@current_user)} />
             <.link
               id="notification-nav-link"
@@ -362,6 +309,37 @@ defmodule HuddlzWeb.Layouts do
         {render_slot(@inner_block)}
       </main>
     </div>
+    """
+  end
+
+  attr :to, :string, required: true
+  attr :label, :string, required: true
+  attr :on, :boolean, required: true, doc: "the page belongs to this part of the app"
+  attr :current, :any, default: nil, doc: "whether it is the page itself, when that differs"
+  slot :inner_block, required: true, doc: "the item's icon"
+
+  defp sb_item(assigns) do
+    ~H"""
+    <.link
+      class={["sb-item", @on && "active"]}
+      navigate={@to}
+      aria-current={if(is_nil(@current), do: @on, else: @current) && "page"}
+    >
+      {render_slot(@inner_block)}
+      <span class="label">{@label}</span>
+    </.link>
+    """
+  end
+
+  attr :to, :string, required: true
+  attr :on, :boolean, required: true
+  slot :inner_block, required: true
+
+  defp sb_sub_item(assigns) do
+    ~H"""
+    <.link class={["sb-sub-item", @on && "active"]} navigate={@to} aria-current={@on && "page"}>
+      {render_slot(@inner_block)}
+    </.link>
     """
   end
 
@@ -428,16 +406,19 @@ defmodule HuddlzWeb.Layouts do
   # `popovertargetaction="hide"` closes it on pick, and the browser handles
   # Escape, click-away and returning focus to the trigger.
   defp theme_menu(assigns) do
+    {_value, label, icon, _hint} = List.keyfind!(theme_options(), assigns.current, 0)
+    assigns = assign(assigns, label: label, icon: icon)
+
     ~H"""
     <button
       type="button"
       id="theme-menu-trigger"
       class="icon-pill"
       popovertarget="theme-menu"
-      aria-label={"Appearance: #{theme_label(@current)}"}
+      aria-label={"Appearance: #{@label}"}
       title="Appearance"
     >
-      <.icon name={theme_icon(@current)} class="size-4" />
+      <.icon name={@icon} class="size-4" />
     </button>
     <div id="theme-menu" class="theme-menu" popover="auto" role="menu" aria-label="Appearance">
       <div class="theme-menu-title" aria-hidden="true">Appearance</div>
@@ -473,16 +454,6 @@ defmodule HuddlzWeb.Layouts do
 
   defp theme_current(%{theme_preference: theme}) when theme in [:light, :dark], do: theme
   defp theme_current(_user), do: :system
-
-  defp theme_label(current) do
-    {_value, label, _icon, _hint} = List.keyfind!(theme_options(), current, 0)
-    label
-  end
-
-  defp theme_icon(current) do
-    {_value, _label, icon, _hint} = List.keyfind!(theme_options(), current, 0)
-    icon
-  end
 
   defp notification_label(0), do: "Notifications"
 
@@ -583,9 +554,6 @@ defmodule HuddlzWeb.Layouts do
     """
   end
 
-  defp confirmed?(%User{confirmed_at: %DateTime{}}), do: true
-  defp confirmed?(_user), do: false
-
   defp display_name(%{display_name: name}) when is_binary(name) and name != "", do: name
   defp display_name(%{email: email}) when is_binary(email), do: email
   defp display_name(_), do: "Account"
@@ -594,14 +562,16 @@ defmodule HuddlzWeb.Layouts do
 
   defp sb_user_avatar(assigns) do
     ~H"""
-    <%= cond do %>
-      <% url = Avatar.picture_url(@user) -> %>
-        <img class="avatar" src={url} alt="" aria-hidden="true" />
-      <% initials = Avatar.initials(@user) -> %>
-        <span class="avatar" aria-hidden="true">{initials}</span>
-      <% true -> %>
-        <span class="avatar" aria-hidden="true"></span>
-    <% end %>
+    <img
+      :if={url = Avatar.picture_url(@user)}
+      class="avatar"
+      src={url}
+      alt=""
+      aria-hidden="true"
+    />
+    <span :if={!Avatar.picture_url(@user)} class="avatar" aria-hidden="true">
+      {Avatar.initials(@user)}
+    </span>
     """
   end
 
@@ -617,30 +587,33 @@ defmodule HuddlzWeb.Layouts do
       <.flash kind={:info} flash={@flash} />
       <.flash kind={:error} flash={@flash} />
 
-      <.flash
-        id="client-error"
-        kind={:error}
-        title={gettext("We can't find the internet")}
-        phx-disconnected={show(".phx-client-error #client-error") |> JS.remove_attribute("hidden")}
-        phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
-        hidden
-      >
+      <.connection_flash id="client-error" title={gettext("We can't find the internet")}>
         {gettext("Attempting to reconnect")}
-        <.icon name="hero-arrow-path" class="ml-1 h-3 w-3 motion-safe:animate-spin" />
-      </.flash>
-
-      <.flash
-        id="server-error"
-        kind={:error}
-        title={gettext("Something went wrong!")}
-        phx-disconnected={show(".phx-client-error #client-error") |> JS.remove_attribute("hidden")}
-        phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
-        hidden
-      >
+      </.connection_flash>
+      <.connection_flash id="server-error" title={gettext("Something went wrong!")}>
         {gettext("Hang in there while we get back on track")}
-        <.icon name="hero-arrow-path" class="ml-1 h-3 w-3 motion-safe:animate-spin" />
-      </.flash>
+      </.connection_flash>
     </div>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  slot :inner_block, required: true
+
+  defp connection_flash(assigns) do
+    ~H"""
+    <.flash
+      id={@id}
+      kind={:error}
+      title={@title}
+      phx-disconnected={show(".phx-client-error #client-error") |> JS.remove_attribute("hidden")}
+      phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
+      hidden
+    >
+      {render_slot(@inner_block)}
+      <.icon name="hero-arrow-path" class="ml-1 h-3 w-3 motion-safe:animate-spin" />
+    </.flash>
     """
   end
 
