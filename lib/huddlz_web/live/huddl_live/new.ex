@@ -295,28 +295,10 @@ defmodule HuddlzWeb.HuddlLive.New do
               <p class="form-help">{recurring_help(@copy_source)}</p>
             </div>
 
-            <%= if Phoenix.HTML.Form.normalize_value("checkbox", @form[:is_recurring].value) do %>
-              <div class="form-row form-row-inline">
-                <div class="form-col-md">
-                  <.select
-                    field={@form[:frequency]}
-                    label="Frequency"
-                    options={[
-                      {"Weekly", "weekly"},
-                      {"Every two weeks", "every_two_weeks"},
-                      {"Monthly", "monthly"}
-                    ]}
-                  />
-                </div>
-                <div class="form-col-md">
-                  <.input
-                    field={@form[:repeat_until]}
-                    type="date"
-                    label="Repeat until"
-                  />
-                </div>
-              </div>
-            <% end %>
+            <.repeat_fields
+              :if={Phoenix.HTML.Form.normalize_value("checkbox", @form[:is_recurring].value)}
+              form={@form}
+            />
           </:recurring_controls>
         </.when_panel>
 

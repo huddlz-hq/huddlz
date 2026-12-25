@@ -241,28 +241,10 @@ defmodule HuddlzWeb.HuddlLive.Edit do
           selected_location={@selected_location}
         >
           <:recurring_controls>
-            <%= if @huddl.huddl_template && edit_type_value(@form) == "all" do %>
-              <div class="form-row form-row-inline">
-                <div class="form-col-md">
-                  <.select
-                    field={@form[:frequency]}
-                    label="Frequency"
-                    options={[
-                      {"Weekly", "weekly"},
-                      {"Every two weeks", "every_two_weeks"},
-                      {"Monthly", "monthly"}
-                    ]}
-                  />
-                </div>
-                <div class="form-col-md">
-                  <.input
-                    field={@form[:repeat_until]}
-                    type="date"
-                    label="Repeat until"
-                  />
-                </div>
-              </div>
-            <% end %>
+            <.repeat_fields
+              :if={@huddl.huddl_template && edit_type_value(@form) == "all"}
+              form={@form}
+            />
           </:recurring_controls>
         </.when_panel>
 

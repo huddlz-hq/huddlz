@@ -41,81 +41,70 @@ defmodule HuddlzWeb.Components.HuddlForm do
     {"6 hours", "360"}
   ]
 
-  attr :field, Phoenix.HTML.FormField, required: true
-  attr :value, :string, required: true
-  attr :title, :string, required: true
-  attr :desc, :string, required: true
-  slot :icon, required: true
-
-  defp event_type_option(assigns) do
-    radio_id = "event-type-#{assigns.value}"
-    assigns = assign(assigns, :radio_id, radio_id)
-
-    ~H"""
-    <div class={["event-type-option", to_string(@field.value) == @value && "is-active"]}>
-      <input
-        id={@radio_id}
-        type="radio"
-        name={@field.name}
-        value={@value}
-        checked={to_string(@field.value) == @value}
-        class="choice-control-input"
-      />
-      <label for={@radio_id} class="huddl-format-hitbox">
-        <span class="sr-only">{@title}</span>
-      </label>
-      <div class="event-type-icon" aria-hidden="true">{render_slot(@icon)}</div>
-      <div>
-        <div class="event-type-title">{@title}</div>
-        <div class="event-type-desc">{@desc}</div>
-      </div>
-    </div>
-    """
-  end
+  @event_types [
+    {"in_person", "In person", "Single physical location.", "place"},
+    {"virtual", "Virtual", "Online only — no physical address.", "video"},
+    {"hybrid", "Hybrid", "In-person plus an online stream.", "place-and-more"}
+  ]
 
   attr :field, Phoenix.HTML.FormField, required: true
 
   def event_type_grid(assigns) do
+    assigns = assign(assigns, :event_types, @event_types)
+
     ~H"""
     <fieldset class="huddl-format-fieldset">
       <legend class="sr-only">Huddl format</legend>
       <div class="event-type-grid">
-        <.event_type_option
-          field={@field}
-          value="in_person"
-          title="In person"
-          desc="Single physical location."
+        <div
+          :for={{value, title, desc, icon} <- @event_types}
+          class={["event-type-option", to_string(@field.value) == value && "is-active"]}
         >
-          <:icon>
-            <.stroke_icon name="place" />
-          </:icon>
-        </.event_type_option>
-        <.event_type_option
-          field={@field}
-          value="virtual"
-          title="Virtual"
-          desc="Online only — no physical address."
-        >
-          <:icon>
-            <.stroke_icon name="video" />
-          </:icon>
-        </.event_type_option>
-        <.event_type_option
-          field={@field}
-          value="hybrid"
-          title="Hybrid"
-          desc="In-person plus an online stream."
-        >
-          <:icon>
-            <.stroke_icon name="place-and-more" />
-          </:icon>
-        </.event_type_option>
+          <input
+            id={"event-type-#{value}"}
+            type="radio"
+            name={@field.name}
+            value={value}
+            checked={to_string(@field.value) == value}
+            class="choice-control-input"
+          />
+          <label for={"event-type-#{value}"} class="huddl-format-hitbox">
+            <span class="sr-only">{title}</span>
+          </label>
+          <div class="event-type-icon" aria-hidden="true"><.stroke_icon name={icon} /></div>
+          <div>
+            <div class="event-type-title">{title}</div>
+            <div class="event-type-desc">{desc}</div>
+          </div>
+        </div>
       </div>
     </fieldset>
     """
   end
 
-  def duration_options, do: @duration_options
+  attr :form, Phoenix.HTML.Form, required: true
+
+  @doc "How often a series repeats and when it stops."
+  def repeat_fields(assigns) do
+    ~H"""
+    <div class="form-row form-row-inline">
+      <div class="form-col-md">
+        <.select
+          field={@form[:frequency]}
+          label="Frequency"
+          options={[
+            {"Weekly", "weekly"},
+            {"Every two weeks", "every_two_weeks"},
+            {"Monthly", "monthly"}
+          ]}
+        />
+      </div>
+      <div class="form-col-md">
+        <.input field={@form[:repeat_until]} type="date" label="Repeat until" />
+      </div>
+    </div>
+    """
+  end
 
   defp duration_options(value) when value in [nil, ""], do: @duration_options
 

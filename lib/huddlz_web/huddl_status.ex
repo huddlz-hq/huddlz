@@ -53,13 +53,6 @@ defmodule HuddlzWeb.HuddlStatus do
   def banner_class(status), do: presentation(status).banner_class
   def banner_text(status), do: presentation(status).banner_text
 
-  def pill_class(status) do
-    case variant(status) do
-      :default -> nil
-      variant -> to_string(variant)
-    end
-  end
-
   def contextual_override(:cancelled) do
     %{key: "cancelled", label: label(:cancelled), variant: variant(:cancelled), rank: 8}
   end
