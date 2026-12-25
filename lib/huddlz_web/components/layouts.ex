@@ -189,7 +189,7 @@ defmodule HuddlzWeb.Layouts do
             <.stroke_icon name="bell" size="16" />
           </.sb_item>
           <.sb_item
-            :if={@current_user.confirmed_at}
+            :if={match?(%{confirmed_at: %DateTime{}}, @current_user)}
             to={~p"/profile/api-keys"}
             label="API keys"
             on={@active == "api_keys"}
