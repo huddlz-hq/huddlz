@@ -15,6 +15,8 @@ defmodule Huddlz.Application do
       Huddlz.Repo,
       Huddlz.Storage.ImageUpload,
       {DNSCluster, query: Application.get_env(:huddlz, :dns_cluster_query) || :ignore},
+      # Before the jobs that need it, so it is still there while they finish.
+      Huddlz.Notifications.Apns.ProviderToken,
       {Oban,
        AshOban.config(
          Application.fetch_env!(:huddlz, :ash_domains),

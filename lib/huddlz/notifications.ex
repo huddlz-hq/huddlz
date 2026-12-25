@@ -1,20 +1,22 @@
 defmodule Huddlz.Notifications do
   @moduledoc """
-  Notifications domain — email orchestrator and in-app feed.
+  Notifications domain — email and push orchestrator, and in-app feed.
 
   Public entry point for raising a notification. `deliver/3` persists an
-  in-app `Notification` row (synchronous) and enqueues an Oban job that
-  resolves the user's email preferences and dispatches to the right sender.
+  in-app `Notification` row (synchronous), enqueues an Oban job that
+  resolves the user's email preferences and dispatches to the right sender,
+  and enqueues another that finds the phones they have notifications on for.
 
       Huddlz.Notifications.deliver(user, :password_changed, %{...})
       #=> {:ok, %Oban.Job{}}
 
-  Email preferences gate email delivery only — every triggered notification
-  is recorded in the in-app feed regardless of pref state.
+  Email preferences gate email delivery only, and push preferences gate pushes
+  only — every triggered notification is recorded in the in-app feed
+  regardless of pref state.
 
   A notification about a huddl reaches only a person who can open that huddl:
   `deliver/3` checks before anything is recorded or queued, and the queued
-  email is checked again when it is sent. Fan-out checks the batch together,
+  email or push is checked again when it is sent. Fan-out checks the batch together,
   so callers resolve who signed up and leave who can still see it to this
   module. See `Huddlz.Notifications.HuddlAccess`.
 
@@ -22,7 +24,7 @@ defmodule Huddlz.Notifications do
   for the registry of trigger codes.
   """
 
-  use Ash.Domain, otp_app: :huddlz
+  use Ash.Domain, otp_app: :huddlz, extensions: [AshJsonApi.Domain]
 
   resources do
     resource Huddlz.Notifications.Notification do
@@ -32,16 +34,30 @@ defmodule Huddlz.Notifications do
       define :mark_read, action: :mark_read
       define :mark_unread, action: :mark_unread
     end
+
+    resource Huddlz.Notifications.PushDevice do
+      define :register_push_device, action: :register
+      define :unregister_push_device, action: :unregister
+    end
+
+    resource Huddlz.Notifications.PushSettings do
+      define :get_push_settings, action: :get
+      define :update_push_settings, action: :update, args: [:preferences]
+    end
   end
 
   require Ash.Query
   require Logger
 
   alias Huddlz.Accounts.User
+  alias Huddlz.Notifications.Apns
   alias Huddlz.Notifications.Attribution
   alias Huddlz.Notifications.HuddlAccess
   alias Huddlz.Notifications.JobMail
   alias Huddlz.Notifications.Notification
+  alias Huddlz.Notifications.Push
+  alias Huddlz.Notifications.PushDevice
+  alias Huddlz.Notifications.PushFanOutWorker
   alias Huddlz.Notifications.SeriesReference
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
@@ -93,9 +109,10 @@ defmodule Huddlz.Notifications do
   `deliver/3` for a caller inside a transaction that must not commit unless
   the person was told.
 
-  The inbox row is written and, unless `email?: false`, the email is queued;
-  if either fails, an error is returned for the caller to roll back with, so
-  the caller's change and the notification stand or fall together. The unread
+  The inbox row is written and, unless `email?: false`, the email and any
+  pushes are queued; if any of it fails, an error is returned for the caller to
+  roll back with, so the caller's change and the notification stand or fall
+  together. The unread
   badge is not refreshed here: call `unread_count_changed/1` after committing.
   """
   @spec deliver_in_transaction(User.t(), atom(), map(), keyword()) :: :ok | {:error, term()}
@@ -105,20 +122,20 @@ defmodule Huddlz.Notifications do
 
     if reachable?(user, trigger) and HuddlAccess.readable?(payload, user) do
       with {:ok, _notification} <- create_in_app_notification(user_id, trigger, payload) do
-        queue_email(user_id, trigger, payload, Keyword.get(opts, :email?, true))
+        queue_messages(user_id, trigger, payload, Keyword.get(opts, :email?, true))
       end
     else
       :ok
     end
   end
 
-  defp queue_email(_user_id, _trigger, _payload, false), do: :ok
+  defp queue_messages(_user_id, _trigger, _payload, false), do: :ok
 
-  defp queue_email(user_id, trigger, payload, true) do
+  defp queue_messages(user_id, trigger, payload, true) do
     %{user_id: user_id, trigger: Atom.to_string(trigger), payload: payload}
     |> notification_queue().enqueue()
     |> case do
-      {:ok, _job} -> :ok
+      {:ok, _job} -> PushFanOutWorker.enqueue([{user_id, payload}], trigger)
       {:error, reason} -> {:error, reason}
     end
   end
@@ -138,8 +155,14 @@ defmodule Huddlz.Notifications do
     cond do
       not reachable?(user, trigger) -> {:skipped, :unreachable}
       not HuddlAccess.readable?(payload, user) -> {:skipped, :unreadable}
-      true -> enqueue(user_id, trigger, payload)
+      true -> enqueue_all(user_id, trigger, payload)
     end
+  end
+
+  defp enqueue_all(user_id, trigger, payload) do
+    result = enqueue(user_id, trigger, payload)
+    queue_pushes([{user_id, payload}], trigger)
+    result
   end
 
   @doc "Raises a shared notification for each eligible recipient, stopping on enqueue failure."
@@ -147,11 +170,13 @@ defmodule Huddlz.Notifications do
 
   def deliver_many(user_ids, trigger, payload) do
     payload = stored_payload!(trigger, payload)
+    deliveries = user_ids |> Map.new(&{&1, payload}) |> eligible_deliveries(trigger)
 
-    user_ids
-    |> Map.new(&{&1, payload})
-    |> eligible_deliveries(trigger)
-    |> Enum.reduce_while(:ok, fn {id, payload}, :ok ->
+    with :ok <- enqueue_each(deliveries, trigger), do: queue_pushes(deliveries, trigger)
+  end
+
+  defp enqueue_each(deliveries, trigger) do
+    Enum.reduce_while(deliveries, :ok, fn {id, payload}, :ok ->
       case enqueue(id, trigger, payload) do
         {:ok, _job} -> {:cont, :ok}
         {:error, reason} -> {:halt, {:error, reason}}
@@ -163,10 +188,13 @@ defmodule Huddlz.Notifications do
   def deliver_series_summaries(payloads_by_user) do
     trigger = :huddl_series_updated
 
-    payloads_by_user
-    |> Map.new(fn {id, payload} -> {id, stored_payload!(trigger, payload)} end)
-    |> eligible_deliveries(trigger)
-    |> Enum.each(fn {id, payload} -> enqueue(id, trigger, payload) end)
+    deliveries =
+      payloads_by_user
+      |> Map.new(fn {id, payload} -> {id, stored_payload!(trigger, payload)} end)
+      |> eligible_deliveries(trigger)
+
+    Enum.each(deliveries, fn {id, payload} -> enqueue(id, trigger, payload) end)
+    queue_pushes(deliveries, trigger)
   end
 
   defp eligible_deliveries(payloads, _trigger) when map_size(payloads) == 0, do: []
@@ -211,6 +239,16 @@ defmodule Huddlz.Notifications do
 
         err
     end
+  end
+
+  # A push is a courtesy on top of the inbox and the email, so failing to queue
+  # one is logged and nothing else waits on it.
+  defp queue_pushes(deliveries, trigger) do
+    with {:error, reason} <- PushFanOutWorker.enqueue(deliveries, trigger) do
+      Logger.warning("Failed to enqueue #{inspect(trigger)} pushes: #{inspect(reason)}")
+    end
+
+    :ok
   end
 
   defp notification_queue do
@@ -259,21 +297,42 @@ defmodule Huddlz.Notifications do
   # `deliver/3` so that delivery happens off the request path with retry.
   @spec deliver_now(User.t(), atom(), map()) :: deliver_result()
   def deliver_now(user, trigger, payload \\ %{}, job \\ nil) do
+    wanted? = &should_deliver?(user, &1, Triggers.fetch!(&1))
+
+    with {:ok, actual, payload} <- current_message(user, trigger, payload, wanted?) do
+      entry = Triggers.fetch!(actual)
+      ensure_sender_implemented!(actual, entry.sender)
+
+      case JobMail.deliver(entry.sender.build(user, payload), job) do
+        {:ok, _result} -> :sent
+        other -> other
+      end
+    end
+  end
+
+  @doc false
+  # What a queued push says by the time it is sent, if this person should still
+  # get it. For `Huddlz.Notifications.PushWorker`.
+  @spec push_message(User.t(), atom(), map()) :: {:ok, map()} | :skipped
+  def push_message(user, trigger, payload) do
+    wanted? = &push_preference_for(user, &1)
+
+    with {:ok, actual, payload} <- current_message(user, trigger, payload, wanted?) do
+      {:ok, Push.Message.build(actual, payload)}
+    end
+  end
+
+  # What a queued message has become by the time it is sent, if this person
+  # should still get it.
+  defp current_message(user, trigger, payload, wanted?) do
     # Check every huddl named when the message was queued, including dates that
     # series resolution may remove from its calendar.
     with true <- reachable?(user, trigger),
          true <- HuddlAccess.readable?(payload, user),
          [{actual, payload}] <- SeriesReference.resolve_many([{trigger, payload}], user),
-         entry = Triggers.fetch!(actual),
-         true <- should_deliver?(user, actual, entry),
+         true <- wanted?.(actual),
          true <- still_relevant?(user, actual, payload) do
-      ensure_sender_implemented!(actual, entry.sender)
-      email = entry.sender.build(user, Attribution.resolve(payload))
-
-      case JobMail.deliver(email, job) do
-        {:ok, _result} -> :sent
-        other -> other
-      end
+      {:ok, actual, Attribution.resolve(payload)}
     else
       _ -> :skipped
     end
@@ -289,7 +348,36 @@ defmodule Huddlz.Notifications do
   end
 
   defp still_relevant?(_user, :group_join_suggestion, _payload), do: false
+
+  # A retry can come after the huddl was called off or moved, which raises a
+  # notification of its own, or after the person gave up their spot.
+  defp still_relevant?(user, trigger, %{"huddl_id" => huddl_id, "starts_at_iso" => iso})
+       when trigger in [:huddl_reminder_24h, :huddl_reminder_1h] do
+    {:ok, starts_at, _offset} = DateTime.from_iso8601(iso)
+
+    not is_nil(
+      Huddlz.Communities.get_huddl_still_worth_reminding!(huddl_id, user.id, starts_at,
+        authorize?: false
+      )
+    )
+  end
+
+  # News of a huddl that is off or over is no use, and would come after the
+  # word that it was cancelled.
+  defp still_relevant?(_user, trigger, %{"huddl_id" => huddl_id})
+       when trigger in [:huddl_new, :huddl_updated],
+       do: still_on?(huddl_id)
+
+  # Nor is word of a spot the person has given up since.
+  defp still_relevant?(user, trigger, %{"huddl_id" => huddl_id})
+       when trigger in [:rsvp_confirmation, :waitlist_promoted],
+       do: still_on?(huddl_id, %{attendee_id: user.id})
+
   defp still_relevant?(_user, _trigger, _payload), do: true
+
+  defp still_on?(huddl_id, params \\ %{}) do
+    not is_nil(Huddlz.Communities.get_huddl_still_on!(huddl_id, params, authorize?: false))
+  end
 
   # Raises when the lookup itself fails, so the delivery is retried instead
   # of being counted as skipped: the person's one suggestion is already claimed.
@@ -441,6 +529,46 @@ defmodule Huddlz.Notifications do
       value when is_boolean(value) -> value
       _ -> entry.default
     end
+  end
+
+  @doc """
+  Whether `trigger` should reach this person's phones. Falls back to where the
+  registry starts it, and an essential one is always sent. Unlike activity
+  email it does not wait for a confirmed address: the phone is signed in.
+  """
+  @spec push_preference_for(User.t(), atom()) :: boolean()
+  def push_preference_for(user, trigger) do
+    case Triggers.push(trigger) do
+      :always -> true
+      :never -> false
+      default -> Map.get(user.push_preferences, Triggers.preference_key(trigger), default == :on)
+    end
+  end
+
+  @doc "Whether this server can send pushes at all."
+  @spec push_configured?() :: boolean()
+  defdelegate push_configured?, to: Apns, as: :configured?
+
+  @doc "Stop pushes to every phone a person has."
+  @spec forget_push_devices(Ecto.UUID.t()) :: :ok
+  def forget_push_devices(user_id) do
+    PushDevice |> Ash.Query.filter(user_id == ^user_id) |> forget()
+  end
+
+  @doc """
+  Stop pushes to a phone the app is gone from. One that registered again after
+  `since`, when its push service last saw it gone, is kept.
+  """
+  @spec forget_push_device(PushDevice.t(), DateTime.t() | nil) :: :ok
+  def forget_push_device(%PushDevice{id: id, registered_at: seen_at}, since) do
+    gone_since = since || seen_at
+
+    PushDevice |> Ash.Query.filter(id == ^id and registered_at <= ^gone_since) |> forget()
+  end
+
+  defp forget(query) do
+    Ash.bulk_destroy!(query, :unregister, %{}, authorize?: false)
+    :ok
   end
 
   @doc """

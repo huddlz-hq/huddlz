@@ -1,6 +1,51 @@
 defmodule HuddlzWeb.Api.Json.HuddlTest do
   use HuddlzWeb.ApiCase, async: true
 
+  describe "GET /api/json/huddlz near a place" do
+    setup do
+      owner = generate(user())
+      group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
+
+      houston =
+        generate(
+          huddl_at_location(
+            group_id: group.id,
+            creator_id: owner.id,
+            latitude: 29.7604,
+            longitude: -95.3698
+          )
+        )
+
+      %{houston: houston}
+    end
+
+    test "an empty distance searches at any distance", %{conn: conn, houston: houston} do
+      assert %{"data" => []} = conn |> search_near_austin("100") |> json_response(200)
+
+      assert %{"data" => [%{"id" => id}]} =
+               conn |> search_near_austin("") |> json_response(200)
+
+      assert id == houston.id
+    end
+
+    test "refuses a distance it cannot search", %{conn: conn} do
+      for distance <- ["4", "101", "far"] do
+        response = conn |> search_near_austin(distance) |> json_response(400)
+
+        assert [%{"code" => "invalid_argument"}] = response["errors"]
+      end
+    end
+
+    defp search_near_austin(conn, distance) do
+      get(conn, "/api/json/huddlz", %{
+        "date_filter" => "upcoming",
+        "search_latitude" => "30.2672",
+        "search_longitude" => "-97.7431",
+        "distance_miles" => distance
+      })
+    end
+  end
+
   describe "GET /api/json/huddlz discovery ordering" do
     setup do
       owner = generate(user())

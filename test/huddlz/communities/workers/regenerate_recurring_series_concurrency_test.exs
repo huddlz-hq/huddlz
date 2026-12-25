@@ -250,7 +250,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeriesConcurrencyTest do
 
   defp cleanup(user_ids, group, source) do
     Repo.query!(
-      "DELETE FROM oban_jobs WHERE args->>'huddl_id' = $1 OR args->>'user_id' = ANY($2)",
+      "DELETE FROM oban_jobs WHERE args->>'huddl_id' = $1 OR args->>'user_id' = ANY($2) OR args->'user_ids' ?| $2",
       [source.id, user_ids]
     )
 

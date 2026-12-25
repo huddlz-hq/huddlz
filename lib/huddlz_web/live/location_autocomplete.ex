@@ -142,7 +142,7 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
       phx-hook="LocationAutocomplete"
       data-has-highlight={to_string(@suggestion_index >= 0)}
     >
-      <form class="filter-location">
+      <form class="filter-location" phx-submit="search_now" phx-target={@myself}>
         <.stroke_icon name="pin" size="14" aria-hidden="true" />
 
         <%= if @selected do %>
@@ -402,6 +402,14 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
       |> maybe_autocomplete(text)
 
     {:noreply, socket}
+  end
+
+  # Enter asks for places without waiting for the typing to settle.
+  def handle_event("search_now", params, socket) do
+    if socket.assigns.selected or
+         params[socket.assigns.id <> "_search"] == socket.assigns.search_text,
+       do: {:noreply, socket},
+       else: handle_event("search_input", params, socket)
   end
 
   def handle_event(

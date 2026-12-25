@@ -18,15 +18,7 @@ defmodule McpSteps do
   end
 
   step "repeated agent calls receive a retry delay", context do
-    response =
-      Enum.reduce(1..121, nil, fn _, _ ->
-        Phoenix.ConnTest.build_conn()
-        |> Plug.Conn.put_req_header(
-          "authorization",
-          "Bearer " <> context.agent.key
-        )
-        |> HuddlzWeb.McpCase.json_post("/mcp", %{jsonrpc: "2.0", id: 1, method: "ping"})
-      end)
+    response = call_past_the_limit(context.agent)
 
     assert response.status == 429
     assert [_] = Plug.Conn.get_resp_header(response, "retry-after")
@@ -464,4 +456,22 @@ defmodule McpSteps do
     assert Jason.decode!(context.mcp_response.resp_body)["error"] =~ "API key"
     context
   end
+
+  # The limit starts over with every minute on the clock, so calls that run from
+  # one minute into the next may all be allowed. Another round then has a whole
+  # minute to itself.
+  defp call_past_the_limit(agent) do
+    minute = clock_minute()
+
+    response =
+      Enum.reduce(1..121, nil, fn _, _ ->
+        Phoenix.ConnTest.build_conn()
+        |> Plug.Conn.put_req_header("authorization", "Bearer " <> agent.key)
+        |> HuddlzWeb.McpCase.json_post("/mcp", %{jsonrpc: "2.0", id: 1, method: "ping"})
+      end)
+
+    if clock_minute() == minute, do: response, else: call_past_the_limit(agent)
+  end
+
+  defp clock_minute, do: div(System.system_time(:second), 60)
 end

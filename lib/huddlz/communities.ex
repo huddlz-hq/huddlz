@@ -69,6 +69,13 @@ defmodule Huddlz.Communities do
       define :suggest_joining, action: :suggest_joining
       define :huddlz_due_for_join_suggestions, action: :due_for_join_suggestions
 
+      define :get_huddl_still_worth_reminding,
+        action: :still_worth_reminding,
+        args: [:id, :user_id, :starts_at],
+        not_found_error?: false
+
+      define :get_huddl_still_on, action: :still_on, args: [:id], not_found_error?: false
+
       define :get_huddl_timely_for_join_suggestion,
         action: :timely_for_join_suggestion,
         args: [:id],

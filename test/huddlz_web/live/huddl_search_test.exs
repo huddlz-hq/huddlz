@@ -347,6 +347,23 @@ defmodule HuddlzWeb.HuddlSearchTest do
       |> refute_has(".chip-group a.chip.is-active", text: "Newest")
     end
 
+    test "any distance carries over to groups", %{conn: conn, user: owner} do
+      group = generate(group(actor: owner, latitude: 29.7604, longitude: -95.3698))
+
+      near_austin =
+        "/discover?location=Austin&lat=30.2672&lng=-97.7431&time_zone=America%2FChicago"
+
+      conn
+      |> visit(near_austin <> "&distance=25")
+      |> click_link(".scope-tab", "Groups")
+      |> refute_has("h2", text: to_string(group.name))
+
+      conn
+      |> visit(near_austin <> "&distance=any")
+      |> click_link(".scope-tab", "Groups")
+      |> assert_has("h2", text: to_string(group.name))
+    end
+
     test "distance slider patches URL with new distance", %{conn: conn} do
       {:ok, view, _html} =
         live(
