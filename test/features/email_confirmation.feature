@@ -23,7 +23,15 @@ Feature: Email confirmation status
     When I visit "/agenda"
     Then I am not told to confirm my address
 
-  Scenario: Hiding the reminder lasts for the session
+  Scenario: The reminder returns a day after it was hidden
+    Given I am signed in as "maya573@example.com"
+    When I hide the confirmation reminder
+    And 23 hours have passed since I hid it
+    Then I am not told to confirm my address
+    When 25 hours have passed since I hid it
+    Then I am told to confirm my address "maya573@example.com"
+
+  Scenario: Signing out brings the reminder back
     Given the user "maya573@example.com" has password "Password123!"
     And I am signed in as "maya573@example.com"
     When I hide the confirmation reminder

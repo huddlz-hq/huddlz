@@ -156,6 +156,19 @@ defmodule AdminImpersonationSteps do
     context
   end
 
+  step "I come back to that viewing {int} hours later",
+       %{args: [hours], session: session} = context do
+    started_at = DateTime.add(DateTime.utc_now(), -hours, :hour)
+
+    Huddlz.Admin.Impersonation
+    |> Ash.Query.filter(is_nil(ended_at))
+    |> Ash.read_one!(authorize?: false)
+    |> Ash.Seed.update!(%{started_at: started_at})
+
+    session = visit(session, "/profile")
+    Map.merge(context, %{conn: session, session: session})
+  end
+
   step "I am asked to sign in", %{session: session} = context do
     assert_path(session, "/sign-in")
     context

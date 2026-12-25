@@ -44,6 +44,11 @@ config :huddlz, geocoding_req_plug: {Req.Test, Huddlz.Geocoding.Google}
 config :huddlz, places_req_plug: {Req.Test, Huddlz.Places.Google}
 config :huddlz, social_req_plug: {Req.Test, Huddlz.Social}
 
+config :huddlz, apns_req_plug: {Req.Test, Huddlz.Notifications.Apns}
+
+# test_helper.exs adds a signing key made for the run.
+config :huddlz, :apns, key_id: "TESTKEY123", team_id: "TESTTEAM12", topic: "com.huddlz.Huddlz"
+
 config :huddlz, :social,
   slack: [client_id: "slack-client", client_secret: "slack-secret"],
   discord: [client_id: "discord-client", client_secret: "discord-secret"]
