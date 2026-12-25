@@ -222,7 +222,8 @@ defmodule Huddlz.Mcp.Tools do
         allow_nil?: false,
         default: 25,
         constraints: [min: 5, max: 100],
-        description: "Radius in miles."
+        description:
+          "Radius in miles for in-person and hybrid huddlz. Virtual huddlz are always included."
 
       argument :anywhere, :boolean,
         allow_nil?: false,

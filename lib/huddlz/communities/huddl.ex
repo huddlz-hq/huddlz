@@ -606,6 +606,7 @@ defmodule Huddlz.Communities.Huddl do
       argument :search_longitude, :float, allow_nil?: true
 
       argument :distance_miles, :integer do
+        description "How far in-person and hybrid huddlz may be from the place searched. Send null for any distance."
         allow_nil? true
         default 25
         constraints min: 5, max: 100
@@ -1454,6 +1455,12 @@ defmodule Huddlz.Communities.Huddl do
                       nil
                     end
                   )
+    end
+
+    calculate :distance_miles, :float do
+      description "Miles from the place being searched; null without one and for virtual huddlz"
+      public? true
+      calculation Huddlz.Communities.Huddl.Calculations.DistanceMiles
     end
 
     calculate :searchable_description, :string do

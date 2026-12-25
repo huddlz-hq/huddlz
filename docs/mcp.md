@@ -60,6 +60,7 @@ header.
 Set your home search location in your huddlz profile. If it is missing, the agent
 must ask where to search. A supplied location overrides home for that search and
 does not change your profile. The default radius is 25 miles (allowed: 5–100).
+Virtual huddlz are found from every place, whatever the radius.
 The agent resolves “tonight” in the search location's IANA time zone and supplies
 an explicit time interval; clarify unusual or ambiguous evening boundaries.
 For a place other than home, the client must resolve that place and its time zone
