@@ -74,18 +74,13 @@ defmodule HuddlzWeb.ProfileLive do
       sidebar_owned_groups={@sidebar_owned_groups}
       active="profile"
     >
-      <div class="page-head">
-        <div>
-          <h1>Profile</h1>
-          <p>How you show up in huddlz: your name, photo, and how to reach you.</p>
-        </div>
-      </div>
+      <.page_head title="Profile">
+        How you show up in huddlz: your name, photo, and how to reach you.
+      </.page_head>
 
       <div class="settings-stack">
         <div class="panel">
-          <div class="panel-head">
-            <h2>Profile picture</h2>
-          </div>
+          <.panel_head title="Profile picture" />
           <div
             id="avatar-upload"
             phx-hook="CoverCrop"
@@ -158,9 +153,7 @@ defmodule HuddlzWeb.ProfileLive do
 
         <.form for={@form} id="profile-form" phx-submit="save" phx-change="validate">
           <div class="panel">
-            <div class="panel-head">
-              <h2>Account information</h2>
-            </div>
+            <.panel_head title="Account information" />
             <div class="form-grid">
               <div class="form-row">
                 <label class="form-label">Email</label>
@@ -245,14 +238,10 @@ defmodule HuddlzWeb.ProfileLive do
           phx-change="validate_email"
         >
           <div class="panel">
-            <div class="panel-head">
-              <div>
-                <h2>Change email</h2>
-                <div class="panel-sub">
-                  Both your current and new inboxes must approve the change. If you cannot access both inboxes, you will need to create a new account.
-                </div>
-              </div>
-            </div>
+            <.panel_head
+              title="Change email"
+              sub="Both your current and new inboxes must approve the change. If you cannot access both inboxes, you will need to create a new account."
+            />
             <div class="form-grid">
               <.input
                 field={@email_form[:email]}
@@ -280,14 +269,10 @@ defmodule HuddlzWeb.ProfileLive do
         </.form>
 
         <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>Home location</h2>
-              <div class="panel-sub">
-                Used to pre-fill the distance filter when you search huddlz nearby.
-              </div>
-            </div>
-          </div>
+          <.panel_head
+            title="Home location"
+            sub="Used to pre-fill the distance filter when you search huddlz nearby."
+          />
           <form class="form-row">
             <label class="form-label" for="profile-location-input">Location</label>
             <.live_component
@@ -311,18 +296,14 @@ defmodule HuddlzWeb.ProfileLive do
           phx-change="validate_password"
         >
           <div class="panel">
-            <div class="panel-head">
-              <div>
-                <h2>{if @current_user.hashed_password, do: "Change", else: "Set"} password</h2>
-                <div class="panel-sub">
-                  <%= if @current_user.hashed_password do %>
-                    Update your password to keep your account secure.
-                  <% else %>
-                    Set a password to enable password-based sign in.
-                  <% end %>
-                </div>
-              </div>
-            </div>
+            <.panel_head
+              title={if @current_user.hashed_password, do: "Change password", else: "Set password"}
+              sub={
+                if @current_user.hashed_password,
+                  do: "Update your password to keep your account secure.",
+                  else: "Set a password to enable password-based sign in."
+              }
+            />
             <div class="form-grid">
               <%= if @current_user.hashed_password do %>
                 <.input

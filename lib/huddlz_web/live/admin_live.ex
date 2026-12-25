@@ -50,24 +50,16 @@ defmodule HuddlzWeb.AdminLive do
       active_admin_section={:overview}
       open_report_count={@open_report_count}
     >
-      <div class="page-head">
-        <div>
-          <h1>Overview</h1>
-          <p>Account growth across huddlz, plus public groups and private groups you organize.</p>
-        </div>
-        <div class="actions">
-          <nav id="overview-period" class="cal-view-tabs" aria-label="Period">
-            <.link
-              :for={{key, label} <- Periods.periods()}
-              patch={~p"/admin?period=#{key}"}
-              class={["scope-tab", key == @period && "is-active"]}
-              aria-current={if key == @period, do: "page"}
-            >
-              {label}
-            </.link>
-          </nav>
-        </div>
-      </div>
+      <.page_head title="Overview">
+        Account growth across huddlz, plus public groups and private groups you organize.
+        <:actions>
+          <.period_tabs
+            periods={Periods.periods()}
+            period={@period}
+            path={&~p"/admin?period=#{&1}"}
+          />
+        </:actions>
+      </.page_head>
 
       <p id="overview-summary-scope" class="mb-3 text-sm text-[var(--muted)]">
         People counts confirmed accounts; groups excludes archived groups. Both are current totals.
@@ -142,16 +134,12 @@ defmodule HuddlzWeb.AdminLive do
 
       <div class="overview-row">
         <div id="held-panel" class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>Huddlz held</h2>
-              <div class="panel-sub">{held_sub(@stats.held.unit)}</div>
-            </div>
+          <.panel_head title="Huddlz held" sub={held_sub(@stats.held.unit)}>
             <div class="stat">
               <span class="big">{@stats.held.count}</span>
               <span class="cmp">{period_delta(@stats.held, @period)}</span>
             </div>
-          </div>
+          </.panel_head>
           <p :if={quiet?(@stats.held)} class="muted">
             No huddl ended in this period. Once one does, it will show here.
           </p>
@@ -178,12 +166,7 @@ defmodule HuddlzWeb.AdminLive do
         </div>
 
         <div id="coverage-panel" class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>Turnout coverage</h2>
-              <div class="panel-sub">{coverage_sub(@stats.turnout)}</div>
-            </div>
-          </div>
+          <.panel_head title="Turnout coverage" sub={coverage_sub(@stats.turnout)} />
           <p :if={@stats.turnout.past == 0} class="muted">
             No huddl ended in this period, so there was nothing to count.
           </p>
@@ -229,17 +212,14 @@ defmodule HuddlzWeb.AdminLive do
 
       <div class="overview-row">
         <div id="active-groups-panel" class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>Most active groups</h2>
-              <div class="panel-sub">
-                By RSVPs for huddlz held in the period. Show rate is over the group's counted huddlz.
-              </div>
-            </div>
+          <.panel_head
+            title="Most active groups"
+            sub="By RSVPs for huddlz held in the period. Show rate is over the group's counted huddlz."
+          >
             <span :if={@stats.active_groups.groups != []} class="panel-sub panel-count">
               {length(@stats.active_groups.groups)} of {@stats.active_groups.ranked}
             </span>
-          </div>
+          </.panel_head>
           <p :if={@stats.active_groups.groups == []} class="muted">
             No group held a huddl in this period.
           </p>
@@ -288,13 +268,12 @@ defmodule HuddlzWeb.AdminLive do
         </div>
 
         <div id="coming-up" class="panel">
-          <div class="panel-head">
-            <div>
-              <h2>Coming up</h2>
-              <div class="panel-sub">The next {@stats.coming_up.days} days across the platform</div>
-            </div>
+          <.panel_head
+            title="Coming up"
+            sub={"The next #{@stats.coming_up.days} days across the platform"}
+          >
             <.link navigate={~p"/discover"} class="pill">Discover</.link>
-          </div>
+          </.panel_head>
           <p :if={@stats.coming_up.count == 0} class="muted">
             Nothing scheduled in the next {@stats.coming_up.days} days.
           </p>
@@ -330,12 +309,7 @@ defmodule HuddlzWeb.AdminLive do
       </div>
 
       <div id="drop-ins" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Drop-ins</h2>
-            <div class="panel-sub">{drop_ins_sub(@stats.drop_ins)}</div>
-          </div>
-        </div>
+        <.panel_head title="Drop-ins" sub={drop_ins_sub(@stats.drop_ins)} />
         <p :if={@stats.drop_ins.rsvps == 0} class="muted">
           No RSVPs came from people who weren't members of the group in this period.
         </p>
@@ -410,12 +384,7 @@ defmodule HuddlzWeb.AdminLive do
       </div>
 
       <div id="copies" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Copies</h2>
-            <div class="panel-sub">{copies_sub(@stats.copies)}</div>
-          </div>
-        </div>
+        <.panel_head title="Copies" sub={copies_sub(@stats.copies)} />
         <p :if={@stats.copies.count == 0} class="muted">
           No huddlz were copied in this period.{copies_previous(@stats.copies, @period, " ")}
         </p>

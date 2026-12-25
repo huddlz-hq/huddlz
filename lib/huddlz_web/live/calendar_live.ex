@@ -160,6 +160,13 @@ defmodule HuddlzWeb.CalendarLive do
   defp page_title(:agenda), do: "Agenda"
   defp page_title(_view), do: "Calendar"
 
+  defp lead(:agenda),
+    do:
+      "What's next across the huddlz you're hosting, attending, or watching from the waitlist. Times use"
+
+  defp lead(_view),
+    do: "huddlz you're hosting, attending, or watching from the waitlist. Calendar dates use"
+
   defp nav_key(:agenda), do: "agenda"
   defp nav_key(_view), do: "calendar"
 
@@ -587,20 +594,9 @@ defmodule HuddlzWeb.CalendarLive do
       sidebar_owned_groups={@sidebar_owned_groups}
       active={nav_key(@view_mode)}
     >
-      <div class="page-head">
-        <div :if={@view_mode == :agenda}>
-          <h1>Agenda</h1>
-          <p>
-            What's next across the huddlz you're hosting, attending, or watching from the waitlist. Times use <strong id="calendar-time-zone">{@time_zone}</strong>.
-          </p>
-        </div>
-        <div :if={@view_mode != :agenda}>
-          <h1>Calendar</h1>
-          <p>
-            huddlz you're hosting, attending, or watching from the waitlist. Calendar dates use <strong id="calendar-time-zone">{@time_zone}</strong>.
-          </p>
-        </div>
-      </div>
+      <.page_head title={page_title(@view_mode)}>
+        {lead(@view_mode)} <strong id="calendar-time-zone">{@time_zone}</strong>.
+      </.page_head>
 
       <div class="cal-toolbar">
         <%= case @view_mode do %>

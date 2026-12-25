@@ -238,15 +238,10 @@ defmodule HuddlzWeb.HuddlLive.New do
       active_group_slug={@group.slug}
       active_organize_section={:huddlz}
     >
-      <div class="page-head">
-        <div>
-          <h1>Schedule a huddl</h1>
-          <p>
-            Creating a huddl for <strong>{@group.name}</strong>. Save privately while you prepare,
-            or publish when it is ready for members.
-          </p>
-        </div>
-      </div>
+      <.page_head title="Schedule a huddl">
+        Creating a huddl for <strong>{@group.name}</strong>. Save privately while you prepare,
+        or publish when it is ready for members.
+      </.page_head>
 
       <.copy_notice :if={@copy_source} source={@copy_source} />
 

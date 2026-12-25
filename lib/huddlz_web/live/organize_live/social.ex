@@ -354,12 +354,10 @@ defmodule HuddlzWeb.OrganizeLive.Social do
       </section>
 
       <section :if={@group.is_public} id="social-connections" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Social connections</h2>
-            <div class="panel-sub">Each one posts on its own social schedule.</div>
-          </div>
-        </div>
+        <.panel_head
+          title="Social connections"
+          sub="Each one posts on its own social schedule."
+        />
         <p :if={@connections == []} class="muted">
           Nothing connected yet. Connect a Slack or Discord channel once and huddlz posts every public huddl there.
         </p>
@@ -431,14 +429,10 @@ defmodule HuddlzWeb.OrganizeLive.Social do
       </section>
 
       <section :if={@group.is_public && @connections != []} id="upcoming-social-posts" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Upcoming posts</h2>
-            <div class="panel-sub">
-              Times are in each huddl's time zone. A paused connection posts nothing, so its posts are not listed.
-            </div>
-          </div>
-        </div>
+        <.panel_head
+          title="Upcoming posts"
+          sub="Times are in each huddl's time zone. A paused connection posts nothing, so its posts are not listed."
+        />
         <p :if={@upcoming_posts == []} class="muted">
           Nothing to post yet. Posts appear here as public huddlz are published.
         </p>
@@ -460,11 +454,7 @@ defmodule HuddlzWeb.OrganizeLive.Social do
       </section>
 
       <section :if={@group.is_public && @recent_posts != []} id="recent-social-posts" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Recent posts</h2>
-          </div>
-        </div>
+        <.panel_head title="Recent posts" />
         <div class="row-list">
           <div :for={post <- @recent_posts} id={"social-post-#{post.id}"} class="row social-post-row">
             <span class="social-post-time">{post_time(post.sent_at || post.due_at, post.huddl)}</span>

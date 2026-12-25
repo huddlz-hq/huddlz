@@ -84,12 +84,9 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
       sidebar_owned_groups={@sidebar_owned_groups}
       active="preferences"
     >
-      <div class="page-head">
-        <div>
-          <h1>Notifications</h1>
-          <p>Choose which emails huddlz sends you. Changes save as you flip them.</p>
-        </div>
-      </div>
+      <.page_head title="Notifications">
+        Choose which emails huddlz sends you. Changes save as you flip them.
+      </.page_head>
 
       <form id="notification-preferences" phx-change="toggle" class="settings-stack">
         <.category_panel
@@ -119,12 +116,7 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
   defp category_panel(assigns) do
     ~H"""
     <div class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>{@title}</h2>
-          <div class="panel-sub">{@description}</div>
-        </div>
-      </div>
+      <.panel_head title={@title} sub={@description} />
       <div class="settings-list row-list pref-list">
         <div :for={{trigger, entry} <- @triggers} class="row pref-row">
           <label class="row-title" for={@form[Triggers.preference_key(trigger)].id}>
@@ -161,12 +153,10 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
   defp always_sent_panel(assigns) do
     ~H"""
     <div class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>Always sent</h2>
-          <div class="panel-sub">Account and huddl essentials. These go out no matter what.</div>
-        </div>
-      </div>
+      <.panel_head
+        title="Always sent"
+        sub="Account and huddl essentials. These go out no matter what."
+      />
       <ul id="always-sent" class="always-sent">
         <li :for={{_trigger, entry} <- @triggers}>
           <.icon name="hero-lock-closed" class="size-4" />

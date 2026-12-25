@@ -81,20 +81,16 @@ defmodule HuddlzWeb.GroupLive.Locations do
         <.link navigate={~p"/groups/#{@group.slug}"}>← Back to {@group.name}</.link>
       </p>
 
-      <div class="page-head">
-        <div>
-          <h1>Address book</h1>
-          <p>
-            Places where <strong>{@group.name}</strong> meets.
-            Pick one when you schedule a huddl.
-          </p>
-        </div>
-        <div class="actions">
+      <.page_head title="Address book">
+        Places where <strong>{@group.name}</strong>
+        meets.
+        Pick one when you schedule a huddl.
+        <:actions>
           <.button variant={:primary} patch={~p"/groups/#{@group.slug}/locations/new"}>
             Add Address
           </.button>
-        </div>
-      </div>
+        </:actions>
+      </.page_head>
 
       <.panel>
         <:head>

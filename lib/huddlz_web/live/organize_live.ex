@@ -410,21 +410,16 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp picker_view(assigns) do
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>Organizer workspace</h1>
-        <p>Pick a group to manage, or start a new one.</p>
-      </div>
-      <div :if={@groups != []} class="actions">
+    <.page_head title="Organizer workspace">
+      Pick a group to manage, or start a new one.
+      <:actions :if={@groups != []}>
         <.link class="btn-primary" navigate={~p"/groups/new"}>+ Create group</.link>
-      </div>
-    </div>
+      </:actions>
+    </.page_head>
 
     <%= if @groups == [] do %>
       <div class="panel">
-        <div class="panel-head">
-          <h2>Get started</h2>
-        </div>
+        <.panel_head title="Get started" />
         <p class="muted">
           You don't organize any groups yet. Create a group to start hosting huddlz —
           each group gets its own workspace here.
@@ -435,10 +430,9 @@ defmodule HuddlzWeb.OrganizeLive do
       </div>
     <% else %>
       <div class="panel">
-        <div class="panel-head">
-          <h2>Your groups</h2>
+        <.panel_head title="Your groups">
           <span class="panel-sub">{group_count_label(length(@groups))}</span>
-        </div>
+        </.panel_head>
         <div class="row-list">
           <.link
             :for={group <- @groups}
@@ -478,22 +472,14 @@ defmodule HuddlzWeb.OrganizeLive do
     assigns = assign(assigns, :next, assigns.stats.next_huddl)
 
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>{@group.name}</h1>
-        <p>A scannable summary of this group's huddlz and members.</p>
-      </div>
-      <div class="actions">
-        <nav id="overview-period" class="cal-view-tabs" aria-label="Period">
-          <.link
-            :for={{key, label} <- GroupStats.periods()}
-            patch={~p"/organize/#{@group.slug}?period=#{key}"}
-            class={["scope-tab", key == @period && "is-active"]}
-            aria-current={if key == @period, do: "page"}
-          >
-            {label}
-          </.link>
-        </nav>
+    <.page_head title={@group.name}>
+      A scannable summary of this group's huddlz and members.
+      <:actions>
+        <.period_tabs
+          periods={GroupStats.periods()}
+          period={@period}
+          path={&~p"/organize/#{@group.slug}?period=#{&1}"}
+        />
         <.link :if={@can_edit_group} class="btn-secondary" navigate={~p"/groups/#{@group.slug}/edit"}>Edit group</.link>
         <.link
           :if={is_nil(@group.archived_at)}
@@ -502,8 +488,8 @@ defmodule HuddlzWeb.OrganizeLive do
         >
           + Create huddl
         </.link>
-      </div>
-    </div>
+      </:actions>
+    </.page_head>
 
     <div :if={@turnout_nudge} id="turnout-nudge" class="nudge-block">
       <div class="nudge" role="status">
@@ -577,16 +563,12 @@ defmodule HuddlzWeb.OrganizeLive do
 
     <div class="overview-row">
       <div id="member-growth-panel" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Member growth</h2>
-            <div class="panel-sub">{growth_sub(@stats.growth.unit)}</div>
-          </div>
+        <.panel_head title="Member growth" sub={growth_sub(@stats.growth.unit)}>
           <div class="stat">
             <span class="big">{signed(@stats.growth.gained)}</span>
             <span class="cmp">{growth_cmp(@stats.growth, @period)}</span>
           </div>
-        </div>
+        </.panel_head>
         <div class="growth-chart-wrap">
           <.growth_chart
             id="member-growth"
@@ -676,15 +658,11 @@ defmodule HuddlzWeb.OrganizeLive do
 
     <div class="overview-row">
       <div id="turnout-panel" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Turnout per huddl</h2>
-            <div class="panel-sub">{turnout_sub(@stats.turnout_chart)}</div>
-          </div>
+        <.panel_head title="Turnout per huddl" sub={turnout_sub(@stats.turnout_chart)}>
           <.link navigate={~p"/organize/#{@group.slug}/huddlz?filter=past"} class="pill">
             All past huddlz
           </.link>
-        </div>
+        </.panel_head>
         <p :if={@stats.turnout_chart == []} class="muted">
           No past huddlz yet. Once one ends, its RSVPs and turnout will show here.
         </p>
@@ -707,13 +685,9 @@ defmodule HuddlzWeb.OrganizeLive do
       </div>
 
       <div id="recent-activity" class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>Recent activity</h2>
-            <div class="panel-sub">Joins, RSVPs and cancellations</div>
-          </div>
+        <.panel_head title="Recent activity" sub="Joins, RSVPs and cancellations">
           <.link navigate={~p"/organize/#{@group.slug}/members"} class="pill">All members</.link>
-        </div>
+        </.panel_head>
         <p :if={@activity == []} class="muted">
           Nothing yet. Joins, RSVPs and cancellations will show here as they happen.
         </p>
@@ -875,14 +849,9 @@ defmodule HuddlzWeb.OrganizeLive do
       |> assign(:page, @huddlz_page)
 
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>Huddlz</h1>
-        <p>
-          Every huddl in {@group.name}, in date order. A repeat mark means it is part of a series.
-        </p>
-      </div>
-      <div class="actions">
+    <.page_head title="Huddlz">
+      Every huddl in {@group.name}, in date order. A repeat mark means it is part of a series.
+      <:actions>
         <.link class="btn-secondary" navigate={~p"/calendar/month"}>
           <.icon name="hero-calendar" class="size-4" /> Month view
         </.link>
@@ -893,8 +862,8 @@ defmodule HuddlzWeb.OrganizeLive do
         >
           + Schedule huddl
         </.link>
-      </div>
-    </div>
+      </:actions>
+    </.page_head>
 
     <div class="filters" id="organize-huddlz-filters">
       <.chip
@@ -909,9 +878,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
     <%= if @huddlz == [] do %>
       <div class="panel">
-        <div class="panel-head">
-          <h2>{empty_huddlz_heading(@filter)}</h2>
-        </div>
+        <.panel_head title={empty_huddlz_heading(@filter)} />
         <p class="muted">{empty_huddlz_body(@filter)}</p>
         <div :if={@filter in [:draft, :published]} class="panel-cta">
           <.link
@@ -1270,15 +1237,12 @@ defmodule HuddlzWeb.OrganizeLive do
     assigns = assign(assigns, :grouped, grouped)
 
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>Members</h1>
-        <p>{people_count(@group.member_count)} · {visibility_label(@group.is_public)} group</p>
-      </div>
-      <div class="actions">
+    <.page_head title="Members">
+      {people_count(@group.member_count)} · {visibility_label(@group.is_public)} group
+      <:actions>
         <.link :if={@can_edit_group} class="btn-secondary" navigate={~p"/groups/#{@group.slug}/edit"}>Edit group</.link>
-      </div>
-    </div>
+      </:actions>
+    </.page_head>
 
     <div class="panel roster">
       <section
@@ -1329,16 +1293,11 @@ defmodule HuddlzWeb.OrganizeLive do
       )
 
     ~H"""
-    <div class="page-head">
-      <div>
-        <h1>Group settings</h1>
-        <p>Owner-only administration for {@group.name}.</p>
-      </div>
-    </div>
+    <.page_head title="Group settings">
+      Owner-only administration for {@group.name}.
+    </.page_head>
     <section id="group-details-settings" class="panel">
-      <div class="panel-head">
-        <h2>Group details</h2>
-      </div>
+      <.panel_head title="Group details" />
       <p class="muted">Manage the group's details, cover image, visibility, and archival.</p>
       <.link
         id="edit-group-details"
@@ -1354,14 +1313,11 @@ defmodule HuddlzWeb.OrganizeLive do
       class="panel mt-6 border-error/40"
       aria-labelledby="ownership-danger-zone-title"
     >
-      <div class="panel-head">
-        <div>
-          <h2 id="ownership-danger-zone-title">Danger zone</h2>
-          <p class="panel-sub">
-            Transfer final control of this group. You will remain an organizer.
-          </p>
-        </div>
-      </div>
+      <.panel_head
+        id="ownership-danger-zone-title"
+        title="Danger zone"
+        sub="Transfer final control of this group. You will remain an organizer."
+      />
 
       <p :if={@transfer_candidates == []} class="muted mt-4">
         Add a member before transferring ownership.
@@ -1402,14 +1358,10 @@ defmodule HuddlzWeb.OrganizeLive do
   defp invitations_view(assigns) do
     ~H"""
     <div id="group-invitations" class="panel mt-6">
-      <div class="panel-head">
-        <div>
-          <h2>Invite someone</h2>
-          <div class="panel-sub">
-            Invite by email, even if they don’t have an account yet. Invitations expire after 7 days.
-          </div>
-        </div>
-      </div>
+      <.panel_head
+        title="Invite someone"
+        sub="Invite by email, even if they don’t have an account yet. Invitations expire after 7 days."
+      />
 
       <.form
         for={@invitation_form}

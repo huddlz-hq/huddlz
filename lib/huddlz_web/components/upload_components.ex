@@ -38,6 +38,7 @@ defmodule HuddlzWeb.Components.UploadComponents do
   use Phoenix.Component
 
   import HuddlzWeb.Components.Button, only: [button: 1]
+  import HuddlzWeb.Components.Headings, only: [panel_head: 1]
   import HuddlzWeb.Components.Icon, only: [icon: 1]
   import HuddlzWeb.Live.Helpers.UploadHelpers, only: [upload_error_to_string: 1]
 
@@ -229,9 +230,7 @@ defmodule HuddlzWeb.Components.UploadComponents do
   def cover_image_panel(assigns) do
     ~H"""
     <div class="panel">
-      <div class="panel-head">
-        <h2>Cover image</h2>
-      </div>
+      <.panel_head title="Cover image" />
       <.cover_upload
         id={@id}
         upload={@upload}

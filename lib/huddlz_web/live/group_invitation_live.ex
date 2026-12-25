@@ -233,13 +233,11 @@ defmodule HuddlzWeb.GroupInvitationLive do
         <.icon name="hero-arrow-left" class="size-4" /> Back to invitations
       </.link>
 
-      <div class="page-head">
-        <div>
-          <h1>Group invitation</h1>
-          <p :if={@role_upgrade?}>Review the organizer offer for your group.</p>
-          <p :if={!@role_upgrade?}>Review who invited you and choose whether to join.</p>
-        </div>
-      </div>
+      <.page_head title="Group invitation">
+        {if @role_upgrade?,
+          do: "Review the organizer offer for your group.",
+          else: "Review who invited you and choose whether to join."}
+      </.page_head>
 
       <div id="group-invitation" class="panel max-w-2xl">
         <div class="panel-head invitation-detail-head">

@@ -4,8 +4,8 @@ defmodule HuddlzWeb.Components do
 
   Each function component (`<.avatar>`, `<.button>`, `<.card>`, `<.chip>`,
   `<.empty_state>`, `<.flash>`, `<.icon>`, `<.input>`, `<.list_row>`, `<.modal>`,
-  `<.pagination>`, `<.panel>`, `<.pill>`) lives in its own module under this
-  namespace. Styles live in `assets/css/app.css`.
+  `<.page_head>`, `<.pagination>`, `<.panel>`, `<.pill>`) lives in its own module
+  under this namespace. Styles live in `assets/css/app.css`.
 
   Importing this module via `use HuddlzWeb.Components` brings every
   function component into scope at once. It's wired up in
@@ -21,6 +21,7 @@ defmodule HuddlzWeb.Components do
       import HuddlzWeb.Components.Flash
       import HuddlzWeb.Components.CoverImage
       import HuddlzWeb.Components.EmptyState
+      import HuddlzWeb.Components.Headings
       import HuddlzWeb.Components.Icon
       import HuddlzWeb.Components.Input
       import HuddlzWeb.Components.ListRow

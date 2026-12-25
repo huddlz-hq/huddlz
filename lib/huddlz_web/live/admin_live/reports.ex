@@ -258,14 +258,9 @@ defmodule HuddlzWeb.AdminLive.Reports do
       active_admin_section={:reports}
       open_report_count={@open_report_count}
     >
-      <div class="page-head">
-        <div>
-          <h1>Reports</h1>
-          <p>
-            What members asked an administrator to look at. A report never suspends anyone on its own; you decide from the account.
-          </p>
-        </div>
-      </div>
+      <.page_head title="Reports">
+        What members asked an administrator to look at. A report never suspends anyone on its own; you decide from the account.
+      </.page_head>
 
       <div class="admin-users-bar">
         <div class="chip-group">
