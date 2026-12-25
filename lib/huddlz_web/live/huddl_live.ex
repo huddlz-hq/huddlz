@@ -47,7 +47,6 @@ defmodule HuddlzWeb.HuddlLive do
     page: 1
   }
 
-  on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
 
   @impl true

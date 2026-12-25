@@ -6,7 +6,6 @@ defmodule HuddlzWeb.LiveUserAuth do
   import Phoenix.Component
   use HuddlzWeb, :verified_routes
 
-  alias AshAuthentication.Phoenix.LiveSession
   alias Huddlz.Accounts.AccessEvents
   alias Huddlz.Accounts.ActiveDays
   alias Huddlz.Accounts.Checks.ConfirmedActor
@@ -18,24 +17,8 @@ defmodule HuddlzWeb.LiveUserAuth do
   alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.BrowserSession
 
-  # This is used for nested liveviews to fetch the current user.
-  # To use, place the following at the top of that liveview:
-  # on_mount {HuddlzWeb.LiveUserAuth, :current_user}
-  def on_mount(:current_user, _params, session, socket) do
-    socket = socket |> LiveSession.assign_new_resources(session) |> assign_impersonation(session)
-    reject_suspended(socket, fn -> {:cont, maybe_load_user_details(socket)} end)
-  end
-
   def on_mount(:browser_identity, _params, session, socket) do
     {:cont, assign_impersonation(socket, session)}
-  end
-
-  def on_mount(:live_user_optional, _params, _session, socket) do
-    if socket.assigns[:current_user] do
-      {:cont, socket}
-    else
-      {:cont, assign(socket, :current_user, nil)}
-    end
   end
 
   def on_mount(:live_user_required, params, _session, socket) do
@@ -77,7 +60,7 @@ defmodule HuddlzWeb.LiveUserAuth do
     if socket.assigns[:current_user] do
       {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/")}
     else
-      {:cont, assign(socket, :current_user, nil)}
+      {:cont, socket}
     end
   end
 
@@ -85,7 +68,7 @@ defmodule HuddlzWeb.LiveUserAuth do
     if socket.assigns[:current_user] do
       {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/agenda")}
     else
-      {:cont, assign(socket, :current_user, nil)}
+      {:cont, socket}
     end
   end
 
@@ -161,17 +144,13 @@ defmodule HuddlzWeb.LiveUserAuth do
     body_class = if socket.assigns[:current_user], do: "", else: "is-signed-out"
 
     socket
-    |> listen_for_access_change()
     |> maybe_load_user_details()
     |> note_hidden_reminder(session)
     |> mark_active()
     |> assign(:body_class, body_class)
     |> assign_new(:sidebar_owned_groups, fn -> load_sidebar_owned_groups(socket) end)
     |> assign_new(:unread_notification_count, fn -> load_unread_notification_count(socket) end)
-    |> subscribe_to_organizer_access_changes()
-    |> maybe_subscribe_to_unread_count()
-    |> maybe_attach_theme_menu()
-    |> watch_for_suspension()
+    |> follow_account()
     |> Phoenix.LiveView.attach_hook(:auth_return_to, :handle_params, fn _params, uri, socket ->
       {:cont, assign(socket, :auth_return_to, AuthReturnTo.from_uri(uri))}
     end)
@@ -187,22 +166,6 @@ defmodule HuddlzWeb.LiveUserAuth do
       continue.()
     end
   end
-
-  defp watch_for_suspension(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
-    if Phoenix.LiveView.connected?(socket) do
-      Phoenix.LiveView.attach_hook(socket, :account_suspended, :handle_info, fn
-        {:account_suspended, ^user_id}, socket ->
-          {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/account-suspended?signed_out=1")}
-
-        _message, socket ->
-          {:cont, socket}
-      end)
-    else
-      socket
-    end
-  end
-
-  defp watch_for_suspension(socket), do: socket
 
   # A page authorizes as it mounts. When the person's access changes while it
   # is open, the page visits itself again: a fresh mount verifies the session,
@@ -224,22 +187,6 @@ defmodule HuddlzWeb.LiveUserAuth do
   end
 
   defp watch_for_access_change(socket), do: socket
-
-  defp listen_for_access_change(%{assigns: %{current_user: %User{id: user_id}}} = socket) do
-    if Phoenix.LiveView.connected?(socket) do
-      Phoenix.LiveView.attach_hook(socket, :access_changed, :handle_info, fn
-        {:access_changed, ^user_id}, socket ->
-          {:halt, revisit(socket)}
-
-        _message, socket ->
-          {:cont, socket}
-      end)
-    else
-      socket
-    end
-  end
-
-  defp listen_for_access_change(socket), do: socket
 
   @doc "Revisit the current address so its mount can apply the current access rules."
   def revisit(socket) do
@@ -429,17 +376,6 @@ defmodule HuddlzWeb.LiveUserAuth do
     end
   end
 
-  # The topbar's appearance menu lives in the layout, so every LiveView that
-  # renders the app chrome answers its "set_theme" event here.
-  defp maybe_attach_theme_menu(%{assigns: %{current_user: %User{}}} = socket) do
-    Phoenix.LiveView.attach_hook(socket, :theme_menu, :handle_event, fn
-      "set_theme", %{"theme" => theme}, socket -> {:halt, set_theme(socket, theme)}
-      _event, _params, socket -> {:cont, socket}
-    end)
-  end
-
-  defp maybe_attach_theme_menu(socket), do: socket
-
   defp set_theme(%{assigns: %{current_user: user}} = socket, theme) do
     user
     |> Ash.Changeset.for_update(:update_theme_preference, %{theme_preference: theme}, actor: user)
@@ -504,60 +440,45 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp load_unread_notification_count(_socket), do: 0
 
-  defp maybe_subscribe_to_unread_count(
-         %{assigns: %{current_user: %User{id: user_id} = user}} = socket
-       ) do
-    if Phoenix.LiveView.connected?(socket) do
-      :ok = Notifications.subscribe_to_unread_count(user)
-
-      Phoenix.LiveView.attach_hook(
-        socket,
-        :unread_notification_count,
-        :handle_info,
-        fn
-          {:notification_unread_count_changed, ^user_id}, socket ->
-            {:halt,
-             assign(socket, :unread_notification_count, load_unread_notification_count(socket))}
-
-          _message, socket ->
-            {:cont, socket}
-        end
-      )
-    else
-      socket
-    end
-  end
-
-  defp maybe_subscribe_to_unread_count(socket), do: socket
-
-  defp subscribe_to_organizer_access_changes(%{assigns: %{current_user: %{id: user_id}}} = socket) do
+  # Every page with the app chrome hears about its own account, and answers the
+  # topbar's appearance menu, which lives in the layout.
+  defp follow_account(%{assigns: %{current_user: %User{id: user_id} = user}} = socket) do
     if Phoenix.LiveView.connected?(socket) do
       :ok = MembershipEvents.subscribe_to_user(user_id)
-
-      Phoenix.LiveView.attach_hook(
-        socket,
-        :refresh_organizer_access,
-        :handle_info,
-        &refresh_organizer_access/2
-      )
-    else
-      socket
+      :ok = Notifications.subscribe_to_unread_count(user)
     end
+
+    socket
+    |> Phoenix.LiveView.attach_hook(:account_news, :handle_info, fn
+      {news, ^user_id}, socket -> hear(news, socket)
+      _message, socket -> {:cont, socket}
+    end)
+    |> Phoenix.LiveView.attach_hook(:theme_menu, :handle_event, fn
+      "set_theme", %{"theme" => theme}, socket -> {:halt, set_theme(socket, theme)}
+      _event, _params, socket -> {:cont, socket}
+    end)
   end
 
-  defp subscribe_to_organizer_access_changes(socket), do: socket
+  defp follow_account(socket), do: socket
 
-  defp refresh_organizer_access(
-         {:organizer_access_changed, user_id},
-         %{assigns: %{current_user: %{id: user_id}}} = socket
-       ) do
+  defp hear(:access_changed, socket), do: {:halt, revisit(socket)}
+
+  defp hear(:account_suspended, socket),
+    do: {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/account-suspended?signed_out=1")}
+
+  defp hear(:notification_unread_count_changed, socket),
+    do:
+      {:halt, assign(socket, :unread_notification_count, load_unread_notification_count(socket))}
+
+  defp hear(:organizer_access_changed, socket) do
     socket = refresh_sidebar_groups(socket)
-    socket = maybe_assign_picker_groups(socket, socket.assigns.sidebar_owned_groups)
 
-    organizer_access_result(socket)
+    socket
+    |> maybe_assign_picker_groups(socket.assigns.sidebar_owned_groups)
+    |> organizer_access_result()
   end
 
-  defp refresh_organizer_access(_message, socket), do: {:cont, socket}
+  defp hear(_news, socket), do: {:cont, socket}
 
   defp organizer_access_result(%{view: HuddlzWeb.GroupsLive} = socket), do: {:cont, socket}
   defp organizer_access_result(socket), do: {:halt, socket}

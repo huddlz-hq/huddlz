@@ -182,9 +182,6 @@ defmodule HuddlzWeb.Router do
       # If an authenticated user must be present:
       # on_mount {HuddlzWeb.LiveUserAuth, :live_user_required}
       #
-      # If an authenticated user *may* be present:
-      # on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
-      #
       # If an authenticated user must *not* be present:
       # on_mount {HuddlzWeb.LiveUserAuth, :live_no_user}
       live "/", LandingLive, :index
@@ -257,10 +254,7 @@ defmodule HuddlzWeb.Router do
     # The confirmation email's page; registration signs people in before
     # they confirm, so it takes a signed-in visitor too.
     ash_authentication_live_session :confirm_routes,
-      on_mount: [
-        {HuddlzWeb.LiveUserAuth, :browser_identity},
-        {HuddlzWeb.LiveUserAuth, :live_user_optional}
-      ] do
+      on_mount: [{HuddlzWeb.LiveUserAuth, :browser_identity}] do
       live "/confirm_new_user/:token", AuthLive.ConfirmEmail, :confirm
     end
 
