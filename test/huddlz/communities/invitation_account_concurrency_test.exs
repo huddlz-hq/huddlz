@@ -30,7 +30,7 @@ defmodule Huddlz.Communities.InvitationAccountConcurrencyTest do
       on_exit(fn ->
         Sandbox.unboxed_run(Repo, fn ->
           Repo.query!(
-            "DELETE FROM oban_jobs WHERE args->>'invitation_id' = $1 OR args->>'user_id' IN ($2, $3) OR args->>'old_email' = $4 OR args->>'invitation_id' IN (SELECT id::text FROM group_invitations WHERE inviter_id = $5)",
+            "DELETE FROM oban_jobs WHERE args->>'invitation_id' = $1 OR args->>'user_id' IN ($2, $3) OR args->'user_ids' ?| ARRAY[$2, $3] OR args->>'old_email' = $4 OR args->>'invitation_id' IN (SELECT id::text FROM group_invitations WHERE inviter_id = $5)",
             [invite.id, owner.id, user.id, address, Ecto.UUID.dump!(owner.id)]
           )
 

@@ -423,7 +423,7 @@ defmodule Huddlz.Accounts.EmailChangeConcurrencyTest do
         emails = Enum.map(users, &to_string(&1.email)) ++ replacements
 
         Repo.query!(
-          "DELETE FROM oban_jobs WHERE args->>'user_id' = ANY($1) OR args->>'to' = ANY($2)",
+          "DELETE FROM oban_jobs WHERE args->>'user_id' = ANY($1) OR args->'user_ids' ?| $1 OR args->>'to' = ANY($2)",
           [ids, emails]
         )
 
