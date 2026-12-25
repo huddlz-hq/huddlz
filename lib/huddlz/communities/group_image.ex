@@ -146,6 +146,13 @@ defmodule Huddlz.Communities.GroupImage do
       change run_oban_trigger(:cleanup_storage)
     end
 
+    destroy :hard_delete do
+      change Huddlz.Audit.MarkAutomatic
+      description "Hard-delete a group image and remove from storage"
+      require_atomic? false
+      change Huddlz.Storage.Changes.DeleteStoredFiles
+    end
+
     update :assign_to_group do
       require_atomic? false
       change Huddlz.Communities.Changes.RequireActiveGroup

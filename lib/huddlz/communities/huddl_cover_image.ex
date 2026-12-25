@@ -158,6 +158,13 @@ defmodule Huddlz.Communities.HuddlCoverImage do
       change run_oban_trigger(:cleanup_storage)
     end
 
+    destroy :hard_delete do
+      change {Huddlz.Audit.MarkAutomatic, only_oban?: true}
+      description "Hard-delete a huddl image and remove from storage"
+      require_atomic? false
+      change Huddlz.Storage.Changes.DeleteStoredFiles
+    end
+
     update :assign_to_huddl do
       require_atomic? false
       change Huddlz.Communities.Changes.RequireActiveGroup

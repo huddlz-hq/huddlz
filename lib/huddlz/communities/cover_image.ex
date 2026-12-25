@@ -1,7 +1,8 @@
 defmodule Huddlz.Communities.CoverImage do
   @moduledoc """
   What group and huddl covers share: who uploaded a pending cover, when a
-  saved one was retired, and the actions that remove both with their files.
+  saved one was retired, and the cleanup of covers that were never saved.
+  Each resource has its own `:hard_delete`, since the two record it differently.
   """
   use Spark.Dsl.Fragment, of: Ash.Resource, authorizers: [Ash.Policy.Authorizer]
 
@@ -9,13 +10,6 @@ defmodule Huddlz.Communities.CoverImage do
     destroy :cleanup_orphaned do
       change Huddlz.Audit.MarkAutomatic
       description "Delete orphaned pending image and its storage files"
-      require_atomic? false
-      change Huddlz.Storage.Changes.DeleteStoredFiles
-    end
-
-    destroy :hard_delete do
-      change {Huddlz.Audit.MarkAutomatic, only_oban?: true}
-      description "Hard-delete a cover image and remove from storage"
       require_atomic? false
       change Huddlz.Storage.Changes.DeleteStoredFiles
     end

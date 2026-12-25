@@ -4,9 +4,10 @@ defmodule Huddlz.Communities.Checks.HoldsGroupRole do
   group of the record it runs on: a new record has none yet, and an image is
   assigned to a group or huddl given as an argument.
 
-    * `:role` — `:owner`, `:organizer` (the owner too) or `:member` (anyone
-      with a place in the group). `:manager` reads the membership alone, so
-      it still answers for an archived group.
+    * `:role` — `:owner` or `:organizer` (the owner too) of an active group,
+      or `:member`, anyone with a place in the group, archived or not.
+      `:organizer_even_if_archived` goes by the membership alone, so it
+      still holds once the group is archived.
     * `:via` — the argument or attribute naming the group: `:group_id`, or
       `:huddl_id` for the group of a huddl the actor can read.
   """
@@ -49,7 +50,7 @@ defmodule Huddlz.Communities.Checks.HoldsGroupRole do
 
   defp holds?(:organizer, actor, group_id), do: GroupRoles.owns_or_organizes?(actor, group_id)
 
-  defp holds?(:manager, actor, group_id),
+  defp holds?(:organizer_even_if_archived, actor, group_id),
     do: GroupRoles.has_membership_role?(actor, group_id, [:owner, :organizer])
 
   defp holds?(:member, actor, group_id) do
