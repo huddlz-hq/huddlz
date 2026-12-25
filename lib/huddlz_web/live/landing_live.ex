@@ -209,7 +209,7 @@ defmodule HuddlzWeb.LandingLive do
   defp discover_path(words, location, found \\ nil) do
     params =
       [{"q", words} | location_params(location)]
-      |> Kernel.++(distance_params(location, found))
+      |> Kernel.++(if farther?(found), do: [{"distance", "any"}, {"sort", "nearest"}], else: [])
       |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)
 
     case params do
@@ -217,12 +217,6 @@ defmodule HuddlzWeb.LandingLive do
       params -> ~p"/discover?#{params}"
     end
   end
-
-  defp distance_params(location, %{here: 0, online: 0, farther: farther})
-       when is_map(location) and farther > 0,
-       do: [{"distance", "any"}, {"sort", "nearest"}]
-
-  defp distance_params(_location, _found), do: []
 
   defp location_params(%{display_text: text, latitude: lat, longitude: lng, time_zone: zone}) do
     [
@@ -259,7 +253,7 @@ defmodule HuddlzWeb.LandingLive do
       <main id="main-content" class="plaza-say" tabindex="-1">
         <h1 aria-live="polite">{headline(@query, @found, @location)}</h1>
 
-        <div class="plaza-find" role="search">
+        <div class={["plaza-find", farther?(@found) && "is-roomy"]} role="search">
           <.form
             for={@search}
             id="landing-search"
@@ -370,6 +364,10 @@ defmodule HuddlzWeb.LandingLive do
 
   defp here?(nil), do: true
   defp here?(%{here: here}), do: here > 0
+
+  # Everything that matches is out of the place's reach.
+  defp farther?(%{here: 0, online: 0, farther: farther}), do: farther > 0
+  defp farther?(_found), do: false
 
   defp nobody?(%{here: 0, online: 0, farther: 0}), do: true
   defp nobody?(_found), do: false

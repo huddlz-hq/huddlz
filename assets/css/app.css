@@ -5386,10 +5386,17 @@ html[data-plaza="leaving"] :is(.page-head, .scope-tabs, .discover-meta) {
   .plaza-find > .plaza-button { padding: 0 15px; font-size: 16px; }
   .plaza-near { order: 3; flex: 1 0 100%; margin: 6px 0 0; padding-top: 2px; }
   .plaza-near::before { inset: 0 8px auto; width: auto; height: 1px; }
+  .plaza-find.is-roomy > .plaza-into { flex-basis: 100%; }
+  .plaza-find.is-roomy > .plaza-button { order: 4; flex: 1 0 100%; }
   body .plaza-near .filter-location { height: 44px; padding-left: 14px; }
   .plaza-sign { padding: 8px 12px 9px; }
   .plaza-sign b { font-size: 15px; }
   .plaza-sign span { font-size: 13px; }
+}
+
+@media (max-width: 360px) {
+  .plaza-mark { font-size: 21px; }
+  .plaza-account .plaza-button { padding: 0 11px; font-size: 14px; }
 }
 
 html[data-plaza-still] :is(.plaza, .plaza *, .plaza-canvas) { animation: none; transition: none; }
