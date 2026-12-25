@@ -9,33 +9,33 @@ defmodule Huddlz.Accounts.AccountReport.Actions.ReportFromSource do
 
   alias Ash.Error.Query.NotFound
   alias Huddlz.Accounts
-  alias Huddlz.Accounts.{GroupOwner, HuddlOrganizer}
+  alias Huddlz.Accounts.AccountBehind
   alias Huddlz.Communities.{Group, Huddl}
 
   @impl true
-  def run(%{action: %{name: :report_group}, arguments: args}, _opts, %{actor: actor}) do
-    case GroupOwner.fetch(args.group_id, actor) do
-      {:ok, owner_id} -> report(actor, owner_id, {:group, args.group_id}, args)
-      :error -> {:error, NotFound.exception(resource: Group)}
+  def run(%{arguments: %{group_id: id} = args}, _opts, %{actor: actor}),
+    do: report(Group, :group, id, args, actor)
+
+  def run(%{arguments: %{huddl_id: id} = args}, _opts, %{actor: actor}),
+    do: report(Huddl, :huddl, id, args, actor)
+
+  defp report(resource, source_type, source_id, args, actor) do
+    with {:ok, account_id} <- AccountBehind.fetch(resource, source_id, actor),
+         {:ok, _report} <-
+           Accounts.report_account(
+             %{
+               reported_user_id: account_id,
+               source_type: source_type,
+               source_id: source_id,
+               reason: args[:reason],
+               details: args[:details]
+             },
+             actor: actor
+           ) do
+      :ok
+    else
+      :error -> {:error, NotFound.exception(resource: resource)}
+      {:error, error} -> {:error, error}
     end
-  end
-
-  def run(%{action: %{name: :report_organizer}, arguments: args}, _opts, %{actor: actor}) do
-    case HuddlOrganizer.fetch(args.huddl_id, actor) do
-      {:ok, organizer_id} -> report(actor, organizer_id, {:huddl, args.huddl_id}, args)
-      :error -> {:error, NotFound.exception(resource: Huddl)}
-    end
-  end
-
-  defp report(actor, reported_user_id, {source_type, source_id}, args) do
-    attributes = %{
-      reported_user_id: reported_user_id,
-      source_type: source_type,
-      source_id: source_id,
-      reason: args[:reason],
-      details: args[:details]
-    }
-
-    with {:ok, _report} <- Accounts.report_account(attributes, actor: actor), do: :ok
   end
 end

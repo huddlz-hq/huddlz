@@ -19,6 +19,7 @@ defmodule Huddlz.Accounts.UserBlock do
     extensions: [AshJsonApi.Resource]
 
   alias Huddlz.Accounts.User
+  alias Huddlz.Accounts.UserBlock.Changes.BlockAccountBehind
 
   json_api do
     type "user_block"
@@ -71,7 +72,12 @@ defmodule Huddlz.Accounts.UserBlock do
         allow_nil? false
       end
 
-      change Huddlz.Accounts.UserBlock.Changes.BlockHuddlOrganizer
+      change {BlockAccountBehind,
+              source: Huddlz.Communities.Huddl,
+              argument: :huddl_id,
+              own_message: "You organize this huddl.",
+              missing_message: "This huddl is not available."}
+
       change relate_actor(:blocker, allow_nil?: true)
 
       upsert? true
@@ -92,7 +98,12 @@ defmodule Huddlz.Accounts.UserBlock do
         allow_nil? false
       end
 
-      change Huddlz.Accounts.UserBlock.Changes.BlockGroupOwner
+      change {BlockAccountBehind,
+              source: Huddlz.Communities.Group,
+              argument: :group_id,
+              own_message: "You own this group.",
+              missing_message: "This group is not available."}
+
       change relate_actor(:blocker, allow_nil?: true)
 
       upsert? true
