@@ -1414,11 +1414,7 @@ defmodule HuddlzWeb.OrganizeLive do
   defp invitation_status_label(:superseded), do: "Combined with this person’s other invitation"
   defp invitation_status_label(status), do: GroupRole.invitation_label(status)
 
-  # One quiet menu per person holding exactly the actions the viewer may
-  # take on them. A native popover: the trigger's `popovertarget` opens it,
-  # each item's `popovertargetaction="hide"` closes it on pick, the browser
-  # handles Escape, click-away and focus return, and the PopoverMenu hook
-  # places it beside its trigger.
+  # Exactly the actions the viewer may take on a person.
   attr :entry, :map, required: true
   attr :group, :map, required: true
   attr :current_user, :map, required: true
@@ -1430,54 +1426,31 @@ defmodule HuddlzWeb.OrganizeLive do
       assign(assigns,
         actions: Enum.filter(@member_actions, &member_action_allowed?(&1, entry, group, user)),
         can_report: ReportAccount.offer?(user, entry.user_id, User.suspended?(entry.user)),
-        label: "Manage #{member_name(entry)}",
         menu_id: "member-menu-#{entry.id}"
       )
 
     ~H"""
-    <div :if={@actions != [] or @can_report} class="member-menu">
-      <button
-        type="button"
-        id={"#{@menu_id}-trigger"}
-        class="icon-pill member-menu-trigger"
-        popovertarget={@menu_id}
-        aria-label={@label}
-        aria-haspopup="menu"
+    <.row_menu :if={@actions != [] or @can_report} id={@menu_id} name={member_name(@entry)}>
+      <.row_menu_item
+        :for={action <- @actions}
+        menu={@menu_id}
+        icon={member_action_icon(action)}
+        danger={action == :remove}
+        id={"#{action}-member-#{@entry.id}"}
+        phx-click="open_member_action"
+        phx-value-id={@entry.id}
+        phx-value-action={action}
       >
-        <.icon name="hero-ellipsis-horizontal" class="size-4" />
-      </button>
-      <div
-        id={@menu_id}
-        class="row-menu"
-        popover="auto"
-        role="menu"
-        aria-label={@label}
-        phx-hook="PopoverMenu"
-      >
-        <button
-          :for={action <- @actions}
-          type="button"
-          id={"#{action}-member-#{@entry.id}"}
-          class={["row-menu-item", action == :remove && "is-danger"]}
-          role="menuitem"
-          phx-click="open_member_action"
-          phx-value-id={@entry.id}
-          phx-value-action={action}
-          popovertarget={@menu_id}
-          popovertargetaction="hide"
-        >
-          <.icon name={member_action_icon(action)} class="size-4 row-menu-icon" />
-          {member_action_label(action)}
-        </button>
-        <.report_menu_item
-          :if={@can_report}
-          menu={@menu_id}
-          user_id={@entry.user_id}
-          source={{:group, @group.id}}
-          divider={@actions != []}
-        />
-      </div>
-    </div>
+        {member_action_label(action)}
+      </.row_menu_item>
+      <.report_menu_item
+        :if={@can_report}
+        menu={@menu_id}
+        user_id={@entry.user_id}
+        source={{:group, @group.id}}
+        divider={@actions != []}
+      />
+    </.row_menu>
     """
   end
 

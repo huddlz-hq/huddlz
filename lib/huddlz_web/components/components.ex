@@ -30,6 +30,7 @@ defmodule HuddlzWeb.Components do
       import HuddlzWeb.Components.Panel
       import HuddlzWeb.Components.PersonMark
       import HuddlzWeb.Components.Pill
+      import HuddlzWeb.Components.RowMenu
       import HuddlzWeb.Components.ShareModal
     end
   end
