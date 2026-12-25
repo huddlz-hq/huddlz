@@ -35,24 +35,26 @@ defmodule Huddlz.Notifications.Senders.HuddlUpdated do
       payload["attach_calendar"] != false and
         Enum.all?(~w(huddl_id huddl_title starts_at_iso ends_at_iso), &is_binary(payload[&1]))
 
-    email(user, :huddl_updated, %{
-      subject: "Updated: #{huddl}",
-      kicker: "Updated · #{group}",
-      title: Layout.sentence_case(huddl),
-      paragraphs: [
-        [
-          "Hi #{user.display_name}, ",
-          {:strong, huddl},
-          " with ",
-          {:strong, group},
-          " has been updated."
+    message =
+      email(user, :huddl_updated, %{
+        subject: "Updated: #{huddl}",
+        kicker: "Updated · #{group}",
+        title: Layout.sentence_case(huddl),
+        paragraphs: [
+          [
+            "Hi #{user.display_name}, ",
+            {:strong, huddl},
+            " with ",
+            {:strong, group},
+            " has been updated."
+          ],
+          ["What changed: ", {:strong, ChangedFields.summary(payload)}, "."]
         ],
-        ["What changed: ", {:strong, ChangedFields.summary(payload)}, "."]
-      ],
-      facts: Layout.huddl_facts(payload),
-      action: {"See the latest details", Urls.huddl_url(payload)},
-      aside: if(calendar?, do: "An updated calendar event is attached.")
-    })
-    |> then(&if(calendar?, do: attach_calendar(&1, ICS.updated_huddl(payload)), else: &1))
+        facts: Layout.huddl_facts(payload),
+        action: {"See the latest details", Urls.huddl_url(payload)},
+        aside: if(calendar?, do: "An updated calendar event is attached.")
+      })
+
+    if calendar?, do: attach_calendar(message, ICS.updated_huddl(payload)), else: message
   end
 end
