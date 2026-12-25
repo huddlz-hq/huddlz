@@ -60,7 +60,11 @@ defmodule Huddlz.Communities.GroupMember.Changes.Notify do
   end
 
   defp notify(:group_role_changed, cs, member, group, user) do
-    roles = %{"previous_role" => cs.data.role, "new_role" => member.role}
+    roles = %{
+      "previous_role" => to_string(cs.data.role),
+      "new_role" => to_string(member.role)
+    }
+
     Notifications.deliver(user, :group_role_changed, Map.merge(Payload.group(group), roles))
   end
 end

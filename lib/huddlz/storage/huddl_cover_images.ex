@@ -1,8 +1,27 @@
 defmodule Huddlz.Storage.HuddlCoverImages do
-  @moduledoc "Huddl covers, stored as 16:9 banners for card layouts and hero sections."
-  use Huddlz.Storage.Pictures, prefix: "huddl_cover_images", shape: :banner
+  @moduledoc "Huddl covers. The original keeps its shape; the thumbnail is a 16:9 banner."
 
   alias Huddlz.Storage
+  alias Huddlz.Storage.{ImageUpload, Pictures}
+
+  @doc """
+  Stores the cover and its thumbnail, and returns
+  `{:ok, %{storage_path: _, thumbnail_path: _, size_bytes: _}}`.
+  """
+  def store(source, filename, type, huddl_id),
+    do: ImageUpload.store(source, filename, type, generate_path(huddl_id, filename), :banner)
+
+  @doc "Like `store/4`, for a huddl that has not been saved yet."
+  def store_pending(source, filename, type), do: store(source, filename, type, "pending")
+
+  defdelegate delete(path), to: Pictures
+  defdelegate url(path), to: Pictures
+  defdelegate generate_thumbnail_path(path), to: ImageUpload, as: :thumbnail_path
+  defdelegate max_file_size(), to: ImageUpload
+  defdelegate validate_file_size(size), to: ImageUpload
+
+  defp generate_path(huddl_id, filename),
+    do: Pictures.generate_path("huddl_cover_images", huddl_id, filename)
 
   @doc """
   Copy a stored huddl image and its thumbnail to paths owned by another huddl.
