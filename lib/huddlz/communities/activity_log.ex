@@ -41,7 +41,7 @@ defmodule Huddlz.Communities.ActivityLog do
       }) do
     case member_kind(action.name) do
       nil -> :ok
-      kind -> record(kind, member.group_id, member.user_id, nil, actor, source(action, member))
+      kind -> record(kind, actor, membership_entry(action.name, member))
     end
   end
 
@@ -51,7 +51,10 @@ defmodule Huddlz.Communities.ActivityLog do
         data: invitation,
         actor: actor
       }) do
-    record(:accepted_invitation, invitation.group_id, invitation.invitee_id, nil, actor)
+    record(:accepted_invitation, actor, %{
+      group_id: invitation.group_id,
+      user_id: invitation.invitee_id
+    })
   end
 
   def notify(%Ash.Notifier.Notification{
@@ -94,9 +97,11 @@ defmodule Huddlz.Communities.ActivityLog do
   defp member_kind(:remove_member), do: :left
   defp member_kind(_other), do: nil
 
-  # Only a self-join has a source; being added by an organizer has none.
-  defp source(%{name: :join_group}, member), do: member.join_source
-  defp source(_action, _member), do: nil
+  defp membership_entry(action, member) do
+    # Only a self-join has a source; being added by an organizer has none.
+    source = if action == :join_group, do: member.join_source
+    %{group_id: member.group_id, user_id: member.user_id, source: source}
+  end
 
   defp attendee_kind(%{type: :create, name: :rsvp}, _attendee), do: :rsvped
   defp attendee_kind(%{type: :create, name: :join_waitlist}, _attendee), do: :waitlisted
@@ -114,7 +119,11 @@ defmodule Huddlz.Communities.ActivityLog do
     |> Ash.read_one(authorize?: false)
     |> case do
       {:ok, %{group_id: group_id}} ->
-        record(kind, group_id, attendee.user_id, attendee.huddl_id, actor)
+        record(kind, actor, %{
+          group_id: group_id,
+          user_id: attendee.user_id,
+          huddl_id: attendee.huddl_id
+        })
 
       {:ok, nil} ->
         report(kind, :huddl_not_found)
@@ -132,33 +141,21 @@ defmodule Huddlz.Communities.ActivityLog do
   # The actor is the person who acted on the connection; the place is kept
   # as text so the entry still reads once the connection is gone.
   defp record_for_connection(kind, connection, %{id: actor_id} = actor) do
-    GroupActivity
-    |> Ash.Changeset.for_create(:record, %{
-      kind: kind,
+    record(kind, actor, %{
       group_id: connection.group_id,
       user_id: actor_id,
-      detail: SocialConnection.place(connection),
-      impersonation_id: impersonation_id(actor)
+      detail: SocialConnection.place(connection)
     })
-    |> Ash.create(authorize?: false)
-    |> case do
-      {:ok, _activity} -> :ok
-      {:error, error} -> report(kind, error)
-    end
   end
 
   defp record_for_connection(kind, _connection, _actor), do: report(kind, :no_actor)
 
-  defp record(kind, group_id, user_id, huddl_id, actor, source \\ nil) do
+  defp record(kind, actor, entry) do
     GroupActivity
-    |> Ash.Changeset.for_create(:record, %{
-      kind: kind,
-      group_id: group_id,
-      user_id: user_id,
-      huddl_id: huddl_id,
-      source: source,
-      impersonation_id: impersonation_id(actor)
-    })
+    |> Ash.Changeset.for_create(
+      :record,
+      Map.merge(entry, %{kind: kind, impersonation_id: impersonation_id(actor)})
+    )
     |> Ash.create(authorize?: false)
     |> case do
       {:ok, _activity} -> :ok
