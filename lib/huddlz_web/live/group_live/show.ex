@@ -267,59 +267,21 @@ defmodule HuddlzWeb.GroupLive.Show do
         <aside class="huddl-side">
           <ul class="facts">
             <li>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                <circle cx="9.5" cy="7" r="4" />
-              </svg>
+              <.stroke_icon name="people" aria-hidden="true" />
               <div>
                 <div class="label">Members</div>
                 <div class="value">{@member_count}</div>
               </div>
             </li>
             <li :if={@group.location}>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z" />
-                <circle cx="12" cy="10" r="3" />
-              </svg>
+              <.stroke_icon name="place" aria-hidden="true" />
               <div>
                 <div class="label">Where</div>
                 <div class="value">{@group.location}</div>
               </div>
             </li>
             <li>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <%= if @group.is_public do %>
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" />
-                <% else %>
-                  <rect x="5" y="11" width="14" height="10" rx="2" />
-                  <path d="M8 11V7a4 4 0 1 1 8 0v4" />
-                <% end %>
-              </svg>
+              <.stroke_icon name={if @group.is_public, do: "globe", else: "lock"} aria-hidden="true" />
               <div>
                 <div class="label">Visibility</div>
                 <div class="value">

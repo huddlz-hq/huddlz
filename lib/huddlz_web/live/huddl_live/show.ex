@@ -396,17 +396,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
           <ul class="facts">
             <li>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" />
-              </svg>
+              <.stroke_icon name="clock" aria-hidden="true" />
               <div>
                 <div class="label">When</div>
                 <div id="huddl-schedule-fact" class="value">
@@ -416,18 +406,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
             </li>
 
             <li :if={@huddl.event_type in [:in_person, :hybrid] && @huddl.physical_location}>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z" />
-                <circle cx="12" cy="10" r="3" />
-              </svg>
+              <.stroke_icon name="place" aria-hidden="true" />
               <div>
                 <div class="label">Where</div>
                 <div class="value">
@@ -465,17 +444,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
             </li>
 
             <li :if={@huddl.event_type in [:virtual, :hybrid]}>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" />
-              </svg>
+              <.stroke_icon name="video" aria-hidden="true" />
               <div>
                 <div class="label">Virtual access</div>
                 <div class="value">
@@ -505,18 +474,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
             </li>
 
             <li>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                <circle cx="9.5" cy="7" r="4" />
-              </svg>
+              <.stroke_icon name="people" aria-hidden="true" />
               <div>
                 <div class="label">{capacity_fact_label(@huddl)}</div>
                 <div class="value">{format_fact_capacity(@huddl)}</div>
@@ -878,23 +836,12 @@ defmodule HuddlzWeb.HuddlLive.Show do
        when status in [:draft, :completed, :cancelled] do
     ~H"""
     <div class={["rsvp-banner", HuddlStatus.banner_class(@huddl.status)]}>
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+      <.stroke_icon
+        name={if @huddl.status in [:draft, :cancelled], do: "cross", else: "check"}
+        size="16"
+        stroke="2"
         aria-hidden="true"
-      >
-        <%= if @huddl.status in [:draft, :cancelled] do %>
-          <circle cx="12" cy="12" r="9" /><path d="M15 9l-6 6M9 9l6 6" />
-        <% else %>
-          <path d="M5 13l4 4L19 7" />
-        <% end %>
-      </svg>
+      />
       <span>{HuddlStatus.banner_text(@huddl.status)}</span>
     </div>
     """
@@ -921,19 +868,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   defp render_rsvp_state(%{attendance: :attending} = assigns) do
     ~H"""
     <div class="rsvp-banner cyan">
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M5 13l4 4L19 7" />
-      </svg>
+      <.stroke_icon name="check" size="16" stroke="2" aria-hidden="true" />
       <span>You're attending</span>
     </div>
     <a
@@ -943,20 +878,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       target="_blank"
       rel="noopener noreferrer"
     >
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" />
-      </svg>
-      Join the online room
+      <.stroke_icon name="video" size="14" aria-hidden="true" /> Join the online room
     </a>
     <.button
       variant={:muted}
@@ -972,19 +894,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   defp render_rsvp_state(%{attendance: :waitlisted} = assigns) do
     ~H"""
     <div class="rsvp-banner warn">
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
-      </svg>
+      <.stroke_icon name="waiting" size="16" stroke="2" aria-hidden="true" />
       <span>On waitlist · #{@waitlist_position} of {@huddl.waitlist_count}</span>
     </div>
     <.button
@@ -1002,19 +912,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     if assigns.huddl.at_capacity do
       ~H"""
       <div class="rsvp-banner warn">
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
-        </svg>
+        <.stroke_icon name="waiting" size="16" stroke="2" aria-hidden="true" />
         <span>This huddl is full</span>
       </div>
       <.button
@@ -1037,19 +935,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
         RSVP to this huddl
       </.button>
       <div :if={@huddl.event_type in [:virtual, :hybrid]} class="virtual-hint">
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" />
-        </svg>
+        <.stroke_icon name="video" size="14" aria-hidden="true" />
         <span>Online link visible after you RSVP.</span>
       </div>
       """

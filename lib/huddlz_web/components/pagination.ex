@@ -9,6 +9,8 @@ defmodule HuddlzWeb.Components.Pagination do
   """
   use Phoenix.Component
 
+  import HuddlzWeb.Components.Icon, only: [stroke_icon: 1]
+
   attr :current_page, :integer, required: true
   attr :total_pages, :integer, required: true
 
@@ -33,18 +35,7 @@ defmodule HuddlzWeb.Components.Pagination do
         page_path={@page_path}
         page={@current_page - 1}
       >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="m15 18-6-6 6-6" />
-        </svg>
+        <.stroke_icon name="previous" size="14" stroke="2" />
         <span>Prev</span>
       </.page_control>
       <ol class="page-numbers">
@@ -77,18 +68,7 @@ defmodule HuddlzWeb.Components.Pagination do
         page={@current_page + 1}
       >
         <span>Next</span>
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="m9 6 6 6-6 6" />
-        </svg>
+        <.stroke_icon name="next" size="14" stroke="2" />
       </.page_control>
     </nav>
     """

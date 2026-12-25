@@ -103,7 +103,7 @@ defmodule HuddlzWeb.Layouts do
             navigate={~p"/discover"}
             aria-current={@active == "discover" && "page"}
           >
-            <.nav_icon name="search" />
+            <.stroke_icon name="search" />
             <span class="label">Discover</span>
           </.link>
           <.link
@@ -119,7 +119,7 @@ defmodule HuddlzWeb.Layouts do
             navigate={~p"/groups"}
             aria-current={@active == "groups" && "page"}
           >
-            <.nav_icon name="users" />
+            <.stroke_icon name="users" />
             <span class="label">Groups</span>
           </.link>
           <.link
@@ -127,7 +127,7 @@ defmodule HuddlzWeb.Layouts do
             navigate={~p"/calendar/week"}
             aria-current={@active == "calendar" && "page"}
           >
-            <.nav_icon name="calendar" />
+            <.stroke_icon name="calendar" />
             <span class="label">Calendar</span>
           </.link>
 
@@ -208,7 +208,7 @@ defmodule HuddlzWeb.Layouts do
             navigate={~p"/profile"}
             aria-current={@active == "profile" && "page"}
           >
-            <.nav_icon name="user" />
+            <.stroke_icon name="user" />
             <span class="label">Profile</span>
           </.link>
           <.link
@@ -216,7 +216,7 @@ defmodule HuddlzWeb.Layouts do
             navigate={~p"/profile/notifications"}
             aria-current={@active == "preferences" && "page"}
           >
-            <.nav_icon name="bell" />
+            <.stroke_icon name="bell" size="16" />
             <span class="label">Notifications</span>
           </.link>
           <.link
@@ -233,7 +233,7 @@ defmodule HuddlzWeb.Layouts do
             navigate={~p"/help"}
             aria-current={@active == "help" && "page"}
           >
-            <.nav_icon name="help" />
+            <.stroke_icon name="help" />
             <span class="label">Help</span>
           </.link>
           <.link
@@ -252,7 +252,7 @@ defmodule HuddlzWeb.Layouts do
               navigate={~p"/admin"}
               aria-current={@active == "admin" && is_nil(@active_admin_section) && "page"}
             >
-              <.nav_icon name="shield" />
+              <.stroke_icon name="shield" />
               <span class="label">Admin</span>
             </.link>
             <div :if={@active == "admin"} class="sb-sub">
@@ -306,7 +306,7 @@ defmodule HuddlzWeb.Layouts do
             aria-controls="mobile-navigation-drawer"
             aria-expanded="false"
           >
-            <.nav_icon name="bars" />
+            <.stroke_icon name="bars" />
           </button>
         <% else %>
           <.link class="topbar-brand" navigate={~p"/"} aria-label="huddlz home">
@@ -334,7 +334,7 @@ defmodule HuddlzWeb.Layouts do
               aria-label={notification_label(@unread_notification_count)}
               aria-current={@active == "notifications" && "page"}
             >
-              <.nav_icon name="bell" />
+              <.stroke_icon name="bell" size="16" />
               <span
                 :if={@unread_notification_count > 0}
                 id="notification-nav-badge"
@@ -572,179 +572,9 @@ defmodule HuddlzWeb.Layouts do
   """
   attr :name, :string, required: true, values: ~w(check warn)
 
-  def auth_state_icon(%{name: "check"} = assigns) do
+  def auth_state_icon(assigns) do
     ~H"""
-    <svg
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M5 13l4 4L19 7" />
-    </svg>
-    """
-  end
-
-  def auth_state_icon(%{name: "warn"} = assigns) do
-    ~H"""
-    <svg
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="12" cy="12" r="9" /><path d="M12 7v6" /><path d="M12 17h.01" />
-    </svg>
-    """
-  end
-
-  attr :name, :string, required: true
-
-  defp nav_icon(%{name: "search"} = assigns) do
-    ~H"""
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-    </svg>
-    """
-  end
-
-  defp nav_icon(%{name: "ticket"} = assigns) do
-    ~H"""
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" /><path
-        d="M14 7v10"
-        stroke-dasharray="2 2"
-      />
-    </svg>
-    """
-  end
-
-  defp nav_icon(%{name: "users"} = assigns) do
-    ~H"""
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="9" cy="9" r="3" /><circle cx="17" cy="9" r="2.5" /><path d="M3 19a6 6 0 0 1 12 0" /><path d="M14 17a5 5 0 0 1 7 2" />
-    </svg>
-    """
-  end
-
-  defp nav_icon(%{name: "calendar"} = assigns) do
-    ~H"""
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18" />
-    </svg>
-    """
-  end
-
-  defp nav_icon(%{name: "user"} = assigns) do
-    ~H"""
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
-    </svg>
-    """
-  end
-
-  defp nav_icon(%{name: "help"} = assigns) do
-    ~H"""
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5" /><path d="M12 17h.01" />
-    </svg>
-    """
-  end
-
-  defp nav_icon(%{name: "shield"} = assigns) do
-    ~H"""
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3z" />
-    </svg>
-    """
-  end
-
-  defp nav_icon(%{name: "bars"} = assigns) do
-    ~H"""
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M4 7h16M4 12h16M4 17h16" />
-    </svg>
-    """
-  end
-
-  defp nav_icon(%{name: "bell"} = assigns) do
-    ~H"""
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" />
-    </svg>
+    <.stroke_icon name={@name} size="22" stroke={if @name == "check", do: "2", else: "1.8"} />
     """
   end
 

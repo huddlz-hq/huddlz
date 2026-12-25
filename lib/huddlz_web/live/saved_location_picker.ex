@@ -86,20 +86,7 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
       <%= if @selected_location do %>
         <div class="location-display" data-testid="saved-location-selected">
           <div class="location-current">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M12 22s7-7.6 7-13a7 7 0 0 0-14 0c0 5.4 7 13 7 13z" />
-              <circle cx="12" cy="9" r="2.5" />
-            </svg>
+            <.stroke_icon name="pin" size="16" aria-hidden="true" />
             <span data-testid="saved-location-display">
               {@selected_location.name || @selected_location.address}
               <span :if={@selected_location.name}>— {@selected_location.address}</span>
