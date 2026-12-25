@@ -282,7 +282,8 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     }
   }
 
-  const headcount = huddl => (huddl.going ? `${huddl.going} going` : "")
+  const headcount = huddl => (huddl.going ? `${huddl.going}\u00a0going` : "")
+  const whenAndWhere = ({when, city}) => (city ? `${when} in ${city}` : when)
 
   const putUpSign = cluster => {
     const sign = document.createElement("button")
@@ -291,7 +292,9 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     const title = document.createElement("b")
     const details = document.createElement("span")
     title.textContent = cluster.huddl.title
-    details.textContent = [cluster.huddl.when, headcount(cluster.huddl)].filter(Boolean).join(", ")
+    details.textContent = [whenAndWhere(cluster.huddl), headcount(cluster.huddl)]
+      .filter(Boolean)
+      .join(", ")
     sign.append(title, details)
     sign.addEventListener("click", () => visit(cluster))
     for (const event of ["pointerenter", "focus"])
@@ -610,7 +613,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     before = {aim: {...aim}, ease, mode, until}
     near = cluster
     ui.card.querySelector("[data-title]").textContent = huddl.title
-    ui.card.querySelector("[data-when]").textContent = `${huddl.when}, with ${huddl.group}`
+    ui.card.querySelector("[data-when]").textContent = `${whenAndWhere(huddl)}, with ${huddl.group}`
     ui.card.querySelector("[data-going]").textContent = huddl.going
       ? `${huddl.going} going. You’d make ${huddl.going + 1}.`
       : "Nobody’s going yet. You’d be the first."

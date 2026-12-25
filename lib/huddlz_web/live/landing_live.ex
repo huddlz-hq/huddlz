@@ -171,8 +171,25 @@ defmodule HuddlzWeb.LandingLive do
       group: to_string(huddl.group.name),
       going: huddl.rsvp_count,
       when: meets_at(huddl),
+      city: city(huddl),
       path: ~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}"
     }
+  end
+
+  # A huddl's own address is whatever its organizer wrote, so the city is its
+  # group's, and only while the huddl meets around there.
+  defp city(%{latitude: lat, longitude: lng, group: group})
+       when is_float(lat) and is_float(lng) do
+    if miles_apart({lat, lng}, {group.latitude, group.longitude}) <= @near_miles,
+      do: place(%{display_text: group.location})
+  end
+
+  defp city(_no_position), do: nil
+
+  # On a flat map, which is close enough at the distances that count as near.
+  defp miles_apart({lat, lng}, {other_lat, other_lng}) do
+    east = (lng - other_lng) * :math.cos(lat * :math.pi() / 180)
+    69 * :math.sqrt((lat - other_lat) ** 2 + east ** 2)
   end
 
   # Short enough for a sign: the weekday when that says which day it is.
