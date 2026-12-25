@@ -15,6 +15,7 @@ defmodule HuddlzWeb.GroupsLive do
   """
   use HuddlzWeb, :live_view
 
+  import HuddlzWeb.Components.ListingCards, only: [group_card: 1]
   import HuddlzWeb.Live.Helpers.ParamHelpers
 
   alias Huddlz.Communities
@@ -35,12 +36,8 @@ defmodule HuddlzWeb.GroupsLive do
     {:ok,
      socket
      |> assign(:page_title, "Groups")
-     |> assign(:groups, [])
      |> stream(:drop_ins, [], dom_id: &"dropped-in-#{&1.group.id}")
-     |> assign(:drop_ins_count, 0)
-     |> assign(:drop_ins_expanded?, false)
-     |> assign(:counts, %{all: 0, hosting: 0, joined: 0})
-     |> assign(:page_info, %{total_pages: 1, current_page: 1, total_count: 0})}
+     |> assign(:drop_ins_expanded?, false)}
   end
 
   @impl true
@@ -185,22 +182,11 @@ defmodule HuddlzWeb.GroupsLive do
            page: [limit: @page_size, offset: offset, count: true]
          ) do
       {:ok, %Ash.Page.Offset{results: results, count: count}} ->
-        total_pages = if count && count > 0, do: ceil(count / @page_size), else: 1
-
-        socket
-        |> assign(:groups, results)
-        |> assign(:page_info, %{
-          total_pages: total_pages,
-          current_page: page,
-          total_count: count || 0
-        })
+        assign(socket, groups: results, page_info: page_info(count, page, @page_size))
 
       {:error, reason} ->
         Logger.warning("GroupsLive load failed: #{inspect(reason)}")
-
-        socket
-        |> assign(:groups, [])
-        |> assign(:page_info, %{total_pages: 1, current_page: 1, total_count: 0})
+        assign(socket, groups: [], page_info: page_info(0, 1, @page_size))
     end
   end
 
@@ -273,7 +259,12 @@ defmodule HuddlzWeb.GroupsLive do
         </.empty_state>
       <% else %>
         <div id="my-groups" class="grid">
-          <.group_card :for={group <- @groups} group={group} role={group.viewer_role} />
+          <.group_card
+            :for={group <- @groups}
+            group={group}
+            cover_id={"group-list-cover-#{group.id}"}
+            role={group.viewer_role}
+          />
         </div>
         <.pagination
           :if={@page_info.total_pages > 1}
@@ -371,27 +362,6 @@ defmodule HuddlzWeb.GroupsLive do
   defp spot_icon(:waitlisted), do: "hero-clock"
   defp spot_icon(:rsvpd), do: "hero-check"
 
-  attr :group, :map, required: true
-  attr :role, :atom, required: true
-
-  defp group_card(assigns) do
-    ~H"""
-    <.card navigate={~p"/groups/#{@group.slug}"}>
-      <:cover>
-        <.group_cover id={"group-list-cover-#{@group.id}"} group={@group} />
-        <span class={["card-tag", role_class(@role)]}>{HuddlzWeb.GroupRole.label(@role)}</span>
-      </:cover>
-      <:body>
-        <span :if={@group.location} class="card-group">{@group.location}</span>
-        <h2 class="card-title">{@group.name}</h2>
-        <div :if={member_count_label(@group)} class="card-meta">
-          <span>{member_count_label(@group)}</span>
-        </div>
-      </:body>
-    </.card>
-    """
-  end
-
   defp filter_blurb(:archived), do: "Closed groups whose history you can revisit."
 
   defp filter_blurb(:all), do: "Groups you organize and groups you've joined."
@@ -419,16 +389,4 @@ defmodule HuddlzWeb.GroupsLive do
 
   defp empty_message(:hosting), do: "Start a group and its huddlz will show up here."
   defp empty_message(:joined), do: "Join a group to follow its huddlz here."
-
-  defp role_class(:owner), do: "owner"
-  defp role_class(:organizer), do: "organizer"
-  defp role_class(_), do: nil
-
-  defp member_count_label(group) do
-    case Map.get(group, :member_count) do
-      1 -> "1 member"
-      n when is_integer(n) and n > 0 -> "#{n} members"
-      _ -> nil
-    end
-  end
 end

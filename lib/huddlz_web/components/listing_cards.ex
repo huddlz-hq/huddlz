@@ -1,0 +1,86 @@
+defmodule HuddlzWeb.Components.ListingCards do
+  @moduledoc """
+  The cards huddlz and groups are listed as, on Discover, a group's page and
+  the Groups page.
+  """
+  use HuddlzWeb, :html
+
+  import HuddlzWeb.Live.Helpers.HuddlCardHelpers
+
+  attr :huddl, :map, required: true
+  attr :label, :string, required: true, doc: "the line above the title"
+  attr :cover_id, :string, required: true
+  attr :distance, :float, default: nil, doc: "miles from the place searched for"
+  attr :rest, :global
+
+  def huddl_card(assigns) do
+    ~H"""
+    <.card navigate={~p"/groups/#{@huddl.group.slug}/huddlz/#{@huddl.id}"} {@rest}>
+      <:cover>
+        <%= if @huddl.display_image_url do %>
+          <.cover_image
+            id={@cover_id}
+            class="card-cover-img"
+            image_url={@huddl.display_image_url}
+          />
+        <% else %>
+          <.cover_fallback name={@huddl.group.name} />
+        <% end %>
+        <.date_stamp month={huddl_month(@huddl)} day={huddl_day(@huddl)} />
+        <.card_tag variant={tag_variant(@huddl.event_type)}>
+          {tag_label(@huddl.event_type)}
+        </.card_tag>
+      </:cover>
+      <:body>
+        <span class="card-group">{@label}</span>
+        <h3 class="card-title">{@huddl.title}</h3>
+        <div class="card-meta">
+          <span>{format_meta_when(@huddl)}</span>
+          <%= if @distance do %>
+            <span class="dot"></span>
+            <span>{format_distance(@distance)}</span>
+          <% end %>
+          <%= if @huddl.rsvp_count > 0 || @huddl.max_attendees do %>
+            <span class="dot"></span>
+            <span>{rsvp_label(@huddl)}</span>
+          <% end %>
+        </div>
+      </:body>
+    </.card>
+    """
+  end
+
+  attr :group, :map, required: true
+  attr :cover_id, :string, required: true
+  attr :role, :atom, default: nil, doc: "the viewer's role, shown over the cover"
+
+  def group_card(assigns) do
+    ~H"""
+    <.card navigate={~p"/groups/#{@group.slug}"}>
+      <:cover>
+        <.group_cover id={@cover_id} group={@group} />
+        <span :if={@role} class={["card-tag", @role != :member && to_string(@role)]}>
+          {HuddlzWeb.GroupRole.label(@role)}
+        </span>
+      </:cover>
+      <:body>
+        <span :if={@group.location} class="card-group">{@group.location}</span>
+        <h2 class="card-title">{@group.name}</h2>
+        <div :if={@group.member_count > 0} class="card-meta">
+          <span>{member_count_label(@group.member_count)}</span>
+        </div>
+      </:body>
+    </.card>
+    """
+  end
+
+  def member_count_label(1), do: "1 member"
+  def member_count_label(count), do: "#{count} members"
+
+  defp format_distance(miles) when miles < 1, do: "< 1 mi"
+
+  defp format_distance(miles) do
+    rounded = Float.round(miles * 1.0, 1)
+    if rounded == trunc(rounded), do: "#{trunc(rounded)} mi", else: "#{rounded} mi"
+  end
+end

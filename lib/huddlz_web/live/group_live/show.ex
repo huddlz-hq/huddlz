@@ -4,7 +4,9 @@ defmodule HuddlzWeb.GroupLive.Show do
   """
   use HuddlzWeb, :live_view
 
-  import HuddlzWeb.Live.Helpers.HuddlCardHelpers
+  import HuddlzWeb.Components.ListingCards, only: [huddl_card: 1, member_count_label: 1]
+  import HuddlzWeb.Live.Helpers.HuddlCardHelpers, only: [tag_label: 1]
+  import HuddlzWeb.Live.Helpers.ParamHelpers
   import HuddlzWeb.ReportAccount, only: [report_menu: 1, report_account_dialog: 1]
 
   alias Huddlz.Accounts.ConfirmationDestination
@@ -26,6 +28,8 @@ defmodule HuddlzWeb.GroupLive.Show do
   on_mount {HuddlzWeb.LiveUserAuth, {:participation, ~w(join_group leave_group)}}
 
   @member_grid_visible 7
+  @huddlz_per_page 10
+  @huddl_loads [:status, :rsvp_count, :visible_virtual_link, :display_image_url, :group]
 
   @impl true
   def mount(_params, session, socket) do
@@ -67,9 +71,6 @@ defmodule HuddlzWeb.GroupLive.Show do
             unverified_url(HuddlzWeb.Endpoint, group_page_path(group, tab, page))
           )
 
-        membership = current_user_membership(group, user)
-        members = get_members(group, user, !is_nil(membership))
-
         socket =
           socket
           |> subscribe_to_membership_changes(group)
@@ -79,16 +80,11 @@ defmodule HuddlzWeb.GroupLive.Show do
             :canonical_url,
             if(group.is_public && is_nil(group.archived_at), do: meta.url)
           )
-          |> assign(:group, group)
           |> assign_join_source(slug)
-          |> assign_member_grid(members)
-          |> assign(:member_count, group.member_count)
-          |> assign(:is_member, !is_nil(membership))
-          |> assign_action_permissions(group, user, membership)
           |> assign(:active_tab, tab)
           |> assign(:past_page, page)
           |> assign(:past_total_pages, 1)
-          |> refresh_huddlz()
+          |> assign_group(group)
 
         if tab == "past" and page > socket.assigns.past_total_pages do
           {:noreply,
@@ -141,20 +137,9 @@ defmodule HuddlzWeb.GroupLive.Show do
   end
 
   defp refresh_membership_state(socket) do
-    user = socket.assigns.current_user
-
-    case get_group_by_slug(socket.assigns.group.slug, user) do
+    case get_group_by_slug(socket.assigns.group.slug, socket.assigns.current_user) do
       {:ok, group} ->
-        membership = current_user_membership(group, user)
-
-        socket
-        |> assign(:group, group)
-        |> assign_member_grid(get_members(group, user, !is_nil(membership)))
-        |> assign(:member_count, group.member_count)
-        |> assign(:is_member, !is_nil(membership))
-        |> assign_action_permissions(group, user, membership)
-        |> refresh_huddlz()
-        |> assign(:leave_dialog_open, false)
+        socket |> assign_group(group) |> assign(:leave_dialog_open, false)
 
       {:error, error} ->
         if unavailable?(error) do
@@ -168,26 +153,23 @@ defmodule HuddlzWeb.GroupLive.Show do
     end
   end
 
-  defp assign_action_permissions(socket, group, user, membership) do
+  # The group and everything on the page that depends on the viewer's place in it.
+  defp assign_group(socket, group) do
+    user = socket.assigns.current_user
+    membership = current_user_membership(group, user)
+    open? = is_nil(group.archived_at)
+    in_group = %{group_id: group.id}
+
     socket
-    |> assign(
-      :can_edit_group,
-      is_nil(group.archived_at) && Ash.can?({group, :update_details}, user)
-    )
-    |> assign(
-      :can_manage_locations,
-      is_nil(group.archived_at) && Ash.can?({GroupLocation, :create, %{group_id: group.id}}, user)
-    )
-    |> assign(
-      :can_create_huddl,
-      is_nil(group.archived_at) && Ash.can?({Huddl, :create, %{group_id: group.id}}, user)
-    )
-    |> assign(
-      :can_join_group,
-      is_nil(group.archived_at) &&
-        Ash.can?({GroupMember, :join_group, %{group_id: group.id}}, user)
-    )
+    |> assign(:group, group)
+    |> assign(:is_member, !is_nil(membership))
+    |> assign(:can_edit_group, open? && Ash.can?({group, :update_details}, user))
+    |> assign(:can_manage_locations, open? && Ash.can?({GroupLocation, :create, in_group}, user))
+    |> assign(:can_create_huddl, open? && Ash.can?({Huddl, :create, in_group}, user))
+    |> assign(:can_join_group, open? && Ash.can?({GroupMember, :join_group, in_group}, user))
     |> assign(:can_leave_group, can_leave?(membership, user))
+    |> assign_member_grid(membership && get_members(group, user))
+    |> refresh_huddlz()
   end
 
   defp can_leave?(nil, _user), do: false
@@ -246,9 +228,9 @@ defmodule HuddlzWeb.GroupLive.Show do
                   <.icon name="hero-map-pin" class="size-4" />
                   <span>{@group.location}</span>
                 </span>
-                <span :if={@member_count && @member_count > 0} class="meta-item">
+                <span :if={@group.member_count > 0} class="meta-item">
                   <.icon name="hero-users" class="size-4" />
-                  <span>{member_count_label(@member_count)}</span>
+                  <span>{member_count_label(@group.member_count)}</span>
                 </span>
               </div>
             </div>
@@ -269,7 +251,7 @@ defmodule HuddlzWeb.GroupLive.Show do
               <.stroke_icon name="people" aria-hidden="true" />
               <div>
                 <div class="label">Members</div>
-                <div class="value">{@member_count}</div>
+                <div class="value">{@group.member_count}</div>
               </div>
             </li>
             <li :if={@group.location}>
@@ -283,13 +265,7 @@ defmodule HuddlzWeb.GroupLive.Show do
               <.stroke_icon name={if @group.is_public, do: "globe", else: "lock"} aria-hidden="true" />
               <div>
                 <div class="label">Visibility</div>
-                <div class="value">
-                  <%= if @group.is_public do %>
-                    Public
-                  <% else %>
-                    Private
-                  <% end %>
-                </div>
+                <div class="value">{if @group.is_public, do: "Public", else: "Private"}</div>
               </div>
             </li>
           </ul>
@@ -434,7 +410,15 @@ defmodule HuddlzWeb.GroupLive.Show do
             </nav>
           </div>
 
-          <.huddl_grid huddlz={@streams.huddlz} />
+          <div id="group-huddl-grid" class="grid two" phx-update="stream">
+            <.huddl_card
+              :for={{id, huddl} <- @streams.huddlz}
+              id={id}
+              huddl={huddl}
+              label={tag_label(huddl.event_type)}
+              cover_id={"group-huddl-card-cover-#{huddl.id}"}
+            />
+          </div>
           <.empty_state
             :if={@huddl_count == 0}
             id="group-huddl-grid-empty"
@@ -498,72 +482,35 @@ defmodule HuddlzWeb.GroupLive.Show do
     """
   end
 
-  attr :huddlz, Phoenix.LiveView.LiveStream, required: true
-
-  defp huddl_grid(assigns) do
-    ~H"""
-    <div id="group-huddl-grid" class="grid two" phx-update="stream">
-      <.card
-        :for={{id, %{huddl: huddl}} <- @huddlz}
-        id={id}
-        navigate={~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}"}
-      >
-        <:cover>
-          <%= if huddl.display_image_url do %>
-            <.cover_image
-              id={"group-huddl-card-cover-#{huddl.id}"}
-              class="card-cover-img"
-              image_url={huddl.display_image_url}
-            />
-          <% else %>
-            <.cover_fallback name={huddl.group.name} />
-          <% end %>
-          <.date_stamp month={huddl_month(huddl)} day={huddl_day(huddl)} />
-          <.card_tag variant={tag_variant(huddl.event_type)}>
-            {tag_label(huddl.event_type)}
-          </.card_tag>
-        </:cover>
-        <:body>
-          <span class="card-group">{huddl_kind_label(huddl)}</span>
-          <h3 class="card-title">{huddl.title}</h3>
-          <div class="card-meta">
-            <span>{format_meta_when(huddl)}</span>
-            <%= if huddl.rsvp_count > 0 || huddl.max_attendees do %>
-              <span class="dot"></span>
-              <span>{rsvp_label(huddl)}</span>
-            <% end %>
-          </div>
-        </:body>
-      </.card>
-    </div>
-    """
-  end
-
-  defp stream_huddlz(socket, huddlz) do
-    entries = Enum.map(huddlz, &%{id: &1.id, huddl: &1})
-
-    socket
-    |> assign(:huddl_count, length(entries))
-    |> stream(:huddlz, entries, reset: true)
-  end
-
-  defp refresh_huddlz(%{assigns: %{active_tab: "past"}} = socket) do
-    {huddlz, total_pages} =
-      get_past_group_huddlz_paginated(socket.assigns.group, socket.assigns.current_user,
-        page: socket.assigns.past_page,
-        per_page: 10
+  defp refresh_huddlz(%{assigns: %{active_tab: "past", past_page: page}} = socket) do
+    %{results: huddlz, count: count} =
+      Communities.get_past_group_huddlz!(socket.assigns.group.id,
+        actor: socket.assigns.current_user,
+        query: [sort: [starts_at: :desc, id: :desc]],
+        page: [limit: @huddlz_per_page, offset: (page - 1) * @huddlz_per_page, count: true],
+        load: @huddl_loads
       )
 
     socket
     |> stream_huddlz(huddlz)
-    |> assign(:past_total_pages, total_pages)
+    |> assign(:past_total_pages, page_info(count, page, @huddlz_per_page).total_pages)
   end
 
   defp refresh_huddlz(socket) do
-    stream_huddlz(
-      socket,
-      get_upcoming_group_huddlz(socket.assigns.group, socket.assigns.current_user, limit: 10)
-    )
+    page =
+      Communities.get_group_huddlz!(socket.assigns.group.id,
+        actor: socket.assigns.current_user,
+        page: [limit: @huddlz_per_page],
+        load: @huddl_loads
+      )
+
+    stream_huddlz(socket, page.results)
+  end
+
+  defp stream_huddlz(socket, huddlz) do
+    socket
+    |> assign(:huddl_count, length(huddlz))
+    |> stream(:huddlz, huddlz, reset: true)
   end
 
   defp group_page_path(group, "past", page) when page > 1,
@@ -682,10 +629,7 @@ defmodule HuddlzWeb.GroupLive.Show do
     end
   end
 
-  defp get_members(_group, _user, false), do: nil
-  defp get_members(_group, nil, _), do: nil
-
-  defp get_members(group, user, true) do
+  defp get_members(group, user) do
     group.id
     |> Communities.get_by_group!(actor: user, load: [user: [:current_profile_picture_url]])
     |> Enum.map(& &1.user)
@@ -700,57 +644,6 @@ defmodule HuddlzWeb.GroupLive.Show do
         {:error, :not_a_member}
     end
   end
-
-  defp get_upcoming_group_huddlz(group, user, opts) do
-    limit = Keyword.get(opts, :limit, 10)
-
-    page =
-      Communities.get_group_huddlz!(group.id,
-        actor: user,
-        page: [limit: limit],
-        load: [:status, :rsvp_count, :visible_virtual_link, :display_image_url, :group]
-      )
-
-    page.results
-  end
-
-  defp get_past_group_huddlz_paginated(group, user, opts) do
-    page = Keyword.get(opts, :page, 1)
-    per_page = Keyword.get(opts, :per_page, 10)
-    offset = (page - 1) * per_page
-
-    page_result =
-      Communities.get_past_group_huddlz!(group.id,
-        actor: user,
-        query: [sort: [starts_at: :desc, id: :desc]],
-        page: [limit: per_page, offset: offset, count: true],
-        load: [:status, :rsvp_count, :visible_virtual_link, :display_image_url, :group]
-      )
-
-    total_pages =
-      if page_result.count && page_result.count > 0 do
-        ceil(page_result.count / per_page)
-      else
-        1
-      end
-
-    {page_result.results, total_pages}
-  end
-
-  # Mirrors the clamped parser the other pagination LiveViews use, so a
-  # crafted non-numeric "page" value over the socket can't crash the process.
-  defp parse_page(nil), do: 1
-  defp parse_page(""), do: 1
-
-  defp parse_page(val) when is_binary(val) do
-    case Integer.parse(val) do
-      {n, _} when n >= 1 -> n
-      _ -> 1
-    end
-  end
-
-  defp parse_page(val) when is_integer(val) and val >= 1, do: val
-  defp parse_page(_), do: 1
 
   defp role_pill(%{group: group}), do: HuddlzWeb.GroupRole.label(group.viewer_role)
 
@@ -809,9 +702,6 @@ defmodule HuddlzWeb.GroupLive.Show do
     end
   end
 
-  defp member_count_label(1), do: "1 member"
-  defp member_count_label(n) when is_integer(n), do: "#{n} members"
-
   defp description_paragraphs(description) do
     description
     |> to_string()
@@ -819,9 +709,4 @@ defmodule HuddlzWeb.GroupLive.Show do
     |> Enum.map(&String.trim/1)
     |> Enum.reject(&(&1 == ""))
   end
-
-  defp huddl_kind_label(%{event_type: type}) when type in [:in_person, :virtual, :hybrid],
-    do: tag_label(type)
-
-  defp huddl_kind_label(_), do: "Huddl"
 end
