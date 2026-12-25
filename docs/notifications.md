@@ -192,9 +192,11 @@ Rules every `Huddlz.Notifications.Senders.*` module follows. New senders should 
 
 ### One layout
 
-Every sender builds its email through `Huddlz.Notifications.Layout.email/1` and describes the message as pieces: a kicker, one title, paragraphs (strings or `{:strong, text}` / `{:link, text, url}` segments), an optional facts block, at most one `{label, url}` action, an optional aside, and a footer. The layout renders the HTML (one 600px table, inline styles, light only) and the plain-text body from the same pieces, so the two cannot drift, and escapes every string itself, so senders pass raw values and never build markup. Huddl emails pass `Layout.huddl_facts/1` (the huddl row or the payload) so they carry what the huddl card carries: when in the huddl's own time zone, where, and the group. The design lives on the canvas as the "Email" sheet.
+Every sender builds its email through `Huddlz.Notifications.Sender.email/3`, or `huddl_email/4` when it reads the huddl again and attaches its calendar event. Both hand `Huddlz.Notifications.Layout` the message as pieces: a kicker, one title, paragraphs (strings or `{:strong, text}` / `{:link, text, url}` segments), an optional facts block, at most one `{label, url}` action, an optional aside, and a footer. The layout renders the HTML (one 600px table, inline styles, light only) and the plain-text body from the same pieces, so the two cannot drift, and escapes every string itself, so senders pass raw values and never build markup. Huddl emails pass `Layout.huddl_facts/1` (the huddl row or the payload) so they carry what the huddl card carries: when in the huddl's own time zone, where, and the group. The design lives on the canvas as the "Email" sheet.
 
 ### Footer
+
+`Sender.email/3` picks the footer from the trigger's category; a sender names its own only to give a more specific reason.
 
 - **Transactional** senders: `Footer.account/1` with a one-line reason and no links. There is no preference toggle, so an unsubscribe link would be misleading; the word "unsubscribe" must not appear.
 - **Activity** senders: `Footer.activity(user, trigger)`, which adds the settings link and a per-trigger unsubscribe link built from `Huddlz.Notifications.unsubscribe_token(user, trigger)` so the route flips the right preference key.

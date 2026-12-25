@@ -12,6 +12,8 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyOrganizers do
   use Ash.Resource.Change
 
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
+  alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
 
   @impl true
   def change(changeset, opts, _context) do
@@ -27,17 +29,10 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyOrganizers do
   end
 
   defp deliver(huddl, actor, trigger) do
-    payload = %{
-      "huddl_id" => huddl.id,
-      "huddl_title" => to_string(huddl.title),
-      "group_name" => to_string(huddl.group.name),
-      "group_slug" => to_string(huddl.group.slug),
-      "rsvper_id" => actor.id,
-      "rsvper_display_name" => to_string(actor.display_name)
-    }
+    rsvper = %{"rsvper_id" => actor.id, "rsvper_display_name" => to_string(actor.display_name)}
 
     huddl.group_id
     |> RecipientHelpers.group_organizer_user_ids(exclude: actor.id)
-    |> RecipientHelpers.deliver_each(trigger, payload)
+    |> Notifications.deliver_many(trigger, Map.merge(Payload.huddl(huddl), rsvper))
   end
 end

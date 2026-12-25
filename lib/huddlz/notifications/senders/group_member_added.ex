@@ -15,29 +15,25 @@ defmodule Huddlz.Notifications.Senders.GroupMemberAdded do
 
   @behaviour Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Senders.Urls
 
   @impl true
   def build(user, payload) do
-    Layout.email(%{
-      to: user.email,
-      subject: "You're now a member of #{group_name(payload)}",
+    group = text(payload, "group_name", "a group")
+
+    email(user, :group_member_added, %{
+      subject: "You're now a member of #{group}",
       kicker: "Welcome",
-      title: "You're now a member of #{group_name(payload)}",
       paragraphs: [
         [
           "Hi #{user.display_name}, you've been added to ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           " on huddlz. Visit the group page to see upcoming huddlz and say hello."
         ]
       ],
-      action: {"Open the group", Urls.group_url(payload)},
-      footer: Footer.activity(user, :group_member_added)
+      action: {"Open the group", Urls.group_url(payload)}
     })
   end
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "a group"
 end

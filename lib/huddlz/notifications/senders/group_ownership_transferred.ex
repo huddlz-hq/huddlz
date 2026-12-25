@@ -10,8 +10,9 @@ defmodule Huddlz.Notifications.Senders.GroupOwnershipTransferred do
 
   @behaviour Huddlz.Notifications.Sender
 
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
   alias Huddlz.Notifications.Senders.Urls
 
   @impl true
@@ -23,17 +24,17 @@ defmodule Huddlz.Notifications.Senders.GroupOwnershipTransferred do
   end
 
   defp build_previous_owner(user, payload) do
+    group = text(payload, "group_name", "the group")
     new_owner = payload["new_owner_display_name"] || "another member"
 
-    Layout.email(%{
-      to: user.email,
-      subject: "You transferred #{group_name(payload)} to a new owner",
+    email(user, :group_ownership_transferred, %{
+      subject: "You transferred #{group} to a new owner",
       kicker: "Ownership",
-      title: "#{group_name(payload)} has a new owner",
+      title: "#{group} has a new owner",
       paragraphs: [
         [
           "Hi #{user.display_name}, you've transferred ownership of ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           " to ",
           {:strong, new_owner},
           ". You're still part of the group as an organizer and can step away or rejoin anytime."
@@ -45,19 +46,18 @@ defmodule Huddlz.Notifications.Senders.GroupOwnershipTransferred do
   end
 
   defp build_new_owner(user, payload) do
+    group = text(payload, "group_name", "the group")
     previous_owner = payload["previous_owner_display_name"] || "The previous owner"
 
-    Layout.email(%{
-      to: user.email,
-      subject: "You're the new owner of #{group_name(payload)}",
+    email(user, :group_ownership_transferred, %{
+      subject: "You're the new owner of #{group}",
       kicker: "Ownership",
-      title: "You're the new owner of #{group_name(payload)}",
       paragraphs: [
         [
           "Hi #{user.display_name}, ",
           {:strong, previous_owner},
           " has transferred ownership of ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           " to you. The group is now yours to manage."
         ],
         "Open the group page to review members, organizers, and upcoming huddlz."
@@ -66,7 +66,4 @@ defmodule Huddlz.Notifications.Senders.GroupOwnershipTransferred do
       footer: Footer.account("You're receiving this email because you now own this group.")
     })
   end
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "the group"
 end

@@ -9,16 +9,14 @@ defmodule Huddlz.Notifications.Senders.AccountRoleChanged do
 
   @behaviour Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
+  import Huddlz.Notifications.Sender
 
   @impl true
   def build(user, payload) do
     new_role = payload["new_role"] || to_string(user.role)
     previous_role = payload["previous_role"]
 
-    Layout.email(%{
-      to: user.email,
+    email(user, :account_role_changed, %{
       subject: "Your huddlz account role was updated",
       kicker: "Your account",
       title: "Your account role is now #{new_role}",
@@ -28,8 +26,7 @@ defmodule Huddlz.Notifications.Senders.AccountRoleChanged do
           | change_phrase(previous_role, new_role)
         ],
         "If this looks wrong, reply to this email and we'll sort it out."
-      ],
-      footer: Footer.activity(user, :account_role_changed)
+      ]
     })
   end
 

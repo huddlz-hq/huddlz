@@ -12,7 +12,6 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.Changes.SeriesRsvpTarget
   alias Huddlz.Communities.Huddl.RecurrenceHelper
-  alias Huddlz.Notifications
   alias Huddlz.Notifications.HuddlAccess
 
   @doc """
@@ -147,12 +146,4 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   def actor(changeset) do
     changeset.context[:private][:actor]
   end
-
-  @doc """
-  Fan a notification trigger out to a list of user_ids, fetching users
-  with `authorize?: false` and skipping any that no longer exist
-  (e.g. raced deletion). Used by the C/E-series fanout notifiers.
-  """
-  @spec deliver_each([Ecto.UUID.t()], atom(), map()) :: :ok | {:error, term()}
-  defdelegate deliver_each(user_ids, trigger, payload), to: Notifications, as: :deliver_many
 end

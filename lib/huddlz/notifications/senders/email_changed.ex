@@ -18,8 +18,7 @@ defmodule Huddlz.Notifications.Senders.EmailChanged do
 
   @behaviour Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
+  import Huddlz.Notifications.Sender
 
   @subject "Your huddlz email address was changed"
 
@@ -27,7 +26,7 @@ defmodule Huddlz.Notifications.Senders.EmailChanged do
   def build(user, %{"audience" => "old"} = payload) do
     # Recipient header injection is prevented by the `User.email` regex constraint
     # rejecting whitespace (CR/LF). Swoosh does not sanitize recipient strings.
-    Layout.email(%{
+    email(user, :email_changed, %{
       to: payload["old_email"],
       subject: @subject,
       kicker: "Security notice",
@@ -44,14 +43,12 @@ defmodule Huddlz.Notifications.Senders.EmailChanged do
           {:strong, "wasn't"},
           " you, contact support right away so we can restore access. Resetting your password won't help here: the reset email would go to the new address, not this one."
         ]
-      ],
-      footer: Footer.account()
+      ]
     })
   end
 
   def build(user, %{"audience" => "new"} = payload) do
-    Layout.email(%{
-      to: user.email,
+    email(user, :email_changed, %{
       subject: @subject,
       kicker: "Your account",
       title: "This is now your huddlz email address",
@@ -62,8 +59,7 @@ defmodule Huddlz.Notifications.Senders.EmailChanged do
           "."
         ],
         "If you didn't make this change, contact support right away: someone else may have access to your account."
-      ],
-      footer: Footer.account()
+      ]
     })
   end
 

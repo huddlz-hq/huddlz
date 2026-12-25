@@ -66,6 +66,16 @@ defmodule Huddlz.Notifications.Senders.GroupRoleChangedTest do
       assert email.html_body =~ "&lt;b&gt;boss"
     end
 
+    test "calls a role it cannot read a member" do
+      user = generate(user())
+
+      for unreadable <- [nil, "", :"", %{}, 3] do
+        email = GroupRoleChanged.build(user, payload(%{"new_role" => unreadable}))
+
+        assert email.text_body =~ "You're now a member of Inner Circle"
+      end
+    end
+
     test "accepts atom roles in the payload" do
       user = generate(user())
 

@@ -11,39 +11,32 @@ defmodule Huddlz.Notifications.Senders.RsvpCancelled do
 
   @behaviour Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Senders.Urls
 
   @impl true
   def build(user, payload) do
-    Layout.email(%{
-      to: user.email,
-      subject: "#{rsvper_display_name(payload)} cancelled their RSVP to #{huddl_title(payload)}",
-      kicker: "RSVP cancelled · #{group_name(payload)}",
-      title: "#{rsvper_display_name(payload)} can't make #{huddl_title(payload)}",
+    huddl = text(payload, "huddl_title", "your huddl")
+    group = text(payload, "group_name", "your group")
+    rsvper = text(payload, "rsvper_display_name", "Someone")
+
+    email(user, :rsvp_cancelled, %{
+      subject: "#{rsvper} cancelled their RSVP to #{huddl}",
+      kicker: "RSVP cancelled · #{group}",
+      title: "#{rsvper} can't make #{huddl}",
       paragraphs: [
         [
           "Hi #{user.display_name}, ",
-          {:strong, rsvper_display_name(payload)},
+          {:strong, rsvper},
           " cancelled their RSVP to ",
-          {:strong, huddl_title(payload)},
+          {:strong, huddl},
           " with ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           "."
         ]
       ],
-      action: {"See who's coming", Urls.huddl_url(payload)},
-      footer: Footer.activity(user, :rsvp_cancelled)
+      action: {"See who's coming", Urls.huddl_url(payload)}
     })
   end
-
-  defp huddl_title(%{"huddl_title" => title}) when is_binary(title), do: title
-  defp huddl_title(_), do: "your huddl"
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "your group"
-
-  defp rsvper_display_name(%{"rsvper_display_name" => name}) when is_binary(name), do: name
-  defp rsvper_display_name(_), do: "Someone"
 end

@@ -10,39 +10,32 @@ defmodule Huddlz.Notifications.Senders.RsvpReceived do
 
   @behaviour Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Senders.Urls
 
   @impl true
   def build(user, payload) do
-    Layout.email(%{
-      to: user.email,
-      subject: "#{rsvper_display_name(payload)} RSVPd to #{huddl_title(payload)}",
-      kicker: "New RSVP · #{group_name(payload)}",
-      title: "#{rsvper_display_name(payload)} is going to #{huddl_title(payload)}",
+    huddl = text(payload, "huddl_title", "your huddl")
+    group = text(payload, "group_name", "your group")
+    rsvper = text(payload, "rsvper_display_name", "Someone")
+
+    email(user, :rsvp_received, %{
+      subject: "#{rsvper} RSVPd to #{huddl}",
+      kicker: "New RSVP · #{group}",
+      title: "#{rsvper} is going to #{huddl}",
       paragraphs: [
         [
           "Hi #{user.display_name}, ",
-          {:strong, rsvper_display_name(payload)},
+          {:strong, rsvper},
           " just RSVPd to ",
-          {:strong, huddl_title(payload)},
+          {:strong, huddl},
           " with ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           "."
         ]
       ],
-      action: {"See who's coming", Urls.huddl_url(payload)},
-      footer: Footer.activity(user, :rsvp_received)
+      action: {"See who's coming", Urls.huddl_url(payload)}
     })
   end
-
-  defp huddl_title(%{"huddl_title" => title}) when is_binary(title), do: title
-  defp huddl_title(_), do: "your huddl"
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(_), do: "your group"
-
-  defp rsvper_display_name(%{"rsvper_display_name" => name}) when is_binary(name), do: name
-  defp rsvper_display_name(_), do: "Someone"
 end

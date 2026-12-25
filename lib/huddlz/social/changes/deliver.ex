@@ -19,6 +19,7 @@ defmodule Huddlz.Social.Changes.Deliver do
   alias Huddlz.Communities.{Huddl, SocialConnection, SocialPost}
   alias Huddlz.Communities.SocialConnection.Kind
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
   alias Huddlz.Repo
   alias Huddlz.Social
   alias Huddlz.Social.{Post, Schedule}
@@ -172,15 +173,17 @@ defmodule Huddlz.Social.Changes.Deliver do
     if connection.state == :posting and stopped.state == :needs_reconnecting do
       owner = Ash.get!(Huddlz.Accounts.User, huddl.group.owner_id, authorize?: false)
 
+      channel = %{
+        "channel_name" => connection.channel_name,
+        "platform" => Kind.label(connection.kind)
+      }
+
       {:ok, _job} =
-        Notifications.deliver(owner, :social_connection_stopped, %{
-          "group_name" => to_string(huddl.group.name),
-          "group_slug" => to_string(huddl.group.slug),
-          "channel_name" => connection.channel_name,
-          "platform" => Kind.label(connection.kind),
-          "huddl_id" => huddl.id,
-          "huddl_title" => huddl.title
-        })
+        Notifications.deliver(
+          owner,
+          :social_connection_stopped,
+          Map.merge(Payload.huddl(huddl), channel)
+        )
     end
 
     :ok

@@ -14,6 +14,8 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyCancelled do
   use Ash.Resource.Change
 
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
+  alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
 
   @impl true
   def change(changeset, _opts, _context) do
@@ -38,19 +40,12 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyCancelled do
       |> RecipientHelpers.rsvp_user_ids(exclude: RecipientHelpers.actor_id(cs))
       |> RecipientHelpers.readers(huddl.id)
 
-    payload = %{
-      "huddl_id" => huddl.id,
-      "huddl_title" => to_string(huddl.title),
-      "starts_at_iso" => DateTime.to_iso8601(huddl.starts_at),
-      "ends_at_iso" => huddl.ends_at && DateTime.to_iso8601(huddl.ends_at),
-      "time_zone" => huddl.time_zone,
-      "event_type" => to_string(huddl.event_type),
-      "physical_location" => huddl.physical_location,
-      "group_name" => to_string(huddl.group.name),
-      "group_slug" => to_string(huddl.group.slug),
-      "cancellation_reason" =>
-        Ash.Changeset.get_argument(cs, :cancellation_reason) || huddl.cancellation_reason
-    }
+    reason = Ash.Changeset.get_argument(cs, :cancellation_reason) || huddl.cancellation_reason
+
+    payload =
+      huddl
+      |> Payload.huddl([:starts_at, :ends_at, :time_zone, :event_type, :physical_location])
+      |> Map.put("cancellation_reason", reason)
 
     cs
     |> Ash.Changeset.put_context(:huddl_cancelled_recipients, recipients)
@@ -62,10 +57,8 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyCancelled do
       recipients = cs.context[:huddl_cancelled_recipients] || []
       payload = cs.context[:huddl_cancelled_payload] || %{}
 
-      case RecipientHelpers.deliver_each(recipients, :huddl_cancelled, payload) do
-        :ok -> {:ok, huddl}
-        {:error, reason} -> {:error, reason}
-      end
+      with :ok <- Notifications.deliver_many(recipients, :huddl_cancelled, payload),
+           do: {:ok, huddl}
     else
       {:ok, huddl}
     end

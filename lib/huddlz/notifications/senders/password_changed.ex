@@ -12,15 +12,13 @@ defmodule Huddlz.Notifications.Senders.PasswordChanged do
 
   use HuddlzWeb, :verified_routes
 
-  alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
+  import Huddlz.Notifications.Sender
 
   @impl true
   def build(user, _payload) do
     reset_url = url(~p"/reset")
 
-    Layout.email(%{
-      to: user.email,
+    email(user, :password_changed, %{
       subject: "Your huddlz password was changed",
       kicker: "Security notice",
       title: "Your password was changed",
@@ -34,8 +32,7 @@ defmodule Huddlz.Notifications.Senders.PasswordChanged do
           {:link, reset_url, reset_url},
           " and consider reviewing your account for any other unexpected changes."
         ]
-      ],
-      footer: Footer.account()
+      ]
     })
   end
 end

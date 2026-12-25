@@ -1,6 +1,6 @@
 defmodule Huddlz.Notifications.Senders.GroupMemberRemoved do
   @moduledoc """
-  Sender for B4: the recipient was removed from a group. Transactional.
+  Sender for B3: the recipient was removed from a group. Transactional.
 
   Payload keys: `"group_name"`.
   """
@@ -9,20 +9,21 @@ defmodule Huddlz.Notifications.Senders.GroupMemberRemoved do
 
   use HuddlzWeb, :verified_routes
 
+  import Huddlz.Notifications.Sender
+
   alias Huddlz.Notifications.Footer
-  alias Huddlz.Notifications.Layout
 
   @impl true
   def build(user, payload) do
-    Layout.email(%{
-      to: user.email,
-      subject: "You were removed from #{group_name(payload)}",
+    group = text(payload, "group_name", "a group")
+
+    email(user, :group_member_removed, %{
+      subject: "You were removed from #{group}",
       kicker: "Membership",
-      title: "You were removed from #{group_name(payload)}",
       paragraphs: [
         [
           "Hi #{user.display_name}, you have been removed from ",
-          {:strong, group_name(payload)},
+          {:strong, group},
           " on huddlz. You no longer have access to its member-only content."
         ],
         "If you think this was a mistake, reach out to the group's owner directly."
@@ -32,8 +33,4 @@ defmodule Huddlz.Notifications.Senders.GroupMemberRemoved do
         Footer.account("You're receiving this email because you were a member of this group.")
     })
   end
-
-  defp group_name(%{"group_name" => name}) when is_binary(name), do: name
-  defp group_name(%{group_name: name}) when is_binary(name), do: name
-  defp group_name(_), do: "a group"
 end
