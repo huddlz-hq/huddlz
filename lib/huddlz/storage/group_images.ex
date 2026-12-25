@@ -1,5 +1,5 @@
 defmodule Huddlz.Storage.GroupImages do
-  @moduledoc "Group covers, stored as 16:9 banners for card layouts and hero sections."
+  @moduledoc "Group covers. The original keeps its shape; the thumbnail is a 16:9 banner."
 
   alias Huddlz.Storage.{ImageUpload, Pictures}
 

@@ -5,16 +5,16 @@ defmodule Huddlz.Storage.Changes.DeleteStoredFiles do
   """
   use Ash.Resource.Change
 
-  alias Huddlz.Storage
+  alias Huddlz.Storage.Pictures
 
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.before_action(changeset, fn %{data: picture} = changeset ->
-      with {:error, reason} <- Storage.delete(picture.storage_path) do
+      with {:error, reason} <- Pictures.delete(picture.storage_path) do
         raise "Storage delete failed: #{inspect(reason)}"
       end
 
-      if picture.thumbnail_path, do: Storage.delete(picture.thumbnail_path)
+      Pictures.delete(picture.thumbnail_path)
       changeset
     end)
   end
