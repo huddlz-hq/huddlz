@@ -32,11 +32,7 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Accept do
         )
 
       {:ok, %{role: :member} = membership} when invitation.role == :organizer ->
-        Communities.set_member_role_from_invitation!(
-          membership,
-          :organizer,
-          opts
-        )
+        Communities.set_member_role!(membership, :organizer, opts)
 
       {:ok, _membership} ->
         :ok

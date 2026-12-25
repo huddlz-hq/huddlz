@@ -6,25 +6,13 @@ defmodule Huddlz.Communities.GroupMember.Checks.PublicGroup do
   use Ash.Policy.SimpleCheck
 
   @impl true
-  def describe(_opts) do
-    "group is public"
-  end
+  def describe(_opts), do: "group is public"
 
+  # Read as a visitor would: a group anyone can read is a public one.
   @impl true
-  def match?(_actor, %{changeset: changeset}, _opts) do
-    case changeset.arguments[:group_id] do
-      nil ->
-        false
+  def match?(_actor, %{changeset: %{arguments: %{group_id: group_id}}}, _opts)
+      when not is_nil(group_id),
+      do: match?({:ok, %{is_public: true}}, Ash.get(Huddlz.Communities.Group, group_id))
 
-      group_id ->
-        case Huddlz.Communities.Group |> Ash.get(group_id) do
-          {:ok, group} -> group.is_public == true
-          _ -> false
-        end
-    end
-  end
-
-  def match?(_actor, _context, _opts) do
-    false
-  end
+  def match?(_actor, _context, _opts), do: false
 end

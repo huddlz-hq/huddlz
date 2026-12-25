@@ -49,7 +49,6 @@ defmodule Huddlz.Communities.GroupInvitation do
   alias Huddlz.Communities.GroupInvitation.Changes.ExpirePrevious
   alias Huddlz.Communities.GroupInvitation.Changes.LockAccounts
   alias Huddlz.Communities.GroupInvitation.Changes.LockPending
-  alias Huddlz.Communities.GroupInvitation.Changes.SetExpiration
   alias Huddlz.Communities.GroupInvitation.Checks.InviteeIsNotMember
   alias Huddlz.Communities.GroupInvitation.Preparations.LoadPendingDetails
   alias Huddlz.Communities.GroupInvitation.Validations.GroupIsPrivate
@@ -99,7 +98,12 @@ defmodule Huddlz.Communities.GroupInvitation do
       change manage_relationship(:group_id, :group, type: :append)
       change relate_actor(:inviter)
       change set_attribute(:role, arg(:role))
-      change SetExpiration
+      # An invitation is open for a week.
+      change fn changeset, _context ->
+        expires_at = DateTime.add(DateTime.utc_now(), 7, :day)
+        Ash.Changeset.force_change_attribute(changeset, :expires_at, expires_at)
+      end
+
       validate GroupIsPrivate, only_when_valid?: true
       validate InviteeIsNotMember, only_when_valid?: true, before_action?: true
       change Huddlz.Communities.GroupInvitation.Changes.QueueEmail

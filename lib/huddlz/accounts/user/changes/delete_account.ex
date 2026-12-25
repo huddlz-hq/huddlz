@@ -151,7 +151,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
       |> Enum.map(fn group ->
         if group.owner_id == user.id,
           do: GroupLock.take(group.id),
-          else: GroupLock.for_departure(group.id)
+          else: GroupLock.hold(group.id)
       end)
       |> Enum.filter(&match?(%Group{owner_id: owner_id} when owner_id == user.id, &1))
 

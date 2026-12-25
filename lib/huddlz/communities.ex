@@ -102,10 +102,6 @@ defmodule Huddlz.Communities do
       define :get_group_for_organize_by_id, action: :get_for_organize, get_by: [:id]
       define :group_overview, action: :overview, args: [:group_id, {:optional, :period}]
 
-      define :update_details,
-        action: :update_details,
-        args: [:name, :description, :location, :time_zone, :is_public, :slug]
-
       define :transfer_group_ownership,
         action: :transfer_ownership,
         args: [:new_owner_id]
@@ -153,11 +149,10 @@ defmodule Huddlz.Communities do
         action: :accept_invitation,
         args: [:group_id, :user_id, :role]
 
-      define :set_member_role_from_invitation, action: :set_role, args: [:role]
+      define :set_member_role, action: :set_role, args: [:role]
       define :remove_member, action: :remove_member, args: [:group_id, :user_id]
       define :change_member_role, action: :change_role, args: [:role]
       define :get_by_group, action: :get_by_group, args: [:group_id]
-      define :get_by_user, action: :get_by_user
       define :get_membership_in_group, action: :get_in_group, args: [:group_id], get?: true
     end
 
@@ -230,13 +225,8 @@ defmodule Huddlz.Communities do
     end
 
     resource Huddlz.Communities.GroupLocation do
-      define :create_group_location,
-        action: :create,
-        args: [:name, :address, :latitude, :longitude, :time_zone, :group_id]
-
       define :list_group_locations, action: :by_group, args: [:group_id]
       define :get_group_location, action: :read, get_by: [:id]
-      define :update_group_location, action: :update
       define :destroy_group_location, action: :destroy
     end
   end
@@ -248,38 +238,23 @@ defmodule Huddlz.Communities do
   Concurrent callers can safely treat `{:ok, :already_deleted}` as success.
   """
   def delete_group_location(location, opts \\ []) do
-    case destroy_group_location(location, opts) do
-      :ok ->
-        :ok
-
-      {:error, error} ->
-        deletion_result_after_error(location.id, error)
+    with {:error, error} <- destroy_group_location(location, opts) do
+      case get_group_location(location.id, authorize?: false, not_found_error?: false) do
+        {:ok, nil} -> {:ok, :already_deleted}
+        _still_there_or_unknown -> {:error, error}
+      end
     end
   end
 
-  defp deletion_result_after_error(location_id, original_error) do
-    case get_group_location(location_id,
-           authorize?: false,
-           not_found_error?: false
-         ) do
-      {:ok, nil} -> {:ok, :already_deleted}
-      {:ok, _location} -> {:error, original_error}
-      {:error, _lookup_error} -> {:error, original_error}
-    end
-  end
+  @invitation_details [:group, :invitee, :inviter, :invitee_confirmed?]
 
   @doc """
   Loads the private invitation details after an invitation action has already
   authorized access to the invitation itself.
   """
-  def load_group_invitation_details(invitation) do
-    Ash.load(invitation, [:group, :invitee, :inviter, :invitee_confirmed?], authorize?: false)
-  end
+  def load_group_invitation_details(invitation),
+    do: Ash.load(invitation, @invitation_details, authorize?: false)
 
-  def load_group_invitation_details!(invitation) do
-    case load_group_invitation_details(invitation) do
-      {:ok, loaded} -> loaded
-      {:error, error} -> raise error
-    end
-  end
+  def load_group_invitation_details!(invitation),
+    do: Ash.load!(invitation, @invitation_details, authorize?: false)
 end
