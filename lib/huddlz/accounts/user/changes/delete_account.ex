@@ -171,15 +171,19 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   # One record at a time, in the order read, so each write runs its own
   # changes and is recorded in the audit history.
   defp update_each(query, action, input, opts) do
-    for record <- Ash.read!(query, authorize?: false) do
+    query
+    |> Ash.read!(authorize?: false)
+    |> Enum.each(fn record ->
       record
       |> Ash.Changeset.for_update(action, input, opts)
       |> Ash.update!(authorize?: false)
-    end
+    end)
   end
 
   defp destroy_each(query, action, opts) do
-    for record <- Ash.read!(query, authorize?: false), do: destroy(record, action, opts)
+    query
+    |> Ash.read!(authorize?: false)
+    |> Enum.each(&destroy(&1, action, opts))
   end
 
   defp destroy(record, action, opts) do

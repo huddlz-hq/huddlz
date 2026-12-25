@@ -77,7 +77,7 @@ defmodule Huddlz.Accounts.User.Changes.EmailChangeStep do
   defp take(:report, changeset, user) do
     case pending_for_token(changeset, user) do
       {:ok, _pending, _side} -> put_pending(changeset, nil)
-      :error -> refuse(changeset, :token, "This request is no longer pending.")
+      _ -> refuse(changeset, :token, "This request is no longer pending.")
     end
   end
 

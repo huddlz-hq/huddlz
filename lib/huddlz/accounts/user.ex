@@ -833,9 +833,10 @@ defmodule Huddlz.Accounts.User do
       authorize_if actor_attribute_equals(:role, :admin)
     end
 
-    # Broad admin bypass — applies to everything EXCEPT :update_role, which
-    # is gated by the regular policy above so admins are not exempt from the
-    # self-role-change block.
+    # Broad admin bypass — applies to everything except the actions refused
+    # here, so their own policies hold for admins too: no one changes their
+    # own role or suspends themselves. Viewing as someone else never counts
+    # as being an admin.
     bypass actor_attribute_equals(:role, :admin) do
       forbid_if ImpersonatedActor
       forbid_if action(:update_role)
