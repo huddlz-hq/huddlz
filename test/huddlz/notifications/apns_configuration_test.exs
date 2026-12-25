@@ -3,6 +3,7 @@ defmodule Huddlz.Notifications.ApnsConfigurationTest do
   use Huddlz.DataCase, async: false
   use Oban.Testing, repo: Huddlz.Repo
 
+  import ExUnit.CaptureLog
   import Huddlz.Test.Helpers.Authentication, only: [with_session: 1]
 
   alias Huddlz.Notifications
@@ -56,6 +57,32 @@ defmodule Huddlz.Notifications.ApnsConfigurationTest do
     end
 
     assert Process.whereis(ProviderToken) == process
+  end
+
+  test "a mistyped key is an error in the log, not something to try again", %{original: original} do
+    user = with_session(generate(user()))
+    Notifications.register_push_device!(%{platform: :ios, token: "abc123"}, actor: user)
+    Application.put_env(:huddlz, :apns, Keyword.put(original, :private_key, "not a key"))
+    Notifications.deliver(user, :group_role_changed, %{})
+    assert %{success: 1} = Oban.drain_queue(queue: :push)
+
+    log =
+      capture_log([level: :error], fn ->
+        assert %{cancelled: 1} = Oban.drain_queue(queue: :push)
+      end)
+
+    assert log =~ "invalid_signing_key"
+    refute log =~ "not a key"
+  end
+
+  # Jobs already waiting run as soon as Oban starts, and go on finishing while
+  # the server shuts down.
+  test "the signing process is there for as long as jobs run" do
+    started =
+      Huddlz.Supervisor |> Supervisor.which_children() |> Enum.reverse() |> Enum.map(&elem(&1, 0))
+
+    assert Enum.find_index(started, &(&1 == ProviderToken)) <
+             Enum.find_index(started, &(&1 == Oban))
   end
 
   test "pushes share one token until Apple says it is too old" do

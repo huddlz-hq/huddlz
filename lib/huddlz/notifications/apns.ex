@@ -53,10 +53,15 @@ defmodule Huddlz.Notifications.Apns do
   """
   @spec push(Message.t(), PushDevice.t(), keyword()) :: result()
   def push(%Message{} = message, %PushDevice{platform: :ios} = device, opts \\ []) do
-    with {:ok, provider_token} <- ProviderToken.fetch() do
-      (Map.fetch!(@hosts, device.environment) <> "/3/device/" <> device.token)
-      |> Req.post(request(message, provider_token, opts[:collapse_id]))
-      |> interpret(provider_token)
+    case ProviderToken.fetch() do
+      {:ok, provider_token} ->
+        (Map.fetch!(@hosts, device.environment) <> "/3/device/" <> device.token)
+        |> Req.post(request(message, provider_token, opts[:collapse_id]))
+        |> interpret(provider_token)
+
+      # The server's key is mistyped, and stays so until someone corrects it.
+      {:error, reason} ->
+        {:refused, reason}
     end
   end
 

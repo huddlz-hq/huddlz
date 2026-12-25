@@ -15,6 +15,8 @@ defmodule Huddlz.Application do
       Huddlz.Repo,
       Huddlz.Storage.ImageUpload,
       {DNSCluster, query: Application.get_env(:huddlz, :dns_cluster_query) || :ignore},
+      # Before the jobs that need it, so it is still there while they finish.
+      Huddlz.Notifications.Apns.ProviderToken,
       {Oban,
        AshOban.config(
          Application.fetch_env!(:huddlz, :ash_domains),
@@ -23,7 +25,6 @@ defmodule Huddlz.Application do
       {Phoenix.PubSub, name: Huddlz.PubSub},
       {Huddlz.RateLimit, clean_period: :timer.minutes(1)},
       Huddlz.Accounts.ActiveDays,
-      Huddlz.Notifications.Apns.ProviderToken,
       # Start a worker by calling: Huddlz.Worker.start_link(arg)
       # {Huddlz.Worker, arg},
       # Start to serve requests, typically the last entry
