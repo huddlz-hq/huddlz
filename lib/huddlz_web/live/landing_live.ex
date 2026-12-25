@@ -171,20 +171,20 @@ defmodule HuddlzWeb.LandingLive do
       group: to_string(huddl.group.name),
       going: huddl.rsvp_count,
       when: meets_at(huddl),
-      city: city(huddl),
+      near: home_city(huddl),
       path: ~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}"
     }
   end
 
-  # A huddl's own address is whatever its organizer wrote, so the city is its
-  # group's, and only while the huddl meets around there.
-  defp city(%{latitude: lat, longitude: lng, group: group})
+  # A huddl's own address is whatever its organizer wrote, so its sign goes by
+  # its group's city, for as long as the huddl meets near there.
+  defp home_city(%{latitude: lat, longitude: lng, group: group})
        when is_float(lat) and is_float(lng) do
     if miles_apart({lat, lng}, {group.latitude, group.longitude}) <= @near_miles,
       do: place(%{display_text: group.location})
   end
 
-  defp city(_no_position), do: nil
+  defp home_city(_no_position), do: nil
 
   # On a flat map, which is close enough at the distances that count as near.
   defp miles_apart({lat, lng}, {other_lat, other_lng}) do

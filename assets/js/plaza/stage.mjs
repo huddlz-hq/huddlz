@@ -283,7 +283,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
   }
 
   const headcount = huddl => (huddl.going ? `${huddl.going}\u00a0going` : "")
-  const whenAndWhere = ({when, city}) => (city ? `${when} in ${city}` : when)
+  const whenAndWhere = ({when, near}) => (near ? `${when} near ${near}` : when)
 
   const putUpSign = cluster => {
     const sign = document.createElement("button")
