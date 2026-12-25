@@ -365,7 +365,7 @@ defmodule HuddlzWeb.LiveUserAuth do
       # A page left open makes no request, so it checks again when the day is up.
       day_ago = DateTime.add(DateTime.utc_now(), -1, :day)
       time_left = DateTime.diff(record.started_at, day_ago, :millisecond)
-      Process.send_after(self(), {:access_changed, admin_id}, time_left + 1_000)
+      Process.send_after(self(), {:access_changed, admin_id}, max(time_left + 1_000, 0))
 
       # A change between resolution and subscription must reach this mount too.
       {user, record} = BrowserSession.resolve(user, session)
