@@ -94,7 +94,7 @@ const person = i => ({
  * `onMode(mode)` hears what is showing: a "word", the whole "plaza", an "idea"
  * acted out, "nobody", one circle "close" up with its card, or the crowd
  * "leaving" for the results. `onHour(hour, ground)` hears the time of day, and
- * `onSuggest(text, real)` the letters of a suggestion as they are typed.
+ * `onSuggest(text)` the letters of a suggestion as they are typed.
  * `onPlay(moving)` says that the visitor pressed Play or Pause; a still stage
  * can't start to move, so Play there asks for a new one.
  * `onGiveUp()` means this device is too slow for a crowd.
@@ -691,7 +691,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
   // ---------- the plaza by itself ----------
   const suggest = idea => {
     ghost = idea && {...idea, at: time}
-    if (!idea) onSuggest("", false)
+    if (!idea) onSuggest("")
   }
 
   const play = () => {
@@ -1185,7 +1185,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     if (finished) return
     if (ghost && !typed) {
       const letters = Math.max(1, Math.floor((time - ghost.at) / 0.09))
-      onSuggest(ghost.word.slice(0, letters), ghost.real)
+      onSuggest(ghost.word.slice(0, letters))
     }
     const busy = ui.signs.matches(":hover") || ui.signs.querySelector(":focus-visible")
     if (!leaving && !busy && time > until) play()

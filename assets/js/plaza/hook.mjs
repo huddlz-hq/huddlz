@@ -69,17 +69,11 @@ export function createPlazaHook() {
       }
 
       page.dataset.plazaHour = timeOfDay()
-      const form = this.el.querySelector("form[role=search], #landing-search")
-      this.input = form.querySelector("input[type=search]")
+      this.input = this.el.querySelector("#landing-search input[type=search]")
       this.setStill(startsStill())
       this.left = false
-      this.suggestion = ""
 
       this.input.addEventListener("input", () => this.stage?.type(this.input.value))
-      // Searching while the page is suggesting something searches for that.
-      form.addEventListener("submit", () => {
-        if (!this.input.value.trim()) this.input.value = this.suggestion
-      })
       this.leave = ({detail}) => detail.kind === "redirect" && this.goTo(detail.to)
       addEventListener("phx:page-loading-start", this.leave)
 
@@ -112,10 +106,7 @@ export function createPlazaHook() {
           page.dataset.plazaHour = hour
           page.style.setProperty("--plaza-ground", ground)
         },
-        onSuggest: (text, real) => {
-          this.input.placeholder = text || "Type anything"
-          this.suggestion = real ? text : ""
-        },
+        onSuggest: text => (this.input.placeholder = text || "Type anything"),
         onPlay: moving => {
           remember(moving ? "play" : "pause")
           this.setStill(!moving)
@@ -126,7 +117,6 @@ export function createPlazaHook() {
         onGiveUp: () => {
           this.stage.dispose()
           this.stage = null
-          this.suggestion = ""
           this.input.placeholder = "Type anything"
           delete page.dataset.plaza
         },
