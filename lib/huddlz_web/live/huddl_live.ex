@@ -638,6 +638,9 @@ defmodule HuddlzWeb.HuddlLive do
     )
   end
 
+  defp search_place(assigns),
+    do: location_params(form_params_from_assigns(assigns), location_explicitly_cleared?(assigns))
+
   defp filter_url(overrides, assigns) do
     params = Map.merge(form_params_from_assigns(assigns), overrides)
     scoped_path(assigns.scope, assigns.yours, params)
@@ -669,6 +672,7 @@ defmodule HuddlzWeb.HuddlLive do
       sidebar_owned_groups={@sidebar_owned_groups}
       active="discover"
       query={@search_query || ""}
+      search_place={search_place(assigns)}
     >
       <div class="page-head">
         <div>

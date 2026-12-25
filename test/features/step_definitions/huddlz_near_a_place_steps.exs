@@ -7,7 +7,9 @@ defmodule HuddlzNearAPlaceSteps do
   import HuddlzWeb.ApiCase, only: [gql_post: 3]
   import Phoenix.ConnTest, only: [dispatch: 5, json_response: 2]
   import Phoenix.LiveViewTest, only: [element: 3, render: 1]
-  import PhoenixTest, only: [assert_has: 3, click_link: 2, refute_has: 3, visit: 2]
+
+  import PhoenixTest,
+    only: [assert_has: 3, click_link: 2, fill_in: 3, refute_has: 3, submit: 1, visit: 2]
 
   @places %{
     "Austin" => {30.2672, -97.7431, "America/Chicago"},
@@ -69,6 +71,10 @@ defmodule HuddlzNearAPlaceSteps do
 
   step "I look for huddlz anywhere", context do
     Map.put(context, :session, visit(context[:session] || context.conn, "/discover"))
+  end
+
+  step "I search from the top of the page for {string}", %{args: [words]} = context do
+    Map.update!(context, :session, &(&1 |> fill_in("Search huddlz", with: words) |> submit()))
   end
 
   step "I sort huddlz by {string}", %{args: [sort]} = context do

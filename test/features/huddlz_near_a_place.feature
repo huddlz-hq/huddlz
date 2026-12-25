@@ -59,6 +59,21 @@ Feature: Finding huddlz near a place
     Then I should not see "Austin Picnic"
     And I should see "1 more is farther than 100 miles from New York."
 
+  Scenario: Searching again stays near the same place
+    When I look for huddlz near New York
+    And I search from the top of the page for "chess"
+    Then I should see "Newark Chess"
+    When I search from the top of the page for "picnic"
+    Then I should see "Nothing near New York yet"
+    And I should see "1 huddl for “picnic” is farther away."
+
+  Scenario: Searching again stays at any distance
+    When I look for huddlz near New York
+    And I click link "Show those"
+    And I search from the top of the page for "picnic"
+    Then I should see "Nothing near New York yet, so these are farther away."
+    And I should see "Austin Picnic"
+
   Scenario: Nothing is near the place searched
     When I look for "in person" huddlz near Marfa
     Then I should see "Nothing near Marfa yet"
