@@ -8,6 +8,7 @@ defmodule Huddlz.Notifications.PushDeviceConcurrencyTest do
 
   import Ecto.Query
   import Huddlz.Generator
+  import Huddlz.Test.Helpers.Authentication, only: [with_session: 1]
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Huddlz.Notifications
@@ -76,7 +77,7 @@ defmodule Huddlz.Notifications.PushDeviceConcurrencyTest do
   end
 
   defp person do
-    user = generate(user_with_password())
+    user = with_session(generate(user_with_password()))
     on_exit(fn -> Sandbox.unboxed_run(Repo, fn -> forget(user) end) end)
     user
   end
@@ -86,7 +87,13 @@ defmodule Huddlz.Notifications.PushDeviceConcurrencyTest do
       Repo.delete_all(from version in resource, where: version.actor_id == ^user.id)
     end
 
-    Repo.query!("DELETE FROM oban_jobs WHERE args->>'user_id' = $1", [user.id])
+    Repo.query!(
+      "DELETE FROM oban_jobs WHERE args->>'user_id' = $1 OR args->'user_ids' ? $1",
+      [user.id]
+    )
+
+    Repo.query!("DELETE FROM tokens WHERE subject = $1", [AshAuthentication.user_to_subject(user)])
+
     Repo.query!("DELETE FROM users WHERE id = $1", [Ecto.UUID.dump!(user.id)])
   end
 

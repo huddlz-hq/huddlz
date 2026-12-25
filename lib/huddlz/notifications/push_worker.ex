@@ -5,7 +5,7 @@ defmodule Huddlz.Notifications.PushWorker do
   Each phone has its own job, queued by `Huddlz.Notifications.PushFanOutWorker`,
   so retrying one never repeats a notification on another. Whether the person
   should still get it is decided when the job runs, by
-  `Huddlz.Notifications.push_now/5`, as it is for email.
+  `Huddlz.Notifications.push_message/3`, as it is for email.
   """
 
   use Oban.Worker,
@@ -15,6 +15,7 @@ defmodule Huddlz.Notifications.PushWorker do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.Apns
   alias Huddlz.Notifications.PushDevice
 
   require Ash.Query
@@ -30,35 +31,31 @@ defmodule Huddlz.Notifications.PushWorker do
 
   @impl true
   def perform(%Oban.Job{args: %{"trigger" => trigger, "payload" => payload} = args, id: job_id}) do
-    with {:ok, device, user} <- recipient(args) do
-      user
-      |> Notifications.push_now(
-        device,
-        String.to_existing_atom(trigger),
-        payload,
-        collapse_id(job_id)
-      )
-      |> settle(device)
+    # The phone comes last, right before the push goes out: it may have been
+    # turned off, or moved to someone else, at any point until then.
+    with %User{} = user <-
+           Ash.get!(User, args["user_id"], authorize?: false, not_found_error?: false),
+         {:ok, message} <-
+           Notifications.push_message(user, String.to_existing_atom(trigger), payload),
+         %PushDevice{} = device <- registered_phone(args) do
+      message |> Apns.push(device, collapse_id: collapse_id(job_id)) |> settle(device)
+    else
+      :skipped -> :ok
+      nil -> {:cancel, "the phone is no longer registered to this person"}
     end
   end
 
-  # The phone may have been turned off, or moved to someone else, since.
-  defp recipient(%{"device_id" => device_id, "user_id" => user_id}) do
-    device =
-      PushDevice
-      |> Ash.Query.filter(id == ^device_id and user_id == ^user_id)
-      |> Ash.read_one!(authorize?: false)
-
-    if device,
-      do: {:ok, device, Ash.get!(User, user_id, authorize?: false)},
-      else: {:cancel, "the phone is no longer registered to this person"}
+  defp registered_phone(%{"device_id" => device_id, "user_id" => user_id}) do
+    PushDevice
+    |> Ash.Query.filter(id == ^device_id and user_id == ^user_id)
+    |> Ash.read_one!(authorize?: false)
   end
 
   # If Apple took a push and its answer was lost, the retry replaces it.
   defp collapse_id(nil), do: nil
   defp collapse_id(job_id), do: "job-#{job_id}"
 
-  defp settle(result, _device) when result in [:sent, :skipped], do: :ok
+  defp settle(:sent, _device), do: :ok
 
   defp settle({:gone, since}, device) do
     Notifications.forget_push_device(device, since)

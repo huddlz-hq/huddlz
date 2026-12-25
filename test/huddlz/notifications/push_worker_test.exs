@@ -3,6 +3,8 @@ defmodule Huddlz.Notifications.PushWorkerTest do
   use Oban.Testing, repo: Huddlz.Repo
 
   import ExUnit.CaptureLog
+  import Huddlz.Test.Helpers.Authentication, only: [with_session: 1]
+  import Huddlz.Test.Meanwhile
 
   alias Huddlz.Accounts
   alias Huddlz.Communities
@@ -114,6 +116,18 @@ defmodule Huddlz.Notifications.PushWorkerTest do
       refute_received :asked_apple
     end
 
+    test "a phone that moves while its push is being prepared shows nothing", %{user: user} do
+      answer(200)
+      next_owner = generate(user())
+      Notifications.deliver(user, :group_role_changed, %{})
+      find_phones()
+      right_after_reading("users", fn -> register(next_owner, "aaaa") end)
+
+      assert %{cancelled: 1} = Oban.drain_queue(queue: :push)
+      assert_received {:happened_after_reading, "users"}
+      refute_received :asked_apple
+    end
+
     test "a phone Apple says is gone is forgotten", %{user: user, phone: phone} do
       answer(410, %{reason: "Unregistered", timestamp: unix_ms(DateTime.utc_now())})
       Notifications.deliver(user, :group_role_changed, %{})
@@ -161,24 +175,14 @@ defmodule Huddlz.Notifications.PushWorkerTest do
   end
 
   describe "a reminder held up on its way" do
-    setup %{user: user} do
-      test = self()
+    setup [:watch_phones, :board_games]
 
-      Req.Test.stub(Apns, fn conn ->
-        %{"aps" => %{"alert" => alert}} = conn |> Req.Test.raw_body() |> Jason.decode!()
-        send(test, {:shown, alert["title"]})
-        Plug.Conn.send_resp(conn, 200, "")
-      end)
-
-      organizer = generate(user())
-      group = generate(group(owner_id: organizer.id, is_public: true, actor: organizer))
-      huddl = generate(huddl(group_id: group.id, title: "Board Games", actor: organizer))
-      huddl = Communities.rsvp_huddl!(huddl, actor: user)
-
+    setup %{huddl: huddl, user: user} do
+      Communities.rsvp_huddl!(huddl, actor: user)
       huddl = starting_in(huddl, 30)
       Huddlz.ObanTriggers.run!(Huddl, :send_1h_reminder)
 
-      {:ok, huddl: huddl, organizer: organizer}
+      {:ok, huddl: huddl}
     end
 
     test "still goes out when nothing has changed", %{user: user} do
@@ -213,6 +217,97 @@ defmodule Huddlz.Notifications.PushWorkerTest do
       assert shown() == []
       refute "Starting soon: Board Games" in emailed(user)
     end
+  end
+
+  describe "news of a huddl held up on its way" do
+    setup [:watch_phones, :board_games]
+
+    test "a spot from the waitlist is still announced while the person has it", context do
+      promoted_from_waitlist(context)
+
+      assert shown() == ["You're in: Board Games"]
+      assert "You're in: Board Games" in emailed(context.user)
+    end
+
+    test "a spot from the waitlist is not announced once the huddl is called off", context do
+      promoted_from_waitlist(context)
+      Communities.cancel_huddl!(context.huddl, nil, actor: context.organizer)
+
+      assert shown() == ["Cancelled: Board Games"]
+      refute "You're in: Board Games" in emailed(context.user)
+    end
+
+    test "a spot from the waitlist is not announced once the person gives it up", context do
+      promoted_from_waitlist(context)
+      Communities.cancel_rsvp_huddl!(context.huddl, actor: context.user)
+
+      assert shown() == []
+      refute "You're in: Board Games" in emailed(context.user)
+    end
+
+    test "a spot from the waitlist is not announced once the huddl is over", context do
+      promoted_from_waitlist(context)
+      starting_in(context.huddl, -120)
+
+      assert shown() == []
+      refute "You're in: Board Games" in emailed(context.user)
+    end
+
+    test "a new or changed huddl is not announced once it is called off", context do
+      %{user: user, organizer: organizer, huddl: huddl} = context
+      Communities.rsvp_huddl!(huddl, actor: user)
+      Notifications.deliver(user, :huddl_new, news(context))
+      Notifications.deliver(user, :huddl_updated, news(context))
+      Communities.cancel_huddl!(huddl, nil, actor: organizer)
+
+      assert shown() == ["Cancelled: Board Games"]
+      assert [_only_the_cancellation] = emailed(user)
+    end
+  end
+
+  defp watch_phones(_context) do
+    test = self()
+
+    Req.Test.stub(Apns, fn conn ->
+      %{"aps" => %{"alert" => alert}} = conn |> Req.Test.raw_body() |> Jason.decode!()
+      send(test, {:shown, alert["title"]})
+      Plug.Conn.send_resp(conn, 200, "")
+    end)
+
+    :ok
+  end
+
+  # The organizer has one of the two spots.
+  defp board_games(_context) do
+    organizer = generate(user())
+    group = generate(group(owner_id: organizer.id, is_public: true, actor: organizer))
+
+    huddl =
+      generate(
+        huddl(group_id: group.id, title: "Board Games", max_attendees: 2, actor: organizer)
+      )
+
+    {:ok, huddl: huddl, group: group, organizer: organizer}
+  end
+
+  defp promoted_from_waitlist(%{huddl: huddl, user: user}) do
+    first = generate(user())
+    Communities.rsvp_huddl!(huddl, actor: first)
+    Communities.join_waitlist_huddl!(huddl, actor: user)
+    Communities.cancel_rsvp_huddl!(huddl, actor: first)
+  end
+
+  defp news(%{huddl: huddl, group: group}) do
+    %{
+      "huddl_id" => huddl.id,
+      "huddl_title" => "Board Games",
+      "starts_at_iso" => DateTime.to_iso8601(huddl.starts_at),
+      "ends_at_iso" => DateTime.to_iso8601(huddl.ends_at),
+      "time_zone" => huddl.time_zone,
+      "group_name" => to_string(group.name),
+      "group_slug" => to_string(group.slug),
+      "changed_fields" => ["description"]
+    }
   end
 
   defp starting_in(huddl, minutes) do
@@ -254,7 +349,10 @@ defmodule Huddlz.Notifications.PushWorkerTest do
   end
 
   defp register(user, token),
-    do: Notifications.register_push_device!(%{platform: :ios, token: token}, actor: user)
+    do:
+      Notifications.register_push_device!(%{platform: :ios, token: token},
+        actor: with_session(user)
+      )
 
   defp unix_ms(datetime), do: DateTime.to_unix(datetime, :millisecond)
 

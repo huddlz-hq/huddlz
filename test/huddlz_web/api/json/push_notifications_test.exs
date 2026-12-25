@@ -1,6 +1,9 @@
 defmodule HuddlzWeb.Api.Json.PushNotificationsTest do
   use HuddlzWeb.ApiCase, async: true
 
+  import Huddlz.Test.Helpers.Authentication, only: [with_session: 1]
+  import Huddlz.Test.Meanwhile
+
   alias Huddlz.Accounts
   alias Huddlz.Notifications
   alias Huddlz.Notifications.PushDevice
@@ -162,21 +165,11 @@ defmodule HuddlzWeb.Api.Json.PushNotificationsTest do
     end
 
     test "a phone already registering when the session ends is turned away" do
-      changing = generate(user_with_password())
+      changing = with_session(generate(user_with_password()))
 
-      changing
-      |> Ash.Changeset.for_update(
-        :change_password,
-        %{
-          current_password: "Password123!",
-          password: "NewPassword456!",
-          password_confirmation: "NewPassword456!"
-        },
-        actor: changing
-      )
-      |> Ash.update!()
+      change_password(changing)
 
-      suspended = generate(user())
+      suspended = with_session(generate(user()))
       Accounts.suspend_user!(suspended, "Spam", actor: generate(user(role: :admin)))
 
       # Each is still the person the request was signed in as when it arrived.
@@ -187,6 +180,20 @@ defmodule HuddlzWeb.Api.Json.PushNotificationsTest do
                  )
       end
 
+      assert devices() == []
+    end
+
+    test "a session that ends once its request is let in cannot register a phone", %{conn: conn} do
+      user = generate(user_with_password())
+      conn = authenticated_conn(conn, user)
+
+      # The session is looked up twice, as revoked and as valid. The request then
+      # loads the account as the new password left it.
+      right_after_reading("tokens", 2, fn -> change_password(user) end)
+      refused = register(conn)
+
+      assert_received {:happened_after_reading, "tokens"}
+      assert json_response(refused, 400)
       assert devices() == []
     end
 
@@ -210,6 +217,20 @@ defmodule HuddlzWeb.Api.Json.PushNotificationsTest do
     request(conn, :post, "/push_devices", %{
       data: %{type: "push_device", attributes: attributes}
     })
+  end
+
+  defp change_password(user) do
+    user
+    |> Ash.Changeset.for_update(
+      :change_password,
+      %{
+        current_password: "Password123!",
+        password: "NewPassword456!",
+        password_confirmation: "NewPassword456!"
+      },
+      actor: user
+    )
+    |> Ash.update!()
   end
 
   defp patch_settings(conn, preferences),

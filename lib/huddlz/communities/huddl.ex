@@ -888,6 +888,20 @@ defmodule Huddlz.Communities.Huddl do
              )
     end
 
+    read :still_on do
+      description "Internal check at delivery: the huddl a queued notification is about, while it is neither cancelled nor over and, given an attendee, while they have a spot. A draft counts: people with a spot on one are told of changes to it."
+
+      get? true
+      argument :id, :uuid, allow_nil?: false
+      argument :attendee_id, :uuid
+
+      filter expr(
+               id == ^arg(:id) and not cancelled and ends_at > now() and
+                 (is_nil(^arg(:attendee_id)) or
+                    exists(attendees, user_id == ^arg(:attendee_id) and is_nil(waitlisted_at)))
+             )
+    end
+
     read :due_for_join_suggestions do
       description "Huddlz whose join suggestions are timely and have not been sent."
 
@@ -946,7 +960,8 @@ defmodule Huddlz.Communities.Huddl do
              :get_for_mutation,
              :get_for_lifecycle_transition,
              :timely_for_join_suggestion,
-             :still_worth_reminding
+             :still_worth_reminding,
+             :still_on
            ]) do
       forbid_if always()
     end

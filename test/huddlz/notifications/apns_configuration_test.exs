@@ -3,6 +3,8 @@ defmodule Huddlz.Notifications.ApnsConfigurationTest do
   use Huddlz.DataCase, async: false
   use Oban.Testing, repo: Huddlz.Repo
 
+  import Huddlz.Test.Helpers.Authentication, only: [with_session: 1]
+
   alias Huddlz.Notifications
   alias Huddlz.Notifications.Apns
   alias Huddlz.Notifications.Apns.ProviderToken
@@ -21,7 +23,7 @@ defmodule Huddlz.Notifications.ApnsConfigurationTest do
   end
 
   test "a server without an Apple key queues no pushes and still queues the email", context do
-    user = generate(user())
+    user = with_session(generate(user()))
 
     Notifications.register_push_device!(%{platform: :ios, token: "abc123"}, actor: user)
 

@@ -74,6 +74,8 @@ defmodule Huddlz.Communities do
         args: [:id, :user_id, :starts_at],
         not_found_error?: false
 
+      define :get_huddl_still_on, action: :still_on, args: [:id], not_found_error?: false
+
       define :get_huddl_timely_for_join_suggestion,
         action: :timely_for_join_suggestion,
         args: [:id],

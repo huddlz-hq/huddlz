@@ -311,15 +311,14 @@ defmodule Huddlz.Notifications do
   end
 
   @doc false
-  # Synchronous push to one phone. Only `Huddlz.Notifications.PushWorker`
-  # should call this, for the same reasons as `deliver_now/4`.
-  @spec push_now(User.t(), PushDevice.t(), atom(), map(), String.t() | nil) ::
-          Apns.result() | :skipped
-  def push_now(user, %PushDevice{} = device, trigger, payload, collapse_id) do
+  # What a queued push says by the time it is sent, if this person should still
+  # get it. For `Huddlz.Notifications.PushWorker`.
+  @spec push_message(User.t(), atom(), map()) :: {:ok, map()} | :skipped
+  def push_message(user, trigger, payload) do
     wanted? = &push_preference_for(user, &1)
 
     with {:ok, actual, payload} <- current_message(user, trigger, payload, wanted?) do
-      actual |> Push.Message.build(payload) |> Apns.push(device, collapse_id: collapse_id)
+      {:ok, Push.Message.build(actual, payload)}
     end
   end
 
@@ -363,7 +362,22 @@ defmodule Huddlz.Notifications do
     )
   end
 
+  # News of a huddl that is off or over is no use, and would come after the
+  # word that it was cancelled.
+  defp still_relevant?(_user, trigger, %{"huddl_id" => huddl_id})
+       when trigger in [:huddl_new, :huddl_updated],
+       do: still_on?(huddl_id)
+
+  # Nor is word of a spot the person has given up since.
+  defp still_relevant?(user, trigger, %{"huddl_id" => huddl_id})
+       when trigger in [:rsvp_confirmation, :waitlist_promoted],
+       do: still_on?(huddl_id, %{attendee_id: user.id})
+
   defp still_relevant?(_user, _trigger, _payload), do: true
+
+  defp still_on?(huddl_id, params \\ %{}) do
+    not is_nil(Huddlz.Communities.get_huddl_still_on!(huddl_id, params, authorize?: false))
+  end
 
   # Raises when the lookup itself fails, so the delivery is retried instead
   # of being counted as skipped: the person's one suggestion is already claimed.
