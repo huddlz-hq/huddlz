@@ -67,8 +67,71 @@ defmodule HuddlzWeb.AdminLive.Users do
     {:noreply, assign(socket, :review, nil)}
   end
 
-  def handle_event(event, params, socket),
-    do: {:noreply, account_event(event, params, socket, &reload/1)}
+  def handle_event("open_action", %{"id" => id, "action" => action}, socket) do
+    actor = socket.assigns.current_user
+
+    case Accounts.get_user(id, actor: actor) do
+      {:ok, user} -> {:noreply, assign(socket, :action, build_action(action, user, actor))}
+      _ -> {:noreply, put_flash(socket, :error, "User not found")}
+    end
+  end
+
+  def handle_event("cancel_action", _params, socket) do
+    {:noreply, assign(socket, :action, nil)}
+  end
+
+  def handle_event("validate_action", %{"form" => params}, socket) do
+    {:noreply, update(socket, :action, &validate_action(&1, params))}
+  end
+
+  def handle_event("confirm_action", _params, %{assigns: %{action: nil}} = socket),
+    do: {:noreply, socket}
+
+  def handle_event("confirm_action", params, socket),
+    do: {:noreply, confirm(socket.assigns.action, params["form"] || %{}, socket)}
+
+  # ── actions ─────────────────────────────────────────────────────────
+
+  defp build_action("suspend", user, actor), do: account_action(:suspend, user, actor)
+  defp build_action("restore", user, actor), do: account_action(:restore, user, actor)
+  defp build_action("make_admin", user, _actor), do: %{type: :make_admin, user: user, form: nil}
+
+  defp build_action("remove_admin", user, _actor),
+    do: %{type: :remove_admin, user: user, form: nil}
+
+  defp confirm(%{type: :make_admin, user: user}, _params, socket),
+    do: change_role(user, :admin, socket)
+
+  defp confirm(%{type: :remove_admin, user: user}, _params, socket),
+    do: change_role(user, :user, socket)
+
+  defp confirm(%{form: form} = action, params, socket) do
+    case AshPhoenix.Form.submit(form, params: params) do
+      {:ok, user} ->
+        socket
+        |> assign(action: nil, review: nil)
+        |> put_flash(:info, outcome(action.type, user))
+        |> load_people()
+
+      {:error, form} ->
+        assign(socket, :action, %{action | form: form})
+    end
+  end
+
+  defp change_role(user, role, socket) do
+    socket = assign(socket, :action, nil)
+
+    case Accounts.update_role(user, role, actor: socket.assigns.current_user) do
+      {:ok, _user} ->
+        socket |> put_flash(:info, "User role updated successfully") |> load_people()
+
+      {:error, _reason} ->
+        put_flash(socket, :error, "Failed to update user role")
+    end
+  end
+
+  defp outcome(:suspend, user), do: "#{user.display_name} is suspended"
+  defp outcome(:restore, user), do: "#{user.display_name} is restored"
 
   # ── data ────────────────────────────────────────────────────────────
 
@@ -90,12 +153,6 @@ defmodule HuddlzWeb.AdminLive.Users do
     |> assign(:others, others)
     |> assign(:active_count, Accounts.count_users_by_email!(query, false, actor: actor))
     |> assign(:suspended_count, Accounts.count_users_by_email!(query, true, actor: actor))
-  end
-
-  # Suspending or restoring settles an open review; a role change does not.
-  defp reload(%{assigns: %{action: %{type: type}, review: review}} = socket) do
-    review = if type in [:suspend, :restore], do: nil, else: review
-    socket |> assign(:review, review) |> load_people()
   end
 
   defp users_path(:suspended, ""), do: ~p"/admin/users?scope=suspended"

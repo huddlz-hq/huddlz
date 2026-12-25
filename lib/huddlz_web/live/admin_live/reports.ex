@@ -104,14 +104,41 @@ defmodule HuddlzWeb.AdminLive.Reports do
     end
   end
 
-  # From a report an account can only be suspended, whatever the event asks for.
-  def handle_event("open_action", params, socket),
-    do: {:noreply, dialog_event("open_action", Map.put(params, "action", "suspend"), socket)}
+  # A report only ever leads to a suspension, whatever the event asks for.
+  def handle_event("open_action", %{"id" => id}, socket) do
+    actor = socket.assigns.current_user
 
-  def handle_event(event, params, socket), do: {:noreply, dialog_event(event, params, socket)}
+    case Accounts.get_user(id, actor: actor) do
+      {:ok, user} -> {:noreply, assign(socket, :action, account_action(:suspend, user, actor))}
+      _ -> {:noreply, put_flash(socket, :error, "User not found")}
+    end
+  end
 
-  defp dialog_event(event, params, socket),
-    do: account_event(event, params, socket, &(&1 |> load_reports() |> refresh_review()))
+  def handle_event("cancel_action", _params, socket) do
+    {:noreply, assign(socket, :action, nil)}
+  end
+
+  def handle_event("validate_action", %{"form" => params}, socket) do
+    {:noreply, update(socket, :action, &validate_action(&1, params))}
+  end
+
+  def handle_event("confirm_action", _params, %{assigns: %{action: nil}} = socket),
+    do: {:noreply, socket}
+
+  def handle_event("confirm_action", params, %{assigns: %{action: action}} = socket) do
+    case AshPhoenix.Form.submit(action.form, params: params["form"] || %{}) do
+      {:ok, suspended} ->
+        {:noreply,
+         socket
+         |> assign(:action, nil)
+         |> put_flash(:info, "#{suspended.display_name} is suspended")
+         |> load_reports()
+         |> refresh_review()}
+
+      {:error, form} ->
+        {:noreply, assign(socket, :action, %{action | form: form})}
+    end
+  end
 
   # ── data ────────────────────────────────────────────────────────────
 
