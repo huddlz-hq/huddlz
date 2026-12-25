@@ -342,8 +342,11 @@ defmodule HuddlzWeb.HuddlLive do
 
   defp location_params(_filters), do: []
 
+  # Whatever a search still running in the background finds is out of date.
   defp perform_search(socket, page) do
-    assign(socket, search_results(search_input(socket.assigns), page))
+    socket
+    |> assign(results_loading?: false, search_ref: nil)
+    |> assign(search_results(search_input(socket.assigns), page))
   end
 
   defp search_results(assigns, page) do
