@@ -11,7 +11,6 @@ defmodule HuddlzWeb.GroupInvitationLive do
   alias HuddlzWeb.GroupRole
   alias HuddlzWeb.Layouts
 
-  on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
   on_mount {HuddlzWeb.LiveUserAuth, {:participation, ~w(accept decline)}}
 

@@ -22,7 +22,6 @@ defmodule HuddlzWeb.GroupLive.Show do
   alias HuddlzWeb.ReportAccount
   alias Plug.Conn.Query
 
-  on_mount {HuddlzWeb.LiveUserAuth, :live_user_optional}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
   on_mount HuddlzWeb.ReportAccount
   on_mount {HuddlzWeb.LiveUserAuth, {:participation, ~w(join_group leave_group)}}
