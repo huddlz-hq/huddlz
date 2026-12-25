@@ -81,6 +81,7 @@ defmodule Huddlz.Accounts.ProfilePicture do
     create :upload do
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       description "Upload a profile picture for the current actor from multipart bytes"
+      accept []
 
       argument :file, Ash.Type.File do
         allow_nil? false
@@ -117,6 +118,7 @@ defmodule Huddlz.Accounts.ProfilePicture do
 
     update :soft_delete do
       description "Soft-delete a profile picture and trigger cleanup job"
+      accept []
       change set_attribute(:deleted_at, &DateTime.utc_now/0)
       change run_oban_trigger(:cleanup_storage)
     end

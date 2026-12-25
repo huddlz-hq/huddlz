@@ -139,6 +139,7 @@ defmodule Huddlz.Communities.GroupImage do
       require_atomic? false
       change Huddlz.Communities.Changes.RequireActiveGroup
       description "Soft-delete a group image and trigger cleanup job"
+      accept []
       # A stale discard of a pending upload must not retire a cover that has since been saved.
       change filter(expr(is_nil(deleted_at)))
       change filter(expr(is_nil(group_id))), where: [attributes_absent(:group_id)]

@@ -115,6 +115,8 @@ defmodule Huddlz.Communities.DropInReminder do
       by policy; callers pass `authorize?: false`.
       """
 
+      accept []
+
       change set_attribute(:emailed_at, nil)
     end
 

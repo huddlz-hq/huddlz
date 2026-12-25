@@ -117,6 +117,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       change {LockAccounts, include_inviter?: true}
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
       description "Bind an email invitation to its recipient before they respond."
+      accept []
       require_atomic? false
       argument :token, :string, allow_nil?: false, sensitive?: true
       validate PendingAndCurrent
@@ -133,6 +134,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       cannot reach the actor is left as it is.
       """
 
+      accept []
       require_atomic? false
       change {LockAccounts, include_inviter?: true}
       change Huddlz.Communities.GroupInvitation.Changes.DeliverToAccount
@@ -200,6 +202,7 @@ defmodule Huddlz.Communities.GroupInvitation do
       change LockAccounts
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor, :invitee_id]}
       description "Accept a current pending invitation and grant membership once."
+      accept []
       require_atomic? false
 
       validate PendingAndCurrent
@@ -210,6 +213,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     update :decline do
       change LockAccounts
       description "Decline a current pending invitation."
+      accept []
       require_atomic? false
 
       validate PendingAndCurrent
@@ -221,6 +225,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     update :revoke do
       change LockAccounts
       description "Revoke a pending invitation before it is accepted."
+      accept []
       require_atomic? false
 
       validate attribute_equals(:status, :pending) do
@@ -235,6 +240,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     update :expire do
       change LockAccounts
       description "Record that a pending invitation has reached its expiration time."
+      accept []
       require_atomic? false
       change Huddlz.Audit.MarkAutomatic
 

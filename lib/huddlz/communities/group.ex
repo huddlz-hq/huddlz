@@ -185,6 +185,7 @@ defmodule Huddlz.Communities.Group do
 
     update :unarchive do
       require_atomic? false
+      accept []
       atomic_upgrade_with :read_with_archived
       change Huddlz.Communities.Group.Changes.LockLifecycle
       change set_attribute(:archived_at, nil)
@@ -380,6 +381,7 @@ defmodule Huddlz.Communities.Group do
 
       description "Transfer the group ownership to another user; demotes the previous owner to organizer."
 
+      accept []
       require_atomic? false
 
       argument :new_owner_id, :uuid do

@@ -65,6 +65,7 @@ defmodule Huddlz.Accounts.ApiKey do
 
     update :mark_used do
       description "Record that the key was just used, unless that was already noted in the last minute."
+      accept []
       require_atomic? false
 
       change Huddlz.Accounts.ApiKey.Changes.MarkUsed
