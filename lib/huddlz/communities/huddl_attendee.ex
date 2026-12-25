@@ -228,7 +228,9 @@ defmodule Huddlz.Communities.HuddlAttendee do
     # The waitlist is an operational view (managing capacity), so we restrict to
     # organizers rather than allowing fellow attendees as :by_huddl does.
     policy action(:waitlist_for_huddl) do
-      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :manager, via: :huddl_id}
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole,
+                    role: :organizer_even_if_archived, via: :huddl_id}
+
       forbid_if always()
     end
 
