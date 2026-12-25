@@ -21,7 +21,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
   """
   use Phoenix.Component
 
-  import HuddlzWeb.Components.Icon, only: [icon: 1]
+  import HuddlzWeb.Components.Icon, only: [icon: 1, stroke_icon: 1]
 
   import HuddlzWeb.Components.Input,
     only: [input: 1, select: 1, textarea: 1, field_errors: 1, toggle: 1]
@@ -87,20 +87,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
           desc="Single physical location."
         >
           <:icon>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z" /><circle
-                cx="12"
-                cy="10"
-                r="3"
-              />
-            </svg>
+            <.stroke_icon name="place" />
           </:icon>
         </.event_type_option>
         <.event_type_option
@@ -110,16 +97,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
           desc="Online only — no physical address."
         >
           <:icon>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" />
-            </svg>
+            <.stroke_icon name="video" />
           </:icon>
         </.event_type_option>
         <.event_type_option
@@ -129,20 +107,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
           desc="In-person plus an online stream."
         >
           <:icon>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z" /><circle
-                cx="12"
-                cy="10"
-                r="3"
-              /><path d="m22 22-2-2" />
-            </svg>
+            <.stroke_icon name="place-and-more" />
           </:icon>
         </.event_type_option>
       </div>
