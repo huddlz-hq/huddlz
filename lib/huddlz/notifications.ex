@@ -115,12 +115,7 @@ defmodule Huddlz.Notifications do
   defp queue_email(_user_id, _trigger, _payload, false), do: :ok
 
   defp queue_email(user_id, trigger, payload, true) do
-    %{user_id: user_id, trigger: Atom.to_string(trigger), payload: payload}
-    |> notification_queue().enqueue()
-    |> case do
-      {:ok, _job} -> :ok
-      {:error, reason} -> {:error, reason}
-    end
+    with {:ok, _job} <- queue(user_id, trigger, payload), do: :ok
   end
 
   @doc """
@@ -191,9 +186,7 @@ defmodule Huddlz.Notifications do
   end
 
   defp enqueue(user_id, trigger, payload) do
-    %{user_id: user_id, trigger: Atom.to_string(trigger), payload: payload}
-    |> notification_queue().enqueue()
-    |> case do
+    case queue(user_id, trigger, payload) do
       {:ok, %Oban.Job{conflict?: true} = job}
       when trigger in @deduplicated_in_app_triggers ->
         {:ok, job}
@@ -213,8 +206,12 @@ defmodule Huddlz.Notifications do
     end
   end
 
-  defp notification_queue do
-    Application.fetch_env!(:huddlz, :notification_queue)
+  defp queue(user_id, trigger, payload) do
+    Application.fetch_env!(:huddlz, :notification_queue).enqueue(%{
+      user_id: user_id,
+      trigger: Atom.to_string(trigger),
+      payload: payload
+    })
   end
 
   # In-app feed persistence runs alongside the email enqueue. A failure here
@@ -222,7 +219,7 @@ defmodule Huddlz.Notifications do
   defp persist_in_app_notification(user_id, trigger, payload) do
     case create_in_app_notification(user_id, trigger, payload) do
       {:ok, _notification} ->
-        broadcast_unread_count_changed(user_id)
+        unread_count_changed(user_id)
         :ok
 
       {:error, reason} ->
@@ -334,7 +331,7 @@ defmodule Huddlz.Notifications do
     )
     |> case do
       %Ash.BulkResult{status: :success} ->
-        broadcast_unread_count_changed(user.id)
+        unread_count_changed(user.id)
         :ok
 
       %Ash.BulkResult{errors: errors} ->
@@ -350,7 +347,7 @@ defmodule Huddlz.Notifications do
   def mark_read_and_notify(%Notification{} = notification, %User{} = user) do
     case mark_read(notification, actor: user) do
       {:ok, _updated} = result ->
-        broadcast_unread_count_changed(user.id)
+        unread_count_changed(user.id)
         result
 
       {:error, _reason} = error ->
@@ -382,9 +379,7 @@ defmodule Huddlz.Notifications do
   `deliver_in_transaction/4` once their transaction has committed.
   """
   @spec unread_count_changed(Ecto.UUID.t()) :: :ok | {:error, term()}
-  def unread_count_changed(user_id), do: broadcast_unread_count_changed(user_id)
-
-  defp broadcast_unread_count_changed(user_id) do
+  def unread_count_changed(user_id) do
     Phoenix.PubSub.broadcast(
       @pubsub,
       unread_count_topic(user_id),
