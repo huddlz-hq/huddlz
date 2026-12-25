@@ -114,27 +114,39 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
   defp apply_location_filter(query) do
     lat = Ash.Query.get_argument(query, :search_latitude)
     lng = Ash.Query.get_argument(query, :search_longitude)
-    distance_miles = Ash.Query.get_argument(query, :distance_miles)
 
-    if lat && lng do
-      distance_meters = distance_miles * @meters_per_mile
-
-      Ash.Query.filter(
-        query,
-        has_readable_group and
-          fragment(
-            "ST_DWithin(ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)",
-            longitude,
-            latitude,
-            ^lng,
-            ^lat,
-            ^distance_meters
-          )
-      )
+    if is_number(lat) and is_number(lng) do
+      query
+      |> Ash.Query.set_context(%{search_origin: {lat, lng}})
+      |> Ash.Query.filter(has_readable_group)
+      |> limit_distance(lat, lng, Ash.Query.get_argument(query, :distance_miles))
     else
       query
     end
   end
+
+  # Anyone can join a virtual huddl from where they are, so the distance limit
+  # only applies to huddlz with a place to travel to.
+  defp limit_distance(query, lat, lng, distance_miles) when is_integer(distance_miles) do
+    distance_meters = distance_miles * @meters_per_mile
+
+    Ash.Query.filter(
+      query,
+      event_type == :virtual or
+        fragment(
+          "ST_DWithin(ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?)",
+          longitude,
+          latitude,
+          ^lng,
+          ^lat,
+          ^distance_meters
+        )
+    )
+  end
+
+  # Without a distance there is no limit. An unusable one is still here as it
+  # was sent, and the query already carries its error.
+  defp limit_distance(query, _lat, _lng, _distance_miles), do: query
 
   defp apply_relationship_filter(query, %{actor: nil}) do
     # An anonymous actor cannot host or attend anything; force an empty result

@@ -11,12 +11,13 @@ defmodule DiscoverCombinedSteps do
   require Ash.Query
 
   step "I expand the discover distance to {int} miles", %{args: [distance]} = context do
-    context.session.view
-    |> form("#distance-filter-form", %{"distance_miles" => Integer.to_string(distance)})
-    |> render_change()
+    set_discover_distance(context, Integer.to_string(distance))
+  end
 
-    render_async(context.session.view)
-    context
+  step "I expand the discover distance as far as it goes", context do
+    slider = context.session.view |> element("#distance") |> render() |> LazyHTML.from_fragment()
+    [furthest] = LazyHTML.attribute(slider, "max")
+    set_discover_distance(context, furthest)
   end
 
   step "{string} has Austin as their home search location", %{args: [email]} = context do
@@ -116,6 +117,15 @@ defmodule DiscoverCombinedSteps do
       )
     )
 
+    context
+  end
+
+  defp set_discover_distance(context, distance) do
+    context.session.view
+    |> form("#distance-filter-form", %{"distance_miles" => distance})
+    |> render_change()
+
+    render_async(context.session.view)
     context
   end
 
