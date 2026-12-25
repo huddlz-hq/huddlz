@@ -993,6 +993,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
   const placeSigns = () => {
     const up =
       (mode === "idea" || mode === "plaza") && clusters[0] && time - clusters[0].born > 0.7
+    const lowest = ui.ask.getBoundingClientRect().top - 8
     const placed = []
     for (const c of clusters) {
       if (!c.sign) continue
@@ -1002,19 +1003,23 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
       const left = clamp(x - w / 2, 10, W - w - 10)
       const inBar = left > barGap.left && left + w < barGap.right
       let top = Math.max(inBar ? 14 : 78, y - h - 24)
-      for (const o of placed) {
-        const apart =
-          left >= o.left + o.w + 8 ||
-          left + w + 8 <= o.left ||
-          top >= o.top + o.h + 8 ||
-          top + h + 8 <= o.top
-        if (!apart) top = o.top - h - 34 > 74 ? o.top - h - 34 : o.top + o.h + 10
-      }
-      placed.push({left, top, w, h})
+      const apart = o =>
+        left >= o.left + o.w + 8 ||
+        left + w + 8 <= o.left ||
+        top >= o.top + o.h + 8 ||
+        top + h + 8 <= o.top
+      for (const o of placed)
+        if (!apart(o)) top = o.top - h - 34 > 74 ? o.top - h - 34 : o.top + o.h + 10
+      // A sign without room of its own stays down. One that has come down needs
+      // a little more to go up again, so it doesn't flicker as the camera sways.
+      const fits = top + h + (c.down ? 16 : 0) <= lowest && placed.every(apart)
+      c.down = !fits && !c.hover
+      if (!c.down) placed.push({left, top, w, h})
+      const shown = Boolean(up && !c.down)
       c.sign.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`
-      c.sign.style.visibility = up ? "visible" : "hidden"
-      c.sign.classList.toggle("is-up", Boolean(up))
-      if (!up || c.sign !== refocus) continue
+      c.sign.style.visibility = shown ? "visible" : "hidden"
+      c.sign.classList.toggle("is-up", shown)
+      if (!shown || c.sign !== refocus) continue
       refocus = null
       const {activeElement} = document
       const lost = activeElement === document.body || ui.card.contains(activeElement)
