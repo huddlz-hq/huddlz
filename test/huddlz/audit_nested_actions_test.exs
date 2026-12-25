@@ -229,6 +229,18 @@ defmodule Huddlz.AuditNestedActionsTest do
     refute row.automatic?
   end
 
+  test "removing a group's cover file is always the system's doing", ctx do
+    image =
+      Communities.create_group_image!(Map.put(image_attrs(), :group_id, ctx.group.id),
+        actor: ctx.owner
+      )
+
+    Ash.destroy!(image, Keyword.merge(ctx.opts, action: :hard_delete))
+    row = version(GroupImage.Version, image, :hard_delete)
+    assert_attribution(row, ctx)
+    assert row.automatic?
+  end
+
   test "audit metadata does not permit a regular member to remove another member", ctx do
     member = generate(user())
     requester = generate(user())

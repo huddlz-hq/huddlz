@@ -14,7 +14,12 @@ defmodule Huddlz.Communities.GroupImage do
     domain: Huddlz.Communities,
     authorizers: [Ash.Policy.Authorizer],
     data_layer: AshPostgres.DataLayer,
-    extensions: [AshPaperTrail.Resource, AshOban, AshJsonApi.Resource, AshGraphql.Resource]
+    extensions: [AshOban, AshJsonApi.Resource, AshGraphql.Resource],
+    fragments: [
+      Huddlz.Audit.Trail,
+      Huddlz.Storage.PictureRecord,
+      Huddlz.Communities.CoverImage
+    ]
 
   graphql do
     type :group_image
@@ -32,20 +37,6 @@ defmodule Huddlz.Communities.GroupImage do
 
       post :upload, route: "/upload"
     end
-  end
-
-  paper_trail do
-    change_tracking_mode :snapshot
-    store_action_name? true
-    reference_source? false
-    sensitive_attributes :ignore
-    ignore_attributes [:inserted_at, :updated_at, :filename, :storage_path, :thumbnail_path]
-    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
-    metadata :impersonation_id, :uuid
-    metadata :impersonator_id, :uuid
-    metadata :automatic?, :boolean
-    version_extensions authorizers: [Ash.Policy.Authorizer]
-    mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
   oban do
@@ -89,12 +80,6 @@ defmodule Huddlz.Communities.GroupImage do
 
   actions do
     defaults [:read]
-
-    destroy :destroy do
-      primary? true
-      require_atomic? false
-      change Huddlz.Communities.Changes.RequireActiveGroup
-    end
 
     create :create do
       change Huddlz.Communities.Changes.RequireActiveGroup
@@ -161,6 +146,13 @@ defmodule Huddlz.Communities.GroupImage do
       change run_oban_trigger(:cleanup_storage)
     end
 
+    destroy :hard_delete do
+      change Huddlz.Audit.MarkAutomatic
+      description "Hard-delete a group image and remove from storage"
+      require_atomic? false
+      change Huddlz.Storage.Changes.DeleteStoredFiles
+    end
+
     update :assign_to_group do
       require_atomic? false
       change Huddlz.Communities.Changes.RequireActiveGroup
@@ -186,100 +178,32 @@ defmodule Huddlz.Communities.GroupImage do
       filter expr(is_nil(group_id) and inserted_at < ago(24, :hour))
       pagination keyset?: true
     end
-
-    destroy :cleanup_orphaned do
-      change Huddlz.Audit.MarkAutomatic
-      description "Delete orphaned pending image and its storage files"
-      require_atomic? false
-
-      change fn changeset, _context ->
-        Ash.Changeset.before_action(changeset, fn changeset ->
-          record = changeset.data
-
-          # Delete original
-          case GroupImages.delete(record.storage_path) do
-            :ok -> :ok
-            {:error, reason} -> raise "Storage delete failed: #{inspect(reason)}"
-          end
-
-          # Delete thumbnail if exists
-          if record.thumbnail_path do
-            GroupImages.delete(record.thumbnail_path)
-          end
-
-          changeset
-        end)
-      end
-    end
-
-    destroy :hard_delete do
-      change Huddlz.Audit.MarkAutomatic
-      description "Hard-delete a group image and remove from storage"
-      require_atomic? false
-
-      change fn changeset, _context ->
-        Ash.Changeset.before_action(changeset, fn changeset ->
-          record = changeset.data
-
-          # Delete original
-          case GroupImages.delete(record.storage_path) do
-            :ok -> :ok
-            {:error, reason} -> raise "Storage delete failed: #{inspect(reason)}"
-          end
-
-          # Delete thumbnail (if exists) - ignore errors for orphaned thumbnails
-          if record.thumbnail_path do
-            GroupImages.delete(record.thumbnail_path)
-          end
-
-          changeset
-        end)
-      end
-    end
   end
 
   policies do
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
     # Group owners can upload images for their groups
     # Note: create needs custom check since relationship isn't loaded yet
     policy action(:create) do
       description "Only group owners can upload images for their groups"
-      authorize_if Huddlz.Communities.GroupImage.Checks.IsGroupOwner
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 
     policy action(:upload) do
       description "Only group owners can upload images for their groups"
-      authorize_if Huddlz.Communities.GroupImage.Checks.IsGroupOwner
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 
     policy action(:create_pending) do
       description "Signed-in users can prepare a new group cover or edit a group they own"
       forbid_unless actor_present()
       authorize_if expr(is_nil(^arg(:group_id)))
-      authorize_if Huddlz.Communities.GroupImage.Checks.IsGroupOwner
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 
     # Group owners can assign pending images to their groups
     policy action(:assign_to_group) do
       description "Only group owners can assign images to their groups"
-      authorize_if Huddlz.Communities.GroupImage.Checks.IsGroupOwner
-    end
-
-    # Cleanup runs without actor (Oban job)
-    policy action(:cleanup_orphaned) do
-      description "Orphan cleanup is called by background jobs"
-      authorize_if always()
-    end
-
-    # Read orphaned pending doesn't need authorization - used by Oban
-    policy action(:orphaned_pending) do
-      description "Read orphaned pending images for cleanup"
-      authorize_if always()
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole, role: :owner, via: :group_id}
     end
 
     # Assigned images follow their group's visibility; pending uploads have no group yet.
@@ -289,67 +213,21 @@ defmodule Huddlz.Communities.GroupImage do
       authorize_if relates_to_actor_via([:group, :members])
     end
 
-    # Group owners can destroy their group's images
-    policy action(:destroy) do
-      description "Only group owners can delete their group's images"
-      authorize_if relates_to_actor_via([:group, :owner])
-    end
-
     policy action(:soft_delete) do
       description "Uploaders can discard pending covers; authorized editors can remove saved covers"
       forbid_unless actor_present()
       authorize_if expr(is_nil(group_id) and uploaded_by_id == ^actor(:id))
       authorize_if relates_to_actor_via([:group, :owner])
     end
-
-    # Hard delete is only called by Oban workers (no actor)
-    policy action(:hard_delete) do
-      description "Hard delete is called by background jobs"
-      authorize_if always()
-    end
   end
 
   attributes do
-    uuid_primary_key :id
     attribute :pending_group_id, :uuid
-    attribute :uploaded_by_id, :uuid
-
-    attribute :filename, :string do
-      allow_nil? false
-      public? true
-      description "Original filename of the uploaded image"
-    end
-
-    attribute :content_type, :string do
-      allow_nil? false
-      public? true
-      description "MIME type of the image (e.g., image/jpeg, image/png)"
-    end
-
-    attribute :size_bytes, :integer do
-      allow_nil? false
-      public? true
-      description "File size in bytes"
-    end
-
-    attribute :storage_path, :string do
-      allow_nil? false
-      public? true
-      description "Path to the original file in the storage system (S3, local, etc.)"
-    end
 
     attribute :thumbnail_path, :string do
       allow_nil? true
       public? true
       description "Path to the resized thumbnail (1280x720) in storage"
-    end
-
-    create_timestamp :inserted_at
-
-    attribute :deleted_at, :utc_datetime_usec do
-      allow_nil? true
-      public? false
-      description "Timestamp when the image was soft-deleted"
     end
   end
 
@@ -361,9 +239,5 @@ defmodule Huddlz.Communities.GroupImage do
       allow_nil? true
       public? true
     end
-  end
-
-  identities do
-    identity :unique_storage_path, [:storage_path]
   end
 end

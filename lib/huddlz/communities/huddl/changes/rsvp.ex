@@ -46,7 +46,7 @@ defmodule Huddlz.Communities.Huddl.Changes.Rsvp do
       Ash.Changeset.add_error(cs, "This huddl is full")
     else
       create_rsvp!(cs, huddl.id, user_id)
-      # Load-bearing: NotifyRsvp{Received,Confirmation} skip when this flag is absent
+      # Load-bearing: NotifyOrganizers and NotifyRsvpConfirmation skip when this flag is absent
       # so duplicate RSVPs do not enqueue spurious emails.
       Ash.Changeset.put_context(cs, :rsvp_created, true)
     end

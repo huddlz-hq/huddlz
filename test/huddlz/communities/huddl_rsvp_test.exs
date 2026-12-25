@@ -651,6 +651,15 @@ defmodule Huddlz.Communities.HuddlRsvpTest do
       assert Enum.empty?(attendees)
     end
 
+    test "cancelling an RSVP leaves what the caller loaded alone", %{member: member, huddl: huddl} do
+      huddl = Ash.load!(huddl, [group: [:member_count]], actor: member)
+      Communities.rsvp_huddl!(huddl, actor: member)
+
+      cancelled = Communities.cancel_rsvp_huddl!(huddl, actor: member)
+
+      assert cancelled.group.member_count == huddl.group.member_count
+    end
+
     test "cancelling RSVP when not RSVPed returns unchanged", %{member: member, huddl: huddl} do
       # Try to cancel without having RSVPed
       huddl

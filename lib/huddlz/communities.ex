@@ -50,7 +50,6 @@ defmodule Huddlz.Communities do
 
       define :get_group_huddlz, action: :by_group, args: [:group_id]
       define :get_past_group_huddlz, action: :past_by_group, args: [:group_id]
-      define :list_upcoming_huddlz, action: :upcoming, get?: false
 
       define :huddlz_for_organizer,
         action: :huddlz_for_organizer,
@@ -124,8 +123,6 @@ defmodule Huddlz.Communities do
       define :assign_group_image_to_group, action: :assign_to_group, args: [:group_id]
       define :get_current_group_image, action: :get_current_for_group, args: [:group_id]
       define :list_group_images, action: :list_for_group, args: [:group_id]
-      define :get_orphaned_pending_images, action: :orphaned_pending
-      define :delete_group_image, action: :destroy
       define :soft_delete_group_image, action: :soft_delete
     end
 
@@ -136,8 +133,6 @@ defmodule Huddlz.Communities do
       define :get_huddl_cover_image_by_id, action: :read, get_by: [:id]
       define :get_current_huddl_cover_image, action: :get_current_for_huddl, args: [:huddl_id]
       define :list_huddl_cover_images, action: :list_for_huddl, args: [:huddl_id]
-      define :get_orphaned_pending_huddl_cover_images, action: :orphaned_pending
-      define :delete_huddl_cover_image, action: :destroy
       define :soft_delete_huddl_cover_image, action: :soft_delete
     end
 

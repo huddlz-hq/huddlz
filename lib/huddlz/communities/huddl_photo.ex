@@ -13,7 +13,7 @@ defmodule Huddlz.Communities.HuddlPhoto do
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Ash.Notifier.PubSub],
     data_layer: AshPostgres.DataLayer,
-    extensions: [AshPaperTrail.Resource]
+    fragments: [Huddlz.Audit.Trail, Huddlz.Storage.PictureRecord]
 
   postgres do
     table "huddl_photos"
@@ -28,20 +28,6 @@ defmodule Huddlz.Communities.HuddlPhoto do
       index [:thumbnail_path]
       index [:huddl_id, :inserted_at]
     end
-  end
-
-  paper_trail do
-    change_tracking_mode :snapshot
-    store_action_name? true
-    reference_source? false
-    sensitive_attributes :ignore
-    ignore_attributes [:inserted_at, :updated_at, :filename, :storage_path, :thumbnail_path]
-    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
-    metadata :impersonation_id, :uuid
-    metadata :impersonator_id, :uuid
-    metadata :automatic?, :boolean
-    version_extensions authorizers: [Ash.Policy.Authorizer]
-    mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
   actions do
@@ -129,39 +115,11 @@ defmodule Huddlz.Communities.HuddlPhoto do
   end
 
   attributes do
-    uuid_primary_key :id
-
-    attribute :filename, :string do
-      allow_nil? false
-      public? true
-      description "Original filename of the uploaded photo"
-    end
-
-    attribute :content_type, :string do
-      allow_nil? false
-      public? true
-      description "MIME type of the photo (e.g., image/jpeg, image/png)"
-    end
-
-    attribute :size_bytes, :integer do
-      allow_nil? false
-      public? true
-      description "File size in bytes"
-    end
-
-    attribute :storage_path, :string do
-      allow_nil? false
-      public? true
-      description "Path to the original file in the storage system (S3, local, etc.)"
-    end
-
     attribute :thumbnail_path, :string do
       allow_nil? true
       public? true
       description "Path to the resized grid thumbnail (256x256) in storage"
     end
-
-    create_timestamp :inserted_at
   end
 
   relationships do
@@ -177,10 +135,6 @@ defmodule Huddlz.Communities.HuddlPhoto do
       allow_nil? false
       public? true
     end
-  end
-
-  identities do
-    identity :unique_storage_path, [:storage_path]
   end
 
   # RequireActiveGroup has locked the same group row as roster changes. Check

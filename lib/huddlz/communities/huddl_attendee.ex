@@ -9,7 +9,8 @@ defmodule Huddlz.Communities.HuddlAttendee do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Huddlz.Communities.ActivityLog, Ash.Notifier.PubSub],
-    extensions: [AshPaperTrail.Resource, AshJsonApi.Resource, AshGraphql.Resource]
+    extensions: [AshJsonApi.Resource, AshGraphql.Resource],
+    fragments: [Huddlz.Audit.Trail]
 
   graphql do
     type :huddl_attendee
@@ -47,17 +48,7 @@ defmodule Huddlz.Communities.HuddlAttendee do
   end
 
   paper_trail do
-    change_tracking_mode :snapshot
-    store_action_name? true
-    reference_source? false
-    sensitive_attributes :ignore
     ignore_attributes [:inserted_at, :updated_at]
-    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
-    metadata :impersonation_id, :uuid
-    metadata :impersonator_id, :uuid
-    metadata :automatic?, :boolean
-    version_extensions authorizers: [Ash.Policy.Authorizer]
-    mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
   actions do
@@ -230,16 +221,16 @@ defmodule Huddlz.Communities.HuddlAttendee do
     # the public huddl it was made under, so the huddl must still be open to
     # its holder.
     policy action(:by_huddl) do
-      forbid_unless Huddlz.Communities.HuddlAttendee.Checks.OpenToActor
-      authorize_if Huddlz.Communities.HuddlAttendee.Checks.IsAttendee
-      forbid_if always()
+      authorize_if Huddlz.Communities.HuddlAttendee.Checks.HoldsOpenSpot
     end
 
     # Group owners and organizers can see the waitlist for huddlz they organize.
     # The waitlist is an operational view (managing capacity), so we restrict to
     # organizers rather than allowing fellow attendees as :by_huddl does.
     policy action(:waitlist_for_huddl) do
-      authorize_if Huddlz.Communities.HuddlAttendee.Checks.IsGroupOwnerOrOrganizer
+      authorize_if {Huddlz.Communities.Checks.HoldsGroupRole,
+                    role: :organizer_even_if_archived, via: :huddl_id}
+
       forbid_if always()
     end
 

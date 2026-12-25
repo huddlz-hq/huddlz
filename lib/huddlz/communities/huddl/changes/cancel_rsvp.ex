@@ -6,7 +6,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CancelRsvp do
 
   Sets `:rsvp_cancelled` context only when an active attendee row was
   destroyed (a real freed seat) so that downstream changes
-  (`PromoteFromWaitlist`, `NotifyRsvpCancelled`) can no-op for waitlist
+  (`PromoteFromWaitlist`, `NotifyOrganizers`) can no-op for waitlist
   withdrawals. Sets `:waitlist_left` when a waitlist row was destroyed
   so the LiveView flash message can distinguish the two cases.
 
@@ -50,7 +50,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CancelRsvp do
         |> Ash.Changeset.for_destroy(:cancel_rsvp, %{}, Huddlz.Audit.nested_opts(cs))
         |> Ash.destroy!(authorize?: false)
 
-        # Load-bearing: NotifyRsvpCancelled and PromoteFromWaitlist skip
+        # Load-bearing: NotifyOrganizers and PromoteFromWaitlist skip
         # when this flag is absent — pure waitlist withdrawals don't
         # free a seat or warrant an organizer email.
         Ash.Changeset.put_context(cs, :rsvp_cancelled, true)
