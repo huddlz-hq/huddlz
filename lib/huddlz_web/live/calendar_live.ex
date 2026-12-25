@@ -96,8 +96,9 @@ defmodule HuddlzWeb.CalendarLive do
     everything = merge_entries(own, group_extras)
     all = if scope == :groups, do: everything, else: own
     entries = Enum.filter(all, &(&1.calendar_date in grid))
+    entries_by_day = Enum.group_by(entries, & &1.calendar_date)
     {agenda_days, agenda_more} = agenda_window(all, today)
-    week_days = week_days(all, focus_week, today)
+    week_days = week_days(entries_by_day, focus_week, today)
     window = %{today: today, week: focus_week, month: focus_month}
 
     visible =
@@ -133,7 +134,7 @@ defmodule HuddlzWeb.CalendarLive do
      })
      |> assign(:grid, grid)
      |> assign(:entries, entries)
-     |> assign(:entries_by_day, Enum.group_by(entries, & &1.calendar_date))
+     |> assign(:entries_by_day, entries_by_day)
      |> assign(:first_run?, all == [])
      |> assign(:agenda_days, agenda_days)
      |> assign(:agenda_more, agenda_more)
@@ -993,12 +994,10 @@ defmodule HuddlzWeb.CalendarLive do
   # The seven days of the week starting on `week_start`, every one drawn.
   # An empty day that is not today is blank: a rail with nothing beside
   # it. The rail names the month only where it changes mid-week; the
-  # toolbar already names the week.
-  defp week_days(entries, week_start, today) do
-    grouped = Enum.group_by(entries, & &1.calendar_date)
-
+  # toolbar already names the week. The month's grid always holds the week.
+  defp week_days(entries_by_day, week_start, today) do
     for date <- Date.range(week_start, Date.add(week_start, 6)) do
-      entries = Map.get(grouped, date, [])
+      entries = Map.get(entries_by_day, date, [])
 
       agenda_day(date, entries, today,
         other_month?: date != week_start && date.day == 1,
