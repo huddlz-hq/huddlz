@@ -1,7 +1,7 @@
 defmodule HuddlzWeb.Components.ChartScale do
   @moduledoc "Round numbers for a chart's axis."
 
-  @doc "The smallest 1, 2, 5 or 10 times a power of ten that is at least `raw`."
+  @doc "The smallest 1, 2, 5 or 10 times a power of ten that is at least `raw`, and never under 1."
   def nice_step(raw) do
     magnitude = :math.pow(10, floor(:math.log10(max(raw, 1))))
 

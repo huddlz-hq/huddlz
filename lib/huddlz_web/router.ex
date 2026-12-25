@@ -177,7 +177,8 @@ defmodule HuddlzWeb.Router do
         {HuddlzWeb.LiveUserAuth, :browser_identity},
         {HuddlzWeb.LiveUserAuth, :load_user_details}
       ] do
-      # in each liveview, add one of the following at the top of the module:
+      # A page anyone may open needs nothing more. In the others, add one of
+      # the following at the top of the module:
       #
       # If an authenticated user must be present:
       # on_mount {HuddlzWeb.LiveUserAuth, :live_user_required}
