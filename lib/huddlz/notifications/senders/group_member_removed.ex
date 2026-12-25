@@ -1,6 +1,6 @@
 defmodule Huddlz.Notifications.Senders.GroupMemberRemoved do
   @moduledoc """
-  Sender for B4: the recipient was removed from a group. Transactional.
+  Sender for B3: the recipient was removed from a group. Transactional.
 
   Payload keys: `"group_name"`.
   """

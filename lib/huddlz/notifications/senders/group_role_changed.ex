@@ -1,6 +1,6 @@
 defmodule Huddlz.Notifications.Senders.GroupRoleChanged do
   @moduledoc """
-  Sender for B5: the recipient's role in a group changed.
+  Sender for B4: the recipient's role in a group changed.
 
   Activity category — preferences and the unsubscribe footer apply.
 
@@ -16,8 +16,8 @@ defmodule Huddlz.Notifications.Senders.GroupRoleChanged do
   @impl true
   def build(user, payload) do
     group = text(payload, "group_name", "the group")
-    previous = to_string(payload["previous_role"] || "member")
-    new_role = to_string(payload["new_role"] || "member")
+    previous = role(payload["previous_role"])
+    new_role = role(payload["new_role"])
 
     email(user, :group_role_changed, %{
       subject: "Your role in #{group} changed",
@@ -37,4 +37,9 @@ defmodule Huddlz.Notifications.Senders.GroupRoleChanged do
       action: {"Open the group", Urls.group_url(payload)}
     })
   end
+
+  defp role(role) when role not in [nil, "", :""] and (is_atom(role) or is_binary(role)),
+    do: to_string(role)
+
+  defp role(_), do: "member"
 end

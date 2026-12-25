@@ -30,7 +30,6 @@ defmodule Huddlz.Notifications.Senders.HuddlNew do
   def build(user, payload) do
     huddl = text(payload, "huddl_title", "a new huddl")
     group = text(payload, "group_name", "a group")
-    group = group
 
     email(user, :huddl_new, %{
       subject: "New huddl in #{group}: #{huddl}",

@@ -38,6 +38,7 @@ defmodule Huddlz.Communities.GroupMember.Changes.Notify do
 
   defp notify(trigger, cs, member) do
     with {:ok, group} <- Ash.get(Group, member.group_id, authorize?: false),
+         false <- trigger == :group_member_added and group.is_public,
          {:ok, user} <- Ash.get(User, member.user_id, authorize?: false),
          do: notify(trigger, cs, member, group, user)
   end
@@ -49,8 +50,6 @@ defmodule Huddlz.Communities.GroupMember.Changes.Notify do
     |> RecipientHelpers.group_organizer_user_ids(exclude: joiner.id)
     |> Notifications.deliver_many(:group_member_joined, Map.merge(Payload.group(group), details))
   end
-
-  defp notify(:group_member_added, _cs, _member, %{is_public: true}, _user), do: :ok
 
   defp notify(:group_member_added, _cs, _member, group, user),
     do: Notifications.deliver(user, :group_member_added, Payload.group(group))

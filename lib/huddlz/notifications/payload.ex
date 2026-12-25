@@ -21,6 +21,9 @@ defmodule Huddlz.Notifications.Payload do
       at when at in [:starts_at, :ends_at] ->
         {"#{at}_iso", huddl |> Map.fetch!(at) |> DateTime.to_iso8601()}
 
+      :event_type ->
+        {"event_type", to_string(huddl.event_type)}
+
       attribute ->
         {to_string(attribute), Map.fetch!(huddl, attribute)}
     end)
