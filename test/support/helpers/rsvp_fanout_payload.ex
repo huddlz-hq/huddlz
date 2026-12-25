@@ -2,8 +2,7 @@ defmodule Huddlz.Test.Helpers.RsvpFanoutPayload do
   @moduledoc """
   Shared payload builder for the RSVP fanout sender tests
   (`RsvpReceivedTest`, `RsvpCancelledTest`). Both senders consume the
-  same shape of payload built by `NotifyRsvpReceived` /
-  `NotifyRsvpCancelled`; centralizing the fixture here keeps the two
+  same shape of payload built by `NotifyOrganizers`; centralizing the fixture here keeps the two
   test files focused on the behavioral differences (subject string,
   fallback text).
   """

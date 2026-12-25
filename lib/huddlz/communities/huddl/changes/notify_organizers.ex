@@ -18,12 +18,11 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyOrganizers do
     Ash.Changeset.after_action(changeset, fn cs, huddl ->
       with true <- cs.context[opts[:when]] == true,
            %{id: _} = actor <- RecipientHelpers.actor(cs) do
-        huddl = Ash.load!(huddl, [:group], authorize?: false)
-        deliver(huddl, actor, opts[:trigger])
-        {:ok, huddl}
-      else
-        _ -> {:ok, huddl}
+        # Loaded for the notification only: the action returns the record as it was.
+        huddl |> Ash.load!([:group], authorize?: false) |> deliver(actor, opts[:trigger])
       end
+
+      {:ok, huddl}
     end)
   end
 

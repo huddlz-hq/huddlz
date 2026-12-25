@@ -1,7 +1,7 @@
 defmodule Huddlz.Communities.CoverImage do
   @moduledoc """
   What group and huddl covers share: who uploaded a pending cover, when a
-  saved one was retired, and the background jobs that remove both.
+  saved one was retired, and the actions that remove both with their files.
   """
   use Spark.Dsl.Fragment, of: Ash.Resource, authorizers: [Ash.Policy.Authorizer]
 
@@ -28,7 +28,6 @@ defmodule Huddlz.Communities.CoverImage do
       authorize_if Huddlz.Accounts.Checks.ConfirmedActor
     end
 
-    # Only Oban workers, which have no actor, run these.
     policy action([:cleanup_orphaned, :orphaned_pending, :hard_delete]) do
       description "Cleanup is called by background jobs"
       authorize_if always()

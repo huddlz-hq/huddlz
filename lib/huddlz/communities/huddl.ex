@@ -1399,7 +1399,8 @@ defmodule Huddlz.Communities.Huddl do
       description "Whether the actor may read the stored link, including organizer editing access"
 
       calculation expr(
-                    viewer_organizes_group or
+                    group.owner_id == ^actor(:id) or
+                      exists(group.group_members, user_id == ^actor(:id) and role == :organizer) or
                       (live and
                          exists(attendees, user_id == ^actor(:id) and is_nil(waitlisted_at)))
                   )

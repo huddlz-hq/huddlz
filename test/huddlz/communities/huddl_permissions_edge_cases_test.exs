@@ -317,7 +317,7 @@ defmodule Huddlz.Communities.HuddlPermissionsEdgeCasesTest do
 
       for {name, act} <- actions do
         for actor <- [nil, ctx.outsider, ctx.member] do
-          assert {name, {:error, %Ash.Error.Forbidden{}}} = {name, act.(actor)}
+          assert {^name, {:error, %Ash.Error.Forbidden{}}} = {name, act.(actor)}
         end
 
         for actor <- [owner, organizer] do
