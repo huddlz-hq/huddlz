@@ -14,7 +14,12 @@ defmodule Huddlz.Communities.HuddlCoverImage do
     domain: Huddlz.Communities,
     authorizers: [Ash.Policy.Authorizer],
     data_layer: AshPostgres.DataLayer,
-    extensions: [AshPaperTrail.Resource, AshOban, AshJsonApi.Resource, AshGraphql.Resource]
+    extensions: [AshOban, AshJsonApi.Resource, AshGraphql.Resource],
+    fragments: [
+      Huddlz.Audit.Trail,
+      Huddlz.Storage.PictureRecord,
+      Huddlz.Communities.CoverImage
+    ]
 
   # Public API and persisted job identities remain stable across the internal rename.
   graphql do
@@ -33,20 +38,6 @@ defmodule Huddlz.Communities.HuddlCoverImage do
 
       post :upload, route: "/upload"
     end
-  end
-
-  paper_trail do
-    change_tracking_mode :snapshot
-    store_action_name? true
-    reference_source? false
-    sensitive_attributes :ignore
-    ignore_attributes [:inserted_at, :updated_at, :filename, :storage_path, :thumbnail_path]
-    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
-    metadata :impersonation_id, :uuid
-    metadata :impersonator_id, :uuid
-    metadata :automatic?, :boolean
-    version_extensions authorizers: [Ash.Policy.Authorizer]
-    mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
   oban do
@@ -192,65 +183,9 @@ defmodule Huddlz.Communities.HuddlCoverImage do
       filter expr(is_nil(huddl_id) and inserted_at < ago(24, :hour))
       pagination keyset?: true
     end
-
-    destroy :cleanup_orphaned do
-      change Huddlz.Audit.MarkAutomatic
-      description "Delete orphaned pending image and its storage files"
-      require_atomic? false
-
-      change fn changeset, _context ->
-        Ash.Changeset.before_action(changeset, fn changeset ->
-          record = changeset.data
-
-          # Delete original
-          case HuddlCoverImages.delete(record.storage_path) do
-            :ok -> :ok
-            {:error, reason} -> raise "Storage delete failed: #{inspect(reason)}"
-          end
-
-          # Delete thumbnail if exists
-          if record.thumbnail_path do
-            HuddlCoverImages.delete(record.thumbnail_path)
-          end
-
-          changeset
-        end)
-      end
-    end
-
-    destroy :hard_delete do
-      change {Huddlz.Audit.MarkAutomatic, only_oban?: true}
-      description "Hard-delete a huddl image and remove from storage"
-      require_atomic? false
-
-      change fn changeset, _context ->
-        Ash.Changeset.before_action(changeset, fn changeset ->
-          record = changeset.data
-
-          # Delete original
-          case HuddlCoverImages.delete(record.storage_path) do
-            :ok -> :ok
-            {:error, reason} -> raise "Storage delete failed: #{inspect(reason)}"
-          end
-
-          # Delete thumbnail (if exists) - ignore errors for orphaned thumbnails
-          if record.thumbnail_path do
-            HuddlCoverImages.delete(record.thumbnail_path)
-          end
-
-          changeset
-        end)
-      end
-    end
   end
 
   policies do
-    # Background maintenance retains its existing policies. A signed-in
-    # actor must prove address ownership before mutating community data.
-    policy [action_type([:create, :update, :destroy]), actor_present()] do
-      authorize_if Huddlz.Accounts.Checks.ConfirmedActor
-    end
-
     # Group owners/organizers can upload images for huddlz in their groups
     policy action(:create) do
       description "Only group owners/organizers can upload images for huddlz"
@@ -274,18 +209,6 @@ defmodule Huddlz.Communities.HuddlCoverImage do
       authorize_if Huddlz.Communities.HuddlCoverImage.Checks.IsHuddlGroupOwnerOrOrganizer
     end
 
-    # Cleanup runs without actor (Oban job)
-    policy action(:cleanup_orphaned) do
-      description "Orphan cleanup is called by background jobs"
-      authorize_if always()
-    end
-
-    # Read orphaned pending doesn't need authorization - used by Oban
-    policy action(:orphaned_pending) do
-      description "Read orphaned pending images for cleanup"
-      authorize_if always()
-    end
-
     # Assigned images follow their group's visibility; pending uploads have no huddl yet.
     policy action_type(:read) do
       authorize_if expr(is_nil(huddl_id))
@@ -305,54 +228,13 @@ defmodule Huddlz.Communities.HuddlCoverImage do
       authorize_if expr(is_nil(huddl_id) and uploaded_by_id == ^actor(:id))
       authorize_if Huddlz.Communities.HuddlCoverImage.Checks.IsHuddlGroupOwnerOrOrganizer
     end
-
-    # Hard delete is only called by Oban workers (no actor)
-    policy action(:hard_delete) do
-      description "Hard delete is called by background jobs"
-      authorize_if always()
-    end
   end
 
   attributes do
-    uuid_primary_key :id
-    attribute :uploaded_by_id, :uuid
-
-    attribute :filename, :string do
-      allow_nil? false
-      public? true
-      description "Original filename of the uploaded image"
-    end
-
-    attribute :content_type, :string do
-      allow_nil? false
-      public? true
-      description "MIME type of the image (e.g., image/jpeg, image/png)"
-    end
-
-    attribute :size_bytes, :integer do
-      allow_nil? false
-      public? true
-      description "File size in bytes"
-    end
-
-    attribute :storage_path, :string do
-      allow_nil? false
-      public? true
-      description "Path to the original file in the storage system (S3, local, etc.)"
-    end
-
     attribute :thumbnail_path, :string do
       allow_nil? false
       public? true
       description "Path to the resized thumbnail (1280x720) in storage"
-    end
-
-    create_timestamp :inserted_at
-
-    attribute :deleted_at, :utc_datetime_usec do
-      allow_nil? true
-      public? false
-      description "Timestamp when the image was soft-deleted"
     end
   end
 
@@ -365,9 +247,5 @@ defmodule Huddlz.Communities.HuddlCoverImage do
       allow_nil? true
       public? true
     end
-  end
-
-  identities do
-    identity :unique_storage_path, [:storage_path]
   end
 end
