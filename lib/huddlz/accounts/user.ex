@@ -118,6 +118,7 @@ defmodule Huddlz.Accounts.User do
       enabled? true
       token_resource Huddlz.Accounts.Token
       signing_secret Huddlz.Secrets
+      token_lifetime {Application.compile_env!(:huddlz, :sign_in_days), :days}
       store_all_tokens? true
       require_token_presence_for_authentication? true
     end
@@ -505,6 +506,31 @@ defmodule Huddlz.Accounts.User do
                )
              end,
              only_when_valid?: true
+    end
+
+    update :update_push_preferences do
+      description "Merge a partial map of trigger overrides onto the user's push_preferences."
+      accept []
+      require_atomic? false
+
+      argument :preferences, :map, allow_nil?: false
+
+      validate Huddlz.Accounts.User.Validations.PushPreferences
+
+      # The app saves each switch as it is flipped, so two can arrive at once.
+      # Merge onto the locked row and neither is lost.
+      change get_and_lock(:for_update)
+
+      change before_action(fn changeset, _context ->
+               Ash.Changeset.force_change_attribute(
+                 changeset,
+                 :push_preferences,
+                 Map.merge(
+                   changeset.data.push_preferences,
+                   Ash.Changeset.get_argument(changeset, :preferences)
+                 )
+               )
+             end)
     end
 
     update :change_email do
@@ -990,10 +1016,19 @@ defmodule Huddlz.Accounts.User do
       authorize_if expr(id == ^actor(:id))
     end
 
+    policy action(:update_push_preferences) do
+      description "Users can update their own push preferences"
+      authorize_if expr(id == ^actor(:id))
+    end
+
     policy action(:update_theme_preference) do
       description "Users can update their own appearance preference"
       authorize_if expr(id == ^actor(:id))
     end
+  end
+
+  changes do
+    change Huddlz.Accounts.User.Changes.ForgetPushDevices, on: [:update]
   end
 
   validations do
@@ -1115,6 +1150,12 @@ defmodule Huddlz.Accounts.User do
       allow_nil? false
       default %{}
       public? true
+    end
+
+    attribute :push_preferences, :map do
+      description "Per-trigger push opt-in/out, on every phone. Missing keys fall back to the trigger's default."
+      allow_nil? false
+      default %{}
     end
 
     attribute :legal_terms_accepted_at, :utc_datetime_usec do

@@ -2,7 +2,8 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
   use HuddlzWeb.ConnCase, async: false
   @moduletag :impersonation_controller
 
-  import Phoenix.LiveViewTest, only: [live: 1, live: 2, live_redirect: 2, has_element?: 3]
+  import Phoenix.LiveViewTest,
+    only: [assert_redirect: 3, live: 1, live: 2, live_redirect: 2, has_element?: 3]
 
   alias AshAuthentication.TokenResource.Actions, as: Tokens
   alias Huddlz.Accounts.Token
@@ -105,6 +106,20 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
       assert :ok = Tokens.revoke(Token, get_session(ctx.conn, :impersonator_token))
       assert {:error, {:redirect, %{to: path}}} = live(page)
       assert path =~ "/sign-in"
+      assert Ash.get!(Impersonation, ctx.id, actor: ctx.admin).ended_at
+    end
+
+    test "a page left open ends with the viewing's day", ctx do
+      almost_a_day_ago = DateTime.utc_now() |> DateTime.add(-1, :day) |> DateTime.add(3, :second)
+
+      Impersonation
+      |> Ash.get!(ctx.id, actor: ctx.admin)
+      |> Ash.Seed.update!(%{started_at: almost_a_day_ago})
+
+      {:ok, view, _html} = ctx.conn |> recycle() |> live(~p"/profile")
+
+      assert_redirect(view, ~p"/agenda", 10_000)
+      assert redirected_to(ctx.conn |> recycle() |> get(~p"/agenda")) =~ "/sign-in"
       assert Ash.get!(Impersonation, ctx.id, actor: ctx.admin).ended_at
     end
 

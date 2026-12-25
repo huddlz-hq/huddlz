@@ -71,6 +71,7 @@ defmodule HuddlzWeb.Router do
     plug :accepts, ["json"]
     plug :forget_session_user
     plug :load_from_bearer
+    plug :name_session
     plug :set_actor, :user
     plug HuddlzWeb.ApiAuth, resource: Huddlz.Accounts.User, required?: false
     plug HuddlzWeb.RejectSuspended, :api
@@ -363,6 +364,13 @@ defmodule HuddlzWeb.Router do
   # names. `load_from_bearer` keeps a person an earlier plug assigned when the
   # request has no bearer, so a browser sign-in must not reach these pipelines.
   defp forget_session_user(conn, _opts), do: Plug.Conn.assign(conn, :current_user, nil)
+
+  # The person carries the session they came in on, for an action that has to
+  # know whether it has ended since.
+  defp name_session(%{assigns: %{current_user_token_record: %{jti: jti}}} = conn, _opts),
+    do: update_in(conn.assigns.current_user, &Ash.Resource.put_metadata(&1, :session_id, jti))
+
+  defp name_session(conn, _opts), do: conn
 
   defp put_mcp_cache_control(conn, _opts),
     do: Plug.Conn.put_resp_header(conn, "cache-control", "no-store")
