@@ -487,10 +487,12 @@ defmodule HuddlzWeb.AdminLive.Reports do
 
   attr :through, :string, default: nil, doc: "words before the source, ending in a space"
 
+  defp source_label(%{source: nil} = assigns),
+    do: ~H"<span>from {closed_door(@type)}</span>"
+
   defp source_label(assigns) do
     ~H"""
-    <span :if={is_nil(@source)}>from {closed_door(@type)}</span>
-    <span :if={@source}>from {@through}<.link navigate={source_path(@source)}>{@source.name}</.link></span>
+    <span>from {@through}<.link navigate={source_path(@source)}>{@source.name}</.link></span>
     """
   end
 
