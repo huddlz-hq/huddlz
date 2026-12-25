@@ -1495,10 +1495,7 @@ defmodule HuddlzWeb.OrganizeLive do
   attr :form, Phoenix.HTML.Form, required: true
 
   defp member_action_dialog(assigns) do
-    assigns =
-      assigns
-      |> assign(:ownership_confirmation, assigns.form[:confirmation].value || "")
-      |> assign(:copy, member_action_copy(assigns.action, assigns.group))
+    assigns = assign(assigns, :ownership_confirmation, assigns.form[:confirmation].value || "")
 
     ~H"""
     <.modal
@@ -1508,10 +1505,10 @@ defmodule HuddlzWeb.OrganizeLive do
     >
       <div class="pr-8">
         <h2 id="member-action-dialog-title" class="text-xl font-bold text-base-content">
-          {@copy.title}
+          {member_action_copy(@action, @group).title}
         </h2>
         <p class="mt-3 text-sm leading-6 text-base-content/70">
-          {@copy.description}
+          {member_action_copy(@action, @group).description}
         </p>
       </div>
 

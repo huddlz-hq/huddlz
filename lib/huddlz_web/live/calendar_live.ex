@@ -580,11 +580,6 @@ defmodule HuddlzWeb.CalendarLive do
   attr :open_day, :any, required: true
 
   defp month_grid(assigns) do
-    assigns =
-      assigns
-      |> assign(:weeks, Enum.chunk_every(assigns.grid, 7))
-      |> assign(:entries_by_day, Enum.group_by(assigns.entries, & &1.calendar_date))
-
     ~H"""
     <div>
       <div class="cal-calendar-panel">
@@ -594,13 +589,13 @@ defmodule HuddlzWeb.CalendarLive do
           </caption>
           <thead>
             <tr>
-              <th :for={day <- hd(@weeks)} scope="col" class="cal-day-name">
+              <th :for={day <- Enum.take(@grid, 7)} scope="col" class="cal-day-name">
                 <abbr title={Calendar.strftime(day, "%A")}>{Calendar.strftime(day, "%a")}</abbr>
               </th>
             </tr>
           </thead>
           <tbody>
-            <tr :for={week <- @weeks}>
+            <tr :for={week <- Enum.chunk_every(@grid, 7)}>
               <td
                 :for={day <- week}
                 class={cell_class(day, @focus_month, @open_day)}
@@ -633,7 +628,7 @@ defmodule HuddlzWeb.CalendarLive do
                     </span>
                   </div>
                   <.calendar_entry
-                    :for={entry <- Map.get(@entries_by_day, day, [])}
+                    :for={entry <- Enum.filter(@entries, &(&1.calendar_date == day))}
                     id={"calendar-entry-#{entry.huddl.id}"}
                     huddl={entry.huddl}
                     class={pill_class_for(entry, day, @focus_month, @today)}
