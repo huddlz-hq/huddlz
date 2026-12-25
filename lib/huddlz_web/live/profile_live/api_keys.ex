@@ -54,10 +54,6 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
     {:noreply, socket |> assign(:mode, :create) |> assign_form(@default_expiry)}
   end
 
-  def handle_event("cancel", _params, socket) do
-    {:noreply, socket |> assign(:mode, :list) |> load_keys()}
-  end
-
   def handle_event("validate", %{"api_key" => params}, %{assigns: %{mode: :create}} = socket) do
     {expiry, params} = pop_expiry(params)
     form = AshPhoenix.Form.validate(socket.assigns.form, params)
@@ -87,7 +83,7 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
 
   # The list leaves the page while a key is being created, so its stream is
   # filled again on the way back.
-  def handle_event("done", _params, socket) do
+  def handle_event(event, _params, socket) when event in ["cancel", "done"] do
     {:noreply, socket |> assign(:mode, :list) |> load_keys()}
   end
 
@@ -429,15 +425,12 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
 
     cond do
       seconds < 60 -> "just now"
-      seconds < 3_600 -> plural(div(seconds, 60), "minute") <> " ago"
-      seconds < 86_400 -> plural(div(seconds, 3_600), "hour") <> " ago"
-      seconds < 30 * 86_400 -> plural(div(seconds, 86_400), "day") <> " ago"
+      seconds < 3_600 -> ngettext("1 minute ago", "%{count} minutes ago", div(seconds, 60))
+      seconds < 86_400 -> ngettext("1 hour ago", "%{count} hours ago", div(seconds, 3_600))
+      seconds < 30 * 86_400 -> ngettext("1 day ago", "%{count} days ago", div(seconds, 86_400))
       true -> "on #{format_date(at)}"
     end
   end
-
-  defp plural(1, unit), do: "1 #{unit}"
-  defp plural(n, unit), do: "#{n} #{unit}s"
 
   defp format_date(%DateTime{} = at), do: Calendar.strftime(at, "%-d %b %Y")
 end
