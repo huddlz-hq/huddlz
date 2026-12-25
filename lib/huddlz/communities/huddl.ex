@@ -873,6 +873,21 @@ defmodule Huddlz.Communities.Huddl do
              )
     end
 
+    read :still_worth_reminding do
+      description "Internal check at delivery: the huddl a queued reminder is about, while it is still ahead at the time the reminder gives and the person is still signed up."
+
+      get? true
+      argument :id, :uuid, allow_nil?: false
+      argument :user_id, :uuid, allow_nil?: false
+      argument :starts_at, :utc_datetime_usec, allow_nil?: false
+
+      filter expr(
+               id == ^arg(:id) and published and not cancelled and
+                 starts_at == ^arg(:starts_at) and starts_at > now() and
+                 exists(attendees, user_id == ^arg(:user_id))
+             )
+    end
+
     read :due_for_join_suggestions do
       description "Huddlz whose join suggestions are timely and have not been sent."
 
@@ -930,7 +945,8 @@ defmodule Huddlz.Communities.Huddl do
              :get_for_recurrence,
              :get_for_mutation,
              :get_for_lifecycle_transition,
-             :timely_for_join_suggestion
+             :timely_for_join_suggestion,
+             :still_worth_reminding
            ]) do
       forbid_if always()
     end

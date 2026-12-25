@@ -5,7 +5,7 @@ defmodule Huddlz.Notifications do
   Public entry point for raising a notification. `deliver/3` persists an
   in-app `Notification` row (synchronous), enqueues an Oban job that
   resolves the user's email preferences and dispatches to the right sender,
-  and enqueues one for each phone they have notifications on for.
+  and enqueues another that finds the phones they have notifications on for.
 
       Huddlz.Notifications.deliver(user, :password_changed, %{...})
       #=> {:ok, %Oban.Job{}}
@@ -57,7 +57,7 @@ defmodule Huddlz.Notifications do
   alias Huddlz.Notifications.Notification
   alias Huddlz.Notifications.Push
   alias Huddlz.Notifications.PushDevice
-  alias Huddlz.Notifications.PushWorker
+  alias Huddlz.Notifications.PushFanOutWorker
   alias Huddlz.Notifications.SeriesReference
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
@@ -135,7 +135,7 @@ defmodule Huddlz.Notifications do
     %{user_id: user_id, trigger: Atom.to_string(trigger), payload: payload}
     |> notification_queue().enqueue()
     |> case do
-      {:ok, _job} -> PushWorker.enqueue([{user_id, payload}], trigger)
+      {:ok, _job} -> PushFanOutWorker.enqueue([{user_id, payload}], trigger)
       {:error, reason} -> {:error, reason}
     end
   end
@@ -244,7 +244,7 @@ defmodule Huddlz.Notifications do
   # A push is a courtesy on top of the inbox and the email, so failing to queue
   # one is logged and nothing else waits on it.
   defp queue_pushes(deliveries, trigger) do
-    with {:error, reason} <- PushWorker.enqueue(deliveries, trigger) do
+    with {:error, reason} <- PushFanOutWorker.enqueue(deliveries, trigger) do
       Logger.warning("Failed to enqueue #{inspect(trigger)} pushes: #{inspect(reason)}")
     end
 
@@ -349,6 +349,20 @@ defmodule Huddlz.Notifications do
   end
 
   defp still_relevant?(_user, :group_join_suggestion, _payload), do: false
+
+  # A retry can come after the huddl was called off or moved, which raises a
+  # notification of its own, or after the person gave up their spot.
+  defp still_relevant?(user, trigger, %{"huddl_id" => huddl_id, "starts_at_iso" => iso})
+       when trigger in [:huddl_reminder_24h, :huddl_reminder_1h] do
+    {:ok, starts_at, _offset} = DateTime.from_iso8601(iso)
+
+    not is_nil(
+      Huddlz.Communities.get_huddl_still_worth_reminding!(huddl_id, user.id, starts_at,
+        authorize?: false
+      )
+    )
+  end
+
   defp still_relevant?(_user, _trigger, _payload), do: true
 
   # Raises when the lookup itself fails, so the delivery is retried instead

@@ -258,7 +258,7 @@ defmodule PushNotificationsSteps do
 
   defp drain do
     Oban.drain_queue(queue: :notifications)
-    Oban.drain_queue(queue: :push)
+    Oban.drain_queue(queue: :push, with_recursion: true)
   end
 
   defp received_pushes do

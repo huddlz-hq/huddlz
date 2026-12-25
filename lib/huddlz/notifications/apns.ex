@@ -22,6 +22,7 @@ defmodule Huddlz.Notifications.Apns do
           :sent
           | {:gone, DateTime.t() | nil}
           | {:refused, term()}
+          | {:busy, term()}
           | {:error, term()}
 
   @doc "Whether this server has the Apple key it needs to send anything."
@@ -43,7 +44,9 @@ defmodule Huddlz.Notifications.Apns do
     * `{:gone, since}` — the app is no longer on that phone, as of `since`
       when Apple says
     * `{:refused, reason}` — sending the same thing again would not help
-    * `{:error, reason}` — it may work later
+    * `{:busy, reason}` — Apple cannot take it now, and wants to be left alone
+      for a while before the next try
+    * `{:error, reason}` — it may work if tried again
 
   `:collapse_id` names the notification: a repeat of one the phone already
   shows replaces it instead of appearing twice.
@@ -104,10 +107,11 @@ defmodule Huddlz.Notifications.Apns do
   defp verdict(410, _reason, details), do: {:gone, gone_since(details["timestamp"])}
   defp verdict(400, "BadDeviceToken", _details), do: {:gone, nil}
 
-  # A 403 means Apple does not accept this server's key. That is ours to fix,
-  # and the notification can still go out once it is.
-  defp verdict(status, reason, _details) when status in [403, 429] or status >= 500,
-    do: {:error, reason}
+  # `interpret/2` dropped the old signature, so the next try makes a new one.
+  defp verdict(403, "ExpiredProviderToken" = reason, _details), do: {:error, reason}
+
+  defp verdict(status, reason, _details) when status == 429 or status >= 500,
+    do: {:busy, reason}
 
   defp verdict(_status, reason, _details), do: {:refused, reason}
 

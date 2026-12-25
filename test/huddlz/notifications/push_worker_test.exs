@@ -5,6 +5,8 @@ defmodule Huddlz.Notifications.PushWorkerTest do
   import ExUnit.CaptureLog
 
   alias Huddlz.Accounts
+  alias Huddlz.Communities
+  alias Huddlz.Communities.Huddl
   alias Huddlz.Notifications
   alias Huddlz.Notifications.Apns
   alias Huddlz.Notifications.PushDevice
@@ -19,12 +21,14 @@ defmodule Huddlz.Notifications.PushWorkerTest do
     test "each phone gets its own job", %{user: user} do
       register(user, "bbbb")
       Notifications.deliver(user, :group_role_changed, %{"group_name" => "Players"})
+      find_phones()
 
       assert [_, _] = all_enqueued(worker: PushWorker, queue: :push)
     end
 
     test "people without a phone cost no job" do
       Notifications.deliver(generate(user()), :group_role_changed, %{})
+      find_phones()
       refute_enqueued(worker: PushWorker)
     end
 
@@ -33,7 +37,7 @@ defmodule Huddlz.Notifications.PushWorkerTest do
       Notifications.deliver(user, :email_changed, %{})
 
       assert [_, _] = all_enqueued(queue: :notifications)
-      refute_enqueued(worker: PushWorker)
+      refute_enqueued(queue: :push)
     end
 
     test "a notification to many people reaches each one's phone", %{user: user} do
@@ -45,6 +49,8 @@ defmodule Huddlz.Notifications.PushWorkerTest do
         Notifications.deliver_many([user.id, other.id, phoneless.id], :group_archived, %{
           "group_name" => "Players"
         })
+
+      find_phones()
 
       assert [worker: PushWorker]
              |> all_enqueued()
@@ -59,12 +65,13 @@ defmodule Huddlz.Notifications.PushWorkerTest do
           Notifications.deliver_in_transaction(user, :group_role_changed, %{}, email?: false)
       end)
 
-      refute_enqueued(worker: PushWorker)
+      refute_enqueued(queue: :push)
 
       Huddlz.Repo.transaction(fn ->
         :ok = Notifications.deliver_in_transaction(user, :group_role_changed, %{})
       end)
 
+      find_phones()
       assert [_] = all_enqueued(worker: PushWorker)
     end
   end
@@ -80,6 +87,7 @@ defmodule Huddlz.Notifications.PushWorkerTest do
         "group_name" => "Players"
       })
 
+      find_phones()
       assert %{success: 1} = Oban.drain_queue(queue: :push)
       assert_received :asked_apple
     end
@@ -87,6 +95,7 @@ defmodule Huddlz.Notifications.PushWorkerTest do
     test "the choice is read when the push goes out, not when it was queued", %{user: user} do
       answer(200)
       Notifications.deliver(user, :group_member_joined, %{"group_name" => "Players"})
+      find_phones()
       Accounts.update_push_preferences!(user, %{"group_member_joined" => false}, actor: user)
 
       assert %{success: 1} = Oban.drain_queue(queue: :push)
@@ -98,6 +107,7 @@ defmodule Huddlz.Notifications.PushWorkerTest do
     } do
       answer(200)
       Notifications.deliver(user, :group_role_changed, %{})
+      find_phones()
       register(generate(user()), "aaaa")
 
       assert %{cancelled: 1} = Oban.drain_queue(queue: :push)
@@ -107,6 +117,7 @@ defmodule Huddlz.Notifications.PushWorkerTest do
     test "a phone Apple says is gone is forgotten", %{user: user, phone: phone} do
       answer(410, %{reason: "Unregistered", timestamp: unix_ms(DateTime.utc_now())})
       Notifications.deliver(user, :group_role_changed, %{})
+      find_phones()
 
       assert %{cancelled: 1} = Oban.drain_queue(queue: :push)
       assert {:error, _} = Ash.get(PushDevice, phone.id, authorize?: false)
@@ -116,23 +127,130 @@ defmodule Huddlz.Notifications.PushWorkerTest do
       before = DateTime.add(phone.registered_at, -1, :hour)
       answer(410, %{reason: "Unregistered", timestamp: unix_ms(before)})
       Notifications.deliver(user, :group_role_changed, %{})
+      find_phones()
 
       assert %{cancelled: 1} = Oban.drain_queue(queue: :push)
       assert Ash.get!(PushDevice, phone.id, authorize?: false)
     end
 
-    test "trouble at Apple is retried, and a refusal is not", %{user: user} do
+    test "trouble at Apple is retried when Apple asks for it, and a broken connection soon", %{
+      user: user
+    } do
       answer(503, %{reason: "ServiceUnavailable"})
       Notifications.deliver(user, :group_role_changed, %{"n" => 1})
+      find_phones()
       assert %{failure: 1} = Oban.drain_queue(queue: :push)
+      assert retry_in_minutes(1) >= 14
 
-      answer(400, %{reason: "BadTopic"})
+      Req.Test.stub(Apns, &Req.Test.transport_error(&1, :closed))
       Notifications.deliver(user, :group_role_changed, %{"n" => 2})
+      find_phones()
+      assert %{failure: 1} = Oban.drain_queue(queue: :push)
+      assert retry_in_minutes(2) < 1
+    end
+
+    test "a refusal is not retried", %{user: user} do
+      answer(400, %{reason: "BadTopic"})
+      Notifications.deliver(user, :group_role_changed, %{})
+      find_phones()
 
       log = capture_log(fn -> assert %{cancelled: 1} = Oban.drain_queue(queue: :push) end)
       assert log =~ "BadTopic"
       refute log =~ "aaaa"
     end
+  end
+
+  describe "a reminder held up on its way" do
+    setup %{user: user} do
+      test = self()
+
+      Req.Test.stub(Apns, fn conn ->
+        %{"aps" => %{"alert" => alert}} = conn |> Req.Test.raw_body() |> Jason.decode!()
+        send(test, {:shown, alert["title"]})
+        Plug.Conn.send_resp(conn, 200, "")
+      end)
+
+      organizer = generate(user())
+      group = generate(group(owner_id: organizer.id, is_public: true, actor: organizer))
+      huddl = generate(huddl(group_id: group.id, title: "Board Games", actor: organizer))
+      huddl = Communities.rsvp_huddl!(huddl, actor: user)
+
+      huddl = starting_in(huddl, 30)
+      Huddlz.ObanTriggers.run!(Huddl, :send_1h_reminder)
+
+      {:ok, huddl: huddl, organizer: organizer}
+    end
+
+    test "still goes out when nothing has changed", %{user: user} do
+      assert shown() == ["Starting soon: Board Games"]
+      assert "Starting soon: Board Games" in emailed(user)
+    end
+
+    test "is dropped when the huddl is called off", %{user: user} = context do
+      Communities.cancel_huddl!(context.huddl, nil, actor: context.organizer)
+
+      assert shown() == ["Cancelled: Board Games"]
+      refute "Starting soon: Board Games" in emailed(user)
+    end
+
+    test "is dropped when the huddl moves", %{huddl: huddl, user: user} do
+      starting_in(huddl, 7 * 24 * 60)
+
+      assert shown() == []
+      refute "Starting soon: Board Games" in emailed(user)
+    end
+
+    test "is dropped once the huddl has started", %{huddl: huddl, user: user} do
+      starting_in(huddl, -1)
+
+      assert shown() == []
+      refute "Starting soon: Board Games" in emailed(user)
+    end
+
+    test "is dropped when the person is no longer going", %{huddl: huddl, user: user} do
+      Communities.cancel_rsvp_huddl!(huddl, actor: user)
+
+      assert shown() == []
+      refute "Starting soon: Board Games" in emailed(user)
+    end
+  end
+
+  defp starting_in(huddl, minutes) do
+    starts_at = DateTime.add(DateTime.utc_now(), minutes, :minute)
+
+    Huddl
+    |> Ash.get!(huddl.id, authorize?: false)
+    |> Ash.Seed.update!(%{starts_at: starts_at, ends_at: DateTime.add(starts_at, 1, :hour)})
+  end
+
+  defp shown do
+    Oban.drain_queue(queue: :push, with_recursion: true)
+    received(fn -> receive(do: ({:shown, title} -> title), after: (0 -> nil)) end)
+  end
+
+  # The organizer is going too, so only this person's mail counts.
+  defp emailed(user) do
+    Oban.drain_queue(queue: :notifications)
+
+    for %{to: [{_name, to}], subject: subject} <-
+          received(fn -> receive(do: ({:email, email} -> email), after: (0 -> nil)) end),
+        to == to_string(user.email),
+        do: subject
+  end
+
+  defp received(next), do: next |> Stream.repeatedly() |> Enum.take_while(& &1)
+
+  # The jobs that look up each person's phones, without the pushes they queue.
+  defp find_phones, do: Oban.drain_queue(queue: :push)
+
+  defp retry_in_minutes(n) do
+    [job] =
+      Enum.filter(
+        Huddlz.Repo.all(Oban.Job),
+        &(&1.state == "retryable" and &1.args["payload"] == %{"n" => n})
+      )
+
+    DateTime.diff(job.scheduled_at, DateTime.utc_now(), :minute)
   end
 
   defp register(user, token),

@@ -2,9 +2,10 @@ defmodule Huddlz.Notifications.PushWorker do
   @moduledoc """
   Oban worker that sends one notification to one phone.
 
-  Each phone has its own job, so retrying one never repeats a notification on
-  another. Whether the person should still get it is decided when the job
-  runs, by `Huddlz.Notifications.push_now/5`, as it is for email.
+  Each phone has its own job, queued by `Huddlz.Notifications.PushFanOutWorker`,
+  so retrying one never repeats a notification on another. Whether the person
+  should still get it is decided when the job runs, by
+  `Huddlz.Notifications.push_now/5`, as it is for email.
   """
 
   use Oban.Worker,
@@ -15,53 +16,17 @@ defmodule Huddlz.Notifications.PushWorker do
   alias Huddlz.Accounts.User
   alias Huddlz.Notifications
   alias Huddlz.Notifications.PushDevice
-  alias Huddlz.Notifications.Triggers
 
   require Ash.Query
   require Logger
 
-  @doc """
-  Queue a notification for every phone of every person in `deliveries`, a
-  list of `{user_id, payload}`. People without a phone cost nothing further.
-  """
-  @spec enqueue([{Ecto.UUID.t(), map()}], atom()) :: :ok | {:error, term()}
-  def enqueue([], _trigger), do: :ok
+  # Apple asks for at least 15 minutes after trouble of its own. Anything else,
+  # such as a dropped connection, is worth trying again within the minute.
+  @impl true
+  def backoff(%Oban.Job{unsaved_error: %{reason: %{reason: {:error, {:busy, _}}}}} = job),
+    do: job.attempt * 15 * 60
 
-  def enqueue(deliveries, trigger) do
-    if Triggers.push(trigger) != :never and Notifications.push_configured?(),
-      do: insert_each(Map.new(deliveries), trigger),
-      else: :ok
-  end
-
-  defp insert_each(payloads, trigger) do
-    payloads
-    |> Map.keys()
-    |> devices()
-    |> Enum.reduce_while(:ok, fn device, :ok ->
-      case insert(device, trigger, Map.fetch!(payloads, device.user_id)) do
-        {:ok, _job} -> {:cont, :ok}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
-    end)
-  end
-
-  defp insert(device, trigger, payload) do
-    %{
-      device_id: device.id,
-      user_id: device.user_id,
-      trigger: Triggers.preference_key(trigger),
-      payload: payload
-    }
-    |> new()
-    |> Oban.insert()
-  end
-
-  defp devices(user_ids) do
-    PushDevice
-    |> Ash.Query.filter(user_id in ^user_ids)
-    |> Ash.Query.select([:id, :user_id])
-    |> Ash.read!(authorize?: false)
-  end
+  def backoff(job), do: super(job)
 
   @impl true
   def perform(%Oban.Job{args: %{"trigger" => trigger, "payload" => payload} = args, id: job_id}) do
@@ -103,6 +68,11 @@ defmodule Huddlz.Notifications.PushWorker do
   defp settle({:refused, reason}, _device) do
     Logger.error("Apple refused a push notification: #{inspect(reason)}")
     {:cancel, reason}
+  end
+
+  defp settle({:busy, reason}, _device) do
+    Logger.warning("Apple could not take a push notification for now: #{inspect(reason)}")
+    {:error, {:busy, reason}}
   end
 
   defp settle({:error, reason}, _device) do

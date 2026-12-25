@@ -74,28 +74,65 @@ defmodule Huddlz.Notifications.ApnsTest do
   end
 
   test "separates what may work later from what never will" do
+    # A fresh signature is made for the next try, so that can come soon.
+    answer(403, %{reason: "ExpiredProviderToken"})
+    assert Apns.push(@message, @phone) == {:error, "ExpiredProviderToken"}
+
     for {status, reason} <- [
-          {403, "InvalidProviderToken"},
-          {403, "ExpiredProviderToken"},
           {429, "TooManyRequests"},
           {500, "InternalServerError"},
           {503, "Shutdown"}
         ] do
       answer(status, %{reason: reason})
-      assert Apns.push(@message, @phone) == {:error, reason}
+      assert Apns.push(@message, @phone) == {:busy, reason}
     end
 
-    # The topic is this server's setting, so the phone must not take the blame.
-    answer(400, %{reason: "DeviceTokenNotForTopic"})
-    assert Apns.push(@message, @phone) == {:refused, "DeviceTokenNotForTopic"}
+    # These are this server's settings, so the phone must not take the blame.
+    for {status, reason} <- [
+          {400, "DeviceTokenNotForTopic"},
+          {403, "InvalidProviderToken"},
+          {403, "Forbidden"}
+        ] do
+      answer(status, %{reason: reason})
+      assert Apns.push(@message, @phone) == {:refused, reason}
+    end
   end
 
   test "an answer that is not Apple's JSON is not mistaken for success" do
     Req.Test.stub(Apns, &Plug.Conn.send_resp(&1, 502, "<html>Bad gateway</html>"))
-    assert Apns.push(@message, @phone) == {:error, 502}
+    assert Apns.push(@message, @phone) == {:busy, 502}
 
     Req.Test.stub(Apns, &Req.Test.transport_error(&1, :timeout))
     assert {:error, %Req.TransportError{reason: :timeout}} = Apns.push(@message, @phone)
+  end
+
+  test "stays within the size Apple accepts, whatever people write" do
+    test = self()
+
+    Req.Test.stub(Apns, fn conn ->
+      send(test, {:sent, Req.Test.raw_body(conn)})
+      Plug.Conn.send_resp(conn, 200, "")
+    end)
+
+    for character <- ["👩🏽‍💻", "\"", "é"] do
+      message =
+        Message.build(:huddl_cancelled, %{
+          "huddl_id" => Ecto.UUID.generate(),
+          "huddl_title" => String.duplicate(character, 200),
+          "group_name" => "Portland Players",
+          "starts_at_iso" => "2027-01-15T23:00:00Z",
+          "cancellation_reason" => String.duplicate(character, 1000)
+        })
+
+      assert Apns.push(message, @phone) == :sent
+      assert_received {:sent, body}
+      assert byte_size(body) <= 4096
+      assert %{"aps" => %{"alert" => alert}} = Jason.decode!(body)
+      assert String.starts_with?(alert["title"], "Cancelled: " <> character)
+      assert String.starts_with?(alert["body"], character)
+      # Nobody is shown half an emoji.
+      assert alert["body"] |> String.trim_trailing("…") |> String.replace(character, "") == ""
+    end
   end
 
   # As Apple does: JSON, without a content type that says so.

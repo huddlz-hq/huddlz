@@ -31,17 +31,18 @@ defmodule Huddlz.Notifications.Push.Message do
   @opens_nothing [:account_role_changed, :group_member_removed, :group_archived]
   @opens_website [:group_invitation, :social_connection_stopped]
 
-  # Apple's limit is 4 KB for everything. A phone shows far less than this.
-  @title_length 120
-  @body_length 300
+  # As much as a phone would show, in characters, and what Apple's limit of
+  # 4096 bytes for everything leaves room for. Some emoji take 20 bytes or more.
+  @title_limits {120, 1000}
+  @body_limits {300, 2500}
 
   @spec build(atom(), map(), DateTime.t()) :: t()
   def build(trigger, payload, now \\ DateTime.utc_now()) do
     {title, body} = words(trigger, payload, now)
 
     %__MODULE__{
-      title: clip(title, @title_length),
-      body: clip(body, @body_length),
+      title: clip(title, @title_limits),
+      body: clip(body, @body_limits),
       thread: payload["huddl_id"] || payload["group_id"],
       expires_at: expires_at(trigger, payload),
       opens: opens(trigger, payload)
@@ -131,9 +132,19 @@ defmodule Huddlz.Notifications.Push.Message do
   defp opens(_trigger, %{"group_id" => id}), do: %{group_id: id}
   defp opens(_trigger, _payload), do: %{}
 
-  defp clip(text, length) do
-    if String.length(text) > length,
-      do: String.slice(text, 0, length - 1) <> "…",
-      else: text
+  defp clip(text, {characters, bytes}) do
+    if String.length(text) <= characters and size(text) <= bytes,
+      do: text,
+      else: keep(String.graphemes(text), characters - 1, bytes - size("…")) <> "…"
   end
+
+  defp keep([first | rest], characters, bytes) when characters > 0 do
+    left = bytes - size(first)
+    if left >= 0, do: first <> keep(rest, characters - 1, left), else: ""
+  end
+
+  defp keep(_graphemes, _characters, _bytes), do: ""
+
+  # In the payload, where a quote takes two bytes.
+  defp size(text), do: byte_size(Jason.encode!(text)) - 2
 end
