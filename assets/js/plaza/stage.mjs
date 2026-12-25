@@ -142,6 +142,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
   let ghost = null
   let near = null
   let before = null
+  let refocus = null // the sign to come back to, once it is up again
   let hour = null // an hour the scene asks for, over the visitor's own
   let leaving = false
   let cheering = 0
@@ -683,7 +684,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     }
     you.goal = null
     until = typed ? Infinity : time + 8
-    from.sign?.focus({preventScroll: true})
+    refocus = from.sign
     if (still) drawStill()
   }
 
@@ -1046,6 +1047,11 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
       c.sign.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`
       c.sign.style.visibility = up ? "visible" : "hidden"
       c.sign.classList.toggle("is-up", Boolean(up))
+      if (!up || c.sign !== refocus) continue
+      refocus = null
+      const {activeElement} = document
+      const lost = activeElement === document.body || ui.card.contains(activeElement)
+      if (lost) c.sign.focus({preventScroll: true})
     }
 
     ui.you.hidden = !(you.on && you.z < 5000)
@@ -1181,7 +1187,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
       const letters = Math.max(1, Math.floor((time - ghost.at) / 0.09))
       onSuggest(ghost.word.slice(0, letters), ghost.real)
     }
-    const busy = ui.signs.matches(":hover") || ui.signs.contains(document.activeElement)
+    const busy = ui.signs.matches(":hover") || ui.signs.querySelector(":focus-visible")
     if (!leaving && !busy && time > until) play()
     frame(Math.min(0.04, elapsed))
   }
