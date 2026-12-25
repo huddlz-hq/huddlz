@@ -4,6 +4,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   """
   use HuddlzWeb, :live_view
 
+  import HuddlzWeb.Components.ListingCards, only: [member_count_label: 1]
   import HuddlzWeb.ReportAccount, only: [person_menu: 1, report_account_dialog: 1]
 
   alias Huddlz.Accounts.ConfirmationDestination
@@ -56,10 +57,8 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
     {:ok,
      socket
-     |> assign(:confirming_delete?, false)
+     |> assign(:confirming, nil)
      |> assign(:just_joined_group?, false)
-     |> assign(:confirming_cancel?, false)
-     |> assign(:confirming_delete_photo_id, nil)
      |> assign(:confirming_delete_photo, nil)
      |> assign(:photo_upload_errors, [])
      |> assign(:selected_photo_url, nil)
@@ -652,7 +651,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       <.report_account_dialog :if={@report} report={@report} />
 
       <.confirm_dialog
-        :if={@confirming_delete?}
+        :if={@confirming == :delete}
         id="delete-huddl-modal"
         eyebrow="Permanent action"
         title="Delete this huddl?"
@@ -675,7 +674,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       </.confirm_dialog>
 
       <.confirm_dialog
-        :if={@confirming_cancel?}
+        :if={@confirming == :cancel}
         id="cancel-huddl-modal"
         eyebrow="Attendees will be notified"
         title="Cancel this huddl?"
@@ -716,7 +715,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       </.confirm_dialog>
 
       <.confirm_dialog
-        :if={@confirming_delete_photo_id}
+        :if={@confirming_delete_photo}
         id="delete-photo-modal"
         return_focus={"#delete-photo-#{@confirming_delete_photo.id}"}
         eyebrow="Permanent action"
@@ -731,7 +730,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       >
         <p>This photo will be permanently deleted.</p>
         <:details>
-          <figure :if={@confirming_delete_photo} class="photo-delete-preview">
+          <figure class="photo-delete-preview">
             <img src={@confirming_delete_photo.thumbnail_url} alt={@confirming_delete_photo.filename} />
             <figcaption>Shared by {@confirming_delete_photo.uploader_name}</figcaption>
           </figure>
@@ -933,23 +932,14 @@ defmodule HuddlzWeb.HuddlLive.Show do
     end
   end
 
-  defp maybe_put_upload_result_flash(socket, _successes, 0), do: socket
-
-  defp maybe_put_upload_result_flash(socket, successes, total),
-    do: put_upload_result_flash(socket, successes, total)
+  defp put_upload_result_flash(socket, _successes, 0), do: socket
 
   defp put_upload_result_flash(socket, total, total),
     do: put_flash(socket, :info, "Photos uploaded.")
 
-  defp put_upload_result_flash(socket, 0, _total),
-    do: put_flash(socket, :error, "No photos uploaded. Check the details below.")
-
   defp put_upload_result_flash(socket, successes, total) do
-    put_flash(
-      socket,
-      :error,
-      "#{successes} of #{total} photos uploaded. Check the details below."
-    )
+    saved = if successes == 0, do: "No", else: "#{successes} of #{total}"
+    put_flash(socket, :error, "#{saved} photos uploaded. Check the details below.")
   end
 
   defp photo_upload_error_to_string(:too_large), do: "Each photo must be 5 MB or smaller."
@@ -976,19 +966,36 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   @impl true
   def handle_event("rsvp", _, socket) do
-    huddl = socket.assigns.huddl
-    user = socket.assigns.current_user
+    change_rsvp(
+      socket,
+      &Communities.rsvp_huddl/3,
+      "Successfully RSVPed to this huddl!",
+      "Failed to RSVP. Please try again."
+    )
+  end
 
-    case Communities.rsvp_huddl(huddl, %{}, actor: user) do
-      {:ok, _} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "Successfully RSVPed to this huddl!")
-         |> refresh_attendance(huddl, user)}
+  def handle_event("join_waitlist", _, socket) do
+    change_rsvp(
+      socket,
+      &Communities.join_waitlist_huddl/3,
+      "Added to the waitlist. We'll email you if a spot opens up.",
+      "Couldn't join the waitlist. Please try again."
+    )
+  end
 
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Failed to RSVP. Please try again.")}
-    end
+  def handle_event(action, _, socket) when action in ["cancel_rsvp", "leave_waitlist"] do
+    done =
+      if socket.assigns.attendance == :waitlisted,
+        do: "Removed from the waitlist.",
+        else: "RSVP cancelled successfully"
+
+    change_rsvp(
+      socket,
+      &Communities.cancel_rsvp_huddl/3,
+      done,
+      "Failed to cancel RSVP. Please try again.",
+      "You can only cancel your own RSVP."
+    )
   end
 
   @impl true
@@ -1019,23 +1026,6 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Couldn't save that. Please try again.")}
-    end
-  end
-
-  @impl true
-  def handle_event("join_waitlist", _, socket) do
-    huddl = socket.assigns.huddl
-    user = socket.assigns.current_user
-
-    case Communities.join_waitlist_huddl(huddl, %{}, actor: user) do
-      {:ok, _} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "Added to the waitlist. We'll email you if a spot opens up.")
-         |> refresh_attendance(huddl, user)}
-
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Couldn't join the waitlist. Please try again.")}
     end
   end
 
@@ -1093,42 +1083,32 @@ defmodule HuddlzWeb.HuddlLive.Show do
       end)
 
     socket = update(socket, :photo_upload_errors, &(&1 ++ errors))
-    {:noreply, maybe_put_upload_result_flash(socket, length(successes), length(results))}
+    {:noreply, put_upload_result_flash(socket, length(successes), length(results))}
   end
 
   @impl true
   def handle_event("confirm_delete_photo", %{"id" => id}, socket) do
     photo = socket.assigns.photo_details |> Map.values() |> Enum.find(&(&1.id == id))
 
-    {:noreply,
-     socket
-     |> assign(:confirming_delete_photo, photo)
-     |> assign(:confirming_delete_photo_id, if(photo, do: id))}
+    {:noreply, assign(socket, :confirming_delete_photo, photo)}
   end
 
   @impl true
   def handle_event("cancel_delete_photo", _params, socket) do
-    {:noreply, assign(socket, :confirming_delete_photo_id, nil)}
+    {:noreply, assign(socket, :confirming_delete_photo, nil)}
   end
 
   @impl true
   def handle_event("delete_photo", _params, socket) do
-    user = socket.assigns.current_user
-    photo_id = socket.assigns.confirming_delete_photo_id
+    %{huddl: huddl, current_user: user, confirming_delete_photo: chosen} = socket.assigns
+    socket = assign(socket, :confirming_delete_photo, nil)
 
-    with {:ok, photo} <- Communities.get_huddl_photo_by_id(photo_id, actor: user),
+    with %{id: id} <- chosen,
+         {:ok, photo} <- Communities.get_huddl_photo_by_id(id, actor: user),
          :ok <- Communities.destroy_huddl_photo(photo, actor: user) do
-      {:noreply,
-       socket
-       |> assign(:confirming_delete_photo_id, nil)
-       |> assign(:confirming_delete_photo, nil)
-       |> load_photos(socket.assigns.huddl, user, socket.assigns.can_view_photos)}
+      {:noreply, load_photos(socket, huddl, user, socket.assigns.can_view_photos)}
     else
-      _ ->
-        {:noreply,
-         socket
-         |> assign(:confirming_delete_photo_id, nil)
-         |> put_flash(:error, "Failed to delete photo.")}
+      _ -> {:noreply, put_flash(socket, :error, "Failed to delete photo.")}
     end
   end
 
@@ -1146,7 +1126,6 @@ defmodule HuddlzWeb.HuddlLive.Show do
     {:noreply, assign(socket, :selected_photo_url, nil)}
   end
 
-  @impl true
   def handle_event("navigate_photo", %{"key" => "ArrowRight"}, socket),
     do: {:noreply, shift_selected_photo(socket, 1)}
 
@@ -1155,51 +1134,20 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   def handle_event("navigate_photo", _params, socket), do: {:noreply, socket}
 
-  @impl true
-  def handle_event("next_photo", _params, socket) do
-    {:noreply, shift_selected_photo(socket, 1)}
-  end
+  def handle_event("next_photo", _params, socket), do: {:noreply, shift_selected_photo(socket, 1)}
 
-  @impl true
-  def handle_event("prev_photo", _params, socket) do
-    {:noreply, shift_selected_photo(socket, -1)}
-  end
+  def handle_event("prev_photo", _params, socket),
+    do: {:noreply, shift_selected_photo(socket, -1)}
 
-  @impl true
-  def handle_event(action, _, socket) when action in ["cancel_rsvp", "leave_waitlist"] do
-    huddl = socket.assigns.huddl
-    user = socket.assigns.current_user
-    waitlist? = socket.assigns.attendance == :waitlisted
+  def handle_event("confirm_delete_huddl", _, socket),
+    do: {:noreply, assign(socket, :confirming, :delete)}
 
-    case Communities.cancel_rsvp_huddl(huddl, %{}, actor: user) do
-      {:ok, _} ->
-        flash_msg =
-          if waitlist?, do: "Removed from the waitlist.", else: "RSVP cancelled successfully"
+  def handle_event("confirm_cancel_huddl", _, socket),
+    do: {:noreply, assign(socket, :confirming, :cancel)}
 
-        {:noreply,
-         socket
-         |> put_flash(:info, flash_msg)
-         |> refresh_attendance(huddl, user)}
-
-      {:error, %Ash.Error.Forbidden{}} ->
-        {:noreply, put_flash(socket, :error, "You can only cancel your own RSVP.")}
-
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Failed to cancel RSVP. Please try again.")}
-    end
-  end
-
-  def handle_event("confirm_delete_huddl", _, socket) do
-    {:noreply, assign(socket, :confirming_delete?, true)}
-  end
-
-  def handle_event("confirm_cancel_huddl", _, socket) do
-    {:noreply, assign(socket, :confirming_cancel?, true)}
-  end
-
-  def handle_event("cancel_cancel_huddl", _, socket) do
-    {:noreply, assign(socket, :confirming_cancel?, false)}
-  end
+  def handle_event(dismiss, _, socket)
+      when dismiss in ["cancel_delete_huddl", "cancel_cancel_huddl"],
+      do: {:noreply, assign(socket, :confirming, nil)}
 
   def handle_event("publish_huddl", _, socket) do
     huddl = socket.assigns.huddl
@@ -1231,13 +1179,9 @@ defmodule HuddlzWeb.HuddlLive.Show do
       {:error, _error} ->
         {:noreply,
          socket
-         |> assign(:confirming_cancel?, false)
+         |> assign(:confirming, nil)
          |> put_flash(:error, "This huddl could not be cancelled.")}
     end
-  end
-
-  def handle_event("cancel_delete_huddl", _, socket) do
-    {:noreply, assign(socket, :confirming_delete?, false)}
   end
 
   def handle_event("delete_huddl", _, socket) do
@@ -1254,7 +1198,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       {:error, _} ->
         {:noreply,
          socket
-         |> assign(:confirming_delete?, false)
+         |> assign(:confirming, nil)
          |> put_flash(:error, "Failed to delete huddl.")}
     end
   end
@@ -1267,12 +1211,22 @@ defmodule HuddlzWeb.HuddlLive.Show do
      |> refresh_attendance(socket.assigns.huddl, socket.assigns.current_user)}
   end
 
-  @impl true
-  def handle_info({:huddl_changed, id}, %{assigns: %{huddl: %{id: id} = huddl}} = socket) do
-    {:noreply, refresh_attendance(socket, huddl, socket.assigns.current_user)}
+  defp change_rsvp(socket, change, done, failed, forbidden \\ nil) do
+    %{huddl: huddl, current_user: user} = socket.assigns
+
+    case change.(huddl, %{}, actor: user) do
+      {:ok, _} ->
+        {:noreply, socket |> put_flash(:info, done) |> refresh_attendance(huddl, user)}
+
+      {:error, error} ->
+        forbidden? = is_struct(error, Ash.Error.Forbidden)
+        {:noreply, put_flash(socket, :error, (forbidden? && forbidden) || failed)}
+    end
   end
 
-  def handle_info({:huddl_ended, id}, %{assigns: %{huddl: %{id: id} = huddl}} = socket) do
+  @impl true
+  def handle_info({event, id}, %{assigns: %{huddl: %{id: id} = huddl}} = socket)
+      when event in [:huddl_changed, :huddl_ended] do
     {:noreply, refresh_attendance(socket, huddl, socket.assigns.current_user)}
   end
 
@@ -1341,26 +1295,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     |> assign_going(huddl, user, attendance)
     |> assign_group_membership(huddl.group, user)
     |> assign_join_suggestion(huddl, attendance)
-    |> assign(:can_edit_huddl, Huddl.editable_by?(huddl, user))
-    |> assign(
-      :can_copy_huddl,
-      Group.active?(huddl.group) &&
-        Communities.can_create_huddl?(user, %{group_id: huddl.group_id})
-    )
-    |> assign(
-      :can_publish_huddl,
-      Group.active?(huddl.group) && Huddl.draft?(huddl) &&
-        Communities.can_publish_huddl?(user, huddl)
-    )
-    |> assign(
-      :can_cancel_huddl,
-      Group.active?(huddl.group) && Huddl.cancellable?(huddl) &&
-        Communities.can_cancel_huddl?(user, huddl)
-    )
-    |> assign(
-      :can_delete_huddl,
-      Group.active?(huddl.group) && Communities.can_destroy_huddl?(user, huddl)
-    )
+    |> assign_organizer_actions(huddl, user)
     |> assign_turnout(huddl, user)
     |> assign_gallery(huddl, user)
   end
@@ -1400,11 +1335,8 @@ defmodule HuddlzWeb.HuddlLive.Show do
   # reminder for that group for good.
   defp open_suggestion(group, user) do
     case Communities.get_drop_in_reminder(group.id, actor: user, not_found_error?: false) do
-      {:ok, %{suppressed?: true}} ->
-        :none
-
-      _ ->
-        :suggest
+      {:ok, %{suppressed?: true}} -> :none
+      _ -> :suggest
     end
   end
 
@@ -1414,6 +1346,20 @@ defmodule HuddlzWeb.HuddlLive.Show do
   defp joinable?(group, user) do
     Group.active?(group) &&
       Ash.can?({GroupMember, :join_group, %{group_id: group.id}}, user)
+  end
+
+  defp assign_organizer_actions(socket, huddl, user) do
+    open? = Group.active?(huddl.group)
+
+    assign(socket,
+      can_edit_huddl: Huddl.editable_by?(huddl, user),
+      can_copy_huddl: open? && Communities.can_create_huddl?(user, %{group_id: huddl.group_id}),
+      can_publish_huddl:
+        open? && Huddl.draft?(huddl) && Communities.can_publish_huddl?(user, huddl),
+      can_cancel_huddl:
+        open? && Huddl.cancellable?(huddl) && Communities.can_cancel_huddl?(user, huddl),
+      can_delete_huddl: open? && Communities.can_destroy_huddl?(user, huddl)
+    )
   end
 
   # Turnout is shown once a huddl has ended, to organizers only. It is
@@ -1488,8 +1434,6 @@ defmodule HuddlzWeb.HuddlLive.Show do
   defp visible_going(going, true), do: going
   defp visible_going(going, false), do: Enum.take(going, @going_visible)
 
-  defp mark_variant(user_id), do: "m#{:erlang.phash2(user_id, 5) + 1}"
-
   defp going_heading(%{status: :completed}), do: "RSVPd"
   defp going_heading(_huddl), do: "Going"
 
@@ -1517,13 +1461,11 @@ defmodule HuddlzWeb.HuddlLive.Show do
   end
 
   defp group_meta(group) do
-    members =
-      case group.member_count do
-        1 -> "1 member"
-        count -> "#{count} members"
-      end
-
-    [members, group.location, if(group.is_public, do: nil, else: "Private group")]
+    [
+      member_count_label(group.member_count),
+      group.location,
+      if(!group.is_public, do: "Private group")
+    ]
     |> Enum.reject(&is_nil/1)
     |> Enum.join(" · ")
   end
@@ -1573,7 +1515,6 @@ defmodule HuddlzWeb.HuddlLive.Show do
     socket
     |> assign(:photo_details, %{})
     |> assign(:selected_photo_url, nil)
-    |> assign(:confirming_delete_photo_id, nil)
     |> assign(:confirming_delete_photo, nil)
     |> assign(:photo_count, 0)
     |> restream_photos([], [])
@@ -1616,11 +1557,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   # The group is named by the linked mark above the title, so the meta row
   # only carries the schedule and place.
   defp hero_meta_segments(huddl) do
-    [
-      hero_when_segment(huddl),
-      hero_location_segment(huddl)
-    ]
-    |> Enum.reject(&is_nil/1)
+    Enum.reject([hero_when_segment(huddl), hero_location_segment(huddl)], &is_nil/1)
   end
 
   defp hero_when_segment(%{status: :in_progress} = huddl) do
@@ -1658,18 +1595,15 @@ defmodule HuddlzWeb.HuddlLive.Show do
   defp capacity_fact_label(%{status: :completed}), do: "RSVPs"
   defp capacity_fact_label(_), do: "Capacity"
 
-  defp format_fact_capacity(%{status: :completed} = huddl) do
-    case huddl.rsvp_count do
-      0 -> "No one RSVPd"
-      1 -> "1 person RSVPd"
-      n -> "#{n} people RSVPd"
-    end
-  end
+  defp format_fact_capacity(%{status: :completed, rsvp_count: 0}), do: "No one RSVPd"
+
+  defp format_fact_capacity(%{status: :completed, rsvp_count: count}),
+    do: ngettext("1 person RSVPd", "%{count} people RSVPd", count)
 
   defp format_fact_capacity(%{rsvp_count: 0, max_attendees: nil}), do: "Be the first to RSVP!"
 
   defp format_fact_capacity(%{rsvp_count: count, max_attendees: nil}),
-    do: "#{count} #{person_label(count)} attending"
+    do: ngettext("1 person attending", "%{count} people attending", count)
 
   defp format_fact_capacity(%{max_attendees: max} = huddl) when is_integer(max) and max > 0 do
     base = "#{huddl.rsvp_count}/#{max} spots filled · #{capacity_status(huddl)}"
@@ -1679,9 +1613,6 @@ defmodule HuddlzWeb.HuddlLive.Show do
       _ -> base
     end
   end
-
-  defp person_label(1), do: "person"
-  defp person_label(_), do: "people"
 
   defp capacity_bar_class(huddl) do
     if capacity_percent(huddl) >= 80, do: "warn"

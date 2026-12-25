@@ -7,6 +7,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
   import HuddlzWeb.HuddlLive.FormHelpers, only: [load_group_locations: 2]
 
   alias Huddlz.Communities
+  alias Huddlz.Communities.GroupLocation
   alias Huddlz.Communities.GroupLocation.DeletionImpact
   alias HuddlzWeb.FormFocus
   alias HuddlzWeb.Layouts
@@ -32,37 +33,24 @@ defmodule HuddlzWeb.GroupLive.Locations do
   defp load_locations_page(socket, slug) do
     user = socket.assigns.current_user
 
-    case get_group_by_slug(slug, user) do
-      {:ok, group} ->
-        if authorized_to_manage?(group, user) do
-          locations = load_group_locations(group.id, user)
+    with {:ok, group} <-
+           Communities.get_by_slug(slug, actor: user, load: [:owner], not_found_error?: true),
+         # The same rule the form's own action checks.
+         :ok <- authorize({GroupLocation, :create, %{group_id: group.id}}, user) do
+      {:noreply,
+       socket
+       |> assign(:page_title, "#{group.name} — Locations")
+       |> assign(:group, group)
+       |> assign(:locations, load_group_locations(group.id, user))
+       |> assign(:editing_location_id, nil)
+       |> assign(:rename_form, nil)
+       |> clear_delete_location()}
+    else
+      {:error, :not_authorized} ->
+        {:noreply, not_authorized(socket, "manage locations for this group", ~p"/groups/#{slug}")}
 
-          socket =
-            socket
-            |> assign(:page_title, "#{group.name} — Locations")
-            |> assign(:group, group)
-            |> assign(:locations, locations)
-            |> assign(:editing_location_id, nil)
-            |> assign(:deleting_location, nil)
-            |> assign(:delete_location_reference_count, 0)
-            |> assign(:delete_location_blocked?, false)
-            |> assign(:rename_form, nil)
-
-          {:noreply, socket}
-        else
-          {:noreply,
-           handle_error(socket, :not_authorized,
-             message: "You don't have permission to manage locations for this group",
-             resource_path: ~p"/groups/#{slug}"
-           )}
-        end
-
-      {:error, _} ->
-        {:noreply,
-         handle_error(socket, :not_found,
-           resource_name: "Group",
-           fallback_path: ~p"/discover?#{[scope: "groups"]}"
-         )}
+      {:error, _not_found} ->
+        {:noreply, group_not_found(socket)}
     end
   end
 
@@ -218,18 +206,9 @@ defmodule HuddlzWeb.GroupLive.Locations do
     loc = Enum.find(socket.assigns.locations, &(&1.id == id))
 
     form =
-      loc
-      |> AshPhoenix.Form.for_update(:update,
-        actor: socket.assigns.current_user,
-        as: "rename"
-      )
-      |> to_form()
+      AshPhoenix.Form.for_update(loc, :update, actor: socket.assigns.current_user, as: "rename")
 
-    {:noreply,
-     assign(socket,
-       editing_location_id: id,
-       rename_form: form
-     )}
+    {:noreply, assign(socket, editing_location_id: id, rename_form: to_form(form))}
   end
 
   @impl true
@@ -318,23 +297,6 @@ defmodule HuddlzWeb.GroupLive.Locations do
 
   def handle_info(:address_book_location_failed, socket) do
     {:noreply, put_flash(socket, :error, "Failed to save location")}
-  end
-
-  defp get_group_by_slug(slug, actor) do
-    case Communities.get_by_slug(slug, actor: actor, load: [:owner]) do
-      {:ok, nil} -> {:error, :not_found}
-      {:ok, group} -> {:ok, group}
-      {:error, _} -> {:error, :not_found}
-    end
-  end
-
-  # Delegate to the GroupLocation.:create policy so this UI gate stays in
-  # lockstep with the action's actual authorization rules.
-  defp authorized_to_manage?(group, user) do
-    Ash.can?(
-      {Huddlz.Communities.GroupLocation, :create, %{group_id: group.id}},
-      user
-    )
   end
 
   defp handle_failed_deletion(socket, location) do

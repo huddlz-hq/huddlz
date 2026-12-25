@@ -97,8 +97,7 @@ defmodule HuddlzWeb.Components.ListingCards do
     """
   end
 
-  def member_count_label(1), do: "1 member"
-  def member_count_label(count), do: "#{count} members"
+  def member_count_label(count), do: ngettext("1 member", "%{count} members", count)
 
   defp format_distance(miles) when miles < 1, do: "< 1 mi"
 

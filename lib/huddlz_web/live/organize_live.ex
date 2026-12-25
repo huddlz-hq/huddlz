@@ -16,7 +16,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
   import HuddlzWeb.Components.Sparkline
   import HuddlzWeb.Components.GrowthChart
-  import HuddlzWeb.Components.ListingCards, only: [day_rail: 1]
+  import HuddlzWeb.Components.ListingCards, only: [day_rail: 1, member_count_label: 1]
   import HuddlzWeb.Components.SignupChart
   import HuddlzWeb.Components.TurnoutChart
   import HuddlzWeb.ReportAccount, only: [report_menu_item: 1, report_account_dialog: 1]
@@ -1881,7 +1881,7 @@ defmodule HuddlzWeb.OrganizeLive do
   defp visibility_label(false), do: "Private"
 
   defp member_label(0), do: "No members yet"
-  defp member_label(n), do: ngettext("1 member", "%{count} members", n)
+  defp member_label(count), do: member_count_label(count)
 
   # KPI deltas read as a sentence; a zero is quiet, never a warning.
   defp members_delta(%{joined_this_month: 0}), do: "No new members this month"

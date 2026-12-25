@@ -32,20 +32,11 @@ defmodule HuddlzWeb.GroupLive.Edit do
          :ok <- authorize({group, :unarchive}, user) do
       {:ok, assign_edit_form(socket, group)}
     else
-      {:error, :not_found} ->
-        {:ok,
-         handle_error(socket, :not_found,
-           resource_name: "Group",
-           fallback_path: ~p"/discover?#{[scope: "groups"]}"
-         )}
-
       {:error, :not_authorized} ->
-        {:ok,
-         handle_error(socket, :not_authorized,
-           resource_name: "group",
-           action: "edit",
-           resource_path: ~p"/groups/#{slug}"
-         )}
+        {:ok, not_authorized(socket, "edit this group", ~p"/groups/#{slug}")}
+
+      {:error, _not_found} ->
+        {:ok, group_not_found(socket)}
     end
   end
 
@@ -530,13 +521,10 @@ defmodule HuddlzWeb.GroupLive.Edit do
       "When you save, this group and otherwise-public huddlz will become discoverable again. Current members keep their memberships."
 
   defp get_group_by_slug(slug, actor) do
-    case Huddlz.Communities.get_visible_group_by_slug(slug,
-           actor: actor,
-           load: [:owner, :current_image_url]
-         ) do
-      {:ok, nil} -> {:error, :not_found}
-      {:ok, group} -> {:ok, group}
-      {:error, _} -> {:error, :not_found}
-    end
+    Communities.get_visible_group_by_slug(slug,
+      actor: actor,
+      load: [:owner, :current_image_url],
+      not_found_error?: true
+    )
   end
 end
