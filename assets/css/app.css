@@ -1470,6 +1470,9 @@ body .filter-location-listbox {
   padding: 4px;
 }
 
+/* Below the header, which stays put while Discover scrolls under it. */
+body .filter-bar .filter-location-listbox { z-index: 20; }
+
 body .filter-location-listbox.empty {
   padding: 12px 14px;
   color: var(--muted);
@@ -5353,8 +5356,10 @@ html[data-plaza="close"] .plaza-say { visibility: hidden; opacity: 0; transform:
 html[data-plaza="leaving"] .plaza > * { opacity: 0; transition: opacity 200ms ease; }
 html[data-plaza="leaving"] #discover-results .card { opacity: 0; }
 
+/* Only backwards: holding its last frame would keep the filter bar a layer of its
+   own, and the result count would cover the places that open from it. */
 html[data-plaza="leaving"] :is(.content-topbar, .filter-bar) {
-  animation: plaza-in 400ms ease both;
+  animation: plaza-in 400ms ease backwards;
 }
 
 /* Text straight on the page waits for the plaza's ground to turn into it. */
@@ -7429,6 +7434,11 @@ body .page-nav:disabled {
   body .filter-group:has(#distance) .filter-location-input { min-width: 0; text-overflow: ellipsis; }
   body .filter-distance input[type="range"] { flex: 1 1 0; min-width: 0; }
   body .filter-distance-value { min-width: 78px; white-space: nowrap; }
+  /* A row that scrolls cuts off whatever is placed against something inside it.
+     The matching places are placed against the page instead, and left without
+     offsets they open where they would have been: right under the search. */
+  body .filter-bar .filter-location-wrap { position: static; }
+  body .filter-bar .filter-location-listbox { inset: auto; margin: 4px 12px 0 0; }
   body .filter-label { display: none; }
   body .chip-group { flex-wrap: nowrap; }
   body .chip-group .chip { white-space: nowrap; }
