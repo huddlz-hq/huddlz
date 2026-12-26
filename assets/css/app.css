@@ -5356,8 +5356,10 @@ html[data-plaza="close"] .plaza-say { visibility: hidden; opacity: 0; transform:
 html[data-plaza="leaving"] .plaza > * { opacity: 0; transition: opacity 200ms ease; }
 html[data-plaza="leaving"] #discover-results .card { opacity: 0; }
 
+/* Only backwards: holding its last frame would keep the filter bar a layer of its
+   own, and the result count would cover the places that open from it. */
 html[data-plaza="leaving"] :is(.content-topbar, .filter-bar) {
-  animation: plaza-in 400ms ease both;
+  animation: plaza-in 400ms ease backwards;
 }
 
 /* Text straight on the page waits for the plaza's ground to turn into it. */
