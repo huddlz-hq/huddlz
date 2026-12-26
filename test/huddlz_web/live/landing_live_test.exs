@@ -10,11 +10,25 @@ defmodule HuddlzWeb.LandingLiveTest do
   import Phoenix.LiveViewTest
 
   @new_york {40.7128, -74.006}
+  @newark {40.7357, -74.1724}
   @austin {30.2672, -97.7431}
 
   setup do
     host = generate(user())
-    %{host: host, group: generate(group(is_public: true, name: "City Chess", actor: host))}
+    {latitude, longitude} = @new_york
+
+    group =
+      generate(
+        group(
+          name: "City Chess",
+          location: "New York, NY, USA",
+          latitude: latitude,
+          longitude: longitude,
+          actor: host
+        )
+      )
+
+    %{host: host, group: group}
   end
 
   test "the crowd acts out the next huddlz to meet in person", %{conn: conn} = context do
@@ -29,6 +43,7 @@ defmodule HuddlzWeb.LandingLiveTest do
              group: "City Chess",
              going: 0,
              when: Calendar.strftime(Date.add(eastern_today(), 2), "%a 2:00 PM"),
+             near: "New York",
              path: ~p"/groups/#{context.group.slug}/huddlz/#{sooner.id}"
            }
 
@@ -41,6 +56,24 @@ defmodule HuddlzWeb.LandingLiveTest do
 
     assert [%{path: path}] = cast(conn)
     assert path =~ next.id
+  end
+
+  test "a huddl in the next town over is near its group's city", %{conn: conn} = context do
+    meet(context, title: "Newark picnic", at: @newark)
+
+    assert [%{title: "Newark picnic", near: "New York"}] = cast(conn)
+  end
+
+  test "a huddl far from its group's city isn't near it", %{conn: conn} = context do
+    meet(context, title: "Austin picnic", at: @austin)
+
+    assert [%{title: "Austin picnic", near: nil}] = cast(conn)
+  end
+
+  test "a huddl without a position isn't near anywhere", %{conn: conn} = context do
+    meet(context, title: "Harbor walk", at: {nil, nil})
+
+    assert [%{title: "Harbor walk", near: nil}] = cast(conn)
   end
 
   test "private huddlz stay out of the plaza", %{conn: conn, host: host} do

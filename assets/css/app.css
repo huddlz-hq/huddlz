@@ -5272,8 +5272,14 @@ body .plaza-near .filter-location-error {
   background: #ffffff;
 }
 
-.plaza-sign > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plaza-sign b { font-size: 17px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.15; }
+.plaza-sign > * {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.plaza-sign b { font-size: 17px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.15; text-wrap: balance; }
 .plaza-sign span { font-size: 14px; font-weight: 600; line-height: 1.3; }
 .plaza-sign:hover,
 .plaza-sign:focus-visible,
@@ -5362,6 +5368,9 @@ html[data-plaza="leaving"] :is(.page-head, .scope-tabs, .discover-meta) {
 @media (max-width: 1300px) {
   .plaza-say,
   .plaza-card { bottom: 56px; }
+  .plaza-sign { padding: 8px 12px 9px; }
+  .plaza-sign b { font-size: 15px; }
+  .plaza-sign span { font-size: 13px; }
 }
 
 /* On a phone the place gets a row of its own under the words. */
@@ -5377,9 +5386,6 @@ html[data-plaza="leaving"] :is(.page-head, .scope-tabs, .discover-meta) {
   .plaza-find.is-roomy > .plaza-into { flex-basis: 100%; }
   .plaza-find.is-roomy > .plaza-button { order: 4; flex: 1 0 100%; }
   body .plaza-near .filter-location { height: 44px; padding-left: 14px; }
-  .plaza-sign { padding: 8px 12px 9px; }
-  .plaza-sign b { font-size: 15px; }
-  .plaza-sign span { font-size: 13px; }
 }
 
 @media (max-width: 360px) {
@@ -7415,6 +7421,14 @@ body .page-nav:disabled {
   body .filter-group { flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; }
   body .filter-group > * { flex: 0 0 auto; }
   body .filter-location-wrap { min-width: 160px; }
+  /* The place, the slider and its label share the screen's width, with the next
+     filter showing past them. The label keeps the room its longest words need,
+     so the slider doesn't change size while it is dragged. */
+  body .filter-group:has(#distance) { width: calc(100% - 28px); }
+  body .filter-group:has(#distance) .filter-location-wrap { flex: 2 1 0; min-width: 0; }
+  body .filter-group:has(#distance) .filter-location-input { min-width: 0; text-overflow: ellipsis; }
+  body .filter-distance input[type="range"] { flex: 1 1 0; min-width: 0; }
+  body .filter-distance-value { min-width: 78px; white-space: nowrap; }
   body .filter-label { display: none; }
   body .chip-group { flex-wrap: nowrap; }
   body .chip-group .chip { white-space: nowrap; }

@@ -87,8 +87,9 @@ const person = i => ({
 /**
  * Starts the plaza behind the page.
  *
- * `ui` holds the page's own elements: `say` (the question and search box),
- * `ask` (the question), `signs`, `card`, `you` and `pause`.
+ * `ui` holds the page's own elements: `bar` (the name and the links), `say`
+ * (the question and search box), `ask` (the question), `signs`, `card`, `you`
+ * and `pause`.
  * `still` draws single frames, for people who want no motion.
  * `onMode(mode)` hears what is showing: a "word", the whole "plaza", an "idea"
  * acted out, "nobody", one circle "close" up with its card, or the crowd
@@ -126,6 +127,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
   let groundH = 1
   let area = {x: 0, z: 0, w: 1, h: 1} // where words are spelled
   let block = null // the box the spelled word fills
+  let barGap = {left: 0, right: 0} // the free part of the bar, where signs can stand
   const front = {x0: 0, x1: 0, z: 0, far: 0, close: 0} // the ground under the search box
 
   let time = 0
@@ -280,7 +282,8 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     }
   }
 
-  const headcount = huddl => (huddl.going ? `${huddl.going} going` : "")
+  const headcount = huddl => (huddl.going ? `${huddl.going}\u00a0going` : "")
+  const whenAndWhere = ({when, near}) => (near ? `${when} near ${near}` : when)
 
   const putUpSign = cluster => {
     const sign = document.createElement("button")
@@ -289,7 +292,9 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     const title = document.createElement("b")
     const details = document.createElement("span")
     title.textContent = cluster.huddl.title
-    details.textContent = [cluster.huddl.when, headcount(cluster.huddl)].filter(Boolean).join(", ")
+    details.textContent = [whenAndWhere(cluster.huddl), headcount(cluster.huddl)]
+      .filter(Boolean)
+      .join(", ")
     sign.append(title, details)
     sign.addEventListener("click", () => visit(cluster))
     for (const event of ["pointerenter", "focus"])
@@ -608,7 +613,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     before = {aim: {...aim}, ease, mode, until}
     near = cluster
     ui.card.querySelector("[data-title]").textContent = huddl.title
-    ui.card.querySelector("[data-when]").textContent = `${huddl.when}, with ${huddl.group}`
+    ui.card.querySelector("[data-when]").textContent = `${whenAndWhere(huddl)}, with ${huddl.group}`
     ui.card.querySelector("[data-going]").textContent = huddl.going
       ? `${huddl.going} going. You’d make ${huddl.going + 1}.`
       : "Nobody’s going yet. You’d be the first."
@@ -988,6 +993,7 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
   const placeSigns = () => {
     const up =
       (mode === "idea" || mode === "plaza") && clusters[0] && time - clusters[0].born > 0.7
+    const lowest = ui.ask.getBoundingClientRect().top - 8
     const placed = []
     for (const c of clusters) {
       if (!c.sign) continue
@@ -995,20 +1001,25 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
       const w = c.sign.offsetWidth
       const h = c.sign.offsetHeight
       const left = clamp(x - w / 2, 10, W - w - 10)
-      let top = Math.max(78, y - h - 24)
-      for (const o of placed) {
-        const apart =
-          left >= o.left + o.w + 8 ||
-          left + w + 8 <= o.left ||
-          top >= o.top + o.h + 8 ||
-          top + h + 8 <= o.top
-        if (!apart) top = o.top - h - 34 > 74 ? o.top - h - 34 : o.top + o.h + 10
-      }
-      placed.push({left, top, w, h})
+      const inBar = left > barGap.left && left + w < barGap.right
+      let top = Math.max(inBar ? 14 : 78, y - h - 24)
+      const apart = o =>
+        left >= o.left + o.w + 8 ||
+        left + w + 8 <= o.left ||
+        top >= o.top + o.h + 8 ||
+        top + h + 8 <= o.top
+      for (const o of placed)
+        if (!apart(o)) top = o.top - h - 34 > 74 ? o.top - h - 34 : o.top + o.h + 10
+      // A sign without room of its own stays down. One that has come down needs
+      // a little more to go up again, so it doesn't flicker as the camera sways.
+      const fits = top + h + (c.down ? 16 : 0) <= lowest && placed.every(apart)
+      c.down = !fits && !c.hover
+      if (!c.down) placed.push({left, top, w, h})
+      const shown = Boolean(up && !c.down)
       c.sign.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`
-      c.sign.style.visibility = up ? "visible" : "hidden"
-      c.sign.classList.toggle("is-up", Boolean(up))
-      if (!up || c.sign !== refocus) continue
+      c.sign.style.visibility = shown ? "visible" : "hidden"
+      c.sign.classList.toggle("is-up", shown)
+      if (!shown || c.sign !== refocus) continue
       refocus = null
       const {activeElement} = document
       const lost = activeElement === document.body || ui.card.contains(activeElement)
@@ -1073,6 +1084,8 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
     sky.plant(groundW, groundH, W > 760)
     if (leaving) return finish()
 
+    const [name, links] = [...ui.bar.children].map(part => part.getBoundingClientRect())
+    barGap = {left: name.right + 12, right: links.left - 12}
     const top = ui.ask.getBoundingClientRect().top
     const pad = Math.max(14, W * 0.045)
     area = {
@@ -1260,11 +1273,17 @@ export function createStage({ui, still, onMode, onHour, onSuggest, onPlay, onGiv
       if (typed && !anyFound) nobody()
       return drawStill()
     }
-    const middle = {x: -groundW * 0.09, z: area.z + area.h / 2}
+    // Someone in the front row, so nobody stands between the camera and the question.
+    const middle = {x: -groundW * 0.09, z: block.z1}
     const distance = p => Math.hypot(p.x - middle.x, p.z - middle.z)
     const host = people.filter(p => p.slot).reduce((a, b) => (distance(b) < distance(a) ? b : a))
+    for (const p of people)
+      if (!p.slot && p.z > host.z && Math.abs(p.x - host.x) < 220)
+        p.x += Math.sign(p.x - host.x || 1) * 220
     const rise = aim
-    aim = {x: host.x, z: host.z + 20, y: 26, dist: 270, tilt: 1.12, yaw: -0.35, lift: 0.04}
+    // The higher the question starts, the higher everyone stands.
+    const lift = Math.max(0.04, 0.65 - ui.ask.getBoundingClientRect().top / H)
+    aim = {x: host.x, z: host.z + 20, y: 26, dist: 270, tilt: 1.12, yaw: -0.35, lift}
     jumpToAim()
     ease = 0.5
     later(0.65, () => {
