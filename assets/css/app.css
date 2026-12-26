@@ -7429,6 +7429,11 @@ body .page-nav:disabled {
   body .filter-group:has(#distance) .filter-location-input { min-width: 0; text-overflow: ellipsis; }
   body .filter-distance input[type="range"] { flex: 1 1 0; min-width: 0; }
   body .filter-distance-value { min-width: 78px; white-space: nowrap; }
+  /* A row that scrolls cuts off whatever is placed against something inside it.
+     The matching places are placed against the page instead, and left without
+     offsets they open where they would have been: right under the search. */
+  body .filter-bar .filter-location-wrap { position: static; }
+  body .filter-bar .filter-location-listbox { inset: auto; margin: 4px 12px 0 0; }
   body .filter-label { display: none; }
   body .chip-group { flex-wrap: nowrap; }
   body .chip-group .chip { white-space: nowrap; }
