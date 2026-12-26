@@ -1470,6 +1470,9 @@ body .filter-location-listbox {
   padding: 4px;
 }
 
+/* Below the header, which stays put while Discover scrolls under it. */
+body .filter-bar .filter-location-listbox { z-index: 20; }
+
 body .filter-location-listbox.empty {
   padding: 12px 14px;
   color: var(--muted);
