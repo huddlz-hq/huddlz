@@ -452,7 +452,16 @@ defmodule Huddlz.Accounts.User do
       change set_attribute(:suspended_at, nil)
       change set_attribute(:suspended_by_id, nil)
       # Suspending drops one too, but accounts suspended before it did have theirs.
-      change atomic_update(:pending_email_change, expr(nil))
+      # Restoring again from a page left open keeps one asked for since.
+      change get_and_lock(:for_update)
+
+      change before_action(fn
+               %{data: %{suspended_at: nil}} = changeset, _context ->
+                 changeset
+
+               changeset, _context ->
+                 Ash.Changeset.atomic_update(changeset, :pending_email_change, nil)
+             end)
     end
 
     update :delete_account do

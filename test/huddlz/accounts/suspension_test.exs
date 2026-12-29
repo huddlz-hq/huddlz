@@ -225,6 +225,21 @@ defmodule Huddlz.Accounts.SuspensionTest do
       assert Ash.get!(User, person.id, authorize?: false).pending_email_change == nil
     end
 
+    test "a second restore, from a page left open, keeps an email change asked for since",
+         %{admin: admin} do
+      person = generate(user_with_password(password: "Password123!"))
+      new_email = "elsewhere-#{person.id}@example.com"
+      suspended = Accounts.suspend_user!(person, "Mistaken", actor: admin)
+      restored = Accounts.restore_user!(suspended, actor: admin)
+      asked = Accounts.change_email!(restored, new_email, "Password123!", actor: restored)
+
+      Accounts.restore_user!(suspended, actor: admin)
+
+      kept = Ash.get!(User, person.id, authorize?: false).pending_email_change
+      assert kept == asked.pending_email_change
+      assert kept
+    end
+
     test "clears the suspension without reviving credentials", %{admin: admin, person: person} do
       {:ok, token, _} = AshAuthentication.Jwt.token_for_user(person, %{}, domain: Accounts)
       {:ok, suspended} = Accounts.suspend_user(person, "Mistaken", actor: admin)
