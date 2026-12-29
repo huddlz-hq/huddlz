@@ -196,6 +196,14 @@ defmodule Huddlz.Notifications.HuddlAccess do
 
   def virtual_link(_id, _user), do: nil
 
+  @doc "Whether the person has an RSVP, not just a waitlist spot, on a huddl that is still on."
+  @spec going?(Ecto.UUID.t(), User.t()) :: boolean()
+  def going?(huddl_id, user) do
+    not is_nil(
+      Communities.get_huddl_still_on!(huddl_id, %{attendee_id: user.id}, authorize?: false)
+    )
+  end
+
   defp named_huddl_ids(payload) do
     calendar_ids = for %{"huddl_id" => id} <- List.wrap(payload["calendar_huddlz"]), do: id
 

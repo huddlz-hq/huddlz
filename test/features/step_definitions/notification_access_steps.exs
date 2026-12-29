@@ -165,6 +165,23 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "the owner moves {string} an hour later", %{args: [title]} = context do
+    huddl = find_huddl(title)
+    local = DateTime.shift_zone!(huddl.starts_at, huddl.time_zone)
+
+    Communities.update_huddl!(
+      huddl,
+      %{
+        date: DateTime.to_date(local),
+        start_time: local |> DateTime.to_time() |> Time.add(1, :hour) |> Time.truncate(:second),
+        duration_minutes: 60
+      },
+      actor: owner_of(huddl)
+    )
+
+    context
+  end
+
   step "{string} is an hour away and reminders go out", %{args: [title]} = context do
     starts_in(title, 30)
     Huddlz.ObanTriggers.run!(Huddl, :send_1h_reminder)
@@ -290,6 +307,25 @@ defmodule NotificationAccessSteps do
     context = deliver_queued(context)
 
     assert reminders(context, email) == List.flatten(context.datatable.raw)
+    context
+  end
+
+  step "{string} is told {string} was updated, with a calendar entry",
+       %{args: [email, title]} = context do
+    context = deliver_queued(context)
+
+    assert [%{attachments: [%{content_type: "text/calendar"}]}] =
+             emails(context, email, ["Updated: #{title}"])
+
+    context
+  end
+
+  step "{string} is told {string} was updated, without a calendar entry",
+       %{args: [email, title]} = context do
+    context = deliver_queued(context)
+
+    assert [%{attachments: []} = sent] = emails(context, email, ["Updated: #{title}"])
+    refute sent.text_body =~ "calendar"
     context
   end
 

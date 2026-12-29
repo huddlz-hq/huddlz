@@ -44,3 +44,9 @@ Feature: Reminders for the people who are going
     When "Board Games" starts later today and every due reminder goes out
     Then "theo+reminders@example.com" is emailed these reminders:
       | Today: Board Games |
+
+  Scenario: Someone on the waitlist hears about a new time without a calendar entry
+    Given "june+reminders@example.com" is on the waitlist for "Board Games"
+    When the owner moves "Board Games" an hour later
+    Then "june+reminders@example.com" is told "Board Games" was updated, without a calendar entry
+    And "theo+reminders@example.com" is told "Board Games" was updated, with a calendar entry
