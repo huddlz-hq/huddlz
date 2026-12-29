@@ -2,9 +2,12 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder24h do
   @moduledoc """
   Sender for D1: 24-hour reminder for an upcoming huddl.
 
-  Sent to every user who has RSVP'd at fire time (resolved by the
-  scheduler, not at huddl creation time). Activity category —
-  preferences and the unsubscribe footer apply.
+  Sent to everyone going at fire time (resolved by the scheduler, not at
+  huddl creation time). Activity category — preferences and the unsubscribe
+  footer apply.
+
+  A huddl published less than a day ahead gets this reminder straight away,
+  so it can be about today.
 
   Required payload keys:
 
@@ -20,20 +23,27 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder24h do
 
   import Huddlz.Notifications.Sender
 
+  alias Huddlz.Notifications.DateTimeFormatter
+
   @impl true
   def build(user, payload) do
     huddl_email(user, :huddl_reminder_24h, payload, fn huddl, _url ->
+      day =
+        if DateTimeFormatter.today?(huddl.starts_at, huddl.time_zone),
+          do: "today",
+          else: "tomorrow"
+
       %{
-        subject: "Tomorrow: #{huddl.title}",
-        kicker: "Reminder · tomorrow",
-        title: "#{huddl.title} starts tomorrow",
+        subject: "#{String.capitalize(day)}: #{huddl.title}",
+        kicker: "Reminder · #{day}",
+        title: "#{huddl.title} starts #{day}",
         paragraphs: [
           [
             "Hi #{user.display_name}, you're going to ",
             {:strong, huddl.title},
             " with ",
             {:strong, huddl.group.name},
-            " in about 24 hours. Here is what you need."
+            " #{day}. Here is what you need."
           ]
         ],
         aside: "The calendar event is attached, in case it is not on your calendar yet."

@@ -2,8 +2,7 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1h do
   @moduledoc """
   Sender for D2: 1-hour reminder for an upcoming huddl.
 
-  Sent to every user who has RSVP'd at fire time. Activity category —
-  preferences and the unsubscribe footer apply. When the recipient may
+  Sent to everyone going at fire time. Activity category — preferences and the unsubscribe footer apply. When the recipient may
   see the virtual link, the button is the call itself.
 
   Required payload keys:

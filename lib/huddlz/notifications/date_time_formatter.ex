@@ -44,6 +44,18 @@ defmodule Huddlz.Notifications.DateTimeFormatter do
 
   def format_date_iso(_, _, fallback), do: fallback
 
+  @doc "Whether the time falls on the current date in `time_zone`."
+  @spec today?(DateTime.t(), String.t() | nil) :: boolean()
+  def today?(%DateTime{} = datetime, time_zone) do
+    [date, today] =
+      Enum.map(
+        [datetime, DateTime.utc_now()],
+        &(&1 |> shift_or_default(time_zone) |> DateTime.to_date())
+      )
+
+    date == today
+  end
+
   defp shift_or_default(datetime, time_zone) do
     case DateTime.shift_zone(datetime, normalize_time_zone(time_zone)) do
       {:ok, shifted} -> shifted
