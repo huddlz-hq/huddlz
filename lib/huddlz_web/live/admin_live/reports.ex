@@ -526,6 +526,13 @@ defmodule HuddlzWeb.AdminLive.Reports do
   defp account_status(%User{suspended_at: %DateTime{} = at} = user),
     do: "Suspended #{format_date(at)} by #{suspended_by_name(user)}"
 
+  defp account_status(%User{deleted_at: %DateTime{} = at, held_inbox: nil}),
+    do: "Deleted #{format_date(at)}"
+
+  defp account_status(%User{deleted_at: %DateTime{} = at}),
+    do:
+      "Deleted #{format_date(at)}. Their inbox cannot join again while a report is open. Suspend to keep it out."
+
   defp account_status(user), do: "Active · joined #{format_date(user.inserted_at)}"
 
   defp handled_by_name(%{handled_by: %User{display_name: name}}), do: name

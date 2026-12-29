@@ -70,6 +70,7 @@ config :huddlz, Oban,
        {"@reboot", Huddlz.Sitemaps.Refresh},
        {"*/15 * * * *", Huddlz.Sitemaps.Refresh},
        {"0 3 * * *", Huddlz.Audit.Prune},
+       {"15 3 * * *", Huddlz.Accounts.Mailbox.ForgetReleased},
        {"*/5 * * * *", Huddlz.Communities.Workers.ReportDiscardedSeries},
        {"*/5 * * * *", Huddlz.Admin.Impersonation.Expire},
        # Catches slugs written by the previous release during a deploy.

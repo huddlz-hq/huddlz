@@ -160,6 +160,66 @@ Feature: Confirmed members report accounts to an administrator queue
     When I click "Handled"
     Then "Crypto Kings Promo" is listed under "Handled"
 
+  Scenario: Deleting a reported account keeps its inbox closed until the report is handled
+    Given "member589@example.com" has reported "spam589@example.com" for "spam"
+    And the user "spam589@example.com" has password "Password123!"
+    And "spam589@example.com" is signed in to the app with password "Password123!"
+    When "spam589@example.com" deletes their account in the app with password "Password123!"
+    And I sign up as "spam589+again@example.com"
+    And I open the confirmation link sent to "spam589+again@example.com"
+    And I click "Confirm my email"
+    Then I should see "This email address can't be used on huddlz."
+    And "spam589+again@example.com" is still unconfirmed
+    Given I am signed in as "admin589@example.com"
+    When I visit "/admin/reports"
+    And I click "Review"
+    Then I should see "Their inbox cannot join again while a report is open"
+    When I click "Mark handled" in the review card
+    Then I should see "Report handled"
+    When I open that confirmation link again
+    And I click "Confirm my email"
+    Then "spam589+again@example.com" is confirmed
+
+  Scenario: Suspending a deleted account keeps the person out once its report is handled
+    Given "member589@example.com" has reported "spam589@example.com" for "spam"
+    And the user "spam589@example.com" has password "Password123!"
+    And "spam589@example.com" is signed in to the app with password "Password123!"
+    And "spam589@example.com" deletes their account in the app with password "Password123!"
+    And I am signed in as "admin589@example.com"
+    When I visit "/admin/reports"
+    And I click "Review"
+    And I click "Suspend account" in the review card
+    And I fill in "Reason" with "Coin listings"
+    And I confirm with "Suspend account"
+    And I choose "Mark handled" from the menu for "Deleted member"
+    Then I should see "Report handled"
+    When I sign up as "spam589@example.com"
+    And I open the confirmation link sent to "spam589@example.com"
+    And I click "Confirm my email"
+    Then I should see "This email address can't be used on huddlz."
+    And "spam589@example.com" is still unconfirmed
+
+  Scenario: A report that has expired does not hold a deleted account's inbox
+    Given "member589@example.com" reported "spam589@example.com" for "spam" two years ago
+    And the user "spam589@example.com" has password "Password123!"
+    And "spam589@example.com" is signed in to the app with password "Password123!"
+    When "spam589@example.com" deletes their account in the app with password "Password123!"
+    And I sign up as "spam589@example.com"
+    And I open the confirmation link sent to "spam589@example.com"
+    And I click "Confirm my email"
+    Then "spam589@example.com" is confirmed
+
+  Scenario: Deleting an account that never confirmed its address holds nobody's inbox
+    Given "member589@example.com" has reported "spam589@example.com" for "spam"
+    And "spam589@example.com" has not confirmed their address
+    And the user "spam589@example.com" has password "Password123!"
+    And "spam589@example.com" is signed in to the app with password "Password123!"
+    When "spam589@example.com" deletes their account in the app with password "Password123!"
+    And I sign up as "spam589@example.com"
+    And I open the confirmation link sent to "spam589@example.com"
+    And I click "Confirm my email"
+    Then "spam589@example.com" is confirmed
+
   Scenario: The queue shows where a report came from only within the administrator's ordinary access
     Given a private group "Moderation Quiet Circle" exists with owner "spam589@example.com"
     And "member589@example.com" is a member of "Moderation Quiet Circle"

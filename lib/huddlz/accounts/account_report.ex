@@ -74,6 +74,9 @@ defmodule Huddlz.Accounts.AccountReport do
       end
 
       change set_attribute(:reason, arg(:reason))
+      # A person deleting their account waits for a report on its way, and so
+      # keeps their inbox held; a report that comes second is refused.
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:reported_user_id]}
       # Let the confirmation policy refuse anonymous callers rather than
       # failing to relate them; stored reports still require a reporter.
       change relate_actor(:reporter, allow_nil?: true)
