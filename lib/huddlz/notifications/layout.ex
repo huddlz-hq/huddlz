@@ -13,7 +13,7 @@ defmodule Huddlz.Notifications.Layout do
         paragraphs: [["Hi \#{name}, you're going to ", {:strong, huddl.title}, "."]],
         facts: Layout.huddl_facts(huddl),
         action: {"Open the huddl", url},
-        aside: "The calendar event is attached.",
+        aside: "A calendar file is attached.",
         footer: Footer.activity(user, :huddl_reminder_24h)
       })
 

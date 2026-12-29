@@ -38,7 +38,7 @@ defmodule Huddlz.Notifications.Sender do
 
   @doc """
   An email about the huddl the payload names, read again so it shows what its
-  recipient may see now, with the live calendar event attached. `spec` is
+  recipient may see now, with the live calendar file attached. `spec` is
   called with the huddl and the address of its page.
   """
   @spec huddl_email(User.t(), atom(), map(), (struct(), String.t() -> map())) :: Swoosh.Email.t()

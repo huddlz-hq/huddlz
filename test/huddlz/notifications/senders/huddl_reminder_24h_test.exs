@@ -78,7 +78,7 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder24hTest do
       assert email.html_body =~ "/groups/reminder-pickup-sports/huddlz/#{huddl.id}"
     end
 
-    test "attaches an .ics calendar event" do
+    test "attaches an .ics calendar file" do
       user = generate(user())
       huddl = setup_huddl()
 

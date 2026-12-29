@@ -2,8 +2,9 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1h do
   @moduledoc """
   Sender for D2: 1-hour reminder for an upcoming huddl.
 
-  Sent to everyone going at fire time. Activity category — preferences and the unsubscribe footer apply. When the recipient may
-  see the virtual link, the button is the call itself.
+  Sent to everyone going at fire time. Activity category — preferences and
+  the unsubscribe footer apply. When the recipient may see the virtual link,
+  the button is the call itself.
 
   Required payload keys:
 
@@ -47,6 +48,6 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1h do
   end
 
   defp call_to_action(_huddl, huddl_url) do
-    {{"Open the huddl", huddl_url}, "The calendar event is attached."}
+    {{"Open the huddl", huddl_url}, "A calendar file is attached."}
   end
 end

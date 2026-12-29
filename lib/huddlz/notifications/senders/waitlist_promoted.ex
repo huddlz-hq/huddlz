@@ -34,7 +34,7 @@ defmodule Huddlz.Notifications.Senders.WaitlistPromoted do
           ]
         ],
         aside:
-          "The calendar event is attached. Open the huddl page if you need to back out so the spot can go to someone else.",
+          "A calendar file is attached. Open the huddl page if you need to back out so the spot can go to someone else.",
         footer:
           Footer.account(
             "You're receiving this email because you joined the waitlist for this huddl."

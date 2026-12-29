@@ -46,7 +46,7 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder24h do
             " #{day}. Here is what you need."
           ]
         ],
-        aside: "The calendar event is attached, in case it is not on your calendar yet."
+        aside: "A calendar file is attached, in case the huddl is not on your calendar yet."
       }
     end)
   end

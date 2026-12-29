@@ -82,7 +82,7 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1hTest do
       refute email.text_body =~ "Join the call"
     end
 
-    test "attaches an .ics calendar event" do
+    test "attaches an .ics calendar file" do
       user = generate(user())
       huddl = setup_huddl()
 

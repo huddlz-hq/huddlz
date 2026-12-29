@@ -54,7 +54,7 @@ defmodule Huddlz.Notifications.Senders.HuddlUpdated do
         ],
         facts: Layout.huddl_facts(payload),
         action: {"See the latest details", Urls.huddl_url(payload)},
-        aside: if(calendar?, do: "An updated calendar event is attached.")
+        aside: if(calendar?, do: "An updated calendar file is attached.")
       })
 
     if calendar?, do: attach_calendar(message, ICS.updated_huddl(payload)), else: message
