@@ -27,9 +27,7 @@ defmodule Huddlz.Notifications.Target do
     end
   end
 
-  def resolve(%Notification{trigger: trigger}, %User{})
-      when trigger in ["group_archived", "huddl_cancelled"],
-      do: :resolved
+  def resolve(%Notification{trigger: "group_archived"}, %User{}), do: :resolved
 
   def resolve(%Notification{source_url: nil}, %User{}), do: :none
 
