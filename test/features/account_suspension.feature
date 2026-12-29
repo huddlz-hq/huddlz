@@ -98,6 +98,67 @@ Feature: Administrators suspend abusive accounts and restore mistaken suspension
     And I open the email-change link sent to "elsewhere587@example.com"
     Then I should see "This approval link is invalid, expired, or already used."
 
+  Scenario Outline: A suspended person cannot come back through the same inbox
+    Given the following users exist:
+      | email       | role | display_name |
+      | <suspended> | user | Coin Kings   |
+    And "admin587@example.com" suspends "<suspended>" for "Spam"
+    When I sign up as "<other spelling>"
+    And I open the confirmation link sent to "<other spelling>"
+    And I click "Confirm my email"
+    Then I should see "This email address can't be used on huddlz."
+    And "<other spelling>" is still unconfirmed
+
+    Examples:
+      | suspended               | other spelling                 |
+      | coins587@example.com    | coins587+again@example.com     |
+      | coins587+a@example.com  | Coins587@example.com           |
+      | coin.kings587@gmail.com | co.inkings587+2@googlemail.com |
+
+  Scenario: A password reset is no way around a suspended inbox either
+    Given "admin587@example.com" suspends "spam587@example.com" for "Spam"
+    And I sign up as "spam587+again@example.com"
+    When "spam587+again@example.com" resets their password to "NewPassword456!"
+    Then I should see "This email address can't be used on huddlz."
+    And "spam587+again@example.com" is still unconfirmed
+
+  Scenario: Another account cannot move to a suspended person's inbox
+    Given the user "member587@example.com" has password "Password123!"
+    And "admin587@example.com" suspends "spam587@example.com" for "Spam"
+    And "member587@example.com" has asked to change their email to "spam587+new@example.com"
+    And I approve the email change from "member587@example.com"
+    When I open the email-change link sent to "spam587+new@example.com"
+    And I click "Approve email change"
+    Then I should see "This email address can't be used on huddlz."
+
+  Scenario: Signing up tells nobody that an inbox belongs to a suspended person
+    Given "admin587@example.com" suspends "spam587@example.com" for "Spam"
+    When I sign up as "spam587+curious@example.com"
+    Then I should be signed in
+
+  Scenario: Suspending one person leaves everyone else free to join
+    Given "admin587@example.com" suspends "spam587@example.com" for "Spam"
+    When I sign up as "member587+second@example.com"
+    And I open the confirmation link sent to "member587+second@example.com"
+    And I click "Confirm my email"
+    Then "member587+second@example.com" is confirmed
+
+  Scenario: An address its account never confirmed bars nobody from the inbox
+    Given "spam587@example.com" has not confirmed their address
+    And "admin587@example.com" suspends "spam587@example.com" for "Spam"
+    When I sign up as "spam587+owner@example.com"
+    And I open the confirmation link sent to "spam587+owner@example.com"
+    And I click "Confirm my email"
+    Then "spam587+owner@example.com" is confirmed
+
+  Scenario: Restoring a suspended person frees their inbox
+    Given "admin587@example.com" suspends "spam587@example.com" for "Spam"
+    And I sign up as "spam587+again@example.com"
+    When "admin587@example.com" restores "spam587@example.com"
+    And I open the confirmation link sent to "spam587+again@example.com"
+    And I click "Confirm my email"
+    Then "spam587+again@example.com" is confirmed
+
   Scenario: A suspended account disappears from member lists and who's going
     Given the huddl "Elixir Hack Night" exists in group "Suspension Portland Elixir" hosted by "owner587@example.com"
     And "spam587@example.com" has RSVPed to "Elixir Hack Night"

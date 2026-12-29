@@ -200,6 +200,7 @@ defmodule Huddlz.Accounts.User do
 
       change AshAuthentication.AddOn.Confirmation.ConfirmChange
       change Huddlz.Accounts.User.Changes.RequireCurrentConfirmationAddress
+      change Huddlz.Accounts.User.Changes.RefuseBarredInbox
       change AshAuthentication.GenerateTokenChange
       change Huddlz.Accounts.User.Changes.QueueConfirmedInvitations
       change Huddlz.Accounts.User.Changes.DiscardConfirmationLinks
@@ -592,6 +593,7 @@ defmodule Huddlz.Accounts.User do
       argument :token, :string, allow_nil?: false, sensitive?: true
       change get_and_lock(:for_update)
       change {EmailChangeStep, step: :approve}
+      change Huddlz.Accounts.User.Changes.RefuseBarredInbox
     end
 
     update :change_password do
@@ -795,6 +797,7 @@ defmodule Huddlz.Accounts.User do
       # revoked the link in the meantime is visible
       change get_and_lock(:for_update)
       change Huddlz.Accounts.User.Changes.RevalidateResetLink
+      change Huddlz.Accounts.User.Changes.RefuseBarredInbox
 
       # validates that the password matches the confirmation
       validate AshAuthentication.Strategy.Password.PasswordConfirmationValidation

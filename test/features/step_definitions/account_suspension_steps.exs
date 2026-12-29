@@ -258,6 +258,25 @@ defmodule AccountSuspensionSteps do
     context
   end
 
+  step "I sign up as {string}", %{args: [email]} = context do
+    session =
+      build_conn()
+      |> visit("/register")
+      |> within("#registration-form", fn s ->
+        s
+        |> fill_in("Email", with: email)
+        |> fill_in("Display Name", with: "Fresh Start")
+        |> fill_in("Password", with: "Password456!")
+        |> fill_in("Confirm Password", with: "Password456!")
+        |> check(
+          "I agree to the Terms of Service and Code of Conduct and acknowledge the Privacy Policy."
+        )
+        |> click_button("Create account")
+      end)
+
+    Map.merge(context, %{session: session, conn: session})
+  end
+
   step "{string} is still unconfirmed", %{args: [email]} = context do
     refute find_user(email).confirmed_at
     context
