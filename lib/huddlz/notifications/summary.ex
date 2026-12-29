@@ -110,6 +110,12 @@ defmodule Huddlz.Notifications.Summary do
   defp title(:waitlist_promoted, %{"huddl_title" => huddl}),
     do: "Waitlist promoted: #{huddl}"
 
+  # PROTOTYPE — messages
+  defp title(:organizer_update, %{"huddl_title" => huddl}), do: "Update: #{huddl}"
+  defp title(:question_asked, %{"huddl_title" => huddl}), do: "New question: #{huddl}"
+  defp title(:question_answered, %{"huddl_title" => huddl}), do: "Answered: #{huddl}"
+  defp title(:staff_alert, %{"rule" => rule}), do: "This reads as #{rule}"
+
   # Digests
   defp title(:weekly_digest, _), do: "Weekly digest"
   defp title(:reactivation_nudge, _), do: "We've missed you on huddlz"
@@ -142,6 +148,14 @@ defmodule Huddlz.Notifications.Summary do
 
   defp description(:group_join_suggestion, %{"huddl_title" => huddl}),
     do: "You RSVPd to #{huddl} and are not a member yet."
+
+  # PROTOTYPE — a question stays private, so its words are not shown here.
+  defp description(trigger, %{"from" => from, "text" => text})
+       when trigger in [:organizer_update, :question_answered],
+       do: "#{from}: #{text}"
+
+  defp description(:question_asked, %{"from" => from}), do: "From #{from}."
+  defp description(:staff_alert, _), do: "It was not sent. Have a look in Reports."
 
   defp description(_, _), do: nil
 
@@ -199,6 +213,7 @@ defmodule Huddlz.Notifications.Summary do
   defp source_url(:group_invitation, %{"invitation_id" => id}) when is_binary(id),
     do: "/invitations/#{id}"
 
+  defp source_url(:staff_alert, _), do: "/admin/reports"
   defp source_url(:password_changed, _), do: "/profile"
   defp source_url(:email_changed, _), do: "/profile"
   defp source_url(:account_role_changed, _), do: "/profile"

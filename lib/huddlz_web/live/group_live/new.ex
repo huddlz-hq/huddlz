@@ -21,6 +21,7 @@ defmodule HuddlzWeb.GroupLive.New do
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_required}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
   on_mount {HuddlzWeb.LiveUserAuth, :confirmed_user_required}
+  on_mount {HuddlzWeb.Prototype.PublishCheck, {:group, ~w(name description)}}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -195,6 +196,11 @@ defmodule HuddlzWeb.GroupLive.New do
             </div>
           </div>
         </div>
+
+        <HuddlzWeb.Prototype.PublishCheck.publish_answer
+          check={@publish_check}
+          button="Create group"
+        />
 
         <div class="form-foot" style="border:0; margin:0">
           <.button variant={:primary} type="submit" phx-disable-with="Creating…">

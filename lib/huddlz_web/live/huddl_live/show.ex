@@ -28,6 +28,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   on_mount {HuddlzWeb.LiveUserAuth, :app}
   on_mount HuddlzWeb.ReportAccount
+  on_mount HuddlzWeb.Prototype.KeepOut
 
   on_mount {HuddlzWeb.LiveUserAuth,
             {:participation,
@@ -225,6 +226,17 @@ defmodule HuddlzWeb.HuddlLive.Show do
               <p>No description provided.</p>
             <% end %>
           </div>
+
+          <%!-- PROTOTYPE --%>
+          {if Huddlz.Prototype.on?() and not Huddl.draft?(@huddl),
+            do:
+              live_render(@socket, HuddlzWeb.Prototype.ConversationLive,
+                id: "conversation",
+                session: %{
+                  "huddl_id" => @huddl.id,
+                  "user_id" => @current_user && @current_user.id
+                }
+              )}
 
           <section :if={@can_view_photos} class="huddl-photos">
             <div class="photo-heading">

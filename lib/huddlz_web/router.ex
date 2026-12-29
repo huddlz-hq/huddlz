@@ -384,6 +384,10 @@ defmodule HuddlzWeb.Router do
 
       live_dashboard "/dashboard", metrics: HuddlzWeb.Telemetry
       forward "/mailbox", Plug.Swoosh.MailboxPreview
+
+      # PROTOTYPE: be one of the made-up people
+      get "/messaging", HuddlzWeb.Prototype.SwitchController, :index
+      get "/messaging/as/:key", HuddlzWeb.Prototype.SwitchController, :as
     end
   end
 end

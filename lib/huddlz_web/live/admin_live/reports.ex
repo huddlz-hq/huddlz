@@ -242,6 +242,14 @@ defmodule HuddlzWeb.AdminLive.Reports do
         What members asked an administrator to look at. A report never suspends anyone on its own; you decide from the account.
       </.page_head>
 
+      <%!-- PROTOTYPE --%>
+      {if Huddlz.Prototype.on?(),
+        do:
+          live_render(@socket, HuddlzWeb.Prototype.StaffLive,
+            id: "staff",
+            session: %{"user_id" => @current_user.id}
+          )}
+
       <div class="admin-users-bar">
         <div class="chip-group">
           <.chip patch={reports_path(:open, @account_id)} active={@scope == :open} count={@open_count}>

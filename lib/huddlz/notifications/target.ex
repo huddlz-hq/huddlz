@@ -86,7 +86,12 @@ defmodule Huddlz.Notifications.Target do
       do: group_target(group_slug, user)
 
   def resolve(%Notification{source_url: source_url}, %User{})
-      when source_url in ["/profile", "/profile/notifications", "/notifications"] do
+      when source_url in [
+             "/profile",
+             "/profile/notifications",
+             "/notifications",
+             "/admin/reports"
+           ] do
     {:available, source_url}
   end
 

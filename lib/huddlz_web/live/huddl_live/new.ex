@@ -21,6 +21,7 @@ defmodule HuddlzWeb.HuddlLive.New do
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_required}
   on_mount {HuddlzWeb.LiveUserAuth, :app}
   on_mount {HuddlzWeb.LiveUserAuth, :confirmed_user_required}
+  on_mount {HuddlzWeb.Prototype.PublishCheck, {:huddl, ~w(title description)}}
 
   @impl true
   def mount(%{"group_slug" => group_slug}, _session, socket) do
@@ -302,6 +303,11 @@ defmodule HuddlzWeb.HuddlLive.New do
         />
 
         <.capacity_panel form={@form} is_public={@group.is_public} />
+
+        <HuddlzWeb.Prototype.PublishCheck.publish_answer
+          check={@publish_check}
+          button="Schedule huddl"
+        />
 
         <div class="form-foot is-flush huddl-create-actions">
           <.button

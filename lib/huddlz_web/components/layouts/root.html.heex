@@ -43,5 +43,12 @@
   </head>
   <body class={Map.get(assigns, :body_class, "")}>
     {@inner_content}
+    <%!-- PROTOTYPE --%>
+    {if Huddlz.Prototype.on?(),
+      do:
+        live_render(@conn, HuddlzWeb.Prototype.BarLive,
+          id: "prototype-bar-root",
+          session: %{"user_id" => assigns[:current_user] && @current_user.id}
+        )}
   </body>
 </html>

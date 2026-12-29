@@ -31,7 +31,9 @@ defmodule Huddlz.Application do
       HuddlzWeb.Endpoint,
       {AshAuthentication.Supervisor, [otp_app: :huddlz]},
       {Absinthe.Subscription, HuddlzWeb.Endpoint},
-      AshGraphql.Subscription.Batcher
+      AshGraphql.Subscription.Batcher,
+      # PROTOTYPE: messages, kept in memory
+      Huddlz.Prototype.Messaging
     ]
 
     # See https://hexdocs.pm/elixir/Supervisor.html

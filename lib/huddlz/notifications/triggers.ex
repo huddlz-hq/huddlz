@@ -68,6 +68,19 @@ defmodule Huddlz.Notifications.Triggers do
       {:transactional, Senders.WaitlistPromoted,
        "I was promoted from a huddl waitlist to attending"},
 
+    # PROTOTYPE — messages
+    organizer_update:
+      {:activity, Huddlz.Prototype.Senders.OrganizerUpdate,
+       "An organizer sent an update about a huddl I'm going to"},
+    question_asked:
+      {:activity, Huddlz.Prototype.Senders.QuestionAsked,
+       "Someone asked a question about a huddl I organize"},
+    question_answered:
+      {:activity, Huddlz.Prototype.Senders.QuestionAnswered, "An organizer answered my question"},
+    staff_alert:
+      {:transactional, Huddlz.Prototype.Senders.StaffAlert,
+       "Words that read as a threat, for huddlz staff"},
+
     # F — Digests (deferred, default OFF)
     weekly_digest: {:digest, Senders.WeeklyDigest, "Weekly digest of upcoming huddlz"},
     reactivation_nudge:

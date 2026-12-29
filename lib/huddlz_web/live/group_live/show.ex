@@ -24,6 +24,7 @@ defmodule HuddlzWeb.GroupLive.Show do
 
   on_mount {HuddlzWeb.LiveUserAuth, :app}
   on_mount HuddlzWeb.ReportAccount
+  on_mount HuddlzWeb.Prototype.KeepOut
   on_mount {HuddlzWeb.LiveUserAuth, {:participation, ~w(join_group leave_group)}}
 
   @member_grid_visible 7
