@@ -6,6 +6,9 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1h do
   the unsubscribe footer apply. When the recipient may see the virtual link,
   the button is the call itself.
 
+  A huddl scheduled at the last minute gets this straight away, so it can be
+  minutes off: the words are "starts soon", and the facts give the time.
+
   Required payload keys:
 
     * `"huddl_id"` — UUID of the huddl. The sender re-reads the row to
@@ -25,7 +28,7 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1h do
 
       %{
         subject: "Starting soon: #{huddl.title}",
-        kicker: "Reminder · in about an hour",
+        kicker: "Reminder · starting soon",
         title: "#{huddl.title} starts soon",
         paragraphs: [
           [
@@ -33,7 +36,7 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1h do
             {:strong, huddl.title},
             " with ",
             {:strong, huddl.group.name},
-            " starts in about an hour."
+            " starts soon."
           ]
         ],
         action: action,

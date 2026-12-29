@@ -40,6 +40,13 @@ Feature: Reminders for the people who are going
     Then "theo+reminders@example.com" is emailed these reminders:
       | Starting soon: Board Games |
 
+  Scenario: A huddl scheduled 90 minutes ahead is reminded about once, in its last hour
+    When "Board Games" starts in 90 minutes and every due reminder goes out
+    Then "theo+reminders@example.com" is emailed no reminders
+    When "Board Games" starts in 55 minutes and every due reminder goes out
+    Then "theo+reminders@example.com" is emailed these reminders:
+      | Starting soon: Board Games |
+
   Scenario: A reminder for a huddl later the same day says today
     When "Board Games" starts later today and every due reminder goes out
     Then "theo+reminders@example.com" is emailed these reminders:

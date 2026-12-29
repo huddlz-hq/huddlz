@@ -59,8 +59,8 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
-| D1 | Huddl starts in 24 hours | Everyone going | Activity | Most important reminder. Includes `.ics`. A huddl scheduled later than that gets it straight away and it says "today" when it is; one less than two hours off gets D2 alone. |
-| D2 | Huddl starts in 1 hour | Everyone going | Activity | Make virtual link prominent. Includes `.ics`. |
+| D1 | Huddl starts in 24 hours | Everyone going | Activity | Most important reminder. Includes `.ics`. A huddl scheduled later than that gets it straight away and it says "today" when it is; one less than two hours off gets D2 alone, once it is an hour away. |
+| D2 | Huddl starts in 1 hour | Everyone going | Activity | Make virtual link prominent. Includes `.ics`. Says "starts soon", since a huddl scheduled later than that gets it straight away. |
 | D3 | Huddl ended (post-event) | RSVPs who attended | Digest | Recap, photos, "rate this huddl". Not in v1. |
 
 Reminder jobs must be (a) scheduled when a huddl is created or rescheduled, (b) cancelled when a huddl is cancelled. Resolve recipients (RSVPs) at job run time, not at schedule time, so RSVPs added after creation still get the reminder.

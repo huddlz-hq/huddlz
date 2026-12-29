@@ -28,22 +28,20 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder24h do
   @impl true
   def build(user, payload) do
     huddl_email(user, :huddl_reminder_24h, payload, fn huddl, _url ->
-      day =
-        if DateTimeFormatter.today?(huddl.starts_at, huddl.time_zone),
-          do: "today",
-          else: "tomorrow"
+      day = DateTimeFormatter.day_word(huddl.starts_at, huddl.time_zone)
+      soon = day || "soon"
 
       %{
-        subject: "#{String.capitalize(day)}: #{huddl.title}",
-        kicker: "Reminder · #{day}",
-        title: "#{huddl.title} starts #{day}",
+        subject: "#{String.capitalize(day || "reminder")}: #{huddl.title}",
+        kicker: "Reminder · #{soon}",
+        title: "#{huddl.title} starts #{soon}",
         paragraphs: [
           [
             "Hi #{user.display_name}, you're going to ",
             {:strong, huddl.title},
             " with ",
             {:strong, huddl.group.name},
-            " #{day}. Here is what you need."
+            " #{soon}. Here is what you need."
           ]
         ],
         aside: "A calendar file is attached, in case the huddl is not on your calendar yet."

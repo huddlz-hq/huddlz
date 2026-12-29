@@ -863,6 +863,7 @@ defmodule Huddlz.Notifications.HuddlLifecycleNotificationsTest do
         generate(
           huddl(
             title: "Saturday Soccer",
+            date: Date.add(eastern_today(), 1),
             group_id: group.id,
             creator_id: owner.id,
             actor: owner
