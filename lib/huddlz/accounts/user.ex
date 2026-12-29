@@ -426,6 +426,8 @@ defmodule Huddlz.Accounts.User do
 
       change set_attribute(:suspension_reason, arg(:reason))
       change set_attribute(:suspended_at, &DateTime.utc_now/0)
+      # Written even if the account was read before the person asked for one.
+      change atomic_update(:pending_email_change, expr(nil))
       change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true, participants: [:actor]}
       change relate_actor(:suspended_by)
       change Huddlz.Accounts.User.Changes.Suspend
@@ -471,6 +473,12 @@ defmodule Huddlz.Accounts.User do
       # The partial email index lets anonymization use this same row lock.
       change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true}
       change get_and_lock("FOR NO KEY UPDATE")
+
+      # The request may have been signed in just before the suspension.
+      validate absent(:suspended_at) do
+        before_action? true
+        message "is suspended"
+      end
 
       validate {AshAuthentication.Strategy.Password.PasswordValidation,
                 strategy_name: :password, password_argument: :current_password} do

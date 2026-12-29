@@ -79,6 +79,25 @@ Feature: Administrators suspend abusive accounts and restore mistaken suspension
     And I should not be signed in
     And "spam587@example.com" is still unconfirmed
 
+  Scenario: A suspended person cannot finish an email change they had started
+    Given the user "spam587@example.com" has password "Password123!"
+    And "spam587@example.com" has asked to change their email to "elsewhere587@example.com"
+    And I approve the email change from "spam587@example.com"
+    And I open the email-change link sent to "elsewhere587@example.com"
+    When "admin587@example.com" suspends "spam587@example.com" for "Spam"
+    And I click "Approve email change"
+    Then I should see "This approval could not be completed."
+    And "spam587@example.com" is suspended
+
+  Scenario: An email change started before a suspension does not survive it
+    Given the user "spam587@example.com" has password "Password123!"
+    And "spam587@example.com" has asked to change their email to "elsewhere587@example.com"
+    And I approve the email change from "spam587@example.com"
+    And "admin587@example.com" suspends "spam587@example.com" for "Spam"
+    When "admin587@example.com" restores "spam587@example.com"
+    And I open the email-change link sent to "elsewhere587@example.com"
+    Then I should see "This approval link is invalid, expired, or already used."
+
   Scenario: A suspended account disappears from member lists and who's going
     Given the huddl "Elixir Hack Night" exists in group "Suspension Portland Elixir" hosted by "owner587@example.com"
     And "spam587@example.com" has RSVPed to "Elixir Hack Night"

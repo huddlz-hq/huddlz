@@ -65,6 +65,11 @@ defmodule AccountSuspensionSteps do
     context
   end
 
+  step "{string} restores {string}", %{args: [admin_email, email]} = context do
+    Accounts.restore_user!(find_user(email), actor: find_user(admin_email))
+    context
+  end
+
   step "{string} is not listed among the accounts", %{args: [name], session: session} = context do
     refute_has(session, "#accounts-roster", text: name)
     context
@@ -244,6 +249,13 @@ defmodule AccountSuspensionSteps do
       end)
 
     Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "{string} has asked to change their email to {string}",
+       %{args: [email, new_email]} = context do
+    user = find_user(email)
+    {:ok, _user} = Accounts.change_email(user, new_email, "Password123!", actor: user)
+    context
   end
 
   step "{string} is still unconfirmed", %{args: [email]} = context do

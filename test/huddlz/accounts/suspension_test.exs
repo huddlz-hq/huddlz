@@ -53,6 +53,18 @@ defmodule Huddlz.Accounts.SuspensionTest do
                Accounts.suspend_user(other_admin, "x", actor: admin)
     end
 
+    test "refuses a deletion already signed in when the account was suspended", %{admin: admin} do
+      person = generate(user_with_password(password: "Password123!"))
+      Accounts.suspend_user!(person, "Spam", actor: admin)
+
+      # Read before the suspension, as an in-flight request would have.
+      assert person.suspended_at == nil
+      assert {:error, _} = Accounts.delete_account(person, "Password123!", actor: person)
+
+      assert %{deleted_at: nil, email: email} = Ash.get!(User, person.id, authorize?: false)
+      assert email == person.email
+    end
+
     test "revokes every stored token and API key", %{admin: admin, person: person} do
       {:ok, token, _claims} = AshAuthentication.Jwt.token_for_user(person, %{}, domain: Accounts)
 
