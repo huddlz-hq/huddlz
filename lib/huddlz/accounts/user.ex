@@ -451,6 +451,8 @@ defmodule Huddlz.Accounts.User do
       change set_attribute(:suspension_reason, nil)
       change set_attribute(:suspended_at, nil)
       change set_attribute(:suspended_by_id, nil)
+      # Suspending drops one too, but accounts suspended before it did have theirs.
+      change atomic_update(:pending_email_change, expr(nil))
     end
 
     update :delete_account do
@@ -553,6 +555,12 @@ defmodule Huddlz.Accounts.User do
       validate match(:email, @email_pattern), message: "Enter a valid email address."
       validate present(:current_password), message: "Current password is required."
       change get_and_lock(:for_update)
+
+      # The request may have been signed in just before the suspension.
+      validate absent(:suspended_at) do
+        before_action? true
+        message "is suspended"
+      end
 
       validate {AshAuthentication.Strategy.Password.PasswordValidation,
                 strategy_name: :password, password_argument: :current_password} do
