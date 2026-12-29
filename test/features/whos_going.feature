@@ -126,6 +126,12 @@ Feature: Who's going
     Then "owner14@example.com" is told "Quinn Park RSVPd to Elixir hack night"
     And "owner14@example.com" is told "Sam Rivera cancelled their RSVP to Elixir hack night"
 
+  Scenario: An organizer who gives up their spot stops hearing names
+    Given "quinn14@example.com" RSVPs to "Elixir hack night" in another session
+    When "owner14@example.com" cancels their RSVP to "Elixir hack night"
+    Then "owner14@example.com" is told someone RSVPd to "Elixir hack night", now with 3 people going
+    And nothing sent to "owner14@example.com" names "Quinn Park"
+
   Scenario Outline: The API names people going only to people who are going
     When "maya14@example.com" reads who is going to "Elixir hack night" through "<api>"
     Then the API names "Sam Rivera" among the people going

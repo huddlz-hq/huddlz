@@ -5,6 +5,7 @@ defmodule Huddlz.Notifications.Senders.RsvpNames do
   not gets the count and why there is no name (ADR-0008).
   """
 
+  alias Huddlz.Communities
   alias Huddlz.Notifications.Senders.Urls
 
   @spec closing(map()) :: map()
@@ -14,11 +15,16 @@ defmodule Huddlz.Notifications.Senders.RsvpNames do
   def closing(payload) do
     %{
       action: {"Open the huddl", Urls.huddl_url(payload)},
-      aside: [going(payload["going_count"]), "Names are shown only to people who are going."]
+      aside: [going(payload["huddl_id"]), "Names are shown only to people who are going."]
     }
   end
 
-  defp going(1), do: "1 person is going now. "
-  defp going(count) when is_integer(count), do: "#{count} people are going now. "
-  defp going(_unknown), do: ""
+  defp going(nil), do: ""
+
+  defp going(huddl_id) do
+    case Communities.get_huddl!(huddl_id, load: [:rsvp_count], authorize?: false).rsvp_count do
+      1 -> "1 person is going now. "
+      count -> "#{count} people are going now. "
+    end
+  end
 end

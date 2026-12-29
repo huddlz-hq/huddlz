@@ -4,9 +4,8 @@ defmodule Huddlz.Notifications.Senders.RsvpReceived do
 
   Activity category — preferences and the unsubscribe footer apply.
 
-  Payload keys: `"huddl_id"`, `"huddl_title"`, `"group_name"`, `"group_slug"`,
-  and `"rsvper_display_name"` for an organizer who is going or `"going_count"`
-  for one who is not.
+  Payload keys: `"huddl_id"`, `"huddl_title"`, `"group_name"`,
+  `"group_slug"`, and `"rsvper_display_name"` for an organizer who is going.
   """
 
   @behaviour Huddlz.Notifications.Sender
