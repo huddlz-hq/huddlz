@@ -6,13 +6,13 @@ defmodule Huddlz.Notifications.Attribution do
 
   Who is going to a huddl is shown only to people with an RSVP or a waitlist
   spot on it, organizers included (ADR-0008). News of an RSVP therefore names
-  the person only while its reader has one.
+  the person only while its reader could see them on the huddl's own list.
   """
 
   alias Huddlz.Accounts.User
   alias Huddlz.Accounts.User.Changes.DeleteAccount
   alias Huddlz.Accounts.User.Preparations.NeutralizeSuspended
-  alias Huddlz.Communities
+  alias Huddlz.Communities.HuddlAttendee.Checks.HoldsOpenSpot
 
   require Ash.Query
 
@@ -57,16 +57,8 @@ defmodule Huddlz.Notifications.Attribution do
 
   defp spots(payloads, reader) do
     case for %{"huddl_id" => id} <- payloads, uniq: true, do: id do
-      [] ->
-        []
-
-      huddl_ids ->
-        huddl_ids
-        |> Communities.list_huddl_notification_recipients!(
-          query: [filter: [user_id: reader.id]],
-          authorize?: false
-        )
-        |> Enum.map(& &1.huddl_id)
+      [] -> []
+      huddl_ids -> HoldsOpenSpot.open_to(huddl_ids, reader.id)
     end
   end
 

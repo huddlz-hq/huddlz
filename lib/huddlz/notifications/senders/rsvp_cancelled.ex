@@ -38,6 +38,6 @@ defmodule Huddlz.Notifications.Senders.RsvpCancelled do
       ]
     }
 
-    email(user, :rsvp_cancelled, Map.merge(spec, RsvpNames.closing(payload)))
+    email(user, :rsvp_cancelled, Map.merge(spec, RsvpNames.closing(user, payload)))
   end
 end

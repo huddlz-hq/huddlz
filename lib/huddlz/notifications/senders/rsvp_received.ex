@@ -37,6 +37,6 @@ defmodule Huddlz.Notifications.Senders.RsvpReceived do
       ]
     }
 
-    email(user, :rsvp_received, Map.merge(spec, RsvpNames.closing(payload)))
+    email(user, :rsvp_received, Map.merge(spec, RsvpNames.closing(user, payload)))
   end
 end

@@ -182,6 +182,26 @@ defmodule WhosGoingSteps do
     context
   end
 
+  step "the inbox of {string} names {string}", %{args: [email, name]} = context do
+    assert inspect(inbox(email)) =~ name
+    context
+  end
+
+  step "the inbox of {string} no longer names {string}", %{args: [email, name]} = context do
+    refute inspect(inbox(email)) =~ name
+    context
+  end
+
+  step "{string} is over", %{args: [title]} = context do
+    ended_at = DateTime.add(DateTime.utc_now(), -1, :hour)
+
+    title
+    |> find_huddl()
+    |> Ash.Seed.update!(%{starts_at: DateTime.add(ended_at, -2, :hour), ends_at: ended_at})
+
+    context
+  end
+
   defp assert_told(context, email, subject, inbox_title, count) do
     context = deliver_queued(context)
     people = if count == 1, do: "1 person is", else: "#{count} people are"
@@ -197,7 +217,7 @@ defmodule WhosGoingSteps do
   # Delivers everything queued and keeps every email sent so far in the scenario.
   defp deliver_queued(context) do
     Oban.drain_queue(queue: :notifications)
-    Map.update(context, :sent, mailbox(), &(&1 ++ mailbox()))
+    Map.put(context, :sent, Map.get(context, :sent, []) ++ mailbox())
   end
 
   defp mailbox do

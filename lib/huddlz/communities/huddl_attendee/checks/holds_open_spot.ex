@@ -15,16 +15,23 @@ defmodule Huddlz.Communities.HuddlAttendee.Checks.HoldsOpenSpot do
   def describe(_opts), do: "the actor holds a spot on a huddl that is open to them"
 
   @impl true
-  def match?(%{id: actor_id}, %{query: %{arguments: %{huddl_id: huddl_id}}}, _opts) do
+  def match?(%{id: actor_id}, %{query: %{arguments: %{huddl_id: huddl_id}}}, _opts),
+    do: open_to([huddl_id], actor_id) != []
+
+  def match?(_actor, _context, _opts), do: false
+
+  @doc "Which of these huddlz the person holds a spot on that is open to them."
+  @spec open_to([Ecto.UUID.t()], Ecto.UUID.t()) :: [Ecto.UUID.t()]
+  def open_to(huddl_ids, user_id) do
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(
-      id == ^huddl_id and exists(attendees, user_id == ^actor_id) and
+      id in ^huddl_ids and exists(attendees, user_id == ^user_id) and
         ((is_private == false and group.is_public == true and is_nil(group.archived_at)) or
-           exists(group.members, id == ^actor_id))
+           exists(group.members, id == ^user_id))
     )
-    |> Ash.exists?(authorize?: false)
+    |> Ash.Query.select([:id])
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.id)
   end
-
-  def match?(_actor, _context, _opts), do: false
 end
