@@ -27,6 +27,13 @@ defmodule UnsubscribeSteps do
     {:ok, Map.merge(context, %{session: session, conn: session})}
   end
 
+  step "I unsubscribe from {string} through an email, elsewhere",
+       %{args: [trigger], current_user: user} = context do
+    token = Notifications.unsubscribe_token(user, String.to_existing_atom(trigger))
+    Phoenix.ConnTest.build_conn() |> visit("/unsubscribe/#{token}") |> click_button("Unsubscribe")
+    context
+  end
+
   step "the user {string} should have trigger {string} disabled",
        %{args: [email, trigger_str]} = context do
     [user] =

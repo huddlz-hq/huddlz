@@ -496,17 +496,20 @@ defmodule Huddlz.Accounts.User do
         only_when_valid? true
       end
 
-      change fn changeset, _ctx ->
-               existing = changeset.data.notification_preferences || %{}
-               incoming = Ash.Changeset.get_argument(changeset, :preferences)
+      # A page can be open while its person unsubscribes from an email. Merge
+      # onto the locked row, not onto what the page last read.
+      change get_and_lock(:for_update)
 
-               Ash.Changeset.change_attribute(
+      change before_action(fn changeset, _context ->
+               Ash.Changeset.force_change_attribute(
                  changeset,
                  :notification_preferences,
-                 Map.merge(existing, incoming)
+                 Map.merge(
+                   changeset.data.notification_preferences || %{},
+                   Ash.Changeset.get_argument(changeset, :preferences)
+                 )
                )
-             end,
-             only_when_valid?: true
+             end)
     end
 
     update :update_push_preferences do
