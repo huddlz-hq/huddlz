@@ -5,15 +5,16 @@ defmodule Huddlz.Notifications.Senders.RsvpCancelled do
 
   Activity category — preferences and the unsubscribe footer apply.
 
-  Payload keys: `"huddl_id"`, `"huddl_title"`, `"group_name"`,
-  `"group_slug"`, `"rsvper_display_name"`.
+  Payload keys: `"huddl_id"`, `"huddl_title"`, `"group_name"`, `"group_slug"`,
+  and `"rsvper_display_name"` for an organizer who is going or `"going_count"`
+  for one who is not.
   """
 
   @behaviour Huddlz.Notifications.Sender
 
   import Huddlz.Notifications.Sender
 
-  alias Huddlz.Notifications.Senders.Urls
+  alias Huddlz.Notifications.Senders.RsvpNames
 
   @impl true
   def build(user, payload) do
@@ -21,22 +22,23 @@ defmodule Huddlz.Notifications.Senders.RsvpCancelled do
     group = text(payload, "group_name", "your group")
     rsvper = text(payload, "rsvper_display_name", "Someone")
 
-    email(user, :rsvp_cancelled, %{
+    spec = %{
       subject: "#{rsvper} cancelled their RSVP to #{huddl}",
       kicker: "RSVP cancelled · #{group}",
       title: "#{rsvper} can't make #{huddl}",
       paragraphs: [
         [
           "Hi #{user.display_name}, ",
-          {:strong, rsvper},
+          {:strong, text(payload, "rsvper_display_name", "someone")},
           " cancelled their RSVP to ",
           {:strong, huddl},
           " with ",
           {:strong, group},
           "."
         ]
-      ],
-      action: {"See who's coming", Urls.huddl_url(payload)}
-    })
+      ]
+    }
+
+    email(user, :rsvp_cancelled, Map.merge(spec, RsvpNames.closing(payload)))
   end
 end

@@ -148,6 +148,72 @@ defmodule WhosGoingSteps do
     context
   end
 
+  step "{string} is told someone RSVPd to {string}, now with {int} {word} going",
+       %{args: [email, title, count, _people]} = context do
+    assert_told(context, email, "Someone RSVPd to #{title}", "New RSVP: #{title}", count)
+  end
+
+  step "{string} is told someone cancelled their RSVP to {string}, now with {int} {word} going",
+       %{args: [email, title, count, _people]} = context do
+    assert_told(
+      context,
+      email,
+      "Someone cancelled their RSVP to #{title}",
+      "RSVP cancelled: #{title}",
+      count
+    )
+  end
+
+  step "{string} is told {string}", %{args: [email, news]} = context do
+    context = deliver_queued(context)
+
+    assert Enum.any?(context.sent, &(&1.subject == news and addressed_to?(&1, email)))
+    context
+  end
+
+  step "nothing sent to {string} names {string}", %{args: [email, name]} = context do
+    context = deliver_queued(context)
+
+    refute context.sent
+           |> Enum.filter(&addressed_to?(&1, email))
+           |> Enum.any?(&(&1.subject <> &1.text_body <> &1.html_body =~ name))
+
+    refute inspect(inbox(email)) =~ name
+    context
+  end
+
+  defp assert_told(context, email, subject, inbox_title, count) do
+    context = deliver_queued(context)
+    people = if count == 1, do: "1 person is", else: "#{count} people are"
+
+    assert [mail] =
+             Enum.filter(context.sent, &(&1.subject == subject and addressed_to?(&1, email)))
+
+    assert mail.text_body =~ "#{people} going now"
+    assert Enum.any?(inbox(email), &(&1.title == inbox_title))
+    context
+  end
+
+  # Delivers everything queued and keeps every email sent so far in the scenario.
+  defp deliver_queued(context) do
+    Oban.drain_queue(queue: :notifications)
+    Map.update(context, :sent, mailbox(), &(&1 ++ mailbox()))
+  end
+
+  defp mailbox do
+    receive do
+      {:email, mail} -> [mail | mailbox()]
+    after
+      0 -> []
+    end
+  end
+
+  defp addressed_to?(mail, email), do: Enum.any?(mail.to, fn {_name, to} -> to == email end)
+
+  defp inbox(email) do
+    Huddlz.Notifications.list_for_user!(actor: find_user(email), page: [limit: 100]).results
+  end
+
   defp rsvp(user, huddl) do
     HuddlAttendee
     |> Ash.Changeset.for_create(:rsvp, %{huddl_id: huddl.id, user_id: user.id})

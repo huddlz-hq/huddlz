@@ -159,9 +159,14 @@ defmodule Huddlz.Notifications.RsvpNotificationsTest do
       assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
       emails = drain_mailbox()
 
-      for recipient <- [owner, organizer_a, organizer_b] do
+      # The owner is going, having scheduled it, so hears who it was.
+      for {recipient, who} <- [
+            {owner, "Attendee"},
+            {organizer_a, "Someone"},
+            {organizer_b, "Someone"}
+          ] do
         assert Enum.any?(emails, fn email ->
-                 email.subject == "Attendee RSVPd to Saturday Soccer" and
+                 email.subject == "#{who} RSVPd to Saturday Soccer" and
                    email.to == [{"", to_string(recipient.email)}] and
                    email.html_body =~ "/groups/pickup-sports/huddlz/#{huddl.id}"
                end)
@@ -271,9 +276,9 @@ defmodule Huddlz.Notifications.RsvpNotificationsTest do
       assert %{failure: 0} = Oban.drain_queue(queue: :notifications)
       emails = drain_mailbox()
 
-      for recipient <- [owner, organizer] do
+      for {recipient, who} <- [{owner, "Attendee"}, {organizer, "Someone"}] do
         assert Enum.any?(emails, fn email ->
-                 email.subject == "Attendee cancelled their RSVP to Saturday Soccer" and
+                 email.subject == "#{who} cancelled their RSVP to Saturday Soccer" and
                    email.to == [{"", to_string(recipient.email)}] and
                    email.html_body =~ "/groups/pickup-sports/huddlz/#{huddl.id}"
                end)
