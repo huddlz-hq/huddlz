@@ -22,7 +22,7 @@ defmodule HuddlzWeb.Components.RulesCheckAgreement do
     ~H"""
     <div id={@id} class="check-points">
       <p>
-        An AI service reads what you write to other people here before it's sent. It looks for threats, harassment and scams.
+        When you send something to other people here, your words go to an AI service first. It looks for threats, harassment, scams and other things our rules don't allow.
       </p>
       <ul>
         <li>
@@ -36,14 +36,14 @@ defmodule HuddlzWeb.Components.RulesCheckAgreement do
           <.icon name="hero-clock" class="size-4" />
           <span>
             <strong>How long it keeps them:</strong>
-            normally up to 30 days. Longer if its own safety checks flag them or the law requires it. It doesn't train its AI on them.
+            normally up to 30 days. The AI company can keep them longer to prevent harm, enforce its rules or follow the law. It doesn't train its AI on them.
           </span>
         </li>
         <li>
           <.icon name="hero-shield-exclamation" class="size-4" />
           <span>
-            <strong>When a person reads them:</strong>
-            if something reads as a threat or a risk to a child, it isn't sent. huddlz staff look at it, and we keep it for 2 years.
+            <strong>Who can read them:</strong>
+            approved people working for the AI company can, for example to look into abuse. If something reads as a threat or a risk to a child, it isn't sent. huddlz staff look at it, and we keep it for 2 years.
           </span>
         </li>
       </ul>

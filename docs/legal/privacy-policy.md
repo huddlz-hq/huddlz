@@ -134,7 +134,9 @@ do not send your name, email address, or account details, unless you write them 
 the message. Anthropic processes the text for us and does not use it to train its
 models. It normally deletes the text within 30 days. If its own safety systems flag
 the text, it may keep it for up to two years and the related safety scores for up
-to seven years. It may also keep text for longer when the law requires it.
+to seven years. It may also keep text for longer to enforce its own rules or when
+the law requires it. Reviewers it has approved may read the text, for example when
+its safety systems flag it.
 
 If a message is sent, we keep it with what the check found. If it is not sent, we
 do not keep it, with one exception: a message that reads as a threat or a risk to a
