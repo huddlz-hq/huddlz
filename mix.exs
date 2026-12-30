@@ -163,8 +163,8 @@ defmodule Huddlz.MixProject do
   defp aliases do
     [
       setup: [
-        "cmd cp -n .dev.env.example .dev.env 2>/dev/null || true",
-        "cmd cp -n .test.env.example .test.env 2>/dev/null || true",
+        "cmd --shell cp -n .dev.env.example .dev.env 2>/dev/null || true",
+        "cmd --shell cp -n .test.env.example .test.env 2>/dev/null || true",
         "deps.get",
         "ash.setup",
         "assets.setup",
