@@ -177,7 +177,7 @@ config :huddlz, HuddlzWeb.Endpoint,
   ],
   pubsub_server: Huddlz.PubSub,
   # A stopping server lets requests finish. The longest have an AI read something first.
-  http: [thousand_island_options: [shutdown_timeout: :timer.seconds(35)]],
+  http: [thousand_island_options: [shutdown_timeout: :timer.seconds(60)]],
   live_view: [signing_salt: "f9kQ6lPB"]
 
 # Configures the mailer

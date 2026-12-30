@@ -7,7 +7,8 @@ defmodule Huddlz.SeeThrough do
   stopping server waits for.
   """
 
-  @longest :timer.seconds(35)
+  # A check is over in half of it, which leaves the rest for saving what came of it.
+  @longest :timer.seconds(60)
 
   @doc "How long a stopping server waits, in milliseconds. The work has to be quicker."
   @spec longest() :: pos_integer()

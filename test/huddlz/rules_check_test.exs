@@ -25,8 +25,10 @@ defmodule Huddlz.RulesCheckTest do
       http = Application.fetch_env!(:huddlz, HuddlzWeb.Endpoint)[:http]
       requests = http[:thousand_island_options][:shutdown_timeout]
 
-      assert requests > RulesCheck.longest()
-      assert SeeThrough.longest() > RulesCheck.longest()
+      # Saving what comes of it can wait on the database, for 15 seconds a query.
+      saving = :timer.seconds(30)
+      assert requests >= RulesCheck.longest() + saving
+      assert SeeThrough.longest() >= RulesCheck.longest() + saving
 
       # One after the other. Pages only have to be told to go.
       pages = :timer.seconds(5)
