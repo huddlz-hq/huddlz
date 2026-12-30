@@ -38,9 +38,7 @@ defmodule Huddlz.RateLimit.Keys do
   end
 
   @doc "Key for inviting and adding people to groups, by who does it."
-  def invitations(%Changeset{context: context}, _context) do
-    "invitations:#{get_in(context, [:private, :actor, Access.key(:id)])}"
-  end
+  def invitations(%Changeset{}, %{actor: actor}), do: "invitations:#{actor && actor.id}"
 
   # Email is a `:ci_string`; fold to a stable lower-case string so casing/whitespace
   # variants of the same address share a bucket. A missing email (the action will
