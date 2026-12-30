@@ -12,6 +12,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Huddlz.Communities.ActivityLog],
+    extensions: [AshRateLimiter],
     fragments: [Huddlz.Audit.Trail]
 
   postgres do
@@ -55,9 +56,16 @@ defmodule Huddlz.Communities.GroupInvitation do
   alias Huddlz.Communities.GroupInvitation.Validations.PendingAndCurrent
   alias Huddlz.Communities.GroupMember.Checks.GroupOrganizer
   alias Huddlz.Communities.GroupMember.Checks.GroupOwner
+  alias Huddlz.RateLimit.Keys
 
   paper_trail do
     ignore_attributes [:inserted_at, :updated_at, :email]
+  end
+
+  rate_limit do
+    backend Huddlz.RateLimit
+
+    action :invite, limit: 30, per: :timer.hours(24), key: &Keys.invitations/2
   end
 
   actions do

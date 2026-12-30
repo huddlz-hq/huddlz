@@ -9,7 +9,7 @@ defmodule Huddlz.Communities.GroupMember do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Huddlz.Communities.MembershipEvents, Huddlz.Communities.ActivityLog],
-    extensions: [AshJsonApi.Resource, AshGraphql.Resource],
+    extensions: [AshJsonApi.Resource, AshGraphql.Resource, AshRateLimiter],
     fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
   graphql do
@@ -53,6 +53,7 @@ defmodule Huddlz.Communities.GroupMember do
   alias Huddlz.Communities.GroupMember.Checks.GroupOrganizer
   alias Huddlz.Communities.GroupMember.Checks.GroupOwner
   alias Huddlz.Communities.GroupMember.Checks.PublicGroup
+  alias Huddlz.RateLimit.Keys
 
   @owner_leave_message "owners cannot leave their own group; transfer ownership first"
 
@@ -67,6 +68,12 @@ defmodule Huddlz.Communities.GroupMember do
     custom_indexes do
       index [:user_id]
     end
+  end
+
+  rate_limit do
+    backend Huddlz.RateLimit
+
+    action :add_member, limit: 30, per: :timer.hours(24), key: &Keys.invitations/2
   end
 
   actions do

@@ -5,6 +5,7 @@ defmodule Huddlz.Communities.Huddl do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.{Group, ReleaseSpots}
+  alias Huddlz.NameRules
 
   require Ash.Query
 
@@ -1024,6 +1025,15 @@ defmodule Huddlz.Communities.Huddl do
   validations do
     validate string_length(:title, min: 3, max: 200) do
       message "Must be between 3 and 200 characters"
+    end
+
+    # The dates of a series repeat its title, which may be older than this rule.
+    validate {NameRules, attribute: :title, refuse: [:links]} do
+      where [
+        changing(:title),
+        argument_equals(:series_template_id, nil),
+        negate(argument_equals(:suppress_update_notification, true))
+      ]
     end
 
     validate compare(:max_attendees, greater_than_or_equal_to: 1) do

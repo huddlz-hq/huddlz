@@ -1,6 +1,6 @@
 defmodule Huddlz.RateLimit do
   @moduledoc """
-  Distributed rate-limit store for the authentication actions.
+  Distributed rate-limit store for the authentication actions and other coarse caps.
 
   Each web node keeps its own local [Hammer](https://hexdocs.pm/hammer) ETS counter
   and broadcasts every increment to the other nodes over `Phoenix.PubSub`. A node

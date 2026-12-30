@@ -16,6 +16,31 @@ defmodule HuddlzWeb.Api.Graphql.GroupTest do
     end
   end
 
+  describe "a group name with a link in it" do
+    test "is refused with nothing but a message to show", %{conn: conn} do
+      owner = generate(user())
+      group = generate(group(owner_id: owner.id, actor: owner))
+
+      response =
+        conn
+        |> authenticated_conn(owner)
+        |> gql_post("""
+        mutation {
+          updateGroup(id: "#{group.id}", input: {name: "Win at example.com"}) {
+            result { name }
+            errors { message fields vars }
+          }
+        }
+        """)
+        |> json_response(200)
+
+      assert %{"data" => %{"updateGroup" => %{"result" => nil, "errors" => [error]}}} = response
+      assert error["message"] == "Leave links and web addresses out of the name."
+      assert error["fields"] == ["name"]
+      assert error["vars"] in [%{}, "{}"]
+    end
+  end
+
   describe "searchGroups query" do
     test "accepts location and distance arguments", %{conn: conn} do
       owner = generate(user())
