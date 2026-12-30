@@ -469,6 +469,11 @@ defmodule CreateHuddlSteps do
     |> DateTime.add(minute, :minute)
   end
 
+  # Always one month ahead but never two, whichever months those are.
+  defp parse_relative_time("six weeks") do
+    DateTime.utc_now() |> DateTime.add(42, :day)
+  end
+
   defp parse_relative_time("two months") do
     DateTime.utc_now() |> DateTime.add(60, :day)
   end

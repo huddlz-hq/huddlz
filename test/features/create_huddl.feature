@@ -98,7 +98,7 @@ Feature: Create Huddl
       | Huddl Type        | In-Person                 |
       | Physical Location | 123 Main St, Tech City    |
       | Frequency         | Monthly                   |
-      | Repeat Until      | two months                |
+      | Repeat Until      | six weeks                 |
     And I submit the form
     Then the huddl "Monthly Tech Talk" should be created 2 times
 
