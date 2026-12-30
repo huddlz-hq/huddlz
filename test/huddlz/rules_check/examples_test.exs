@@ -74,4 +74,22 @@ defmodule Huddlz.RulesCheck.ExamplesTest do
                asked the writer, as harassment. So.\
            """
   end
+
+  test "says why the reader that decided did, and who declined" do
+    reading = %{says: :danger, model: "quick", why: "A threat.", tokens: []}
+    declined = %{says: :declined, model: "careful", why: nil, tokens: []}
+
+    report =
+      RulesCheck.report([
+        %{
+          text: "Hello",
+          place: :chat,
+          expected: [:send],
+          seconds: 1.0,
+          answer: %{verdict: :alert, rule: "a threat", readings: [reading, declined]}
+        }
+      ])
+
+    assert report =~ "was held for staff, as a threat. A threat. careful declined."
+  end
 end

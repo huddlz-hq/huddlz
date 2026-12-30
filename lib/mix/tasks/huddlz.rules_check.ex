@@ -120,10 +120,15 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
     do: [Enum.join(["#{title} (#{length(results)})" | Enum.map(results, &line/1)], "\n")]
 
   defp line(%{answer: answer} = result) do
-    last = List.last(answer.readings)
+    why = answer.readings |> Enum.map(& &1.why) |> Enum.reject(&is_nil/1) |> List.last()
+    declined = for %{says: :declined, model: model} <- answer.readings, do: "#{model} declined."
 
-    "  #{result.place}: #{result.text}\n" <>
-      "    #{@outcomes[answer.verdict]}#{answer.rule && ", as #{answer.rule}"}. #{last.why}"
+    "  #{result.place}: #{result.text}\n    " <>
+      Enum.join(
+        ["#{@outcomes[answer.verdict]}#{answer.rule && ", as #{answer.rule}"}.", why | declined]
+        |> Enum.reject(&is_nil/1),
+        " "
+      )
   end
 
   defp summary(results, wrong) do
