@@ -379,11 +379,18 @@ defmodule HuddlzWeb.NotificationsLive do
 
   defp meta_line(%{description: desc, inserted_at: %DateTime{} = at})
        when is_binary(desc) and desc != "" do
-    "#{desc} · #{format_time_ago(at)}"
+    "#{shorten(desc)} · #{format_time_ago(at)}"
   end
 
   defp meta_line(%{inserted_at: %DateTime{} = at}), do: format_time_ago(at)
   defp meta_line(_), do: nil
+
+  # An organizer's update can be long. The rest is on the huddl's page.
+  defp shorten(text) do
+    if String.length(text) > 200,
+      do: (text |> String.slice(0, 199) |> String.trim_trailing()) <> "…",
+      else: text
+  end
 
   defp format_time_ago(%DateTime{} = dt) do
     diff = DateTime.diff(DateTime.utc_now(), dt, :second)

@@ -57,7 +57,9 @@ defmodule Huddlz.Accounts.ViewingPermissionsTest do
           :confirm,
           :resend_confirmation,
           :delete_account,
-          :reset_password_with_token
+          :reset_password_with_token,
+          :agree_to_rules_check,
+          :withdraw_rules_check_agreement
         ] do
       refute Ash.can?({ctx.user, action}, ctx.viewer), "viewing permits #{action}"
     end

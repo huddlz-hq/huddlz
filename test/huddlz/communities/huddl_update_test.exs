@@ -1,0 +1,245 @@
+defmodule Huddlz.Communities.HuddlUpdateTest do
+  use Huddlz.DataCase, async: true
+
+  import Huddlz.Generator
+  import Huddlz.Test.Helpers.RulesCheck
+
+  alias Huddlz.Accounts
+  alias Huddlz.Accounts.AccountReport
+  alias Huddlz.Communities
+  alias Huddlz.Communities.HuddlUpdate
+  alias Huddlz.RulesCheck.NotSent
+
+  require Ash.Query
+
+  setup do
+    owner = agreed(generate(user(display_name: "Olive Owner")))
+    group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
+    huddl = generate(huddl(group_id: group.id, creator_id: owner.id, actor: owner))
+    check_says("fine")
+    %{owner: owner, group: group, huddl: huddl}
+  end
+
+  describe "who can write" do
+    test "the group's owner and organizers, but not its members or anyone else", ctx do
+      organizer = agreed(generate(user()))
+      add(ctx.group, organizer, :organizer)
+      member = agreed(generate(user()))
+      add(ctx.group, member, :member)
+      stranger = agreed(generate(user()))
+      admin = agreed(generate(user(role: :admin)))
+
+      assert {:ok, _update} = write(ctx.huddl, ctx.owner)
+      assert {:ok, _update} = write(ctx.huddl, organizer)
+
+      for person <- [member, stranger, admin, nil] do
+        flush()
+        assert {:error, %Ash.Error.Forbidden{}} = write(ctx.huddl, person)
+        refute_received :words_read
+      end
+    end
+
+    test "not staff who are looking at huddlz as the organizer", ctx do
+      viewer = viewing(ctx.owner)
+
+      assert {:error, %Ash.Error.Forbidden{}} = write(ctx.huddl, viewer)
+      refute_received :words_read
+    end
+
+    test "not someone who stops being an organizer while their words are being read", ctx do
+      organizer = agreed(generate(user()))
+      role = add(ctx.group, organizer, :organizer)
+      check_says("fine", nil, nil, fn -> Ash.Seed.update!(role, %{role: :member}) end)
+
+      assert {:error, %Ash.Error.Forbidden{}} = write(ctx.huddl, organizer)
+      assert_received :words_read
+      assert updates() == []
+    end
+  end
+
+  describe "which huddlz take updates" do
+    test "not a draft, one that's cancelled, or one in an archived group", ctx do
+      draft =
+        generate(
+          huddl(group_id: ctx.group.id, creator_id: ctx.owner.id, actor: ctx.owner, draft: true)
+        )
+
+      assert {:error, error} = write(draft, ctx.owner)
+      assert Exception.message(error) =~ "Publish this huddl"
+
+      cancelled =
+        generate(huddl(group_id: ctx.group.id, creator_id: ctx.owner.id, actor: ctx.owner))
+
+      Communities.cancel_huddl!(cancelled, nil, actor: ctx.owner)
+      assert {:error, error} = write(cancelled, ctx.owner)
+      assert Exception.message(error) =~ "This huddl was cancelled."
+
+      Ash.Seed.update!(ctx.group, %{archived_at: DateTime.utc_now()})
+      assert {:error, _error} = write(ctx.huddl, ctx.owner)
+      assert updates() == []
+    end
+
+    test "not one that's cancelled while the words are being read", ctx do
+      check_says("fine", nil, nil, fn ->
+        Ash.Seed.update!(ctx.huddl, %{cancelled_at: DateTime.utc_now()})
+      end)
+
+      assert {:error, error} = write(ctx.huddl, ctx.owner)
+      assert Exception.message(error) =~ "This huddl was cancelled."
+      assert updates() == []
+    end
+  end
+
+  describe "who can read" do
+    test "people going and organizers, whatever else someone is", ctx do
+      going = generate(user())
+      Communities.rsvp_huddl!(ctx.huddl, actor: going)
+      member = generate(user())
+      add(ctx.group, member, :member)
+      admin = generate(user(role: :admin))
+      {:ok, _update} = write(ctx.huddl, ctx.owner)
+
+      for person <- [ctx.owner, going], do: assert([%{body: "See you there"}] = read(ctx, person))
+      for person <- [member, admin, nil], do: assert(read(ctx, person) == [])
+    end
+
+    test "nobody who can't open the huddl any more, even with a spot", ctx do
+      going = generate(user())
+      Communities.rsvp_huddl!(ctx.huddl, actor: going)
+      {:ok, _update} = write(ctx.huddl, ctx.owner)
+      Ash.Seed.update!(ctx.huddl, %{is_private: true})
+
+      assert read(ctx, going) == []
+    end
+
+    test "a suspended organizer's updates stay, under a neutral name", ctx do
+      {:ok, _update} = write(ctx.huddl, ctx.owner)
+      going = generate(user())
+      Communities.rsvp_huddl!(ctx.huddl, actor: going)
+      Ash.Seed.update!(ctx.owner, %{suspended_at: DateTime.utc_now()})
+
+      assert [%{author_name: "Suspended account"}] = read(ctx, going)
+    end
+
+    test "nobody can sort or search their way to what an update says", ctx do
+      {:ok, _update} = write(ctx.huddl, ctx.owner)
+      stranger = generate(user())
+
+      assert {:ok, []} =
+               HuddlUpdate
+               |> Ash.Query.filter(contains(body, "See"))
+               |> Ash.read(actor: stranger)
+    end
+  end
+
+  describe "removing" do
+    test "any organizer can, and nobody else", ctx do
+      {:ok, update} = write(ctx.huddl, ctx.owner)
+      going = generate(user())
+      Communities.rsvp_huddl!(ctx.huddl, actor: going)
+      organizer = generate(user())
+      add(ctx.group, organizer, :organizer)
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Communities.remove_huddl_update(update, actor: going)
+
+      assert :ok = Communities.remove_huddl_update(update, actor: organizer)
+      assert updates() == []
+    end
+
+    test "takes the words out of the history too", ctx do
+      {:ok, update} = write(ctx.huddl, ctx.owner)
+      Communities.remove_huddl_update!(update, actor: ctx.owner)
+
+      history = Ash.read!(HuddlUpdate.Version, authorize?: false)
+      assert Enum.map(history, & &1.version_action_name) |> Enum.sort() == [:remove, :send]
+      refute inspect(history, limit: :infinity) =~ "See you there"
+    end
+  end
+
+  describe "what the check makes of the words" do
+    test "it's kept with words that went out", ctx do
+      assert {:ok, %{check_said: :send, check_rule: nil}} = write(ctx.huddl, ctx.owner)
+
+      check_says("unsure", "a threat", "See you there")
+      assert {:error, _not_sent} = write(ctx.huddl, ctx.owner)
+
+      assert {:ok, %{check_said: :ask, check_rule: "a threat"}} =
+               write(ctx.huddl, ctx.owner, send_as_is: true)
+    end
+
+    test "asking for a threat to be sent as it is changes nothing", ctx do
+      check_says("danger", "a threat", "See you there")
+
+      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner, send_as_is: true))
+      assert updates() == []
+
+      assert [%{held_words: "See you there", held_as: "a threat", reporter_id: nil} = report] =
+               Ash.read!(AccountReport, authorize?: false)
+
+      assert report.reported_user_id == ctx.owner.id
+      assert {report.source_type, report.source_id} == {:huddl, ctx.huddl.id}
+    end
+
+    test "the same words are held again once staff have handled them", ctx do
+      check_says("danger", "a threat", "See you there")
+      write(ctx.huddl, ctx.owner)
+      [report] = Ash.read!(AccountReport, authorize?: false)
+      Accounts.mark_report_handled!(report, actor: generate(user(role: :admin)))
+      write(ctx.huddl, ctx.owner)
+
+      assert [_, _] = Ash.read!(AccountReport, authorize?: false)
+    end
+
+    test "nothing is read for someone who hasn't agreed", ctx do
+      Accounts.withdraw_rules_check_agreement!(ctx.owner, actor: ctx.owner)
+
+      # `ctx.owner` still says they agree, as an open page would.
+      assert %NotSent{reason: :not_agreed} = not_sent(write(ctx.huddl, ctx.owner))
+      refute_received :words_read
+    end
+
+    test "words that are too long aren't read", ctx do
+      assert {:error, _error} = write(ctx.huddl, ctx.owner, body: String.duplicate("a", 2001))
+      refute_received :words_read
+    end
+  end
+
+  defp write(huddl, person, opts \\ []) do
+    {body, opts} = Keyword.pop(opts, :body, "See you there")
+    Communities.send_huddl_update(huddl.id, body, Map.new(opts), actor: person)
+  end
+
+  defp not_sent({:error, %{errors: errors}}), do: Enum.find(errors, &is_struct(&1, NotSent))
+
+  defp read(ctx, person),
+    do: Communities.list_huddl_updates!(ctx.huddl.id, actor: person, load: [:author_name])
+
+  defp updates, do: Ash.read!(HuddlUpdate, authorize?: false)
+
+  defp add(group, person, role),
+    do:
+      generate(
+        group_member(
+          group_id: group.id,
+          user_id: person.id,
+          role: role,
+          actor: group_owner(group)
+        )
+      )
+
+  defp group_owner(group), do: Accounts.get_user!(group.owner_id, authorize?: false)
+
+  defp viewing(person) do
+    viewing = Huddlz.Admin.start_impersonation!(person.id, actor: generate(user(role: :admin)))
+    Ash.Resource.put_metadata(person, :impersonation, viewing)
+  end
+
+  defp flush do
+    receive do
+      :words_read -> flush()
+    after
+      0 -> :ok
+    end
+  end
+end

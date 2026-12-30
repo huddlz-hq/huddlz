@@ -71,6 +71,7 @@ config :huddlz, Oban,
        {"*/15 * * * *", Huddlz.Sitemaps.Refresh},
        {"0 3 * * *", Huddlz.Audit.Prune},
        {"15 3 * * *", Huddlz.Accounts.Mailbox.ForgetReleased},
+       {"20 3 * * *", Huddlz.Accounts.AccountReport.ForgetHeldWords},
        {"*/5 * * * *", Huddlz.Communities.Workers.ReportDiscardedSeries},
        {"*/5 * * * *", Huddlz.Admin.Impersonation.Expire},
        # Catches slugs written by the previous release during a deploy.
@@ -78,6 +79,10 @@ config :huddlz, Oban,
        {"30 3 * * *", Huddlz.Communities.Group.SlugRepair}
      ]}
   ]
+
+# Whether the rules check stops words that break a rule. Off while it's new: the
+# writer is asked instead (`Huddlz.RulesCheck.blocks?/0`).
+config :huddlz, :rules_check_blocks, false
 
 # Per-email rate limits on the authentication actions, enforced at the Ash action
 # layer (see `Huddlz.Accounts.User` and `Huddlz.RateLimit`).

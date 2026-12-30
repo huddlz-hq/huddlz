@@ -54,6 +54,14 @@ defmodule Huddlz.RulesCheck do
   @spec configured?() :: boolean()
   defdelegate configured?, to: Reader
 
+  @doc """
+  Whether words that break a rule are stopped. While the check is new they're the
+  writer's to decide, like words that could be read badly, so that a wrong answer
+  gets in nobody's way. Threats and risks to children are always held.
+  """
+  @spec blocks?() :: boolean()
+  def blocks?, do: Application.fetch_env!(:huddlz, :rules_check_blocks)
+
   defp answer(reading, readings) do
     %{
       verdict: verdict(reading.says),

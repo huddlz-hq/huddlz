@@ -6,10 +6,13 @@ defmodule HuddlzWeb.ProfileLive do
 
   require Logger
 
+  import HuddlzWeb.Components.Input, only: [input: 1, toggle: 1]
+  import HuddlzWeb.Components.RulesCheckAgreement
   import HuddlzWeb.Components.UploadComponents, only: [crop_sheet: 1]
 
   alias Huddlz.Accounts
   alias Huddlz.Accounts.EmailChange
+  alias Huddlz.Accounts.User
   alias Huddlz.Storage.ProfilePictures
   alias HuddlzWeb.AuthFormErrors
   alias HuddlzWeb.Avatar
@@ -32,6 +35,9 @@ defmodule HuddlzWeb.ProfileLive do
      |> assign(:email_form, email_form(user))
      |> assign(:password_form, password_form(user))
      |> assign(:password_input_reset_generation, 0)
+     |> assign(:check_form, check_form(user))
+     |> assign(:check_saves, 0)
+     |> assign(:check_failed?, false)
      |> assign(:avatar_error, nil)
      |> assign(:remove_avatar_dialog_open, false)
      |> UploadHelpers.allow_image_upload(:avatar, &handle_upload_progress/3)}
@@ -262,6 +268,44 @@ defmodule HuddlzWeb.ProfileLive do
           </form>
         </div>
 
+        <form
+          :if={is_nil(@impersonation)}
+          id="rules-check-agreement"
+          class="panel"
+          phx-change="set_rules_check"
+        >
+          <.panel_head
+            title="Checking your messages"
+            sub="Before you send an update to people going to a huddl."
+          />
+          <.rules_check_points id="rules-check-points" />
+          <div class="pref-row check-switch">
+            <label class="row-title" for={@check_form[:agreed].id}>
+              Let an AI read my messages before they're sent
+            </label>
+            <div class="pref-control">
+              <span
+                :if={@check_saves > 0 and not @check_failed?}
+                id={"rules-check-saved-#{@check_saves}"}
+                class="pref-saved"
+                role="status"
+              >
+                Saved
+              </span>
+              <span :if={@check_failed?} class="pref-failed" role="alert">
+                Couldn't save. Try again.
+              </span>
+              <%!-- Patch the switch on every failed attempt even when its saved value is unchanged. --%>
+              <.toggle
+                field={@check_form[:agreed]}
+                label="Let an AI read my messages before they're sent"
+                labelled_externally
+                data-save-failure={@check_failed? && @check_saves}
+              />
+            </div>
+          </div>
+        </form>
+
         <.form
           :if={is_nil(@impersonation)}
           for={@password_form}
@@ -378,6 +422,9 @@ defmodule HuddlzWeb.ProfileLive do
   defp confirmation(_user),
     do: %{pill: "cyan", label: "Confirmed", help: "This is the email you use to sign in."}
 
+  defp check_form(user),
+    do: to_form(%{"agreed" => User.agreed_to_rules_check?(user)}, as: :rules_check)
+
   defp avatar_upload_error_messages(upload, avatar_error) do
     entry_errors = Enum.flat_map(upload.entries, &upload_errors(upload, &1))
 
@@ -403,6 +450,28 @@ defmodule HuddlzWeb.ProfileLive do
                "cancel_email_change"
              ] do
     {:noreply, put_flash(socket, :error, "Only the account holder can change sign-in settings.")}
+  end
+
+  def handle_event("set_rules_check", %{"rules_check" => %{"agreed" => agreed}}, socket) do
+    user = socket.assigns.current_user
+
+    result =
+      if agreed == "true",
+        do: Accounts.agree_to_rules_check(user, actor: user),
+        else: Accounts.withdraw_rules_check_agreement(user, actor: user)
+
+    user =
+      case result do
+        {:ok, updated} -> %{user | rules_check_agreed_at: updated.rules_check_agreed_at}
+        {:error, _error} -> user
+      end
+
+    {:noreply,
+     socket
+     |> assign(:current_user, user)
+     |> assign(:check_form, check_form(user))
+     |> assign(:check_failed?, match?({:error, _}, result))
+     |> update(:check_saves, &(&1 + 1))}
   end
 
   def handle_event("validate", %{"form" => params}, socket),

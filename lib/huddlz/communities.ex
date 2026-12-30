@@ -125,6 +125,13 @@ defmodule Huddlz.Communities do
       define :destroy_huddl_photo, action: :destroy
     end
 
+    resource Huddlz.Communities.HuddlUpdate do
+      define :send_huddl_update, action: :send, args: [:huddl_id, :body]
+      define :get_huddl_update, action: :read, get_by: [:id]
+      define :list_huddl_updates, action: :for_huddl, args: [:huddl_id]
+      define :remove_huddl_update, action: :remove
+    end
+
     resource Huddlz.Communities.GroupMember do
       define :join_group, action: :join_group, args: [:group_id]
       define :leave_group, action: :leave_group

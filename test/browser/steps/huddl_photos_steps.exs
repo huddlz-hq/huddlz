@@ -79,6 +79,8 @@ defmodule BrowserPhotoSteps do
     conn =
       context.conn
       |> press("#huddl-hero-group", "Tab")
+      |> assert_has("#write-update:focus")
+      |> press(":focus", "Tab")
       |> assert_has("#browse-photos:focus")
       |> press(":focus", "Enter")
 

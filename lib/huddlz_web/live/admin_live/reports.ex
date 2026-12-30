@@ -5,7 +5,8 @@ defmodule HuddlzWeb.AdminLive.Reports do
   into a review card with the reporter's words, the account as far as the
   administrator can ordinarily see it, the other open reports on it, the
   same suspend dialog Users has, and Mark handled. A report never
-  suspends anyone on its own.
+  suspends anyone on its own. Words the rules check held are here too, with
+  the words in place of a reporter's.
   """
   use HuddlzWeb, :live_view
 
@@ -239,7 +240,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
       open_report_count={@open_report_count}
     >
       <.page_head title="Reports">
-        What members asked an administrator to look at. A report never suspends anyone on its own; you decide from the account.
+        What members asked an administrator to look at, and what the rules check held. A report never suspends anyone on its own; you decide from the account.
       </.page_head>
 
       <div class="admin-users-bar">
@@ -292,16 +293,23 @@ defmodule HuddlzWeb.AdminLive.Reports do
                   </.pill>
                 </div>
                 <div class="meta report-meta">
-                  <.reason_pill reason={report.reason} />
-                  <span>by <strong>{report.reporter.display_name}</strong></span>
-                  <span>· <.source_label source={report.source} type={report.source_type} /></span>
+                  <.reason_pill report={report} />
+                  <span :if={report.reporter}>
+                    by <strong>{report.reporter.display_name}</strong>
+                  </span>
+                  <span>
+                    {report.reporter && "· "}<.source_label
+                      source={report.source}
+                      type={report.source_type}
+                    />
+                  </span>
                   <span>· {format_datetime(report.inserted_at)}</span>
                   <span :if={report.handled}>
                     · Handled by {handled_by_name(report)} {format_date(report.handled_at)}
                   </span>
                 </div>
-                <p :if={report.details} class="report-quote">“{report.details}”</p>
-                <p :if={is_nil(report.details)} class="report-quote muted">No details</p>
+                <p :if={said(report)} class="report-quote">“{said(report)}”</p>
+                <p :if={is_nil(said(report))} class="report-quote muted">No details</p>
               </div>
               <div class="account-row-actions">
                 <.button
@@ -386,7 +394,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
     ~H"""
     <div class="review-card" id={"review-card-#{@report.id}"}>
       <p class="review-lead">
-        <strong>Reported by {@report.reporter.display_name}</strong>
+        <strong>{reported_by(@report)}</strong>
         on {format_datetime(@report.inserted_at)},
         <.source_label
           source={@report.source}
@@ -399,11 +407,17 @@ defmodule HuddlzWeb.AdminLive.Reports do
       <div class="review-facts review-facts-3">
         <div>
           <p class="review-key">What's wrong</p>
-          <p class="review-value">{reason_label(@report.reason)}</p>
+          <p class="review-value">
+            {reason_label(@report)}
+            <small :if={held?(@report)}>Reads as {@report.held_as || "a threat or a risk to a child"}</small>
+          </p>
         </div>
         <div>
-          <p class="review-key">Details</p>
-          <p class="review-value">{@report.details || "No details"}</p>
+          <p class="review-key">{if held?(@report), do: "What they wrote", else: "Details"}</p>
+          <p class="review-value">
+            <span class="review-words">{said(@report) || "No details"}</span>
+            <small :if={held?(@report)}>It wasn't sent. Nobody else on huddlz has seen it.</small>
+          </p>
         </div>
         <div>
           <p class="review-key">Account</p>
@@ -424,12 +438,12 @@ defmodule HuddlzWeb.AdminLive.Reports do
           <div :for={other <- @review.others} class="review-flagged-row">
             <div>
               <div class="row-title">
-                <.reason_pill reason={other.reason} />
-                {other.reporter.display_name}
+                <.reason_pill report={other} />
+                {other.reporter && other.reporter.display_name}
               </div>
               <div class="meta">
                 <.source_label source={other.source} type={other.source_type} />
-                · {other.details || "no details"}
+                · {said(other) || "no details"}
               </div>
             </div>
             <span class="muted">{format_date(other.inserted_at)}</span>
@@ -474,13 +488,17 @@ defmodule HuddlzWeb.AdminLive.Reports do
     """
   end
 
-  attr :reason, :atom, required: true
+  attr :report, :map, required: true
 
   defp reason_pill(assigns) do
     ~H"""
-    <.pill variant={if @reason == :spam, do: :warn, else: :muted}>{reason_label(@reason)}</.pill>
+    <.pill variant={reason_variant(@report)}>{reason_label(@report)}</.pill>
     """
   end
+
+  defp reason_variant(%{held_words: words}) when is_binary(words), do: :magenta
+  defp reason_variant(%{reason: :spam}), do: :warn
+  defp reason_variant(_report), do: :muted
 
   attr :source, :any, required: true
   attr :type, :atom, required: true
@@ -516,8 +534,17 @@ defmodule HuddlzWeb.AdminLive.Reports do
       " · " <> ngettext("1 account", "%{count} accounts", accounts)
   end
 
-  defp reason_label(:spam), do: "Spam or advertising"
-  defp reason_label(:other), do: "Other"
+  defp reason_label(%{held_words: words}) when is_binary(words), do: "Held by the rules check"
+  defp reason_label(%{reason: :spam}), do: "Spam or advertising"
+  defp reason_label(%{reason: :other}), do: "Other"
+
+  defp held?(report), do: is_binary(report.held_words)
+
+  # The words staff read: the person's own when they were held, otherwise the reporter's.
+  defp said(report), do: report.held_words || report.details
+
+  defp reported_by(%{reporter: nil}), do: "Held by the rules check"
+  defp reported_by(%{reporter: reporter}), do: "Reported by #{reporter.display_name}"
 
   defp closed_door(:huddl), do: "a huddl you cannot open"
   defp closed_door(:group), do: "a group you cannot open"

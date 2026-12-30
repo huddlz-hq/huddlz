@@ -5,6 +5,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.ListingCards, only: [member_count_label: 1]
+  import HuddlzWeb.HuddlLive.Updates, only: [assign_updates: 2, updates: 1, update_dialogs: 1]
   import HuddlzWeb.ReportAccount, only: [person_menu: 1, report_account_dialog: 1]
 
   alias Huddlz.Accounts.ConfirmationDestination
@@ -19,6 +20,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.Avatar
   alias HuddlzWeb.Components.Modal
+  alias HuddlzWeb.HuddlLive.Updates
   alias HuddlzWeb.HuddlStatus
   alias HuddlzWeb.Layouts
   alias HuddlzWeb.MetaHelpers
@@ -31,12 +33,18 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   on_mount {HuddlzWeb.LiveUserAuth,
             {:participation,
-             ~w(rsvp join_waitlist cancel_rsvp leave_waitlist join_group dismiss_join_suggestion upload_photos delete_photo publish_huddl cancel_huddl delete_huddl)}}
+             ~w(rsvp join_waitlist cancel_rsvp leave_waitlist join_group dismiss_join_suggestion upload_photos delete_photo publish_huddl cancel_huddl delete_huddl) ++
+               Updates.writing_events()}}
+
+  on_mount Updates
 
   @huddl_loads [
     :status,
     :in_series,
     :gallery_visible,
+    :updates_visible,
+    :update_count,
+    :takes_updates,
     :viewer_organizes_group,
     :rsvp_count,
     :waitlist_count,
@@ -225,6 +233,15 @@ defmodule HuddlzWeb.HuddlLive.Show do
               <p>No description provided.</p>
             <% end %>
           </div>
+
+          <.updates
+            huddl={@huddl}
+            updates={@updates}
+            writer={@update_writer}
+            attendance={@attendance}
+            current_user={@current_user}
+            return_to={@auth_return_to}
+          />
 
           <section :if={@can_view_photos} class="huddl-photos">
             <div class="photo-heading">
@@ -648,6 +665,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
       <.share_modal id="share-huddl-modal" url={@meta.url} label="huddl" />
       <.report_account_dialog :if={@report} report={@report} />
+      <.update_dialogs dialog={@update_dialog} />
 
       <.confirm_dialog
         :if={@confirming == :delete}
@@ -1297,6 +1315,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     |> assign_organizer_actions(huddl, user)
     |> assign_turnout(huddl, user)
     |> assign_gallery(huddl, user)
+    |> assign_updates(huddl)
   end
 
   # The Hosted by card knows whether the viewer belongs to the group: a member

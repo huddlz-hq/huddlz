@@ -5,6 +5,7 @@ defmodule Huddlz.Accounts.AccountReportTest do
 
   alias Huddlz.Accounts
   alias Huddlz.Accounts.AccountReport
+  alias Huddlz.Accounts.AccountReport.ForgetHeldWords
   alias Huddlz.Communities.{GroupMember, HuddlAttendee}
 
   require Ash.Query
@@ -18,6 +19,65 @@ defmodule Huddlz.Accounts.AccountReportTest do
     join!(group, reporter)
     join!(group, reported)
     %{admin: admin, owner: owner, group: group, reporter: reporter, reported: reported}
+  end
+
+  describe "words the rules check held" do
+    test "only administrators can read them, and nobody can put them there", ctx do
+      report = hold(ctx.reported, "I know where you park")
+
+      assert {:ok, %{held_words: "I know where you park"}} =
+               Accounts.get_account_report(report.id, actor: ctx.admin)
+
+      for person <- [ctx.reported, ctx.reporter, ctx.owner, nil] do
+        assert {:error, _refused} = Accounts.get_account_report(report.id, actor: person)
+      end
+
+      for person <- [ctx.reported, ctx.admin] do
+        for action <- [:hold_words, :forget],
+            do: refute(Ash.can?({AccountReport, action}, person))
+
+        words = "I know where you park"
+        assert Accounts.words_still_held!(ctx.reported.id, words, actor: person) == []
+      end
+
+      assert Accounts.list_administrators!(actor: ctx.reported) == []
+    end
+
+    test "every administrator is told, except the suspended", ctx do
+      suspended = generate(user(role: :admin, suspended_at: DateTime.utc_now()))
+      hold(ctx.reported, "I know where you park")
+
+      told = fn person ->
+        for %{trigger: "words_held"} = notice <-
+              Huddlz.Notifications.list_for_user!(actor: person, page: false),
+            do: notice.description
+      end
+
+      assert told.(ctx.admin) == ["They read as a threat, and weren't sent."]
+      assert told.(suspended) == []
+      assert told.(ctx.owner) == []
+    end
+
+    test "they're deleted once the report has expired, and other reports are not", ctx do
+      expired = hold(ctx.reported, "I know where you park")
+      kept = hold(ctx.reported, "I know where you live")
+      {:ok, member_report} = report(ctx.reporter, ctx.reported, reason: :spam)
+
+      for report <- [expired, member_report],
+          do: Ash.Seed.update!(report, %{expires_at: DateTime.add(DateTime.utc_now(), -1)})
+
+      assert :ok = ForgetHeldWords.perform(%Oban.Job{})
+
+      left = AccountReport |> Ash.read!(authorize?: false) |> Enum.map(& &1.id)
+      assert Enum.sort(left) == Enum.sort([kept.id, member_report.id])
+    end
+
+    defp hold(person, words) do
+      Accounts.hold_words!(
+        %{reported_user_id: person.id, held_words: words, held_as: "a threat"},
+        authorize?: false
+      )
+    end
   end
 
   describe "report" do

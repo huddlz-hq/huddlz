@@ -18,6 +18,7 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
 
   import HuddlzWeb.Components.Input, only: [toggle: 1]
 
+  alias Huddlz.Accounts.User
   alias Huddlz.Notifications
   alias Huddlz.Notifications.Triggers
   alias HuddlzWeb.Layouts
@@ -91,7 +92,7 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
           save_seq={@save_seq}
         />
 
-        <.always_sent_panel triggers={triggers(:transactional)} />
+        <.always_sent_panel triggers={always_sent(@current_user)} />
       </form>
     </Layouts.app>
     """
@@ -165,6 +166,12 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
       {Triggers.preference_key(trigger), Notifications.preference_for(user, trigger)}
     end)
     |> to_form(as: :prefs)
+  end
+
+  defp always_sent(user) do
+    Enum.filter(triggers(:transactional), fn {trigger, _entry} ->
+      User.admin?(user) or not Triggers.for_staff?(trigger)
+    end)
   end
 
   defp triggers(category) do

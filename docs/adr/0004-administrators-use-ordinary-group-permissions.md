@@ -30,3 +30,14 @@ above. Small counts remain visible; the counts themselves are authorized staff
 information. This exception does not grant private-content access, change the
 visibility of other overview panels, or expose staff analytics through public
 APIs. The administrator-only dashboard action remains the access boundary.
+
+## Exception: words the rules check held
+
+Administrators may read a message the rules check held because it reads as a threat
+or a risk to a child, wherever it was written, including about a private huddl. They
+see that message, who wrote it, and what the check took it for. Nothing around it
+opens: not the huddl, not the group, and not anything else the person wrote.
+
+Such a message was never sent, so nobody it was meant for can report it. Without
+this exception nobody would know about it. The writer agrees to this before
+anything of theirs is checked. Held messages are deleted after two years.
