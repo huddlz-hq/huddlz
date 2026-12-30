@@ -74,13 +74,8 @@ defmodule Huddlz.Notifications.Push.Message do
 
   defp day(%{"starts_at_iso" => iso, "time_zone" => zone}, now) do
     with {:ok, starts_at, _offset} <- DateTime.from_iso8601(iso),
-         {:ok, starts_at} <- DateTime.shift_zone(starts_at, zone),
-         {:ok, now} <- DateTime.shift_zone(now, zone) do
-      case Date.diff(DateTime.to_date(starts_at), DateTime.to_date(now)) do
-        0 -> "Today"
-        1 -> "Tomorrow"
-        _ -> "Reminder"
-      end
+         day when is_binary(day) <- DateTimeFormatter.day_word(starts_at, zone, now) do
+      String.capitalize(day)
     else
       _ -> "Reminder"
     end

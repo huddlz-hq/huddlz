@@ -39,4 +39,27 @@ defmodule Huddlz.Notifications.DateTimeFormatterTest do
                "soon"
     end
   end
+
+  describe "day_word/3" do
+    test "goes by the date where the huddl is" do
+      now = ~U[2030-05-04 17:00:00Z]
+
+      # Already the 5th in UTC, still the 4th in New York.
+      assert DateTimeFormatter.day_word(~U[2030-05-05 01:00:00Z], "America/New_York", now) ==
+               "today"
+
+      assert DateTimeFormatter.day_word(~U[2030-05-05 16:00:00Z], "America/New_York", now) ==
+               "tomorrow"
+    end
+
+    test "names no day for a huddl less than 24 hours but two dates away" do
+      # The clocks go forward on Sunday March 10, 2030: from 23:30 on Saturday,
+      # 00:15 on Monday is 23 hours and 45 minutes off.
+      now = ~U[2030-03-10 04:30:00Z]
+      starts_at = ~U[2030-03-11 04:15:00Z]
+
+      assert DateTime.diff(starts_at, now, :hour) < 24
+      assert DateTimeFormatter.day_word(starts_at, "America/New_York", now) == nil
+    end
+  end
 end

@@ -90,7 +90,7 @@ defmodule Huddlz.Notifications.Senders.RsvpConfirmationTest do
       assert email.text_body =~ "/groups/pickup-sports/huddlz/#{huddl.id}"
     end
 
-    test "attaches an .ics calendar event" do
+    test "attaches an .ics calendar file" do
       user = generate(user())
       huddl = setup_huddl()
 

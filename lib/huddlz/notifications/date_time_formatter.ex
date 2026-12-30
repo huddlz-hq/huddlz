@@ -44,6 +44,23 @@ defmodule Huddlz.Notifications.DateTimeFormatter do
 
   def format_date_iso(_, _, fallback), do: fallback
 
+  @doc """
+  `"today"` or `"tomorrow"` when that is the day `datetime` falls on in
+  `time_zone`, and `nil` for any other. A day can be shorter than 24 hours, so a
+  reminder sent a day ahead can be about neither.
+  """
+  @spec day_word(DateTime.t(), String.t() | nil, DateTime.t()) :: String.t() | nil
+  def day_word(%DateTime{} = datetime, time_zone, now \\ DateTime.utc_now()) do
+    [date, today] =
+      Enum.map([datetime, now], &(&1 |> shift_or_default(time_zone) |> DateTime.to_date()))
+
+    case Date.diff(date, today) do
+      0 -> "today"
+      1 -> "tomorrow"
+      _ -> nil
+    end
+  end
+
   defp shift_or_default(datetime, time_zone) do
     case DateTime.shift_zone(datetime, normalize_time_zone(time_zone)) do
       {:ok, shifted} -> shifted

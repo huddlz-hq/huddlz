@@ -2,7 +2,8 @@ defmodule Huddlz.Communities.Huddl.Changes.SendReminder do
   @moduledoc """
   Stamps the relevant `reminder_*_sent_at` column and fans out
   `:huddl_reminder_24h` or `:huddl_reminder_1h` notifications to
-  every current RSVP for the huddl.
+  everyone going to the huddl. The waitlist is left out: a reminder says the
+  person is going.
 
   Invoked by the AshOban-scheduled `:send_24h_reminder` and
   `:send_1h_reminder` update actions on `Huddl`. Recipients are
@@ -31,7 +32,7 @@ defmodule Huddlz.Communities.Huddl.Changes.SendReminder do
 
   defp fan_out(huddl, trigger) do
     huddl = Ash.load!(huddl, [:group], authorize?: false)
-    user_ids = RecipientHelpers.rsvp_user_ids(huddl.id)
+    user_ids = RecipientHelpers.going_user_ids(huddl.id)
 
     Notifications.deliver_many(user_ids, trigger, Payload.huddl(huddl, [:starts_at, :time_zone]))
 

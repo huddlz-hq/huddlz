@@ -151,6 +151,37 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "{string} starts in {int} minutes and every due reminder goes out",
+       %{args: [title, minutes]} = context do
+    starts_in(title, minutes)
+    send_due_reminders()
+    context
+  end
+
+  step "{string} starts later today and every due reminder goes out",
+       %{args: [title]} = context do
+    starts_in(title, 6 * 60)
+    send_due_reminders()
+    context
+  end
+
+  step "the owner moves {string} an hour later", %{args: [title]} = context do
+    huddl = find_huddl(title)
+    local = DateTime.shift_zone!(huddl.starts_at, huddl.time_zone)
+
+    Communities.update_huddl!(
+      huddl,
+      %{
+        date: DateTime.to_date(local),
+        start_time: local |> DateTime.to_time() |> Time.add(1, :hour) |> Time.truncate(:second),
+        duration_minutes: 60
+      },
+      actor: owner_of(huddl)
+    )
+
+    context
+  end
+
   step "{string} is an hour away and reminders go out", %{args: [title]} = context do
     starts_in(title, 30)
     Huddlz.ObanTriggers.run!(Huddl, :send_1h_reminder)
@@ -261,7 +292,40 @@ defmodule NotificationAccessSteps do
     context = deliver_queued(context)
 
     assert notifications(email, @reminder_triggers) == []
-    assert emails(context, email, ["Tomorrow: ", "Starting soon: "]) == []
+    assert reminders(context, email) == []
+    context
+  end
+
+  step "{string} is emailed no reminders", %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert reminders(context, email) == []
+    context
+  end
+
+  step "{string} is emailed these reminders:", %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert reminders(context, email) == List.flatten(context.datatable.raw)
+    context
+  end
+
+  step "{string} is told {string} was updated, with a calendar entry",
+       %{args: [email, title]} = context do
+    context = deliver_queued(context)
+
+    assert [%{attachments: [%{content_type: "text/calendar"}]}] =
+             emails(context, email, ["Updated: #{title}"])
+
+    context
+  end
+
+  step "{string} is told {string} was updated, without a calendar entry",
+       %{args: [email, title]} = context do
+    context = deliver_queued(context)
+
+    assert [%{attachments: []} = sent] = emails(context, email, ["Updated: #{title}"])
+    refute sent.text_body =~ "calendar"
     context
   end
 
@@ -340,12 +404,29 @@ defmodule NotificationAccessSteps do
     )
   end
 
+  # Reminders say "today" and "tomorrow" in the huddl's time zone, so the huddl
+  # is put where it is midday now: the words don't depend on when the tests run.
   defp starts_in(title, minutes) do
-    starts_at = DateTime.add(DateTime.utc_now(), minutes, :minute)
+    now = DateTime.utc_now()
+    starts_at = DateTime.add(now, minutes, :minute)
 
     title
     |> find_huddl()
-    |> Ash.Seed.update!(%{starts_at: starts_at, ends_at: DateTime.add(starts_at, 1, :hour)})
+    |> Ash.Seed.update!(%{
+      starts_at: starts_at,
+      ends_at: DateTime.add(starts_at, 1, :hour),
+      time_zone: midday_zone(now)
+    })
+  end
+
+  # Zones named "Etc/GMT+5" are five hours behind UTC.
+  defp midday_zone(%DateTime{hour: 12}), do: "Etc/UTC"
+  defp midday_zone(%DateTime{hour: hour}) when hour > 12, do: "Etc/GMT+#{hour - 12}"
+  defp midday_zone(%DateTime{hour: hour}), do: "Etc/GMT-#{12 - hour}"
+
+  defp send_due_reminders do
+    for trigger <- [:send_24h_reminder, :send_1h_reminder],
+        do: Huddlz.ObanTriggers.run!(Huddl, trigger)
   end
 
   # Delivers everything queued and keeps every email sent so far in the scenario.
@@ -370,6 +451,12 @@ defmodule NotificationAccessSteps do
       Enum.any?(sent.to, fn {_name, to} -> to == email end) and
         String.starts_with?(sent.subject, subject_prefixes)
     end)
+  end
+
+  defp reminders(context, email) do
+    context
+    |> emails(email, ["Today: ", "Tomorrow: ", "Starting soon: "])
+    |> Enum.map(& &1.subject)
   end
 
   defp subjects(context, email), do: context |> emails(email, [""]) |> Enum.map(& &1.subject)

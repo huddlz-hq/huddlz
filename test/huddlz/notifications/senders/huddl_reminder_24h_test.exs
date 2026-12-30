@@ -54,7 +54,13 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder24hTest do
 
     test "subject names the huddl and frames it as tomorrow" do
       user = generate(user())
-      huddl = setup_huddl(%{title: "Saturday Soccer"})
+      tomorrow = DateTime.new!(Date.add(eastern_today(), 1), ~T[14:00:00], "America/New_York")
+
+      huddl =
+        Ash.Seed.update!(setup_huddl(%{title: "Saturday Soccer"}), %{
+          starts_at: DateTime.shift_zone!(tomorrow, "Etc/UTC"),
+          time_zone: "America/New_York"
+        })
 
       email = HuddlReminder24h.build(user, %{"huddl_id" => huddl.id})
 
@@ -78,7 +84,7 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder24hTest do
       assert email.html_body =~ "/groups/reminder-pickup-sports/huddlz/#{huddl.id}"
     end
 
-    test "attaches an .ics calendar event" do
+    test "attaches an .ics calendar file" do
       user = generate(user())
       huddl = setup_huddl()
 

@@ -21,7 +21,7 @@ defmodule Huddlz.Notifications.LayoutTest do
       {"Group", "Pickup Sports"}
     ],
     action: {"Open the huddl", "https://huddlz.test/groups/pickup-sports/huddlz/1"},
-    aside: ["The calendar event is attached. ", {:link, "Open it", "https://huddlz.test/ics"}],
+    aside: ["A calendar file is attached. ", {:link, "Open it", "https://huddlz.test/ics"}],
     footer: %{
       reason: "You're receiving this email because of your huddlz notification settings.",
       links: [{"Unsubscribe from this kind of email", "https://huddlz.test/unsubscribe/t"}]
@@ -143,7 +143,7 @@ defmodule Huddlz.Notifications.LayoutTest do
 
                Open the huddl: https://huddlz.test/groups/pickup-sports/huddlz/1
 
-               The calendar event is attached. Open it (https://huddlz.test/ics)
+               A calendar file is attached. Open it (https://huddlz.test/ics)
 
                --
                You're receiving this email because of your huddlz notification settings.

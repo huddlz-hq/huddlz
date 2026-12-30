@@ -48,6 +48,7 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1hTest do
       email = HuddlReminder1h.build(user, %{"huddl_id" => huddl.id})
 
       assert email.subject == "Starting soon: Morning Standup"
+      assert email.text_body =~ "starts soon."
     end
 
     test "to and from are correct" do
@@ -82,7 +83,7 @@ defmodule Huddlz.Notifications.Senders.HuddlReminder1hTest do
       refute email.text_body =~ "Join the call"
     end
 
-    test "attaches an .ics calendar event" do
+    test "attaches an .ics calendar file" do
       user = generate(user())
       huddl = setup_huddl()
 

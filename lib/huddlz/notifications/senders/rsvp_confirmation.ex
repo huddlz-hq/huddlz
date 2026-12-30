@@ -43,7 +43,7 @@ defmodule Huddlz.Notifications.Senders.RsvpConfirmation do
           ]
         ],
         closing: join_suggestion(user, huddl.group),
-        aside: "The calendar event is attached so you can save it to your calendar."
+        aside: "A calendar file is attached so you can save the huddl to your calendar."
       }
     end)
   end

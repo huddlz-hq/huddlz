@@ -3,9 +3,10 @@ defmodule Huddlz.Notifications.Senders.HuddlUpdated do
   Sender for C2: a huddl the recipient RSVP'd to was meaningfully
   updated.
 
-  Sent to every RSVP'd user except the actor. Activity category —
-  preferences and the unsubscribe footer apply. When the payload
-  carries the full schedule an updated `.ics` is attached.
+  Sent to everyone with an RSVP or waitlist spot except the actor. Activity
+  category — preferences and the unsubscribe footer apply. When the payload
+  carries the full schedule an updated `.ics` is attached for the people who
+  are going; the waitlist has nothing to put on a calendar yet.
 
   Required payload keys:
 
@@ -33,7 +34,8 @@ defmodule Huddlz.Notifications.Senders.HuddlUpdated do
 
     calendar? =
       payload["attach_calendar"] != false and
-        Enum.all?(~w(huddl_id huddl_title starts_at_iso ends_at_iso), &is_binary(payload[&1]))
+        Enum.all?(~w(huddl_id huddl_title starts_at_iso ends_at_iso), &is_binary(payload[&1])) and
+        HuddlAccess.going?(payload["huddl_id"], user)
 
     message =
       email(user, :huddl_updated, %{
@@ -52,7 +54,7 @@ defmodule Huddlz.Notifications.Senders.HuddlUpdated do
         ],
         facts: Layout.huddl_facts(payload),
         action: {"See the latest details", Urls.huddl_url(payload)},
-        aside: if(calendar?, do: "An updated calendar event is attached.")
+        aside: if(calendar?, do: "An updated calendar file is attached.")
       })
 
     if calendar?, do: attach_calendar(message, ICS.updated_huddl(payload)), else: message

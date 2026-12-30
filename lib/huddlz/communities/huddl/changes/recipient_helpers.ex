@@ -15,8 +15,8 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   alias Huddlz.Notifications.HuddlAccess
 
   @doc """
-  Returns the user_ids of every RSVP on the given huddl, optionally
-  excluding the actor. Reads with `authorize?: false` because callers
+  Returns the user_ids of every RSVP and waitlist spot on the given huddl,
+  optionally excluding the actor. Reads with `authorize?: false` because callers
   are running inside an Ash action and the candidate set is system-
   determined, not actor-determined.
 
@@ -33,6 +33,14 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
     |> Enum.map(& &1.user_id)
     |> Enum.uniq()
     |> Enum.reject(&(&1 == actor_id))
+  end
+
+  @doc "The user_ids of everyone going to the huddl: an RSVP, not a waitlist spot."
+  @spec going_user_ids(Ecto.UUID.t()) :: [Ecto.UUID.t()]
+  def going_user_ids(huddl_id) do
+    for spot <- Communities.list_huddl_notification_recipients!([huddl_id], authorize?: false),
+        is_nil(spot.waitlisted_at),
+        do: spot.user_id
   end
 
   @doc """

@@ -822,12 +822,12 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     read :due_for_24h_reminder do
-      description "Huddlz starting in the next 24 hours that have not yet had a 24h reminder sent."
+      description "Huddlz starting in the next 24 hours that have not yet had a 24h reminder sent. One scheduled for less than two hours from now gets the 1h reminder alone."
 
       pagination keyset?: true, required?: false, default_limit: 100
 
       filter expr(
-               published and not cancelled and starts_at > now() and
+               published and not cancelled and starts_at > from_now(2, :hour) and
                  starts_at < from_now(24, :hour) and
                  is_nil(reminder_24h_sent_at)
              )
@@ -846,7 +846,7 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     read :still_worth_reminding do
-      description "Internal check at delivery: the huddl a queued reminder is about, while it is still ahead at the time the reminder gives and the person is still signed up."
+      description "Internal check at delivery: the huddl a queued reminder is about, while it is still ahead at the time the reminder gives and the person is still going."
 
       get? true
       argument :id, :uuid, allow_nil?: false
@@ -856,7 +856,7 @@ defmodule Huddlz.Communities.Huddl do
       filter expr(
                id == ^arg(:id) and published and not cancelled and
                  starts_at == ^arg(:starts_at) and starts_at > now() and
-                 exists(attendees, user_id == ^arg(:user_id))
+                 exists(attendees, user_id == ^arg(:user_id) and is_nil(waitlisted_at))
              )
     end
 
