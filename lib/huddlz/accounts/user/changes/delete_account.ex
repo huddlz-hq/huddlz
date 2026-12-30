@@ -38,8 +38,13 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
   @impl true
   def change(changeset, _opts, _context) do
-    changeset
-    |> Ash.Changeset.force_change_attributes(%{
+    Ash.Changeset.before_action(changeset, &(&1 |> forget_the_person() |> cut_ties()))
+  end
+
+  # Only once the row is locked and read again. Before that, whatever the person has
+  # filled in since their page loaded looks empty already, and would stay.
+  defp forget_the_person(changeset) do
+    Ash.Changeset.force_change_attributes(changeset, %{
       email: "deleted-#{changeset.data.id}@deleted.huddlz.invalid",
       display_name: @display_name,
       role: :user,
@@ -57,7 +62,6 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
       rules_check_agreed_at: nil,
       deleted_at: DateTime.utc_now()
     })
-    |> Ash.Changeset.before_action(&cut_ties/1)
   end
 
   defp cut_ties(%{data: %User{} = user} = changeset) do

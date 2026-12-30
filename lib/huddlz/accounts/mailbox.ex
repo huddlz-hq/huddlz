@@ -15,6 +15,7 @@ defmodule Huddlz.Accounts.Mailbox do
   forgotten when neither can happen again; see `forget_released/0`.
   """
 
+  alias Huddlz.Accounts
   alias Huddlz.Accounts.User
   alias Huddlz.Vault
 
@@ -43,6 +44,19 @@ defmodule Huddlz.Accounts.Mailbox do
   """
   @spec barred?(String.t() | Ash.CiString.t()) :: boolean()
   def barred?(email), do: suspended?(email) or held?(email)
+
+  @doc """
+  Holds the inbox of an account that was deleted just before a report on it was
+  made. `before` is the account while it still had its address. One the person never
+  confirmed may be someone else's, so it isn't held.
+  """
+  @spec hold(User.t(), User.t()) :: :ok
+  def hold(%User{held_inbox: nil} = deleted, %User{confirmed_at: %DateTime{}} = before) do
+    Accounts.hold_inbox!(deleted, fingerprint(before.email), authorize?: false)
+    :ok
+  end
+
+  def hold(_deleted, _before), do: :ok
 
   @doc """
   Forgets the inboxes no longer held: the account is not suspended, and every

@@ -35,6 +35,7 @@ defmodule Huddlz.Accounts do
         args: [:home_location, :home_latitude, :home_longitude, :home_time_zone]
 
       define :agree_to_rules_check, action: :agree_to_rules_check
+      define :hold_inbox, action: :hold_inbox, args: [:held_inbox]
       define :withdraw_rules_check_agreement, action: :withdraw_rules_check_agreement
       define :list_administrators, action: :administrators
       define :change_email, action: :change_email, args: [:email, :current_password]

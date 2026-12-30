@@ -5,7 +5,7 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
   import Huddlz.Test.Helpers.RulesCheck
 
   alias Huddlz.Accounts
-  alias Huddlz.Accounts.AccountReport
+  alias Huddlz.Accounts.{AccountReport, Mailbox}
   alias Huddlz.Communities
   alias Huddlz.Communities.HuddlUpdate
   alias Huddlz.RulesCheck.NotSent
@@ -244,12 +244,17 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       assert updates() == []
     end
 
-    test "a suspended organizer's update isn't sent", ctx do
-      admin = generate(user(role: :admin))
+    test "suspending the organizer stops the second reader and the update", ctx do
+      check_says("breaks", nil, nil, fn -> suspend(ctx.owner) end)
 
-      check_says("fine", nil, nil, fn ->
-        Accounts.suspend_user!(ctx.owner, "Spam", actor: admin)
-      end)
+      assert {:error, %Ash.Error.Forbidden{}} = write(ctx.huddl, ctx.owner, send_as_is: true)
+      assert_received :words_read
+      refute_received :words_read
+      assert updates() == []
+    end
+
+    test "suspending the organizer stops words that turn out to be fine", ctx do
+      check_says("fine", nil, nil, fn -> suspend(ctx.owner) end)
 
       assert {:error, %Ash.Error.Forbidden{}} = write(ctx.huddl, ctx.owner)
       assert updates() == []
@@ -273,6 +278,45 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
                Ash.read!(AccountReport, authorize?: false)
 
       assert report.reported_user_id == ctx.owner.id
+
+      # As with any open report, the address can't start over until staff are done.
+      assert Mailbox.barred?(ctx.owner.email)
+      Accounts.mark_report_handled!(report, actor: generate(user(role: :admin)))
+      refute Mailbox.barred?(ctx.owner.email)
+    end
+
+    test "the same words can't be sent from another page or phone", ctx do
+      test = self()
+
+      # The other one would have been let through.
+      check_says("danger", "a threat", "See you there", fn ->
+        if self() == test do
+          alongside =
+            Task.async(fn ->
+              check_says("fine")
+              write(ctx.huddl, ctx.owner)
+            end)
+
+          assert %NotSent{reason: :being_checked} = not_sent(Task.await(alongside))
+        end
+      end)
+
+      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
+      assert updates() == []
+    end
+
+    test "other words can be sent from another page or phone", ctx do
+      test = self()
+
+      check_says("fine", nil, nil, fn ->
+        if self() == test do
+          alongside = Task.async(fn -> write(ctx.huddl, ctx.owner, body: "Bring a coat") end)
+          assert {:ok, _update} = Task.await(alongside)
+        end
+      end)
+
+      assert {:ok, _update} = write(ctx.huddl, ctx.owner)
+      assert updates() |> Enum.map(& &1.body) |> Enum.sort() == ["Bring a coat", "See you there"]
     end
 
     test "the same words held by another submission aren't sent, or held twice", ctx do
@@ -292,6 +336,9 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
     end
 
     defp take_back(person), do: Accounts.withdraw_rules_check_agreement!(person, actor: person)
+
+    defp suspend(person),
+      do: Accounts.suspend_user!(person, "Spam", actor: generate(user(role: :admin)))
   end
 
   defp write(huddl, person, opts \\ []) do

@@ -25,6 +25,19 @@ defmodule Huddlz.Accounts.MailboxTest do
     assert Mailbox.of("+maya@example.com") == "+maya@example.com"
   end
 
+  describe "hold/2" do
+    test "holds the inbox of an account deleted before its report, if it was theirs" do
+      for confirmed_at <- [DateTime.utc_now(), nil] do
+        before = generate(user(confirmed_at: confirmed_at))
+        deleted = Ash.Seed.update!(before, %{email: "deleted-#{before.id}@deleted.invalid"})
+
+        assert :ok = Mailbox.hold(deleted, before)
+        held = if confirmed_at, do: Mailbox.fingerprint(before.email)
+        assert held_inbox(before) == held
+      end
+    end
+  end
+
   describe "forget_released/0" do
     test "lets go of an inbox once every report on it has expired" do
       now = DateTime.utc_now()

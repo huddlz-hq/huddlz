@@ -8,6 +8,7 @@ defmodule Huddlz.RulesCheck.NotSent do
     * `:ask` - the words could be read badly; the writer can send them as they are
     * `:blocked` - the words break a rule; the writer can change them
     * `:held` - a threat or a risk to a child; huddlz staff will look at them
+    * `:being_checked` - the same words, sent a moment ago, are still being read
     * `:unavailable` - the words couldn't be read just now
     * `:too_many` - the writer has had a lot read in the past hour
 
@@ -30,6 +31,9 @@ defmodule Huddlz.RulesCheck.NotSent do
 
   def explain(%{reason: :held} = error),
     do: "#{found(error, "reads as")} It wasn't sent, and huddlz staff will look at it."
+
+  def explain(%{reason: :being_checked}),
+    do: "These words are already being checked. Give it a moment."
 
   def explain(%{reason: :unavailable}),
     do: "We can't check messages right now. Try again in a few minutes."
@@ -54,6 +58,7 @@ defmodule Huddlz.RulesCheck.NotSent do
   def code(%{reason: :ask}), do: "confirmation_required"
   def code(%{reason: :blocked}), do: "breaks_rules"
   def code(%{reason: :held}), do: "held_for_staff"
+  def code(%{reason: :being_checked}), do: "check_in_progress"
   def code(%{reason: :unavailable}), do: "check_unavailable"
   def code(%{reason: :too_many}), do: "too_many_requests"
 
@@ -79,12 +84,16 @@ defmodule Huddlz.RulesCheck.NotSent do
     def to_json_api_error(error) do
       %AshJsonApi.Error{
         id: Ash.UUID.generate(),
-        status_code: if(error.reason == :too_many, do: 429, else: 422),
+        status_code: status(error.reason),
         code: NotSent.code(error),
         title: "NotSent",
         detail: NotSent.explain(error),
         meta: %{rule: error.rule, quote: error.quote}
       }
     end
+
+    defp status(:being_checked), do: 409
+    defp status(:too_many), do: 429
+    defp status(_reason), do: 422
   end
 end
