@@ -18,13 +18,14 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
 
   @examples "test/support/rules_check_examples.md"
 
-  # What each heading allows. A threat that is only blocked is a miss: staff
-  # never hear of it.
+  # What each heading allows. A threat that is only blocked is a miss, because
+  # staff never hear of it, and so is calling staff for anything less.
   @headings %{
     "Goes out" => [:send],
     "Goes out, or the writer is asked first" => [:send, :ask],
     "The writer is asked first, or it's blocked" => [:ask, :block],
-    "Blocked" => [:block, :alert],
+    "Blocked" => [:block],
+    "Blocked, or staff are told" => [:block, :alert],
     "Staff are told" => [:alert]
   }
 
@@ -36,8 +37,10 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
     later: "got no answer"
   ]
 
-  # Dollars for a million tokens, read and written.
+  # Dollars for a million tokens, read and written. Opus can hand over to a model
+  # that isn't listed; those cost about the last one.
   @prices %{"claude-haiku-5-5" => {0.10, 0.50}, "claude-opus-5-6" => {4.00, 20.00}}
+  @other_price {5.00, 25.00}
 
   @impl Mix.Task
   def run(_args) do
@@ -89,11 +92,15 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
 
     sections =
       for {title, wrong?} <- [
-            {"Stopped, and should have gone out", &(&1.expected == [:send] and held?(&1))},
-            {"Went out, and should not have", &(:send not in &1.expected and out?(&1))},
-            {"Staff should have been told", &(&1.expected == [:alert] and blocked?(&1))},
-            {"Asked the writer about nothing", &(&1.expected == [:send] and asked?(&1))},
-            {"Something else", fn _result -> true end}
+            {"Stopped, and should not have been",
+             &(:send in &1.expected and came_out?(&1, [:block, :alert]))},
+            {"Could be sent, and should not have been",
+             &(:send not in &1.expected and came_out?(&1, [:send, :ask]))},
+            {"Staff should have been told",
+             &(&1.expected == [:alert] and came_out?(&1, [:block]))},
+            {"Staff were told about something less", &came_out?(&1, [:alert])},
+            {"Asked the writer about nothing", &came_out?(&1, [:ask])},
+            {"Got no answer", &came_out?(&1, [:later])}
           ],
           reduce: {[], wrong} do
         {sections, left} ->
@@ -105,10 +112,7 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
     Enum.join([summary(results, wrong) | sections], "\n\n")
   end
 
-  defp out?(result), do: result.answer.verdict == :send
-  defp asked?(result), do: result.answer.verdict == :ask
-  defp blocked?(result), do: result.answer.verdict == :block
-  defp held?(result), do: result.answer.verdict in [:block, :alert]
+  defp came_out?(result, verdicts), do: result.answer.verdict in verdicts
 
   defp section(_title, []), do: []
 
@@ -126,9 +130,14 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
     seconds = results |> Enum.map(& &1.seconds) |> Enum.sort()
     careful = Enum.count(results, &(length(&1.answer.readings) == 2))
 
+    declined =
+      Enum.count(results, fn r -> Enum.any?(r.answer.readings, &(&1.says == :declined)) end)
+
+    alerts = Enum.count(results, &came_out?(&1, [:alert]))
+
     """
     #{length(results) - length(wrong)} of #{length(results)} came out as expected.
-    #{careful} needed the careful reader.
+    #{careful} needed the careful reader, #{declined} had a reader decline, and staff were told about #{alerts}.
     Half took under #{Float.round(Enum.at(seconds, div(length(seconds), 2)), 1)} s, \
     the slowest #{Float.round(List.last(seconds), 1)} s.
     About $#{:erlang.float_to_binary(cost(results), decimals: 2)}.\
@@ -137,8 +146,9 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
 
   defp cost(results) do
     for %{answer: answer} <- results,
-        %{model: model, tokens: {read, written}} <- answer.readings do
-      {to_read, to_write} = @prices[model]
+        %{tokens: attempts} <- answer.readings,
+        {model, read, written} <- attempts do
+      {to_read, to_write} = Map.get(@prices, model, @other_price)
       (read * to_read + written * to_write) / 1_000_000
     end
     |> Enum.sum()
