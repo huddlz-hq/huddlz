@@ -3091,7 +3091,7 @@ body .delete-confirm-submit:hover { filter: brightness(1.06); }
 
   body .delete-confirm-icon { width: 40px; height: 40px; }
   body .delete-confirm-actions { flex-direction: column; }
-  body .delete-confirm-actions .btn-secondary { width: 100%; justify-content: center; }
+  body .delete-confirm-actions :is(.btn-primary, .btn-secondary) { width: 100%; justify-content: center; }
 }
 
 body .share-modal-qr {
