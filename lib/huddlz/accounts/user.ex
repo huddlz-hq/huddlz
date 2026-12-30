@@ -987,12 +987,7 @@ defmodule Huddlz.Accounts.User do
   end
 
   validations do
-    validate match(:display_name, NameRules.without_contacts()) do
-      where changing(:display_name)
-      message "Choose a display name without links or email addresses."
-    end
-
-    validate {NameRules.NotStaff, attribute: :display_name} do
+    validate {NameRules, attribute: :display_name, refuse: [:contacts, :staff]} do
       where changing(:display_name)
     end
 

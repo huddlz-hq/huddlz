@@ -11,7 +11,19 @@ defmodule Huddlz.NameRules do
   https://data.iana.org/TLD/tlds-alpha-by-domain.txt when new suffixes are needed.
   Recognition never resolves or visits a submitted address. Disguised advertising
   and ambiguous handles remain matters for moderation.
+
+  As a validation it takes the `:attribute` and what to `:refuse`: `:links`,
+  `:contacts` (links and email addresses) or `:staff`.
+
+      validate {Huddlz.NameRules, attribute: :name, refuse: [:links, :staff]} do
+        where changing(:name)
+      end
   """
+  use Ash.Resource.Validation
+
+  import Ash.Expr
+
+  alias Ash.Error.Changes.InvalidAttribute
 
   @external_resource Path.expand("../../priv/validation/tlds-alpha-by-domain.txt", __DIR__)
 
@@ -52,37 +64,71 @@ defmodule Huddlz.NameRules do
     notice notification notifications official our portal service services site system team the
     trust your)
 
-  @doc "Matches text that carries no link or web address."
-  def without_links, do: @without_links
+  # As long as any of these names may be. Anything longer is refused for its length,
+  # and reading all of a very long paste would take minutes.
+  @longest 200
 
-  @doc "Matches text that carries no link, web address or email address."
-  def without_contacts, do: @without_contacts
+  @impl true
+  def validate(changeset, opts, _context) do
+    name = Ash.Changeset.get_attribute(changeset, opts[:attribute])
 
-  @doc "Whether a name reads as huddlz itself or as somebody who works for it."
-  def looks_like_staff?(name) do
-    words = words(name)
+    case refusal(name, opts) do
+      nil -> :ok
+      message -> {:error, InvalidAttribute.exception(details(name, message, opts))}
+    end
+  end
 
-    says_huddlz?(words) or says_only_staff?(words)
+  # Only the database knows whether an atomic update changes the name, so what's
+  # wrong with it is raised there, once the validation's `where` holds.
+  @impl true
+  def atomic(changeset, opts, context) do
+    with {:ok, name} <- Keyword.fetch(changeset.atomics, opts[:attribute]),
+         message when is_binary(message) <- refusal(name, opts) do
+      {:atomic, [opts[:attribute]], expr(true),
+       expr(error(^InvalidAttribute, ^Map.new(details(name, message, opts))))}
+    else
+      :error -> validate(changeset, opts, context)
+      nil -> :ok
+    end
+  end
+
+  defp details(name, message, opts),
+    do: [field: opts[:attribute], value: to_string(name), message: message]
+
+  defp refusal(name, opts) do
+    name = name |> to_string() |> String.slice(0, @longest)
+    Enum.find_value(opts[:refuse], &(refused?(&1, name) && message(&1, opts[:attribute])))
+  end
+
+  defp refused?(:links, name), do: not (name =~ @without_links)
+  defp refused?(:contacts, name), do: not (name =~ @without_contacts)
+  defp refused?(:staff, name), do: says_huddlz?(name) or says_only_staff?(name)
+
+  defp message(:links, attribute), do: "Leave links and web addresses out of the #{attribute}."
+  defp message(:contacts, _name), do: "Choose a display name without links or email addresses."
+
+  defp message(:staff, _name),
+    do: "Choose a name that doesn't look like it comes from huddlz or its staff."
+
+  defp says_huddlz?(name) do
+    words = name |> String.replace("|", "l") |> words() |> Enum.join(" ")
+    words =~ ~r/hudd[l1i]z|\bh ?u ?d ?d ?[l1i] ?z\b/u
+  end
+
+  defp says_only_staff?(name) do
+    words =
+      name |> words() |> Enum.map(&String.replace(&1, ~r/\d/, "")) |> Enum.reject(&(&1 == ""))
+
+    Enum.any?(words, &(&1 in @staff_words)) and
+      Enum.all?(words, &(&1 in @staff_words or &1 in @passing_words))
   end
 
   # Folds look-alike letters, so 𝐡𝐮𝐝𝐝𝐥𝐳 and hüddlz read as huddlz does.
   defp words(name) do
     name
-    |> String.replace("|", "l")
     |> String.normalize(:nfkd)
     |> String.replace(~r/[\p{M}\p{Cf}]/u, "")
     |> String.downcase()
     |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true)
-  end
-
-  defp says_huddlz?(words),
-    do: Enum.join(words, " ") =~ ~r/hudd[l1i]z|\bh ?u ?d ?d ?[l1i] ?z\b/u
-
-  defp says_only_staff?(words) do
-    words =
-      words |> Enum.map(&String.replace(&1, ~r/\d+/, "")) |> Enum.reject(&(&1 == ""))
-
-    Enum.any?(words, &(&1 in @staff_words)) and
-      Enum.all?(words, &(&1 in @staff_words or &1 in @passing_words))
   end
 end

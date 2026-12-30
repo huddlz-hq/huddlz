@@ -451,12 +451,7 @@ defmodule Huddlz.Communities.Group do
       message "Must be between 3 and 100 characters"
     end
 
-    validate match(:name, NameRules.without_links()) do
-      where changing(:name)
-      message "Leave links and web addresses out of the name."
-    end
-
-    validate {NameRules.NotStaff, attribute: :name} do
+    validate {NameRules, attribute: :name, refuse: [:links, :staff]} do
       where changing(:name)
     end
 

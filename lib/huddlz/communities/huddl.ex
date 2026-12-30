@@ -1028,14 +1028,12 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     # The dates of a series repeat its title, which may be older than this rule.
-    validate match(:title, NameRules.without_links()) do
+    validate {NameRules, attribute: :title, refuse: [:links]} do
       where [
         changing(:title),
         argument_equals(:series_template_id, nil),
         negate(argument_equals(:suppress_update_notification, true))
       ]
-
-      message "Leave links and web addresses out of the title."
     end
 
     validate compare(:max_attendees, greater_than_or_equal_to: 1) do

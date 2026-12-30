@@ -62,6 +62,16 @@ defmodule Huddlz.NameRulesTest do
                )
     end
 
+    test "a name far too long is only told so", %{owner: owner, group: group} do
+      for pasted <- [String.duplicate("a", 200_000), String.duplicate("a.", 100_000)] do
+        {microseconds, result} = :timer.tc(fn -> rename(group, pasted, owner) end)
+
+        assert {:error, error} = result
+        assert messages(error, :name) == ["Must be between 3 and 100 characters"]
+        assert microseconds < 1_000_000
+      end
+    end
+
     test "in a name given before the rule don't get in the way of other changes",
          %{owner: owner, group: group} do
       group = Ash.Seed.update!(group, %{name: "example.com"})
@@ -92,11 +102,13 @@ defmodule Huddlz.NameRulesTest do
       "Site Admin",
       "ADMINISTRATOR",
       "Moderator 2",
+      "Support２",
       "Trust & Safety",
       "Billing Department",
       "Your Account",
       "⚠️ Security Alert ⚠️",
-      "Huddle Support"
+      "Huddle Support",
+      "Support | Team"
     ]
 
     @ordinary_names [
@@ -136,6 +148,16 @@ defmodule Huddlz.NameRulesTest do
         assert {:ok, renamed} = rename(group, name, owner)
         assert to_string(renamed.name) == name
       end
+    end
+
+    test "given before the rule can be saved again unchanged" do
+      person = Ash.Seed.update!(generate(user()), %{display_name: "Support"})
+
+      assert {:ok, %{display_name: "Support"}} =
+               Accounts.update_display_name(person, "Support", actor: person)
+
+      assert {:error, error} = Accounts.update_display_name(person, "Help Desk", actor: person)
+      assert @like_staff in messages(error, :display_name)
     end
 
     test "are refused when signing up" do

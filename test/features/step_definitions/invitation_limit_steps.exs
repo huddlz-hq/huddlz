@@ -33,17 +33,28 @@ defmodule InvitationLimitSteps do
     :ok
   end
 
-  step "I can't add {string} to {string} today", %{args: [email, group_name]} = context do
-    person = find_user(context, email)
-    group = find_group(context, group_name)
+  step "I add {string} to {string}", %{args: [email, group_name]} = context do
+    assert {:ok, _member} = add(context, email, group_name)
+    :ok
+  end
 
-    assert {:error, error} =
-             Communities.add_member(group.id, person.id, "member", actor: context.current_user)
+  step "I can't add {string} to {string} today", %{args: [email, group_name]} = context do
+    assert {:error, error} = add(context, email, group_name)
 
     assert Exception.message(error) =~
              "You can invite or add 30 people a day. Try again tomorrow."
 
     :ok
+  end
+
+  # Who adds them is said only as it runs, which an action allows.
+  defp add(context, email, group_name) do
+    Huddlz.Communities.GroupMember
+    |> Ash.Changeset.for_create(:add_member, %{
+      group_id: find_group(context, group_name).id,
+      user_id: find_user(context, email).id
+    })
+    |> Ash.create(actor: context.current_user)
   end
 
   defp find_user(context, email),
