@@ -200,10 +200,14 @@ defmodule Huddlz.Accounts.AccountReport do
       validate present(:handled_at)
       validate compare(:expires_at, greater_than: &DateTime.utc_now/0)
 
-      # Words it holds can't go out meanwhile; see `Huddlz.RulesCheck.CheckWords`.
-      change before_action(fn changeset, _context ->
-               AccountLifecycleLock.hold(changeset.data.reported_user_id)
-               changeset
+      # Words it holds can't go out meanwhile, and are looked at in one report at a
+      # time; see `Huddlz.RulesCheck.CheckWords`.
+      change before_action(fn %{data: report} = changeset, _context ->
+               AccountLifecycleLock.hold(report.reported_user_id)
+
+               if held_elsewhere?(report),
+                 do: Ash.Changeset.add_error(changeset, "These words are in an open report."),
+                 else: changeset
              end)
 
       change set_attribute(:handled_at, nil)
@@ -335,4 +339,9 @@ defmodule Huddlz.Accounts.AccountReport do
       where expr(is_nil(handled_at))
     end
   end
+
+  defp held_elsewhere?(%{held_words: nil}), do: false
+
+  defp held_elsewhere?(%{reported_user_id: id, held_words: words}),
+    do: Huddlz.Accounts.words_still_held!(id, words, authorize?: false) != []
 end

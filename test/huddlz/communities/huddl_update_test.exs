@@ -222,6 +222,21 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       assert [_, _] = Ash.read!(AccountReport, authorize?: false)
     end
 
+    test "a report isn't reopened while a newer one holds the same words", ctx do
+      admin = generate(user(role: :admin))
+      check_says("danger", "a threat", "See you there")
+      write(ctx.huddl, ctx.owner)
+      [first] = Ash.read!(AccountReport, authorize?: false)
+      first = Accounts.mark_report_handled!(first, actor: admin)
+      write(ctx.huddl, ctx.owner)
+      [second] = Accounts.words_still_held!(ctx.owner.id, "See you there", authorize?: false)
+
+      assert {:error, _open_already} = Accounts.reopen_report(first, actor: admin)
+
+      Accounts.mark_report_handled!(second, actor: admin)
+      assert {:ok, %{handled_at: nil}} = Accounts.reopen_report(first, actor: admin)
+    end
+
     test "nothing is read for someone who hasn't agreed", ctx do
       Accounts.withdraw_rules_check_agreement!(ctx.owner, actor: ctx.owner)
 
