@@ -25,15 +25,22 @@ defmodule Huddlz.Accounts.MailboxTest do
     assert Mailbox.of("+maya@example.com") == "+maya@example.com"
   end
 
-  describe "hold/2" do
-    test "holds the inbox of an account deleted before its report, if it was theirs" do
-      for confirmed_at <- [DateTime.utc_now(), nil] do
-        before = generate(user(confirmed_at: confirmed_at))
-        deleted = Ash.Seed.update!(before, %{email: "deleted-#{before.id}@deleted.invalid"})
+  describe "deleting an account whose words are being read" do
+    test "keeps its inbox, if it was theirs, in case a report comes of them" do
+      password = Bcrypt.hash_pwd_salt("Password123!")
 
-        assert :ok = Mailbox.hold(deleted, before)
-        held = if confirmed_at, do: Mailbox.fingerprint(before.email)
-        assert held_inbox(before) == held
+      for {confirmed_at, held} <- [{DateTime.utc_now(), true}, {nil, false}] do
+        user =
+          Ash.Seed.update!(generate(user()), %{
+            confirmed_at: confirmed_at,
+            hashed_password: password
+          })
+
+        Accounts.start_reading!(user.id, "words", authorize?: false)
+        Accounts.delete_account!(user, "Password123!", actor: user)
+
+        assert is_binary(held_inbox(user)) == held
+        refute Mailbox.barred?(user.email)
       end
     end
   end

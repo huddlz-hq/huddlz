@@ -126,6 +126,11 @@ defmodule Huddlz.Communities.HuddlUpdate do
         before_action? true
       end
 
+      # Not before the words are read, which can take longer for one than for the next.
+      change before_action(fn changeset, _context ->
+               Ash.Changeset.force_change_attribute(changeset, :sent_at, DateTime.utc_now())
+             end)
+
       change NotifyPeopleGoing
     end
 

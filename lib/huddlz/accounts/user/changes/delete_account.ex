@@ -23,7 +23,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts.{Credentials, Mailbox, ProfilePicture, User}
+  alias Huddlz.Accounts.{Credentials, Mailbox, ProfilePicture, User, WordsBeingRead}
   alias Huddlz.Communities.{Group, GroupInvitation, GroupLock, GroupMember, Huddl, ReleaseSpots}
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Notifications.Notification
@@ -86,7 +86,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   defp hold_inbox(%{data: %{confirmed_at: nil}} = changeset), do: changeset
 
   defp hold_inbox(%{data: user} = changeset) do
-    if Ash.load!(user, :open_report_count, authorize?: false).open_report_count > 0,
+    if reported?(user) or being_read?(user),
       do:
         Ash.Changeset.force_change_attribute(
           changeset,
@@ -94,6 +94,16 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
           Mailbox.fingerprint(user.email)
         ),
       else: changeset
+  end
+
+  defp reported?(user),
+    do: Ash.load!(user, :open_report_count, authorize?: false).open_report_count > 0
+
+  # What they wrote a moment ago can still turn into a report.
+  defp being_read?(user) do
+    WordsBeingRead
+    |> Ash.Query.filter(writer_id == ^user.id)
+    |> Ash.exists?(authorize?: false)
   end
 
   defp remove_profile_pictures(user, opts) do

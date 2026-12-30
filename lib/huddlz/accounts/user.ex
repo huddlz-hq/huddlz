@@ -72,7 +72,7 @@ defmodule Huddlz.Accounts.User do
     reference_source? false
     sensitive_attributes :ignore
 
-    ignore_actions [:hold_inbox, :forget_held_inbox]
+    ignore_actions [:forget_held_inbox]
 
     ignore_attributes [
       :inserted_at,
@@ -509,11 +509,6 @@ defmodule Huddlz.Accounts.User do
       end
 
       change Huddlz.Accounts.User.Changes.DeleteAccount
-    end
-
-    update :hold_inbox do
-      description "System-only: hold a deleted account's inbox for a report that was made too late for its deletion to see"
-      accept [:held_inbox]
     end
 
     update :forget_held_inbox do

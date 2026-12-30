@@ -10,13 +10,13 @@ defmodule Huddlz.Accounts.Mailbox do
   `Huddlz.Accounts.User.Changes.RefuseBarredInbox`.
 
   Deleting an account clears its address. If a report on it was still open,
+  or could be about to be made because the person's words were being read,
   a fingerprint of the inbox stays, which holds the inbox while such a
   report is open or once an administrator has suspended the account. It is
   forgotten when neither can happen again; see `forget_released/0`.
   """
 
-  alias Huddlz.Accounts
-  alias Huddlz.Accounts.User
+  alias Huddlz.Accounts.{User, WordsBeingRead}
   alias Huddlz.Vault
 
   require Ash.Query
@@ -46,28 +46,16 @@ defmodule Huddlz.Accounts.Mailbox do
   def barred?(email), do: suspended?(email) or held?(email)
 
   @doc """
-  Holds the inbox of an account that was deleted just before a report on it was
-  made. `before` is the account while it still had its address. One the person never
-  confirmed may be someone else's, so it isn't held.
-  """
-  @spec hold(User.t(), User.t()) :: :ok
-  def hold(%User{held_inbox: nil} = deleted, %User{confirmed_at: %DateTime{}} = before) do
-    Accounts.hold_inbox!(deleted, fingerprint(before.email), authorize?: false)
-    :ok
-  end
-
-  def hold(_deleted, _before), do: :ok
-
-  @doc """
-  Forgets the inboxes no longer held: the account is not suspended, and every
-  report on it has expired, so none can be reopened.
+  Forgets the inboxes no longer held: the account is not suspended, every
+  report on it has expired, so none can be reopened, and none is about to be made.
   """
   @spec forget_released() :: :ok
   def forget_released do
     User
     |> Ash.Query.filter(
       not is_nil(held_inbox) and is_nil(suspended_at) and
-        not exists(reports_received, expires_at > now())
+        not exists(reports_received, expires_at > now()) and
+        not exists(WordsBeingRead, writer_id == parent(id) and until > now())
     )
     |> Ash.bulk_update!(:forget_held_inbox, %{}, authorize?: false, strategy: :atomic)
 

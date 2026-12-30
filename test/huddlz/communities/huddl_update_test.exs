@@ -312,6 +312,47 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       refute Mailbox.barred?(ctx.owner.email)
     end
 
+    test "it's the inbox they had when they deleted it that's held", ctx do
+      password = Bcrypt.hash_pwd_salt("Password123!")
+      now_at = "olive-#{System.unique_integer([:positive])}@example.com"
+
+      # Any change of address finishes, and the account goes, during the second reading.
+      check_says("danger", "a threat", "See you there", fn ->
+        if Process.put(:read_once, true) do
+          owner = Ash.Seed.update!(ctx.owner, %{email: now_at, hashed_password: password})
+          Accounts.delete_account!(owner, "Password123!", actor: owner)
+          Mailbox.forget_released()
+        end
+      end)
+
+      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
+      assert Mailbox.barred?(now_at)
+      refute Mailbox.barred?(ctx.owner.email)
+    end
+
+    test "nothing is held when the words of a deleted account turn out to be fine", ctx do
+      password = Bcrypt.hash_pwd_salt("Password123!")
+      owner = Ash.Seed.update!(ctx.owner, %{hashed_password: password})
+
+      check_says("fine", nil, nil, fn ->
+        Accounts.delete_account!(owner, "Password123!", actor: owner)
+      end)
+
+      assert {:error, _not_sent} = write(ctx.huddl, ctx.owner)
+      refute Mailbox.barred?(ctx.owner.email)
+      Mailbox.forget_released()
+      assert %{held_inbox: nil} = Accounts.get_user!(ctx.owner.id, authorize?: false)
+    end
+
+    test "the one that goes out last comes first on the page", ctx do
+      quicker = once(fn -> {:ok, _update} = write(ctx.huddl, ctx.owner, body: "Bring a coat") end)
+      check_says("fine", nil, nil, quicker)
+      {:ok, _update} = write(ctx.huddl, ctx.owner)
+
+      assert ["See you there", "Bring a coat"] =
+               for(update <- read(ctx, ctx.owner), do: update.body)
+    end
+
     test "the same words can't be sent from another page or phone", ctx do
       again =
         once(fn ->

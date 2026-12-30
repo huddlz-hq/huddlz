@@ -33,7 +33,7 @@ defmodule Huddlz.RulesCheck.CheckWords do
   alias Ash.Changeset
   alias Ash.Error.{Forbidden, Invalid}
   alias Huddlz.Accounts
-  alias Huddlz.Accounts.{AccountLifecycleLock, AccountReport, Mailbox, User}
+  alias Huddlz.Accounts.{AccountLifecycleLock, AccountReport, User}
   alias Huddlz.RateLimit
   alias Huddlz.RulesCheck
   alias Huddlz.RulesCheck.NotSent
@@ -195,9 +195,8 @@ defmodule Huddlz.RulesCheck.CheckWords do
 
     {:ok, _} =
       Ash.transact(AccountReport, fn ->
-        now = lock(writer)
-        if not_held(now, words) == :ok, do: Accounts.hold_words!(held, authorize?: false)
-        if User.deleted?(now), do: Mailbox.hold(now, writer)
+        if not_held(lock(writer), words) == :ok,
+          do: Accounts.hold_words!(held, authorize?: false)
       end)
   end
 end
