@@ -15,6 +15,7 @@ defmodule Huddlz.Communities.HuddlUpdate do
     extensions: [AshJsonApi.Resource, AshGraphql.Resource],
     fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
+  alias Huddlz.Accounts.AccountLifecycleLock
   alias Huddlz.Communities.Changes.{Reauthorize, RequireActiveGroup}
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing
@@ -140,6 +141,8 @@ defmodule Huddlz.Communities.HuddlUpdate do
       require_atomic? false
 
       change RequireActiveGroup
+      # After the group's, so that it's in front: accounts are locked before groups.
+      change {AccountLifecycleLock, participants: [:actor], refuse_suspended?: true}
       change Reauthorize
     end
   end

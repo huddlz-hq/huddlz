@@ -54,6 +54,28 @@ defmodule Huddlz.Communities.HuddlUpdateConcurrencyTest do
     end)
   end
 
+  test "an organizer who's being suspended can't remove an update any more", ctx do
+    Sandbox.unboxed_run(Repo, fn ->
+      update =
+        Ash.Seed.seed!(HuddlUpdate, %{
+          huddl_id: ctx.huddl.id,
+          author_id: ctx.organizer.id,
+          body: "See you there"
+        })
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               overlap(
+                 fn ->
+                   assert {:ok, _} =
+                            Accounts.suspend_user(ctx.organizer, "Spam", actor: ctx.admin)
+                 end,
+                 fn -> Communities.remove_huddl_update(update, actor: ctx.organizer) end
+               )
+
+      assert [_update] = updates(ctx)
+    end)
+  end
+
   defp updates(ctx),
     do: Repo.all(from u in HuddlUpdate, where: u.huddl_id == ^ctx.huddl.id, select: u.id)
 

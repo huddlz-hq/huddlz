@@ -4,6 +4,10 @@ defmodule Huddlz.Accounts.AccountLifecycleLock do
   Shared transaction locks admit participants together. Suspension and deletion
   take the exclusive lock before changing access. Read the account after the
   lock is granted so a queued action sees the committed lifecycle decision.
+
+  Options: `:participants`, the arguments, attributes or `:actor` naming the accounts;
+  `:exclusive?`, for the account being changed; and `:refuse_suspended?`, for what a
+  participant can't do once suspended.
   """
   use Ash.Resource.Change
 
@@ -28,7 +32,7 @@ defmodule Huddlz.Accounts.AccountLifecycleLock do
     locks = Enum.map(participants, &{&1, :shared})
     locks = if opts[:exclusive?], do: [{cs.data.id, :exclusive} | locks], else: locks
     take_in_order(locks)
-    check_participants(cs, participants)
+    check_participants(cs, participants, opts[:refuse_suspended?] || false)
   end
 
   defp participant_id(cs, :actor), do: get_in(cs.context, [:private, :actor, Access.key(:id)])
@@ -36,12 +40,13 @@ defmodule Huddlz.Accounts.AccountLifecycleLock do
   defp participant_id(cs, field),
     do: Ash.Changeset.get_argument(cs, field) || Ash.Changeset.get_attribute(cs, field)
 
-  defp check_participants(cs, []), do: cs
+  defp check_participants(cs, [], _refuse_suspended?), do: cs
 
-  defp check_participants(cs, ids) do
+  defp check_participants(cs, ids, refuse_suspended?) do
     count =
       User
       |> Ash.Query.filter(id in ^ids and is_nil(deleted_at))
+      |> Ash.Query.filter(not (^refuse_suspended?) or is_nil(suspended_at))
       |> Ash.count!(authorize?: false)
 
     if count == length(ids), do: cs, else: Ash.Changeset.add_error(cs, "Account unavailable")
