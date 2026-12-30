@@ -12,7 +12,7 @@ defmodule Huddlz.RulesCheck.NotSent do
     * `:unavailable` - the words couldn't be read just now
     * `:too_many` - the writer has had a lot read in the past hour
 
-  `:rule` and `:quote` say what was found, as in `Huddlz.RulesCheck.check/2`, and
+  `:rule` and `:quote` say what was found, as in `Huddlz.RulesCheck.check/3`, and
   either can be `nil`.
   """
   use Splode.Error, fields: [:reason, :rule, :quote, :retry_after_ms], class: :invalid

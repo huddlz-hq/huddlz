@@ -14,7 +14,7 @@ defmodule Huddlz.RulesCheck do
     * `:block` - they break a rule; the writer can change them
     * `:alert` - a threat or a risk to a child; they are held and staff are told
       at once
-    * `:later` - the readers can't be reached, so nobody knows yet
+    * `:later` - the readers can't be reached, or not in time, so nobody knows yet
 
   `mix huddlz.rules_check` tries the readers on the examples in
   `test/support/rules_check_examples.md`. Run it after changing a model or the
@@ -22,6 +22,8 @@ defmodule Huddlz.RulesCheck do
   """
 
   alias Huddlz.RulesCheck.{Instructions, Reader}
+
+  @longest :timer.seconds(30)
 
   @type verdict :: :send | :ask | :block | :alert | :later
   @type t :: %{
@@ -34,16 +36,44 @@ defmodule Huddlz.RulesCheck do
   @doc """
   Checks `text`, written at `place`.
 
+  It takes `longest/0` at most. Without an answer by then the verdict is `:later`.
+
   `:rule` finishes the sentence "This looks like ...", and `:quote` is the part
   of the text that shows it. Either can be `nil`, whatever the verdict: a reader
   can object without naming a rule, and one that declines never does.
 
-  `still_allowed?` is asked before each time the text leaves huddlz. Once it says
-  no, the text goes nowhere else and the verdict is `:later`.
+  Options:
+
+    * `:still_allowed?` - asked before each time the text leaves huddlz. Once it says
+      no, the text goes nowhere else and the verdict is `:later`.
+    * `:within` - how many milliseconds to give it instead
   """
-  @spec check(String.t(), Instructions.place(), (-> boolean())) :: t()
-  def check(text, place, still_allowed? \\ fn -> true end)
-      when is_binary(text) and is_atom(place) do
+  @spec check(String.t(), Instructions.place(), keyword()) :: t()
+  def check(text, place, opts \\ []) when is_binary(text) and is_atom(place) do
+    still_allowed? = Keyword.get(opts, :still_allowed?, fn -> true end)
+    within = Keyword.get(opts, :within, @longest)
+    reading = Task.async(fn -> attempt(fn -> read(text, place, still_allowed?) end) end)
+
+    case Task.yield(reading, within) || Task.shutdown(reading, :brutal_kill) do
+      {:ok, {:done, found}} -> found
+      {:ok, {:failed, kind, reason, trace}} -> :erlang.raise(kind, reason, trace)
+      {:exit, reason} -> exit(reason)
+      nil -> %{verdict: :later, rule: nil, quote: nil, readings: []}
+    end
+  end
+
+  # What goes wrong while reading is for whoever asked for it to deal with.
+  defp attempt(work) do
+    {:done, work.()}
+  catch
+    kind, reason -> {:failed, kind, reason, __STACKTRACE__}
+  end
+
+  @doc "The longest a check takes, in milliseconds. Someone is waiting for it."
+  @spec longest() :: pos_integer()
+  def longest, do: @longest
+
+  defp read(text, place, still_allowed?) do
     quick = Reader.read(:quick, text, place, still_allowed?)
 
     if quick.says in [:breaks, :danger, :declined] do

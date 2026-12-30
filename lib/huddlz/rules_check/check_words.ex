@@ -9,7 +9,7 @@ defmodule Huddlz.RulesCheck.CheckWords do
   Options:
 
     * `:attribute` - the attribute holding the words
-    * `:place` - where they're written, as in `Huddlz.RulesCheck.check/2`
+    * `:place` - where they're written, as in `Huddlz.RulesCheck.check/3`
     * `:source` - `{:huddl | :group, attribute}`, the page staff are pointed to
       when words are held
 
@@ -71,7 +71,7 @@ defmodule Huddlz.RulesCheck.CheckWords do
          :ok <- available(),
          :ok <- within_limit(writer) do
       words
-      |> RulesCheck.check(opts[:place], fn -> still_allowed(writer) == :ok end)
+      |> RulesCheck.check(opts[:place], still_allowed?: fn -> still_allowed(writer) == :ok end)
       |> decide(changeset, opts, writer)
     else
       {:error, error} -> Changeset.add_error(changeset, error)

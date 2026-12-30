@@ -25,15 +25,16 @@ defmodule Huddlz.Application do
       {Phoenix.PubSub, name: Huddlz.PubSub},
       {Huddlz.RateLimit, clean_period: :timer.minutes(1)},
       Huddlz.Accounts.ActiveDays,
-      # What a page starts that must finish even if the page is closed.
-      {Task.Supervisor, name: Huddlz.TaskSupervisor},
       # Start a worker by calling: Huddlz.Worker.start_link(arg)
       # {Huddlz.Worker, arg},
       # Start to serve requests, typically the last entry
       HuddlzWeb.Endpoint,
       {AshAuthentication.Supervisor, [otp_app: :huddlz]},
       {Absinthe.Subscription, HuddlzWeb.Endpoint},
-      AshGraphql.Subscription.Batcher
+      AshGraphql.Subscription.Batcher,
+      # For `Huddlz.SeeThrough`. Last, so a stopping server finishes this first, while the
+      # page can still hear how it went and everything it needs is running.
+      {Task.Supervisor, name: Huddlz.TaskSupervisor}
     ]
 
     # See https://hexdocs.pm/elixir/Supervisor.html

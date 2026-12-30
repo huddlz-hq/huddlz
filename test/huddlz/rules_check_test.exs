@@ -3,9 +3,38 @@ defmodule Huddlz.RulesCheckTest do
 
   alias Huddlz.RulesCheck
   alias Huddlz.RulesCheck.Reader
+  alias Huddlz.SeeThrough
 
   @quick "claude-haiku-5-5"
   @careful "claude-opus-5-6"
+
+  describe "how long it takes" do
+    test "both readers together get only so long" do
+      readers(%{@quick => says("breaks", "harassment", "idiot"), @careful => :slow})
+
+      assert %{verdict: :later, rule: nil, quote: nil} =
+               RulesCheck.check("Theo, you are an idiot", :chat, within: 300)
+
+      assert asked() == [@quick, @careful]
+    end
+
+    test "a server that's stopping gives it that long" do
+      {:ok, fly} = File.read("fly.toml")
+      [_, seconds] = Regex.run(~r/^kill_timeout = (\d+)$/m, fly)
+      jobs = Application.fetch_env!(:huddlz, Oban)[:shutdown_grace_period]
+      http = Application.fetch_env!(:huddlz, HuddlzWeb.Endpoint)[:http]
+      requests = http[:thousand_island_options][:shutdown_timeout]
+
+      assert requests > RulesCheck.longest()
+      assert SeeThrough.longest() > RulesCheck.longest()
+
+      # One after the other. Pages only have to be told to go.
+      pages = :timer.seconds(5)
+
+      assert :timer.seconds(String.to_integer(seconds)) >=
+               SeeThrough.longest() + pages + requests + jobs
+    end
+  end
 
   describe "what happens to the words" do
     test "words the quick reader finds nothing wrong with go out" do
@@ -281,6 +310,7 @@ defmodule Huddlz.RulesCheckTest do
       send(test, {:asked, body["model"], conn, body})
 
       case Map.fetch!(answers, body["model"]) do
+        :slow -> Process.sleep(:infinity)
         status when is_integer(status) -> busy(conn, status)
         answer -> Req.Test.json(conn, answer)
       end
