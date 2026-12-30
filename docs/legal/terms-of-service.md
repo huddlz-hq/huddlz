@@ -1,7 +1,7 @@
 # huddlz Terms of Service
 
-**Effective date:** July 25, 2026
-**Version:** 2026-07-25
+**Effective date:** December 30, 2026
+**Version:** 2026-12-30
 
 These Terms of Service ("Terms") govern access to and use of huddlz.com and the
 huddlz services (collectively, the "Service"). The Service is currently operated
@@ -129,6 +129,13 @@ cancel huddlz, restrict features, suspend or terminate accounts, preserve
 evidence, and cooperate with organizers, venues, service providers, or
 authorities when reasonably necessary for safety, legal compliance, or
 protection of the Service.
+
+We may use automated tools, including artificial intelligence, to read some User
+Content for possible violations before it is shared. These tools can make
+mistakes. They may ask you to look again at what you wrote, decline to send it,
+or hold it for huddlz staff to review. They do not suspend or terminate accounts;
+a person makes those decisions. If you think a message was stopped by mistake,
+contact support@huddlz.com.
 
 We may act without advance notice when we reasonably believe prompt action is
 needed. Where appropriate, we may provide a reason and an opportunity to appeal
