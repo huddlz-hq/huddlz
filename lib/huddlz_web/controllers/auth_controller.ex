@@ -7,6 +7,7 @@ defmodule HuddlzWeb.AuthController do
   alias Huddlz.Accounts.Token
   alias Huddlz.Accounts.User
   alias Huddlz.Accounts.User.Errors.ConfirmationAddressChanged
+  alias Huddlz.Accounts.User.Errors.InboxBarred
   alias HuddlzWeb.AuthReturnSession
   alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.BrowserSession
@@ -78,43 +79,50 @@ defmodule HuddlzWeb.AuthController do
 
   def failure(conn, activity, reason) do
     message =
-      case {activity, reason} do
-        {_,
-         %AshAuthentication.Errors.AuthenticationFailed{
-           caused_by: %Ash.Error.Forbidden{
-             errors: [%AshAuthentication.Errors.CannotConfirmUnconfirmedUser{}]
-           }
-         }} ->
-          """
-          You have already signed in another way, but have not confirmed your account.
-          You can confirm your account using the link we sent to you, or by resetting your password.
-          """
-
-        {{:password, :reset}, _} ->
-          "The password reset link is invalid or has expired. Please request a new one."
-
-        {{:confirm_new_user, :confirm}, reason} ->
-          if previous_address?(reason) do
-            "That confirmation link was for a previous address. Confirm from the email sent to your current address."
-          else
-            "That confirmation link no longer works. If your email is confirmed, just sign in."
-          end
-
-        _ ->
-          "Incorrect email or password"
-      end
+      if caused_by?(reason, InboxBarred),
+        do: Exception.message(%InboxBarred{}),
+        else: failure_message(activity, reason)
 
     conn
     |> put_flash(:error, message)
     |> redirect(to: sign_in_path(conn))
   end
 
-  defp previous_address?(%ConfirmationAddressChanged{}), do: true
+  defp failure_message(activity, reason) do
+    case {activity, reason} do
+      {_,
+       %AshAuthentication.Errors.AuthenticationFailed{
+         caused_by: %Ash.Error.Forbidden{
+           errors: [%AshAuthentication.Errors.CannotConfirmUnconfirmedUser{}]
+         }
+       }} ->
+        """
+        You have already signed in another way, but have not confirmed your account.
+        You can confirm your account using the link we sent to you, or by resetting your password.
+        """
 
-  defp previous_address?(%{errors: errors}) when is_list(errors),
-    do: Enum.any?(errors, &previous_address?/1)
+      {{:password, :reset}, _} ->
+        "The password reset link is invalid or has expired. Please request a new one."
 
-  defp previous_address?(_reason), do: false
+      {{:confirm_new_user, :confirm}, reason} ->
+        if caused_by?(reason, ConfirmationAddressChanged) do
+          "That confirmation link was for a previous address. Confirm from the email sent to your current address."
+        else
+          "That confirmation link no longer works. If your email is confirmed, just sign in."
+        end
+
+      _ ->
+        "Incorrect email or password"
+    end
+  end
+
+  defp caused_by?(%error{}, error), do: true
+
+  defp caused_by?(%{errors: errors}, error) when is_list(errors),
+    do: Enum.any?(errors, &caused_by?(&1, error))
+
+  defp caused_by?(%{caused_by: %_{} = cause}, error), do: caused_by?(cause, error)
+  defp caused_by?(_reason, _error), do: false
 
   def sign_out(conn, _params) do
     return_to = return_to(conn)

@@ -53,6 +53,34 @@ defmodule Huddlz.Accounts.SuspensionTest do
                Accounts.suspend_user(other_admin, "x", actor: admin)
     end
 
+    test "refuses a deletion already signed in when the account was suspended", %{admin: admin} do
+      person = generate(user_with_password(password: "Password123!"))
+      Accounts.suspend_user!(person, "Spam", actor: admin)
+
+      # Read before the suspension, as an in-flight request would have.
+      assert person.suspended_at == nil
+      assert {:error, _} = Accounts.delete_account(person, "Password123!", actor: person)
+
+      assert %{deleted_at: nil, email: email} = Ash.get!(User, person.id, authorize?: false)
+      assert email == person.email
+    end
+
+    test "refuses an email change already signed in when the account was suspended", %{
+      admin: admin
+    } do
+      person = generate(user_with_password(password: "Password123!"))
+      Accounts.suspend_user!(person, "Spam", actor: admin)
+
+      assert person.suspended_at == nil
+
+      assert {:error, _} =
+               Accounts.change_email(person, "elsewhere-#{person.id}@example.com", "Password123!",
+                 actor: person
+               )
+
+      assert Ash.get!(User, person.id, authorize?: false).pending_email_change == nil
+    end
+
     test "revokes every stored token and API key", %{admin: admin, person: person} do
       {:ok, token, _claims} = AshAuthentication.Jwt.token_for_user(person, %{}, domain: Accounts)
 
@@ -182,6 +210,36 @@ defmodule Huddlz.Accounts.SuspensionTest do
   end
 
   describe "restore" do
+    test "drops an email change left from before suspending cleared it", %{admin: admin} do
+      person = generate(user_with_password(password: "Password123!"))
+      new_email = "elsewhere-#{person.id}@example.com"
+      asked = Accounts.change_email!(person, new_email, "Password123!", actor: person)
+      suspended = Accounts.suspend_user!(person, "Spam", actor: admin)
+
+      # Accounts suspended by an earlier version still have theirs.
+      suspended =
+        Ash.Seed.update!(suspended, %{pending_email_change: asked.pending_email_change})
+
+      Accounts.restore_user!(suspended, actor: admin)
+
+      assert Ash.get!(User, person.id, authorize?: false).pending_email_change == nil
+    end
+
+    test "a second restore, from a page left open, keeps an email change asked for since",
+         %{admin: admin} do
+      person = generate(user_with_password(password: "Password123!"))
+      new_email = "elsewhere-#{person.id}@example.com"
+      suspended = Accounts.suspend_user!(person, "Mistaken", actor: admin)
+      restored = Accounts.restore_user!(suspended, actor: admin)
+      asked = Accounts.change_email!(restored, new_email, "Password123!", actor: restored)
+
+      Accounts.restore_user!(suspended, actor: admin)
+
+      kept = Ash.get!(User, person.id, authorize?: false).pending_email_change
+      assert kept == asked.pending_email_change
+      assert kept
+    end
+
     test "clears the suspension without reviving credentials", %{admin: admin, person: person} do
       {:ok, token, _} = AshAuthentication.Jwt.token_for_user(person, %{}, domain: Accounts)
       {:ok, suspended} = Accounts.suspend_user(person, "Mistaken", actor: admin)

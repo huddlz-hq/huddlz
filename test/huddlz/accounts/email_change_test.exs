@@ -261,6 +261,24 @@ defmodule Huddlz.Accounts.EmailChangeTest do
     assert to_string(completed.email) == replacement
   end
 
+  test "a change cannot complete at the inbox of someone suspended since it was requested" do
+    abuser = generate(user())
+    inbox = "coins-#{abuser.id}@example.com"
+    Ash.Seed.update!(abuser, %{email: inbox})
+    user = generate(user_with_password(password: "Password123!"))
+    replacement = "coins-#{abuser.id}+new@example.com"
+    {:ok, _} = Accounts.change_email(user, replacement, "Password123!", actor: user)
+    {old_token, new_token} = approval_tokens(to_string(user.email), replacement)
+    assert {:ok, _} = EmailChange.approve(old_token)
+
+    Accounts.suspend_user!(Accounts.get_user!(abuser.id), "Spam",
+      actor: generate(user(role: :admin))
+    )
+
+    assert {:error, _} = EmailChange.approve(new_token)
+    assert Accounts.get_user!(user.id).email == user.email
+  end
+
   defp sign_in(email) do
     User
     |> Ash.Query.for_read(:sign_in_with_password, %{email: email, password: "Password123!"})

@@ -200,6 +200,7 @@ defmodule Huddlz.Accounts.User do
 
       change AshAuthentication.AddOn.Confirmation.ConfirmChange
       change Huddlz.Accounts.User.Changes.RequireCurrentConfirmationAddress
+      change Huddlz.Accounts.User.Changes.RefuseBarredInbox
       change AshAuthentication.GenerateTokenChange
       change Huddlz.Accounts.User.Changes.QueueConfirmedInvitations
       change Huddlz.Accounts.User.Changes.DiscardConfirmationLinks
@@ -426,6 +427,8 @@ defmodule Huddlz.Accounts.User do
 
       change set_attribute(:suspension_reason, arg(:reason))
       change set_attribute(:suspended_at, &DateTime.utc_now/0)
+      # Written even if the account was read before the person asked for one.
+      change atomic_update(:pending_email_change, expr(nil))
       change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true, participants: [:actor]}
       change relate_actor(:suspended_by)
       change Huddlz.Accounts.User.Changes.Suspend
@@ -448,6 +451,17 @@ defmodule Huddlz.Accounts.User do
       change set_attribute(:suspension_reason, nil)
       change set_attribute(:suspended_at, nil)
       change set_attribute(:suspended_by_id, nil)
+      # Suspending drops one too, but accounts suspended before it did have theirs.
+      # Restoring again from a page left open keeps one asked for since.
+      change get_and_lock(:for_update)
+
+      change before_action(fn
+               %{data: %{suspended_at: nil}} = changeset, _context ->
+                 changeset
+
+               changeset, _context ->
+                 Ash.Changeset.atomic_update(changeset, :pending_email_change, nil)
+             end)
     end
 
     update :delete_account do
@@ -471,6 +485,12 @@ defmodule Huddlz.Accounts.User do
       # The partial email index lets anonymization use this same row lock.
       change {Huddlz.Accounts.AccountLifecycleLock, exclusive?: true}
       change get_and_lock("FOR NO KEY UPDATE")
+
+      # The request may have been signed in just before the suspension.
+      validate absent(:suspended_at) do
+        before_action? true
+        message "is suspended"
+      end
 
       validate {AshAuthentication.Strategy.Password.PasswordValidation,
                 strategy_name: :password, password_argument: :current_password} do
@@ -548,6 +568,12 @@ defmodule Huddlz.Accounts.User do
       validate present(:current_password), message: "Current password is required."
       change get_and_lock(:for_update)
 
+      # The request may have been signed in just before the suspension.
+      validate absent(:suspended_at) do
+        before_action? true
+        message "is suspended"
+      end
+
       validate {AshAuthentication.Strategy.Password.PasswordValidation,
                 strategy_name: :password, password_argument: :current_password} do
         before_action? true
@@ -587,6 +613,7 @@ defmodule Huddlz.Accounts.User do
       argument :token, :string, allow_nil?: false, sensitive?: true
       change get_and_lock(:for_update)
       change {EmailChangeStep, step: :approve}
+      change Huddlz.Accounts.User.Changes.RefuseBarredInbox
     end
 
     update :change_password do
@@ -790,6 +817,7 @@ defmodule Huddlz.Accounts.User do
       # revoked the link in the meantime is visible
       change get_and_lock(:for_update)
       change Huddlz.Accounts.User.Changes.RevalidateResetLink
+      change Huddlz.Accounts.User.Changes.RefuseBarredInbox
 
       # validates that the password matches the confirmation
       validate AshAuthentication.Strategy.Password.PasswordConfirmationValidation

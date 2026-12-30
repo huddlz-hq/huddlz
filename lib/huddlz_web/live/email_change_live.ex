@@ -1,6 +1,7 @@
 defmodule HuddlzWeb.EmailChangeLive do
   use HuddlzWeb, :live_view
   alias Huddlz.Accounts.EmailChange
+  alias Huddlz.Accounts.User.Errors.InboxBarred
   on_mount {HuddlzWeb.LiveUserAuth, :app}
 
   @impl true
@@ -77,6 +78,9 @@ defmodule HuddlzWeb.EmailChangeLive do
 
         {:ok, _} ->
           "Approval recorded. The other inbox still needs to approve."
+
+        {:error, %{errors: [%InboxBarred{} = barred]}} ->
+          Exception.message(barred)
 
         {:error, _} ->
           "This approval could not be completed. The link may be expired or used, or the address may already be in use."

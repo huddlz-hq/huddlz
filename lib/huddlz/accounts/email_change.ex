@@ -43,8 +43,11 @@ defmodule Huddlz.Accounts.EmailChange do
     with {:ok, link} <- verify(token), do: decided_by(link, user)
   end
 
+  # A suspended account decides nothing, so its person cannot move on to an
+  # address the suspension does not cover and free the old one.
   defp decided_by({user_id, request_id, side}, %User{
          id: user_id,
+         suspended_at: nil,
          pending_email_change: %{"id" => request_id} = pending
        }) do
     if active?(pending) and pending[side <> "_approved"] == false,

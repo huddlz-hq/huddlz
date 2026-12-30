@@ -38,7 +38,7 @@ The record of who joined, left, RSVPed, was promoted from a waitlist or removed,
 A member of the huddlz staff responsible for platform and account administration. This role is distinct from a group's owner, organizer, or member roles.
 
 **Account suspension**:
-An administrator decision that indefinitely removes an account's authenticated access and hides its personal profile and identity from ordinary member surfaces. Restoration requires a finding that suspension was mistaken; suspension is separate from moderation of the groups and huddlz the person owns.
+An administrator decision that indefinitely removes an account's authenticated access and hides its personal profile and identity from ordinary member surfaces. While it lasts, the account can be neither deleted nor moved to another address, and the person's inbox cannot confirm another account, however the address is written. Restoration requires a finding that suspension was mistaken; suspension is separate from moderation of the groups and huddlz the person owns.
 
 **Suspended account**:
 The neutral label every ordinary surface, including the API and notifications, shows in place of a suspended person's name and picture wherever a record must keep its author. The original name is read only in account administration and participation history.

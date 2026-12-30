@@ -65,6 +65,11 @@ defmodule AccountSuspensionSteps do
     context
   end
 
+  step "{string} restores {string}", %{args: [admin_email, email]} = context do
+    Accounts.restore_user!(find_user(email), actor: find_user(admin_email))
+    context
+  end
+
   step "{string} is not listed among the accounts", %{args: [name], session: session} = context do
     refute_has(session, "#accounts-roster", text: name)
     context
@@ -241,6 +246,32 @@ defmodule AccountSuspensionSteps do
         |> fill_in("New password", with: password)
         |> fill_in("Confirm new password", with: password)
         |> click_button("Reset password")
+      end)
+
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "{string} has asked to change their email to {string}",
+       %{args: [email, new_email]} = context do
+    user = find_user(email)
+    {:ok, _user} = Accounts.change_email(user, new_email, "Password123!", actor: user)
+    context
+  end
+
+  step "I sign up as {string}", %{args: [email]} = context do
+    session =
+      build_conn()
+      |> visit("/register")
+      |> within("#registration-form", fn s ->
+        s
+        |> fill_in("Email", with: email)
+        |> fill_in("Display Name", with: "Fresh Start")
+        |> fill_in("Password", with: "Password456!")
+        |> fill_in("Confirm Password", with: "Password456!")
+        |> check(
+          "I agree to the Terms of Service and Code of Conduct and acknowledge the Privacy Policy."
+        )
+        |> click_button("Create account")
       end)
 
     Map.merge(context, %{session: session, conn: session})
