@@ -143,7 +143,7 @@ Feature: Updates from the organizers
     Then I'm told "you absolute clown" looks like "harassment", and to change the words
     And no update has been sent
     When the check finds nothing wrong
-    And I send the update "Theo, you absolute clown"
+    And I send the update "Theo, you absolute clown "
     Then I'm told "you absolute clown" looks like "harassment", and to change the words
     And no update has been sent
     When I send the update "Theo, bring the dice"

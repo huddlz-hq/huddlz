@@ -161,9 +161,12 @@ defmodule HuddlzWeb.HuddlLive.Updates do
 
   defp handle_event(_event, _params, socket), do: {:cont, socket}
 
-  # An answer is about the words it was given for, so changing them puts it away.
-  defp draft(%{assigns: %{update_writer: %{words: words}}} = socket, words), do: socket
-  defp draft(socket, words), do: write(socket, words: words, answer: nil)
+  # An answer is about the words it was given for, so changing them puts it away. The
+  # space around them isn't read.
+  defp draft(%{assigns: %{update_writer: writer}} = socket, words) do
+    same? = String.trim(words) == String.trim(writer.words)
+    write(socket, words: words, answer: if(same?, do: writer.answer))
+  end
 
   defp send_words(%{assigns: %{update_writer: %{checking?: true}}} = socket, _as_is?), do: socket
 
