@@ -37,14 +37,15 @@ defmodule Huddlz.RulesCheck.Reader do
   @spec configured?() :: boolean()
   def configured?, do: is_binary(api_key()) and String.trim(api_key()) != ""
 
-  @spec read(:quick | :careful, String.t(), Instructions.place()) :: reading()
-  def read(reader, text, place) when is_binary(text) and is_atom(place) do
+  @spec read(:quick | :careful, String.t(), Instructions.place(), (-> boolean())) :: reading()
+  def read(reader, text, place, still_allowed? \\ fn -> true end)
+      when is_binary(text) and is_atom(place) do
     if configured?(),
-      do: ask(reader, text, place),
+      do: ask(reader, text, place, still_allowed?),
       else: nothing(@models[reader], "no API key")
   end
 
-  defp ask(reader, text, place) do
+  defp ask(reader, text, place, still_allowed?) do
     [
       url: @url,
       json: request(reader, text, place),
@@ -60,8 +61,17 @@ defmodule Huddlz.RulesCheck.Reader do
       max_retries: 1
     ]
     |> Keyword.merge(Application.get_env(:huddlz, :rules_check_req_options, []))
+    |> Req.new()
+    |> Req.Request.prepend_request_steps(allowed: &halt_unless(&1, still_allowed?))
     |> Req.post()
     |> reading(@models[reader], text)
+  end
+
+  # A request step, because those run again before another try.
+  defp halt_unless(request, still_allowed?) do
+    if still_allowed?.(),
+      do: request,
+      else: Req.Request.halt(request, RuntimeError.exception("no longer allowed"))
   end
 
   defp request(:quick, text, place), do: request(@models.quick, "low", text, place)

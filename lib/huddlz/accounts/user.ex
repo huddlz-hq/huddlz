@@ -924,13 +924,14 @@ defmodule Huddlz.Accounts.User do
 
     # Broad admin bypass — applies to everything except the actions refused
     # here, so their own policies hold for admins too: no one changes their
-    # own role or suspends themselves. Viewing as someone else never counts
-    # as being an admin.
+    # own role, suspends themselves or agrees to anything for someone else.
+    # Viewing as someone else never counts as being an admin.
     bypass actor_attribute_equals(:role, :admin) do
       forbid_if ImpersonatedActor
       forbid_if action(:update_role)
       forbid_if action([:suspend, :restore])
       forbid_if action(:delete_account)
+      forbid_if action([:agree_to_rules_check, :withdraw_rules_check_agreement])
       authorize_if always()
     end
 

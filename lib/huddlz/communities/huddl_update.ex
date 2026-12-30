@@ -100,10 +100,11 @@ defmodule Huddlz.Communities.HuddlUpdate do
       # The policy refuses callers who aren't signed in.
       change relate_actor(:author, allow_nil?: true)
 
+      change RequireActiveGroup
+
       change {Huddlz.RulesCheck.CheckWords,
               attribute: :body, place: :update, source: {:huddl, :huddl_id}}
 
-      change RequireActiveGroup
       change Reauthorize
 
       validate HuddlTakesUpdates do

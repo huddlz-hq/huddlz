@@ -51,8 +51,10 @@ defmodule HuddlzWeb.Api.Json.HuddlUpdateTest do
     check_says("danger", "a threat", "See you")
     assert %{"code" => "held_for_staff"} = refused(send_update(ctx, %{send_as_is: true}))
 
+    # Other words, because those are held now.
     check_unreachable()
-    assert %{"code" => "check_unavailable"} = refused(send_update(ctx))
+    other_words = %{body: "The side door is open"}
+    assert %{"code" => "check_unavailable"} = refused(send_update(ctx, other_words))
   end
 
   defp send_update(ctx, more \\ %{}) do

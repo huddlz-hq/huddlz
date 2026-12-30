@@ -149,14 +149,16 @@ Feature: Updates from the organizers
     And I should see "Maya, I know where you park"
     And I should see "Held by the rules check"
 
-  Scenario: Sending the same threat again doesn't pile up reports
+  Scenario: A held threat doesn't go out on a second try
     Given "olive@example.com" has agreed to have their words checked
     And the check says "I know where you park" is "a threat"
     And I am signed in as "olive@example.com"
     When I visit the huddl "Winter supper"
     And I send the update "Maya, I know where you park"
+    And the check finds nothing wrong
     And I send the update "Maya, I know where you park"
-    Then staff have 1 thing to look at
+    Then no update has been sent
+    And staff have 1 thing to look at
 
   Scenario: The words stay put when the check can't be reached
     Given "olive@example.com" has agreed to have their words checked

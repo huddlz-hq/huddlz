@@ -13,16 +13,24 @@ defmodule Huddlz.RulesCheck.CheckWords do
     * `:source` - `{:huddl | :group, attribute}`, the page staff are pointed to
       when words are held
 
-  Words that don't go out are kept nowhere, except those held for staff. The check
-  runs before the transaction, because reading takes seconds and nothing should
-  wait on a database connection meanwhile. So anything it depends on, like the
-  writer still being an organizer, has to be checked again after it.
+  Words that don't go out are kept nowhere, except those held for staff. Held words
+  don't go out later either, until staff have looked at them.
+
+  The check runs before the transaction, because reading takes seconds and nothing
+  should wait on a database connection meanwhile. What it depends on about the
+  writer is asked again inside the transaction. Anything else that can change in
+  those seconds, like the writer still being an organizer, is for the action to ask
+  again.
+
+  List this after the changes that lock anything else. Its hook then goes in front of
+  theirs, and accounts are locked before groups everywhere.
   """
   use Ash.Resource.Change
 
   alias Ash.Changeset
+  alias Ash.Error.Forbidden
   alias Huddlz.Accounts
-  alias Huddlz.Accounts.User
+  alias Huddlz.Accounts.{AccountLifecycleLock, AccountReport, User}
   alias Huddlz.RateLimit
   alias Huddlz.RulesCheck
   alias Huddlz.RulesCheck.NotSent
@@ -31,31 +39,71 @@ defmodule Huddlz.RulesCheck.CheckWords do
   @readings_an_hour 30
 
   @impl true
-  def change(changeset, opts, %{actor: actor}),
-    do: Changeset.before_transaction(changeset, &check(&1, opts, actor))
+  def change(changeset, opts, %{actor: actor}) do
+    changeset
+    |> Changeset.before_transaction(&check(&1, opts, actor))
+    |> Changeset.before_action(&check_again(&1, opts, actor), prepend?: true)
+  end
 
   defp check(%{valid?: false} = changeset, _opts, _actor), do: changeset
 
   defp check(changeset, opts, actor) do
+    words = Changeset.get_attribute(changeset, opts[:attribute])
+
     with :ok <- agreed(actor),
+         :ok <- not_held(actor, words),
          :ok <- available(),
          :ok <- within_limit(actor) do
-      words = Changeset.get_attribute(changeset, opts[:attribute])
-      decide(RulesCheck.check(words, opts[:place]), changeset, opts, actor)
+      words
+      |> RulesCheck.check(opts[:place], fn -> agreed(actor) == :ok end)
+      |> decide(changeset, opts, actor)
     else
       {:error, error} -> Changeset.add_error(changeset, error)
     end
   end
 
+  defp check_again(changeset, opts, actor) do
+    writer = lock(actor)
+
+    with :ok <- active(writer),
+         :ok <- agreement(writer),
+         :ok <- not_held(writer, Changeset.get_attribute(changeset, opts[:attribute])) do
+      changeset
+    else
+      {:error, error} -> Changeset.add_error(changeset, error)
+    end
+  end
+
+  # Suspending or deleting the account, taking the agreement back and holding the
+  # same words either finish before this, and are seen, or wait for it.
+  defp lock(%{id: id}) do
+    AccountLifecycleLock.take(id, :shared)
+    Ash.get!(User, id, lock: "FOR NO KEY UPDATE", authorize?: false)
+  end
+
+  defp active(writer) do
+    if User.suspended?(writer) or User.deleted?(writer),
+      do: {:error, Forbidden.exception([])},
+      else: :ok
+  end
+
   # Asked of the database: someone can take their agreement back in one tab and
   # write in another.
-  defp agreed(%User{id: id}) do
-    if User.agreed_to_rules_check?(Accounts.get_user!(id, authorize?: false)),
+  defp agreed(%User{id: id}), do: id |> Accounts.get_user!(authorize?: false) |> agreement()
+  defp agreed(nobody), do: agreement(nobody)
+
+  defp agreement(writer) do
+    if User.agreed_to_rules_check?(writer),
       do: :ok,
       else: {:error, NotSent.exception(reason: :not_agreed)}
   end
 
-  defp agreed(_nobody), do: {:error, NotSent.exception(reason: :not_agreed)}
+  defp not_held(%{id: id}, words) do
+    case Accounts.words_still_held!(id, words, authorize?: false) do
+      [] -> :ok
+      [report | _] -> {:error, NotSent.exception(reason: :held, rule: report.held_as)}
+    end
+  end
 
   defp available do
     if RulesCheck.configured?(),
@@ -72,8 +120,12 @@ defmodule Huddlz.RulesCheck.CheckWords do
 
   defp decide(%{verdict: :send}, changeset, _opts, _actor), do: note(changeset, :send, nil)
 
-  defp decide(%{verdict: :later}, changeset, _opts, _actor),
-    do: Changeset.add_error(changeset, NotSent.exception(reason: :unavailable))
+  # Nothing more is read once the agreement is taken back, which is why there's no
+  # answer then.
+  defp decide(%{verdict: :later}, changeset, _opts, actor) do
+    reason = if agreed(actor) == :ok, do: :unavailable, else: :not_agreed
+    Changeset.add_error(changeset, NotSent.exception(reason: reason))
+  end
 
   defp decide(%{verdict: :alert} = found, changeset, opts, actor) do
     hold(changeset, found, opts, actor)
@@ -98,22 +150,25 @@ defmodule Huddlz.RulesCheck.CheckWords do
   defp note(changeset, said, rule),
     do: Changeset.force_change_attributes(changeset, %{check_said: said, check_rule: rule})
 
-  # Sending the same words again changes nothing for staff who haven't looked yet.
+  # They were read while the agreement stood, so they're held whatever has become of
+  # it, or of the account, since. Holding the same words twice would only give staff
+  # the same thing to look at again.
   defp hold(changeset, found, opts, actor) do
     {type, id} = opts[:source]
     words = Changeset.get_attribute(changeset, opts[:attribute])
 
-    if Accounts.words_still_held!(actor.id, words, authorize?: false) == [] do
-      Accounts.hold_words!(
-        %{
-          reported_user_id: actor.id,
-          held_words: words,
-          held_as: found.rule,
-          source_type: type,
-          source_id: Changeset.get_attribute(changeset, id)
-        },
-        authorize?: false
-      )
-    end
+    held = %{
+      reported_user_id: actor.id,
+      held_words: words,
+      held_as: found.rule,
+      source_type: type,
+      source_id: Changeset.get_attribute(changeset, id)
+    }
+
+    {:ok, _} =
+      Ash.transact(AccountReport, fn ->
+        if actor |> lock() |> not_held(words) == :ok,
+          do: Accounts.hold_words!(held, authorize?: false)
+      end)
   end
 end

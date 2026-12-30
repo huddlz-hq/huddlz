@@ -199,10 +199,99 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       refute_received :words_read
     end
 
+    test "words held as a threat stay held, whatever a later reading makes of them", ctx do
+      check_says("danger", "a threat", "See you there")
+      write(ctx.huddl, ctx.owner)
+      flush()
+      check_says("fine")
+
+      assert %NotSent{reason: :held, rule: "a threat"} = not_sent(write(ctx.huddl, ctx.owner))
+      refute_received :words_read
+      assert updates() == []
+      assert [_one] = Ash.read!(AccountReport, authorize?: false)
+    end
+
     test "words that are too long aren't read", ctx do
       assert {:error, _error} = write(ctx.huddl, ctx.owner, body: String.duplicate("a", 2001))
       refute_received :words_read
     end
+  end
+
+  describe "while the words are being read" do
+    test "taking the agreement back stops the second reader and the update", ctx do
+      check_says("breaks", "harassment", "See you there", fn -> take_back(ctx.owner) end)
+
+      assert %NotSent{reason: :not_agreed} =
+               not_sent(write(ctx.huddl, ctx.owner, send_as_is: true))
+
+      assert_received :words_read
+      refute_received :words_read
+      assert updates() == []
+    end
+
+    test "taking the agreement back stops another try", ctx do
+      check_unreachable(fn -> take_back(ctx.owner) end)
+
+      assert %NotSent{reason: :not_agreed} = not_sent(write(ctx.huddl, ctx.owner))
+      assert_received :words_read
+      refute_received :words_read
+    end
+
+    test "taking the agreement back stops words that turn out to be fine", ctx do
+      check_says("fine", nil, nil, fn -> take_back(ctx.owner) end)
+
+      assert %NotSent{reason: :not_agreed} = not_sent(write(ctx.huddl, ctx.owner))
+      assert updates() == []
+    end
+
+    test "a suspended organizer's update isn't sent", ctx do
+      admin = generate(user(role: :admin))
+
+      check_says("fine", nil, nil, fn ->
+        Accounts.suspend_user!(ctx.owner, "Spam", actor: admin)
+      end)
+
+      assert {:error, %Ash.Error.Forbidden{}} = write(ctx.huddl, ctx.owner)
+      assert updates() == []
+    end
+
+    test "a threat is held even when its writer deletes their account", ctx do
+      password = Bcrypt.hash_pwd_salt("Password123!")
+      owner = Ash.Seed.update!(ctx.owner, %{hashed_password: password})
+
+      # The second reader is asked only while the agreement stands, and the account
+      # takes it along, so it goes while that one reads.
+      check_says("danger", "a threat", "See you there", fn ->
+        if Process.put(:read_once, true),
+          do: Accounts.delete_account!(owner, "Password123!", actor: owner)
+      end)
+
+      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
+      assert Accounts.get_user!(ctx.owner.id, authorize?: false).deleted_at
+
+      assert [%{held_words: "See you there"} = report] =
+               Ash.read!(AccountReport, authorize?: false)
+
+      assert report.reported_user_id == ctx.owner.id
+    end
+
+    test "the same words held by another submission aren't sent, or held twice", ctx do
+      threat = fn ->
+        check_says("danger", "a threat", "See you there")
+        write(ctx.huddl, ctx.owner)
+      end
+
+      check_says("fine", nil, nil, threat)
+      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
+      assert updates() == []
+
+      Ash.bulk_destroy!(AccountReport, :forget, %{}, authorize?: false)
+      check_says("danger", "a threat", "See you there", threat)
+      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
+      assert [_one] = Ash.read!(AccountReport, authorize?: false)
+    end
+
+    defp take_back(person), do: Accounts.withdraw_rules_check_agreement!(person, actor: person)
   end
 
   defp write(huddl, person, opts \\ []) do

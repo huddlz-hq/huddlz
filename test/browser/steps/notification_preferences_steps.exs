@@ -34,14 +34,17 @@ defmodule BrowserNotificationPreferencesSteps do
     Map.put(context, :conn, assert_has(context.conn, "[role=alert]", text: "Couldn't save"))
   end
 
-  step "{string} is shown as on", %{args: [label]} = context do
+  step "{string} is shown as {word}", %{args: [label, state]} = context do
+    on? = state == "on"
+
     conn =
       assert_browser(context.conn, """
       (() => {
         const label = [...document.querySelectorAll('label')]
           .find((l) => l.textContent.trim() === #{Jason.encode!(label)});
         const input = label && document.getElementById(label.htmlFor);
-        return !!input && input.checked && input.getAttribute('aria-checked') === 'true';
+        return !!input && input.checked === #{on?}
+          && input.getAttribute('aria-checked') === '#{on?}';
       })()
       """)
 

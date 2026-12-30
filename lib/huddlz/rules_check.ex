@@ -37,13 +37,17 @@ defmodule Huddlz.RulesCheck do
   `:rule` finishes the sentence "This looks like ...", and `:quote` is the part
   of the text that shows it. Either can be `nil`, whatever the verdict: a reader
   can object without naming a rule, and one that declines never does.
+
+  `still_allowed?` is asked before each time the text leaves huddlz. Once it says
+  no, the text goes nowhere else and the verdict is `:later`.
   """
-  @spec check(String.t(), Instructions.place()) :: t()
-  def check(text, place) when is_binary(text) and is_atom(place) do
-    quick = Reader.read(:quick, text, place)
+  @spec check(String.t(), Instructions.place(), (-> boolean())) :: t()
+  def check(text, place, still_allowed? \\ fn -> true end)
+      when is_binary(text) and is_atom(place) do
+    quick = Reader.read(:quick, text, place, still_allowed?)
 
     if quick.says in [:breaks, :danger, :declined] do
-      careful = Reader.read(:careful, text, place)
+      careful = Reader.read(:careful, text, place, still_allowed?)
       answer(if(careful.says == :declined, do: quick, else: careful), [quick, careful])
     else
       answer(quick, [quick])

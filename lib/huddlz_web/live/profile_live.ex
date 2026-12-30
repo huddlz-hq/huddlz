@@ -268,11 +268,14 @@ defmodule HuddlzWeb.ProfileLive do
           </form>
         </div>
 
+        <%!-- What an open page shows can be out of date by the time it reconnects, and nobody
+              agreed to that again. --%>
         <form
           :if={is_nil(@impersonation)}
           id="rules-check-agreement"
           class="panel"
           phx-change="set_rules_check"
+          phx-auto-recover="ignore"
         >
           <.panel_head
             title="Checking your messages"
