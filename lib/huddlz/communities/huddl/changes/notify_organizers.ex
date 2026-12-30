@@ -2,7 +2,8 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyOrganizers do
   @moduledoc """
   Tells the group's owner and organizers, deduplicated and without the actor,
   that the actor RSVPed (E1, `rsvp_received`) or cancelled an RSVP (E2,
-  `rsvp_cancelled`).
+  `rsvp_cancelled`). Which of them are told who it was is decided when the
+  notification is sent or read: see `Huddlz.Notifications.Attribution`.
 
     * `:trigger` — the notification to deliver.
     * `:when` — the context flag set by the change that wrote or removed the

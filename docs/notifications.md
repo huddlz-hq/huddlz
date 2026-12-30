@@ -69,8 +69,8 @@ Reminder jobs must be (a) scheduled when a huddl is created or rescheduled, (b) 
 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
-| E1 | Someone RSVPs to your huddl | Group owner + organizers | Activity | Per-RSVP, no cap in v1. Organizers tune via settings. |
-| E2 | Someone cancels their RSVP | Group owner + organizers | Activity | Same volume rule as E1. |
+| E1 | Someone RSVPs to your huddl | Group owner + organizers | Activity | Per-RSVP, no cap in v1. Organizers tune via settings. An organizer with a spot is told who it was; one without gets the number of people going instead (ADR-0008). |
+| E2 | Someone cancels their RSVP | Group owner + organizers | Activity | Same volume and name rules as E1. |
 | E3 | RSVP confirmation to the user | User | Activity | "You're going to X." Includes `.ics`. A drop-in also gets one paragraph after the facts naming the group and linking to it. |
 | E4 | RSVP cancellation confirmation | User | None | Skip — overkill |
 

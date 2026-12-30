@@ -330,7 +330,7 @@ defmodule Huddlz.Notifications do
          [{actual, payload}] <- SeriesReference.resolve_many([{trigger, payload}], user),
          true <- wanted?.(actual),
          true <- still_relevant?(user, actual, payload) do
-      {:ok, actual, Attribution.resolve(payload)}
+      {:ok, actual, Attribution.resolve(payload, user)}
     else
       _ -> :skipped
     end

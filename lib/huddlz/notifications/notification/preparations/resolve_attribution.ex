@@ -7,7 +7,7 @@ defmodule Huddlz.Notifications.Notification.Preparations.ResolveAttribution do
   @impl true
   def prepare(query, _opts, %{actor: actor}) do
     Ash.Query.after_action(query, fn _query, notifications ->
-      payloads = Attribution.resolve_many(Enum.map(notifications, & &1.payload))
+      payloads = Attribution.resolve_many(Enum.map(notifications, & &1.payload), actor)
 
       messages =
         Enum.zip_with(notifications, payloads, &{String.to_existing_atom(&1.trigger), &2})

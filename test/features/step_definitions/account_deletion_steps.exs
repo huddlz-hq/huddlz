@@ -110,12 +110,12 @@ defmodule AccountDeletionSteps do
       :create,
       %{
         user_id: recipient.id,
-        trigger: :new_rsvp,
-        title: "New RSVP",
-        description: "#{named.display_name} is going",
+        trigger: :group_member_joined,
+        title: "#{named.display_name} joined Portland Players",
         payload: %{
-          "rsvper_id" => named.id,
-          "rsvper_display_name" => named.display_name
+          "group_name" => "Portland Players",
+          "joiner_id" => named.id,
+          "joiner_display_name" => named.display_name
         }
       },
       authorize?: false
@@ -310,8 +310,8 @@ defmodule AccountDeletionSteps do
 
     assert notifications != []
 
-    assert Enum.any?(notifications, &(&1.payload["rsvper_display_name"] == expected))
-    refute Enum.any?(notifications, &(&1.payload["rsvper_display_name"] == forbidden))
+    assert Enum.any?(notifications, &(&1.payload["joiner_display_name"] == expected))
+    refute Enum.any?(notifications, &(&1.payload["joiner_display_name"] == forbidden))
     context
   end
 

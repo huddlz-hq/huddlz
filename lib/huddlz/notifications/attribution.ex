@@ -3,11 +3,16 @@ defmodule Huddlz.Notifications.Attribution do
   Resolves the people named in notification payloads at delivery and read time.
   A stored name is a snapshot, not permission to expose a suspended account.
   Older payloads without a person ID use "Someone": names are not identities.
+
+  Who is going to a huddl is shown only to people with an RSVP or a waitlist
+  spot on it, organizers included (ADR-0008). News of an RSVP therefore names
+  the person only while its reader could see them on the huddl's own list.
   """
 
   alias Huddlz.Accounts.User
   alias Huddlz.Accounts.User.Changes.DeleteAccount
   alias Huddlz.Accounts.User.Preparations.NeutralizeSuspended
+  alias Huddlz.Communities.HuddlAttendee.Checks.HoldsOpenSpot
 
   require Ash.Query
 
@@ -19,9 +24,15 @@ defmodule Huddlz.Notifications.Attribution do
     {"new_owner_id", "new_owner_display_name"}
   ]
 
-  def resolve(payload), do: resolve_many([payload]) |> hd()
+  @rsvper ["rsvper_id", "rsvper_display_name"]
 
-  def resolve_many(payloads) do
+  @spec resolve(map(), User.t()) :: map()
+  def resolve(payload, reader), do: resolve_many([payload], reader) |> hd()
+
+  @spec resolve_many([map()], User.t()) :: [map()]
+  def resolve_many(payloads, reader) do
+    payloads = withhold_rsvpers(payloads, reader)
+
     ids =
       for payload <- payloads,
           {id_key, _name_key} <- @people,
@@ -32,6 +43,23 @@ defmodule Huddlz.Notifications.Attribution do
 
     people = account_statuses(ids)
     Enum.map(payloads, &resolve_people(&1, people))
+  end
+
+  defp withhold_rsvpers(payloads, reader) do
+    spots = payloads |> Enum.filter(&names_rsvper?/1) |> spots(reader)
+
+    Enum.map(payloads, fn payload ->
+      if payload["huddl_id"] in spots, do: payload, else: Map.drop(payload, @rsvper)
+    end)
+  end
+
+  defp names_rsvper?(payload), do: Enum.any?(@rsvper, &is_map_key(payload, &1))
+
+  defp spots(payloads, reader) do
+    case for %{"huddl_id" => id} <- payloads, uniq: true, do: id do
+      [] -> []
+      huddl_ids -> HoldsOpenSpot.open_to(huddl_ids, reader.id)
+    end
   end
 
   defp account_statuses([]), do: %{}

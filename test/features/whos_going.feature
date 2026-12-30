@@ -108,6 +108,52 @@ Feature: Who's going
     And I should see "Only people who RSVPd can see this list."
     And I should not see "Sign in and RSVP to see who's going."
 
+  Scenario: An organizer who is not going hears about an RSVP without the name
+    Given "owner14@example.com" cancels their RSVP to "Elixir hack night"
+    When "quinn14@example.com" RSVPs to "Elixir hack night" in another session
+    Then "owner14@example.com" is told someone RSVPd to "Elixir hack night", now with 3 people going
+    And nothing sent to "owner14@example.com" names "Quinn Park"
+
+  Scenario: An organizer who is not going hears about a cancelled RSVP without the name
+    Given "owner14@example.com" cancels their RSVP to "Elixir hack night"
+    When "sam14@example.com" cancels their RSVP to "Elixir hack night"
+    Then "owner14@example.com" is told someone cancelled their RSVP to "Elixir hack night", now with 1 person going
+    And nothing sent to "owner14@example.com" names "Sam Rivera"
+
+  Scenario: An organizer who is going hears who RSVPd and who cancelled
+    When "quinn14@example.com" RSVPs to "Elixir hack night" in another session
+    And "sam14@example.com" cancels their RSVP to "Elixir hack night"
+    Then "owner14@example.com" is told "Quinn Park RSVPd to Elixir hack night"
+    And "owner14@example.com" is told "Sam Rivera cancelled their RSVP to Elixir hack night"
+
+  Scenario: An organizer who gives up their spot stops hearing names
+    Given "quinn14@example.com" RSVPs to "Elixir hack night" in another session
+    When "owner14@example.com" cancels their RSVP to "Elixir hack night"
+    Then "owner14@example.com" is told someone RSVPd to "Elixir hack night", now with 3 people going
+    And nothing sent to "owner14@example.com" names "Quinn Park"
+
+  Scenario: An organizer who is not going hears about a members-only huddl without names
+    Given "maya14@example.com" is a member of "Going Portland Elixir"
+    And "sam14@example.com" is a member of "Going Portland Elixir"
+    And "Elixir hack night" becomes members-only
+    And "owner14@example.com" cancels their RSVP to "Elixir hack night"
+    When "maya14@example.com" cancels their RSVP to "Elixir hack night"
+    Then "owner14@example.com" is told someone cancelled their RSVP to "Elixir hack night", now with 1 person going
+    When "maya14@example.com" RSVPs to "Elixir hack night" in another session
+    Then "owner14@example.com" is told someone RSVPd to "Elixir hack night", now with 2 people going
+    And nothing sent to "owner14@example.com" names "Maya Chen"
+
+  Scenario: An organizer who leaves the group stops seeing names in old news
+    Given "maya14@example.com" is a member of "Going Portland Elixir"
+    And "quinn14@example.com" is an organizer of "Going Portland Elixir"
+    And "Elixir hack night" becomes members-only
+    And "quinn14@example.com" RSVPs to "Elixir hack night" in another session
+    When "maya14@example.com" cancels their RSVP to "Elixir hack night"
+    Then the inbox of "quinn14@example.com" names "Maya Chen"
+    When "Elixir hack night" is over
+    And "quinn14@example.com" leaves "Going Portland Elixir"
+    Then the inbox of "quinn14@example.com" no longer names "Maya Chen"
+
   Scenario Outline: The API names people going only to people who are going
     When "maya14@example.com" reads who is going to "Elixir hack night" through "<api>"
     Then the API names "Sam Rivera" among the people going
