@@ -25,7 +25,7 @@ defmodule Huddlz.Accounts.AccountReport do
     authorizers: [Ash.Policy.Authorizer],
     extensions: [AshGraphql.Resource, AshJsonApi.Resource]
 
-  alias Huddlz.Accounts.User
+  alias Huddlz.Accounts.{AccountLifecycleLock, User}
 
   graphql do
     type :account_report
@@ -80,7 +80,7 @@ defmodule Huddlz.Accounts.AccountReport do
       change set_attribute(:reason, arg(:reason))
       # A person deleting their account waits for a report on its way, and so
       # keeps their inbox held; a report that comes second is refused.
-      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:reported_user_id]}
+      change {AccountLifecycleLock, participants: [:reported_user_id]}
       # Let the confirmation policy refuse anonymous callers rather than
       # failing to relate them.
       change relate_actor(:reporter, allow_nil?: true)
@@ -199,6 +199,13 @@ defmodule Huddlz.Accounts.AccountReport do
 
       validate present(:handled_at)
       validate compare(:expires_at, greater_than: &DateTime.utc_now/0)
+
+      # Words it holds can't go out meanwhile; see `Huddlz.RulesCheck.CheckWords`.
+      change before_action(fn changeset, _context ->
+               AccountLifecycleLock.hold(changeset.data.reported_user_id)
+               changeset
+             end)
+
       change set_attribute(:handled_at, nil)
       change set_attribute(:handled_by_id, nil)
     end

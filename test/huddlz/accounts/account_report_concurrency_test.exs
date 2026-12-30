@@ -2,9 +2,12 @@ defmodule Huddlz.Accounts.AccountReportConcurrencyTest do
   use ExUnit.Case, async: false
 
   import Huddlz.Generator
+  import Huddlz.Test.Helpers.RulesCheck
 
   alias Ecto.Adapters.SQL.Sandbox
-  alias Huddlz.{Accounts, Repo}
+  alias Huddlz.Accounts.AccountReport
+  alias Huddlz.{Accounts, Communities, Repo}
+  alias Huddlz.RulesCheck.NotSent
 
   setup do
     Sandbox.unboxed_run(Repo, fn ->
@@ -15,7 +18,8 @@ defmodule Huddlz.Accounts.AccountReportConcurrencyTest do
           confirmed_at: DateTime.utc_now()
         })
 
-      ids = Enum.map([reporter, reported], &Ecto.UUID.dump!(&1.id))
+      admin = generate(user(role: :admin))
+      ids = Enum.map([reporter, reported, admin], &Ecto.UUID.dump!(&1.id))
 
       on_exit(fn ->
         Sandbox.unboxed_run(Repo, fn ->
@@ -31,9 +35,9 @@ defmodule Huddlz.Accounts.AccountReportConcurrencyTest do
 
       # Someone who has scheduled a public huddl can be reported by anyone.
       group = generate(group(owner_id: reported.id, is_public: true, actor: reported))
-      generate(huddl(group_id: group.id, creator_id: reported.id, actor: reported))
+      huddl = generate(huddl(group_id: group.id, creator_id: reported.id, actor: reported))
 
-      %{reporter: reporter, reported: reported}
+      %{reporter: reporter, reported: reported, admin: admin, huddl: huddl}
     end)
   end
 
@@ -66,6 +70,35 @@ defmodule Huddlz.Accounts.AccountReportConcurrencyTest do
                overlap(fn -> assert {:ok, _} = delete(ctx) end, fn -> read(ctx) end)
 
       assert Exception.message(error) =~ "Account unavailable"
+    end)
+  end
+
+  test "held words can't go out while staff are reopening their report", ctx do
+    check_says("fine")
+
+    Sandbox.unboxed_run(Repo, fn ->
+      agreed(ctx.reported)
+
+      report =
+        Ash.Seed.seed!(AccountReport, %{
+          reported_user_id: ctx.reported.id,
+          held_words: "See you there",
+          held_as: "a threat",
+          source_type: :huddl,
+          source_id: ctx.huddl.id,
+          handled_at: DateTime.utc_now(),
+          expires_at: DateTime.add(DateTime.utc_now(), 30, :day)
+        })
+
+      assert {:error, %{errors: [%NotSent{reason: :held}]}} =
+               overlap(
+                 fn -> assert {:ok, _} = Accounts.reopen_report(report, actor: ctx.admin) end,
+                 fn ->
+                   Communities.send_huddl_update(ctx.huddl.id, "See you there",
+                     actor: ctx.reported
+                   )
+                 end
+               )
     end)
   end
 

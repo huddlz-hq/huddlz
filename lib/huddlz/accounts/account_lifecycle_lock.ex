@@ -62,6 +62,17 @@ defmodule Huddlz.Accounts.AccountLifecycleLock do
     :ok
   end
 
+  @doc """
+  The account as it is now, held until the transaction is over. What a person's words
+  depend on changes one at a time this way: the account, the agreement and the reports
+  that carry them.
+  """
+  @spec hold(Ecto.UUID.t()) :: User.t()
+  def hold(user_id) do
+    take(user_id, :shared)
+    Ash.get!(User, user_id, lock: "FOR NO KEY UPDATE", authorize?: false)
+  end
+
   defp key(user_id) do
     <<key::signed-64, _rest::binary>> = :crypto.hash(:sha256, Ecto.UUID.dump!(user_id))
     key

@@ -92,7 +92,10 @@ defmodule Huddlz.RulesCheck.CheckWords do
   end
 
   defp check_again(changeset, opts, actor) do
-    writer = lock(actor)
+    # Suspending or deleting the account, taking the agreement back, and holding the
+    # same words or reopening their report either finish before this, and are seen, or
+    # wait for it.
+    writer = AccountLifecycleLock.hold(actor.id)
 
     with :ok <- may_write(writer),
          :ok <- not_held(writer, Changeset.get_attribute(changeset, opts[:attribute])) do
@@ -100,13 +103,6 @@ defmodule Huddlz.RulesCheck.CheckWords do
     else
       {:error, error} -> Changeset.add_error(changeset, error)
     end
-  end
-
-  # Suspending or deleting the account, taking the agreement back and holding the
-  # same words either finish before this, and are seen, or wait for it.
-  defp lock(%{id: id}) do
-    AccountLifecycleLock.take(id, :shared)
-    Ash.get!(User, id, lock: "FOR NO KEY UPDATE", authorize?: false)
   end
 
   # Asked of the database: someone can take their agreement back in one tab and
@@ -197,7 +193,7 @@ defmodule Huddlz.RulesCheck.CheckWords do
 
     {:ok, _} =
       Ash.transact(AccountReport, fn ->
-        if not_held(lock(writer), words) == :ok,
+        if not_held(AccountLifecycleLock.hold(writer.id), words) == :ok,
           do: Accounts.hold_words!(held, authorize?: false)
       end)
   end

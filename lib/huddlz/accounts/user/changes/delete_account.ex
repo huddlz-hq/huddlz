@@ -102,7 +102,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   # What they wrote a moment ago can still turn into a report.
   defp being_read?(user) do
     WordsBeingRead
-    |> Ash.Query.filter(writer_id == ^user.id)
+    |> Ash.Query.filter(writer_id == ^user.id and until > now())
     |> Ash.exists?(authorize?: false)
   end
 

@@ -178,7 +178,11 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       {:ok, update} = write(ctx.huddl, ctx.owner)
       Communities.remove_huddl_update!(update, actor: ctx.owner)
 
-      history = Ash.read!(HuddlUpdate.Version, authorize?: false)
+      history =
+        HuddlUpdate.Version
+        |> Ash.Query.filter(version_source_id == ^update.id)
+        |> Ash.read!(authorize?: false)
+
       assert Enum.map(history, & &1.version_action_name) |> Enum.sort() == [:remove, :send]
       refute inspect(history, limit: :infinity) =~ "See you there"
     end
