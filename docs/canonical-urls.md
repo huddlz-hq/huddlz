@@ -2,8 +2,8 @@
 
 Public group pages use `/groups/:slug`; anonymously visible huddl pages use
 `/groups/:group_slug/huddlz/:id`. Their canonical links and Open Graph URLs use
-Phoenix's configured endpoint URL (`PHX_SCHEME`, `PHX_HOST`, and the configured
-URL port), never the request host. Huddl detail parameters do not affect content and are omitted from canonicals.
+Phoenix's configured endpoint URL (`PHX_SCHEME`, `PHX_HOST`, and `PHX_URL_PORT`),
+never the request host. Huddl detail parameters do not affect content and are omitted from canonicals.
 Group Upcoming is the base URL. The public group archive uses `?tab=past`,
 with `&page=N` for pages after the first. These archive URLs have matching
 self-referencing canonical and Open Graph URLs; unrelated parameters are
