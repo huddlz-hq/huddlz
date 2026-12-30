@@ -162,6 +162,12 @@ defmodule Huddlz.Notifications do
     result
   end
 
+  @doc "Which of these people `deliver_many/3` would tell."
+  def recipients(user_ids, trigger, payload) do
+    for {id, _payload} <- user_ids |> Map.new(&{&1, payload}) |> eligible_deliveries(trigger),
+        do: id
+  end
+
   @doc "Raises a shared notification for each eligible recipient, stopping on enqueue failure."
   def deliver_many([], _trigger, _payload), do: :ok
 
@@ -372,6 +378,15 @@ defmodule Huddlz.Notifications do
   defp still_relevant?(user, trigger, %{"huddl_id" => huddl_id})
        when trigger in [:rsvp_confirmation, :waitlist_promoted],
        do: still_on?(huddl_id, %{attendee_id: user.id})
+
+  # An update is for the people going. An organizer can still read one after giving
+  # up their spot, and doesn't need to be told of it.
+  defp still_relevant?(user, :organizer_update, %{"huddl_id" => huddl_id}) do
+    match?(
+      [%{waitlisted_at: nil}],
+      Huddlz.Communities.check_user_rsvp!(huddl_id, actor: user)
+    )
+  end
 
   defp still_relevant?(_user, _trigger, _payload), do: true
 

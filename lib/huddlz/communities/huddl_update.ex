@@ -16,8 +16,10 @@ defmodule Huddlz.Communities.HuddlUpdate do
     fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
   alias Huddlz.Communities.Changes.{Reauthorize, RequireActiveGroup}
+  alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing
   alias Huddlz.Communities.HuddlUpdate.Validations.HuddlTakesUpdates
+  alias Huddlz.Notifications
 
   graphql do
     type :huddl_update
@@ -198,5 +200,19 @@ defmodule Huddlz.Communities.HuddlUpdate do
       public? true
       description "The organizer who wrote it, or a neutral label once their account is suspended"
     end
+  end
+
+  @doc """
+  Everyone an update from this person is for: whoever has an RSVP, but not the waitlist,
+  since an update is for the people who will be there.
+  """
+  def going(huddl_id, author_id), do: RecipientHelpers.going_user_ids(huddl_id) -- [author_id]
+
+  @doc "How many of them would get it, leaving out suspended and deleted accounts."
+  def reach(huddl_id, author_id) do
+    huddl_id
+    |> going(author_id)
+    |> Notifications.recipients(:organizer_update, %{"huddl_id" => huddl_id})
+    |> length()
   end
 end

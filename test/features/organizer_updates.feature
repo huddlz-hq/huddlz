@@ -160,6 +160,23 @@ Feature: Updates from the organizers
     Then no update has been sent
     And staff have 1 thing to look at
 
+  Scenario: An update goes out even when its writer closes the page while it's being read
+    Given "olive@example.com" has agreed to have their words checked
+    And the check finds nothing wrong
+    And I am signed in as "olive@example.com"
+    When I visit the huddl "Winter supper"
+    And I send the update "The side door is open." and close the page while it's being read
+    Then "maya@example.com" gets the update by email, on their phone and in their inbox
+
+  Scenario: A threat is held even when its writer closes the page while it's being read
+    Given "olive@example.com" has agreed to have their words checked
+    And the check says "I know where you park" is "a threat"
+    And I am signed in as "olive@example.com"
+    When I visit the huddl "Winter supper"
+    And I send the update "Maya, I know where you park" and close the page while it's being read
+    Then no update has been sent
+    And staff have 1 thing to look at
+
   Scenario: The words stay put when the check can't be reached
     Given "olive@example.com" has agreed to have their words checked
     And the check can't be reached
@@ -198,6 +215,15 @@ Feature: Updates from the organizers
     Then the update "The side door is open." is not on the page
     And "maya@example.com" can no longer read it from their inbox
 
+  Scenario: The updates of an archived group stay as they are
+    Given "olive@example.com" has sent the update "The side door is open." about "Winter supper"
+    And "Winter supper" ended yesterday
+    And "Supper Club" has been archived
+    And I am signed in as "olive@example.com"
+    When I open the archived huddl "Winter supper"
+    Then the update "The side door is open." is on the page
+    But I can't remove an update
+
   Scenario: An update that's removed before its email goes out is never emailed
     Given "olive@example.com" has sent the update "The side door is open." about "Winter supper"
     When "olive@example.com" removes the update "The side door is open."
@@ -207,6 +233,13 @@ Feature: Updates from the organizers
     Given "olive@example.com" has sent the update "The side door is open." about "Winter supper"
     When "maya@example.com" cancels their RSVP to "Winter supper"
     Then "maya@example.com" doesn't get the update
+
+  Scenario: An organizer who gives up their spot isn't told either, though they can read it
+    Given "maya@example.com" is an organizer of "Supper Club"
+    And "olive@example.com" has sent the update "The side door is open." about "Winter supper"
+    When "maya@example.com" cancels their RSVP to "Winter supper"
+    Then "maya@example.com" gets nothing about it by email or on their phone
+    But "maya@example.com" finds the update in their inbox
 
   Scenario: Someone who turned these emails off still finds the update in their inbox
     Given "maya@example.com" doesn't want emails about updates
@@ -248,6 +281,14 @@ Feature: Updates from the organizers
     And I am signed in as "olive@example.com"
     When I visit the huddl "Winter supper"
     Then I should see "1 person going gets it here, and by email or phone if they have those on. The waitlist doesn't."
+
+  Scenario: Someone who's been suspended isn't counted among the people who get it
+    Given "olive@example.com" has agreed to have their words checked
+    And "Winter supper" ended yesterday
+    And "sam@example.com" has been suspended
+    And I am signed in as "olive@example.com"
+    When I visit the huddl "Winter supper"
+    Then I should see "1 person who RSVPd gets it here, and by email or phone if they have those on."
 
   Scenario: Only organizers can send updates
     Given "maya@example.com" has agreed to have their words checked

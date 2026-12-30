@@ -8,7 +8,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   section goes and `<.update_dialogs>` once.
 
   Reading someone's words takes seconds, so sending runs beside the page. Until it's
-  done the words stay in the box, whatever comes back.
+  done the words stay in the box, whatever comes back. Closing the page doesn't stop it.
   """
   use HuddlzWeb, :html
 
@@ -18,7 +18,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   alias Huddlz.Accounts
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
-  alias Huddlz.Communities.Group
+  alias Huddlz.Communities.{Group, HuddlUpdate}
   alias Huddlz.RulesCheck
   alias Huddlz.RulesCheck.NotSent
   alias HuddlzWeb.AuthReturnTo
@@ -26,14 +26,21 @@ defmodule HuddlzWeb.HuddlLive.Updates do
 
   @longest 2000
 
-  # `:box` numbers the text box: a new one is empty, whatever the browser remembers.
-  # `:start?` puts the cursor in it, for someone who has just agreed.
+  # How long a server that's shutting down waits for words that are being read.
+  @finish :timer.seconds(15)
+
+  # `:reach` is how many people an update goes to. `:box` numbers the text box: a new
+  # one is empty, whatever the browser remembers. `:start?` puts the cursor in it, for
+  # someone who has just agreed. `:known` is when the newest update the box knows of from
+  # this person was sent; see `put_away_if_sent/1`.
   @writer %{
     can?: false,
     agreed?: false,
+    reach: 0,
     start?: false,
     words: "",
     box: 0,
+    known: "",
     checking?: false,
     answer: nil
   }
@@ -59,9 +66,16 @@ defmodule HuddlzWeb.HuddlLive.Updates do
         do: Communities.list_huddl_updates!(huddl.id, actor: user, load: [:author_name]),
         else: []
 
+    can? = can_write?(huddl, user)
+
     socket
     |> assign(:updates, updates)
-    |> write(can?: can_write?(huddl, user), agreed?: User.agreed_to_rules_check?(user))
+    |> write(
+      can?: can?,
+      agreed?: User.agreed_to_rules_check?(user),
+      reach: if(can?, do: HuddlUpdate.reach(huddl.id, user.id), else: 0)
+    )
+    |> put_away_if_sent()
   end
 
   defp can_write?(_huddl, nil), do: false
@@ -70,6 +84,26 @@ defmodule HuddlzWeb.HuddlLive.Updates do
     huddl.takes_updates and Group.active?(huddl.group) and RulesCheck.configured?() and
       Communities.can_send_huddl_update?(user, huddl.id, "")
   end
+
+  # The words in the box can go out without it: sent before the page lost its
+  # connection, or from another page. Then they aren't there to send again.
+  defp put_away_if_sent(%{assigns: %{update_writer: %{checking?: true}}} = socket), do: socket
+
+  defp put_away_if_sent(%{assigns: assigns} = socket) do
+    %{update_writer: %{known: known, words: words}, updates: updates, current_user: user} =
+      assigns
+
+    newest = Enum.find(updates, &(user && &1.author_id == user.id))
+
+    cond do
+      is_nil(newest) or moment(newest) <= known -> socket
+      newest.body == String.trim(words) -> sent(socket, newest)
+      true -> write(socket, known: moment(newest))
+    end
+  end
+
+  # As text, for the browser to hold on to. It sorts by time.
+  defp moment(update), do: DateTime.to_iso8601(update.sent_at)
 
   defp write(socket, changes), do: update(socket, :update_writer, &Enum.into(changes, &1))
 
@@ -97,21 +131,22 @@ defmodule HuddlzWeb.HuddlLive.Updates do
     end
   end
 
-  # An answer is about the words it was given for, so changing them puts it away.
-  defp handle_event("draft_update", %{"update" => %{"words" => words}}, socket) do
-    answer =
-      if words == socket.assigns.update_writer.words, do: socket.assigns.update_writer.answer
+  defp handle_event("draft_update", %{"update" => %{"words" => words}}, socket),
+    do: {:halt, draft(socket, words)}
 
-    {:halt, write(socket, words: words, answer: answer)}
+  # What the browser still had when the page lost its connection.
+  defp handle_event("recover_update", %{"update" => update}, socket) do
+    %{"words" => words, "known" => known} = update
+    {:halt, socket |> write(words: words, known: known) |> put_away_if_sent()}
   end
 
-  defp handle_event("send_update", %{"update" => %{"words" => words}}, socket) do
-    if String.trim(words) == "",
-      do: {:halt, write(socket, words: words, answer: "Write something first.")},
-      else: {:halt, socket |> write(words: words) |> send_words(false)}
-  end
+  defp handle_event("send_update", %{"update" => %{"words" => words}}, socket),
+    do: {:halt, socket |> draft(words) |> send_words(false)}
 
-  defp handle_event("send_update_as_is", _params, socket), do: {:halt, send_words(socket, true)}
+  # Only words that were asked about go as they are. They can have changed since the
+  # button was pressed.
+  defp handle_event("send_update_as_is", _params, socket),
+    do: {:halt, send_words(socket, asked?(socket.assigns.update_writer.answer))}
 
   defp handle_event("confirm_remove_update", %{"id" => id}, socket) do
     update = Enum.find(socket.assigns.updates, &(&1.id == id))
@@ -132,16 +167,40 @@ defmodule HuddlzWeb.HuddlLive.Updates do
 
   defp handle_event(_event, _params, socket), do: {:cont, socket}
 
+  # An answer is about the words it was given for, so changing them puts it away.
+  defp draft(%{assigns: %{update_writer: %{words: words}}} = socket, words), do: socket
+  defp draft(socket, words), do: write(socket, words: words, answer: nil)
+
   defp send_words(%{assigns: %{update_writer: %{checking?: true}}} = socket, _as_is?), do: socket
 
-  defp send_words(socket, as_is?) do
-    %{huddl: huddl, current_user: user, update_writer: %{words: words}} = socket.assigns
+  defp send_words(%{assigns: assigns} = socket, as_is?) do
+    %{huddl: huddl, current_user: user, update_writer: %{words: words}} = assigns
 
-    socket
-    |> write(checking?: true, answer: nil)
-    |> start_async(:send_update, fn ->
+    send = fn ->
       Communities.send_huddl_update(huddl.id, words, %{send_as_is: as_is?}, actor: user)
-    end)
+    end
+
+    if String.trim(words) == "",
+      do: write(socket, answer: "Write something first."),
+      else:
+        socket
+        |> write(checking?: true, answer: nil)
+        |> start_async(:send_update, fn -> see_through(send) end)
+  end
+
+  # Not the page's own work: a threat is held, and an update goes out, even when the
+  # page is closed while the words are being read.
+  defp see_through(work) do
+    Huddlz.TaskSupervisor
+    |> Task.Supervisor.async_nolink(
+      fn ->
+        # Or a server that's shutting down wouldn't wait for it.
+        Process.flag(:trap_exit, true)
+        work.()
+      end,
+      shutdown: @finish
+    )
+    |> Task.await(:infinity)
   end
 
   defp handle_async(:send_update, result, socket),
@@ -150,15 +209,15 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   defp handle_async(_name, _result, socket), do: {:cont, socket}
 
   # The page reloads its updates when it hears that one was sent.
-  defp answer(socket, {:ok, {:ok, _update}}) do
-    %{box: box} = socket.assigns.update_writer
-    write(socket, words: "", box: box + 1, start?: false, answer: {:sent, reach(socket.assigns)})
-  end
+  defp answer(socket, {:ok, {:ok, update}}), do: sent(socket, update)
 
   defp answer(socket, {:ok, {:error, error}}) do
     case problem(error) do
       %NotSent{reason: :not_agreed} ->
         socket |> write(agreed?: false) |> assign(:update_dialog, :agree)
+
+      %NotSent{reason: :being_checked} = problem ->
+        socket |> write(answer: problem) |> put_away_if_sent()
 
       problem ->
         write(socket, answer: problem)
@@ -166,6 +225,18 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   end
 
   defp answer(socket, {:exit, _reason}), do: write(socket, answer: went_wrong())
+
+  defp sent(socket, update) do
+    %{box: box, reach: reach} = socket.assigns.update_writer
+
+    write(socket,
+      words: "",
+      box: box + 1,
+      start?: false,
+      known: moment(update),
+      answer: {:sent, reach}
+    )
+  end
 
   defp problem(%{errors: errors}) when is_list(errors),
     do: Enum.find_value(errors, went_wrong(), &known_problem/1)
@@ -182,10 +253,6 @@ defmodule HuddlzWeb.HuddlLive.Updates do
 
   defp went_wrong, do: "Something went wrong and it wasn't sent. Please try again."
 
-  # Everyone with an RSVP but the person writing.
-  defp reach(%{huddl: huddl, attendance: :attending}), do: huddl.rsvp_count - 1
-  defp reach(%{huddl: huddl}), do: huddl.rsvp_count
-
   # ── the section ─────────────────────────────────────────────────────
 
   attr :huddl, :map, required: true
@@ -196,8 +263,6 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   attr :return_to, :string, required: true
 
   def updates(assigns) do
-    assigns = assign(assigns, :reach, reach(assigns))
-
     ~H"""
     <section
       :if={@writer.can? or @huddl.update_count > 0}
@@ -220,7 +285,6 @@ defmodule HuddlzWeb.HuddlLive.Updates do
       <.composer
         :if={@writer.can? and @writer.agreed?}
         writer={@writer}
-        reach={@reach}
         huddl={@huddl}
       />
 
@@ -234,18 +298,19 @@ defmodule HuddlzWeb.HuddlLive.Updates do
             <div class="update-copy">
               <header>
                 <strong>{update.author_name}</strong>
-                <time datetime={DateTime.to_iso8601(update.sent_at)}>{sent_at(update, @huddl)}</time>
+                <time datetime={moment(update)}>{sent_at(update, @huddl)}</time>
               </header>
-              <p class="update-words">{update.body}</p>
+              <p id={"update-words-of-#{update.id}"} class="update-words">{update.body}</p>
             </div>
             <button
-              :if={@huddl.viewer_organizes_group}
+              :if={@huddl.viewer_organizes_group and Group.active?(@huddl.group)}
               type="button"
               id={"remove-update-#{update.id}"}
               class="update-remove"
               phx-click={JS.push_focus() |> JS.push("confirm_remove_update")}
               phx-value-id={update.id}
               aria-label={"Remove #{update.author_name}'s update from #{sent_at(update, @huddl)}"}
+              aria-describedby={"update-words-of-#{update.id}"}
             >
               <.icon name="hero-trash" class="size-4" />
             </button>
@@ -300,14 +365,20 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   # ── writing ─────────────────────────────────────────────────────────
 
   attr :writer, :map, required: true
-  attr :reach, :integer, required: true
   attr :huddl, :map, required: true
 
   defp composer(assigns) do
     assigns = assign(assigns, longest: @longest, field: "update-words-#{assigns.writer.box}")
 
     ~H"""
-    <form id="update-form" class="update-form" phx-change="draft_update" phx-submit="send_update">
+    <form
+      id="update-form"
+      class="update-form"
+      phx-change="draft_update"
+      phx-submit="send_update"
+      phx-auto-recover="recover_update"
+    >
+      <input type="hidden" name="update[known]" value={@writer.known} />
       <label class="form-label" for={@field}>Your update</label>
       <textarea
         id={@field}
@@ -320,7 +391,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
         phx-debounce="200"
         phx-mounted={@writer.start? && JS.focus()}
       >{Phoenix.HTML.Form.normalize_value("textarea", @writer.words)}</textarea>
-      <p class="updates-quiet">{reach_copy(@huddl, @reach)}</p>
+      <p class="updates-quiet">{reach_copy(@huddl, @writer.reach)}</p>
       <.answer :if={@writer.answer} answer={@writer.answer} />
       <div class="update-actions">
         <.button
@@ -338,7 +409,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
           variant={:primary}
           disabled={@writer.checking?}
         >
-          {if @writer.checking?, do: "Checking…", else: send_label(@reach)}
+          {if @writer.checking?, do: "Checking…", else: send_label(@writer.reach)}
         </.button>
         <span :if={@writer.checking?} class="updates-quiet" role="status">
           An AI is reading it first. This usually takes a few seconds.

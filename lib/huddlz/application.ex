@@ -25,6 +25,8 @@ defmodule Huddlz.Application do
       {Phoenix.PubSub, name: Huddlz.PubSub},
       {Huddlz.RateLimit, clean_period: :timer.minutes(1)},
       Huddlz.Accounts.ActiveDays,
+      # What a page starts that must finish even if the page is closed.
+      {Task.Supervisor, name: Huddlz.TaskSupervisor},
       # Start a worker by calling: Huddlz.Worker.start_link(arg)
       # {Huddlz.Worker, arg},
       # Start to serve requests, typically the last entry

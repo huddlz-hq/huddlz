@@ -1,18 +1,18 @@
 defmodule Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing do
   @moduledoc """
-  Tells everyone with an RSVP, except the organizer who wrote it. The waitlist
-  isn't told: an update is for the people who will be there.
+  Tells everyone an update is for that it's there; see
+  `Huddlz.Communities.HuddlUpdate.going/2`.
   """
   use Ash.Resource.Change
 
-  alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
+  alias Huddlz.Communities.HuddlUpdate
   alias Huddlz.Notifications
   alias Huddlz.Notifications.Payload
 
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn _changeset, update ->
-      going = RecipientHelpers.going_user_ids(update.huddl_id) -- [update.author_id]
+      going = HuddlUpdate.going(update.huddl_id, update.author_id)
 
       with :ok <- Notifications.deliver_many(going, :organizer_update, payload(update)),
            do: {:ok, update}

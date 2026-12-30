@@ -12,7 +12,7 @@ defmodule OrganizerUpdatesSteps do
 
   alias Huddlz.Accounts
   alias Huddlz.Communities
-  alias Huddlz.Communities.{Huddl, HuddlUpdate}
+  alias Huddlz.Communities.{Group, Huddl, HuddlUpdate}
   alias Huddlz.Notifications
   alias Huddlz.Notifications.Apns
 
@@ -20,7 +20,7 @@ defmodule OrganizerUpdatesSteps do
 
   step "the check finds nothing wrong", context do
     check_says("fine")
-    context
+    Map.put(context, :check, ["fine", nil, nil])
   end
 
   step "the check says {string} could read as {string}", %{args: [quote, rule]} = context do
@@ -36,7 +36,7 @@ defmodule OrganizerUpdatesSteps do
 
   step "the check says {string} is {string}", %{args: [quote, rule]} = context do
     check_says("danger", rule, quote)
-    context
+    Map.put(context, :check, ["danger", rule, quote])
   end
 
   step "the check can't be reached", context do
@@ -69,6 +69,21 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
+  step "{string} has been archived", %{args: [name]} = context do
+    group = Group |> Ash.Query.filter(name == ^name) |> Ash.read_one!(authorize?: false)
+
+    Communities.archive_group!(group,
+      actor: Accounts.get_user!(group.owner_id, authorize?: false)
+    )
+
+    context
+  end
+
+  step "{string} has been suspended", %{args: [email]} = context do
+    Accounts.suspend_user!(find_user(email), "Spam", actor: find_user("staff@example.com"))
+    context
+  end
+
   step "{string} doesn't want emails about updates", %{args: [email]} = context do
     user = find_user(email)
 
@@ -86,6 +101,26 @@ defmodule OrganizerUpdatesSteps do
   step "I send the update {string}", %{args: [words]} = context do
     session = context.session |> fill_in("Your update", with: words) |> click_send("#send-update")
     Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "I send the update {string} and close the page while it's being read",
+       %{args: [words]} = context do
+    scenario = self()
+    [says, rule, quote] = context.check
+
+    check_says(says, rule, quote, fn ->
+      unless Process.put(:page_closed, true) do
+        send(scenario, {:reading, self()})
+        receive do: (:page_closed -> :ok)
+      end
+    end)
+
+    context.session
+    |> fill_in("Your update", with: words)
+    |> click_button("#send-update", "")
+    |> close_while_reading()
+
+    context
   end
 
   step "I send it again", context do
@@ -116,6 +151,11 @@ defmodule OrganizerUpdatesSteps do
 
   step "I can't write an update", context do
     context.session |> refute_has("button", text: "Send") |> refute_has("textarea")
+    context
+  end
+
+  step "I can't remove an update", context do
+    refute_has(context.session, "button", text: "Remove")
     context
   end
 
@@ -235,6 +275,14 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
+  step "{string} gets nothing about it by email or on their phone",
+       %{args: [email]} = context do
+    context = deliver_queued(context)
+    assert emails_to(context, email) == []
+    assert pushes_to(email) == []
+    context
+  end
+
   step "{string} finds the update in their inbox", %{args: [email]} = context do
     [%{body: words}] = updates()
     assert inbox(email) == [words]
@@ -321,6 +369,19 @@ defmodule OrganizerUpdatesSteps do
   # Words are read beside the page, so wait for what comes of it.
   defp click_send(session, button) do
     session |> click_button(button, "") |> unwrap(&Phoenix.LiveViewTest.render_async(&1, 5_000))
+  end
+
+  # Waits for whoever is reading to be done, with or without the page.
+  defp close_while_reading(session) do
+    assert_receive {:reading, reader}, 5_000
+    done = Process.monitor(reader)
+
+    {_ref, _topic, browser} = session.view.proxy
+    Process.unlink(browser)
+    GenServer.stop(session.view.pid, {:shutdown, :closed})
+
+    send(reader, :page_closed)
+    assert_receive {:DOWN, ^done, :process, _reader, _reason}, 5_000
   end
 
   defp ended(title, days_ago) do
