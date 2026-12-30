@@ -106,6 +106,7 @@ defmodule Huddlz.Communities.GroupInvitation do
 
       validate GroupIsPrivate, only_when_valid?: true
       validate InviteeIsNotMember, only_when_valid?: true, before_action?: true
+      change Huddlz.Communities.Changes.LimitInvitations
       change Huddlz.Communities.GroupInvitation.Changes.QueueEmail
       change Announce
     end
