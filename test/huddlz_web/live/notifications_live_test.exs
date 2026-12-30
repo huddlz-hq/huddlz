@@ -144,7 +144,7 @@ defmodule HuddlzWeb.NotificationsLiveTest do
       {group, huddl} = create_huddl_target(user)
       unread = huddl_notification(user, group, huddl)
       read = seed_notification(user, :group_member_removed, %{"group_name" => "Old Club"})
-      {:ok, _} = Notifications.mark_read_and_notify(read, user)
+      {:ok, _} = Notifications.mark_read(read, actor: user)
 
       conn
       |> login(user)

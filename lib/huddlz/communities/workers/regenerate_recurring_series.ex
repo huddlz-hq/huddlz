@@ -11,7 +11,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlTemplate
   alias Huddlz.Notifications
-  alias Huddlz.Notifications.Payload
+  alias Huddlz.Notifications.{Notification, Payload}
   alias Huddlz.Repo
   import Ecto.Query, only: [from: 2]
   require Ash.Query
@@ -51,7 +51,7 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
 
   @doc "Queue the organizer's failure notice once for this generation job."
   def notify_failure(%Oban.Job{args: %{"huddl_id" => huddl_id}} = job) do
-    case Repo.transact(fn -> enqueue_failure_once(job, huddl_id) end) do
+    case Ash.transact(Notification, fn -> enqueue_failure_once(job, huddl_id) end) do
       {:ok, _} -> :ok
       {:error, reason} -> log_notification_failure(huddl_id, reason)
     end

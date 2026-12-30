@@ -112,8 +112,7 @@ defmodule Huddlz.Notifications do
   The inbox row is written and, unless `email?: false`, the email and any
   pushes are queued; if any of it fails, an error is returned for the caller to
   roll back with, so the caller's change and the notification stand or fall
-  together. The unread
-  badge is not refreshed here: call `unread_count_changed/1` after committing.
+  together.
   """
   @spec deliver_in_transaction(User.t(), atom(), map(), keyword()) :: :ok | {:error, term()}
   def deliver_in_transaction(%User{id: user_id} = user, trigger, payload, opts \\ [])
@@ -258,7 +257,6 @@ defmodule Huddlz.Notifications do
   defp persist_in_app_notification(user_id, trigger, payload) do
     case create_in_app_notification(user_id, trigger, payload) do
       {:ok, _notification} ->
-        unread_count_changed(user_id)
         :ok
 
       {:error, reason} ->
@@ -420,27 +418,10 @@ defmodule Huddlz.Notifications do
     )
     |> case do
       %Ash.BulkResult{status: :success} ->
-        unread_count_changed(user.id)
-        :ok
+        Phoenix.PubSub.broadcast(@pubsub, unread_topic(user.id), unread_changed(user.id))
 
       %Ash.BulkResult{errors: errors} ->
         {:error, errors}
-    end
-  end
-
-  @doc """
-  Mark one notification as read and refresh the actor's live unread count.
-  """
-  @spec mark_read_and_notify(Notification.t(), User.t()) ::
-          {:ok, Notification.t()} | {:error, term()}
-  def mark_read_and_notify(%Notification{} = notification, %User{} = user) do
-    case mark_read(notification, actor: user) do
-      {:ok, _updated} = result ->
-        unread_count_changed(user.id)
-        result
-
-      {:error, _reason} = error ->
-        error
     end
   end
 
@@ -460,23 +441,13 @@ defmodule Huddlz.Notifications do
   """
   @spec subscribe_to_unread_count(User.t()) :: :ok | {:error, term()}
   def subscribe_to_unread_count(%User{id: user_id}) do
-    Phoenix.PubSub.subscribe(@pubsub, unread_count_topic(user_id))
+    Phoenix.PubSub.subscribe(@pubsub, unread_topic(user_id))
   end
 
-  @doc """
-  Tell a person's open pages that their unread count changed, for callers of
-  `deliver_in_transaction/4` once their transaction has committed.
-  """
-  @spec unread_count_changed(Ecto.UUID.t()) :: :ok | {:error, term()}
-  def unread_count_changed(user_id) do
-    Phoenix.PubSub.broadcast(
-      @pubsub,
-      unread_count_topic(user_id),
-      {:notification_unread_count_changed, user_id}
-    )
-  end
+  @doc "What a person's open pages hear when their unread count may have changed."
+  def unread_changed(user_id), do: {:notification_unread_count_changed, user_id}
 
-  defp unread_count_topic(user_id), do: @topic_prefix <> to_string(user_id)
+  defp unread_topic(user_id), do: @topic_prefix <> to_string(user_id)
 
   @doc """
   Pure decision function: should this email be sent?
