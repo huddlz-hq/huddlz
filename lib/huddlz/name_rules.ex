@@ -42,18 +42,16 @@ defmodule Huddlz.NameRules do
 
   # Things people meet about that happen to be spelled like a web address.
   topics =
-    ~S"(?!(?:(?:asp|ado|ml|vb)\.net|socket\.io|fast\.ai)(?![\p{L}\p{M}\p{N}/:-]|\.[\p{L}\p{N}]))"
+    ~S"(?!(?:(?:asp|ado|ml|vb)\.net|socket\.io|fast\.ai)(?![\p{L}\p{M}\p{N}-]|[./:?#][\p{L}\p{N}]))"
 
   label = ~S/[\p{L}\p{N}][\p{L}\p{M}\p{N}-]*/
-
-  domain =
-    ~S/(?<![\p{L}\p{M}\p{N}])/ <>
-      topics <> ~S/(?:/ <> label <> ~S/\.)+(?:/ <> suffixes <> ~S/)(?![\p{L}\p{M}\p{N}-])/
+  domain = ~S/(?:/ <> label <> ~S/\.)+(?:/ <> suffixes <> ~S/)(?![\p{L}\p{M}\p{N}-])/
+  not_a_topic = ~S/(?<![\p{L}\p{M}\p{N}])/ <> topics <> domain
 
   explicit_link = ~S"(?:[a-z][a-z0-9+.-]*://|www\.)\S+"
   email = ~S/[^\s@]+@[^\s@]+/
 
-  @without_links Regex.compile!("\\A(?!.*(?:#{explicit_link}|#{domain})).*\\z", "isu")
+  @without_links Regex.compile!("\\A(?!.*(?:#{explicit_link}|#{not_a_topic})).*\\z", "isu")
   @without_contacts Regex.compile!("\\A(?!.*(?:#{explicit_link}|#{domain}|#{email})).*\\z", "isu")
 
   # A name made of nothing but these words, with one from the first list, says
@@ -64,8 +62,9 @@ defmodule Huddlz.NameRules do
     notice notification notifications official our portal service services site system team the
     trust your)
 
-  # As long as any of these names may be. Anything longer is refused for its length,
-  # and reading all of a very long paste would take minutes.
+  # As long as any of these names may be, in code points, as their own length rules
+  # count. Anything longer is refused for its length, and reading all of a very long
+  # paste would take minutes.
   @longest 200
 
   @impl true
@@ -96,7 +95,7 @@ defmodule Huddlz.NameRules do
     do: [field: opts[:attribute], value: to_string(name), message: message]
 
   defp refusal(name, opts) do
-    name = name |> to_string() |> String.slice(0, @longest)
+    name = name |> to_string() |> String.codepoints() |> Enum.take(@longest) |> Enum.join()
     Enum.find_value(opts[:refuse], &(refused?(&1, name) && message(&1, opts[:attribute])))
   end
 

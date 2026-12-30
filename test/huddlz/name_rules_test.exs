@@ -25,6 +25,8 @@ defmodule Huddlz.NameRulesTest do
             "my-asp.net",
             "asp.net.example.com",
             "asp.net/path",
+            "asp.net?next=example",
+            "asp.net#example",
             "Write to win@example.com"
           ] do
         assert {:error, error} = rename(group, name, owner)
@@ -32,9 +34,20 @@ defmodule Huddlz.NameRulesTest do
       end
     end
 
+    test "stay out of people's names, whatever they lead to", %{owner: owner} do
+      for name <- ["socket.io", "Fast.ai", "ASP.NET"] do
+        assert {:error, error} = Accounts.update_display_name(owner, name, actor: owner)
+
+        assert messages(error, :display_name) ==
+                 ["Choose a display name without links or email addresses."]
+      end
+    end
+
     test "leave ordinary group names alone", %{owner: owner, group: group} do
       for name <- [
             "Bay Area ASP.NET",
+            "ASP.NET: Beginners",
+            "Why ASP.NET?",
             "Austin .NET Users",
             "Node.js & Socket.IO",
             "Fast.ai Study Group",
@@ -63,7 +76,12 @@ defmodule Huddlz.NameRulesTest do
     end
 
     test "a name far too long is only told so", %{owner: owner, group: group} do
-      for pasted <- [String.duplicate("a", 200_000), String.duplicate("a.", 100_000)] do
+      # The last one is a single letter with a great many accents on it.
+      for pasted <- [
+            String.duplicate("a", 200_000),
+            String.duplicate("a.", 100_000),
+            "a" <> String.duplicate("\u0301", 200_000)
+          ] do
         {microseconds, result} = :timer.tc(fn -> rename(group, pasted, owner) end)
 
         assert {:error, error} = result
