@@ -255,6 +255,11 @@ Feature: Updates from the organizers
     When "maya@example.com" cancels their RSVP to "Winter supper"
     Then "maya@example.com" doesn't get the update
 
+  Scenario: An update doesn't arrive after word that the huddl was cancelled
+    Given "olive@example.com" has sent the update "The side door is open." about "Winter supper"
+    When "Winter supper" has been cancelled
+    Then "maya@example.com" hears of the cancellation, and nothing about the update
+
   Scenario: An organizer who gives up their spot isn't told either, though they can read it
     Given "maya@example.com" is an organizer of "Supper Club"
     And "olive@example.com" has sent the update "The side door is open." about "Winter supper"

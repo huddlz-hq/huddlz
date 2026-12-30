@@ -278,6 +278,21 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
+  step "{string} hears of the cancellation, and nothing about the update",
+       %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert Enum.any?(context.emails, fn mail ->
+             mail.subject =~ "Cancelled" and Enum.any?(mail.to, fn {_name, to} -> to == email end)
+           end)
+
+    assert emails_to(context, email) == []
+
+    [%{body: words}] = updates()
+    refute words in pushes_to(email)
+    context
+  end
+
   step "{string} gets no email about it", %{args: [email]} = context do
     context = deliver_queued(context)
     assert emails_to(context, email) == []

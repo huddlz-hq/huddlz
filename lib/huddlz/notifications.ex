@@ -388,13 +388,10 @@ defmodule Huddlz.Notifications do
        do: still_on?(huddl_id, %{attendee_id: user.id})
 
   # An update is for the people going. An organizer can still read one after giving
-  # up their spot, and doesn't need to be told of it.
-  defp still_relevant?(user, :organizer_update, %{"huddl_id" => huddl_id}) do
-    match?(
-      [%{waitlisted_at: nil}],
-      Huddlz.Communities.check_user_rsvp!(huddl_id, actor: user)
-    )
-  end
+  # up their spot, and doesn't need to be told of it. It can be about a huddl that's
+  # over, like where the lost scarf is.
+  defp still_relevant?(user, :organizer_update, %{"huddl_id" => huddl_id}),
+    do: still_on?(huddl_id, %{attendee_id: user.id, even_if_over: true})
 
   defp still_relevant?(_user, _trigger, _payload), do: true
 
