@@ -38,6 +38,16 @@ defmodule Huddlz.Test.Helpers.RulesCheck do
     end)
   end
 
+  @doc "Something to do during the first reading and no other, whoever's words they are."
+  def once(meanwhile) do
+    readings = :counters.new(1, [])
+
+    fn ->
+      :counters.add(readings, 1, 1)
+      if :counters.get(readings, 1) == 1, do: meanwhile.()
+    end
+  end
+
   @doc "The same person, having agreed to have their words read."
   def agreed(user), do: Accounts.agree_to_rules_check!(user, actor: user)
 end

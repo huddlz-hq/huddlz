@@ -74,6 +74,11 @@ defmodule Huddlz.Accounts do
       define :reopen_report, action: :reopen
     end
 
+    resource Huddlz.Accounts.WordsBeingRead do
+      define :start_reading, action: :start, args: [:writer_id, :fingerprint]
+      define :finish_reading, action: :destroy
+    end
+
     resource Huddlz.Accounts.UserBlock do
       define :block_huddl_organizer, action: :block_organizer, args: [:huddl_id]
       define :block_group_owner, action: :block_group_owner, args: [:group_id]

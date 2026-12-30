@@ -5,10 +5,11 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
   import Huddlz.Test.Helpers.RulesCheck
 
   alias Huddlz.Accounts
-  alias Huddlz.Accounts.{AccountReport, Mailbox}
+  alias Huddlz.Accounts.{AccountReport, Mailbox, WordsBeingRead}
   alias Huddlz.Communities
   alias Huddlz.Communities.HuddlUpdate
   alias Huddlz.RulesCheck.NotSent
+  alias Huddlz.Vault
 
   require Ash.Query
 
@@ -286,54 +287,64 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
     end
 
     test "the same words can't be sent from another page or phone", ctx do
-      test = self()
+      again =
+        once(fn ->
+          assert %NotSent{reason: :being_checked} = not_sent(write(ctx.huddl, ctx.owner))
+        end)
 
-      # The other one would have been let through.
-      check_says("danger", "a threat", "See you there", fn ->
-        if self() == test do
-          alongside =
-            Task.async(fn ->
-              check_says("fine")
-              write(ctx.huddl, ctx.owner)
-            end)
-
-          assert %NotSent{reason: :being_checked} = not_sent(Task.await(alongside))
-        end
-      end)
+      check_says("danger", "a threat", "See you there", again)
 
       assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
       assert updates() == []
     end
 
-    test "other words can be sent from another page or phone", ctx do
-      test = self()
+    test "other words, or someone else's, can be sent alongside", ctx do
+      organizer = agreed(generate(user()))
+      add(ctx.group, organizer, :organizer)
 
-      check_says("fine", nil, nil, fn ->
-        if self() == test do
-          alongside = Task.async(fn -> write(ctx.huddl, ctx.owner, body: "Bring a coat") end)
-          assert {:ok, _update} = Task.await(alongside)
-        end
-      end)
+      alongside =
+        once(fn ->
+          assert {:ok, _update} = write(ctx.huddl, ctx.owner, body: "Bring a coat")
+          assert {:ok, _update} = write(ctx.huddl, organizer)
+        end)
+
+      check_says("fine", nil, nil, alongside)
 
       assert {:ok, _update} = write(ctx.huddl, ctx.owner)
-      assert updates() |> Enum.map(& &1.body) |> Enum.sort() == ["Bring a coat", "See you there"]
+      assert [_, _, _] = updates()
     end
 
-    test "the same words held by another submission aren't sent, or held twice", ctx do
-      threat = fn ->
-        check_says("danger", "a threat", "See you there")
-        write(ctx.huddl, ctx.owner)
+    # As when the server reading them was cut off before it could let go.
+    test "words nobody is reading any more can be sent again", ctx do
+      {:ok, reading} = start_reading(ctx.owner)
+      assert %NotSent{reason: :being_checked} = not_sent(write(ctx.huddl, ctx.owner))
+
+      Ash.Seed.update!(reading, %{until: DateTime.add(DateTime.utc_now(), -1)})
+      assert {:ok, _update} = write(ctx.huddl, ctx.owner)
+      assert Ash.read!(WordsBeingRead, authorize?: false) == []
+    end
+
+    test "the same words held meanwhile aren't sent, or held twice", ctx do
+      held = %{
+        reported_user_id: ctx.owner.id,
+        held_words: "See you there",
+        held_as: "a threat",
+        source_type: :huddl,
+        source_id: ctx.huddl.id
+      }
+
+      for says <- ["fine", "danger"] do
+        Ash.bulk_destroy!(AccountReport, :forget, %{}, authorize?: false)
+        check_says(says, nil, nil, once(fn -> Accounts.hold_words!(held, authorize?: false) end))
+
+        assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
+        assert updates() == []
+        assert [_one] = Ash.read!(AccountReport, authorize?: false)
       end
-
-      check_says("fine", nil, nil, threat)
-      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
-      assert updates() == []
-
-      Ash.bulk_destroy!(AccountReport, :forget, %{}, authorize?: false)
-      check_says("danger", "a threat", "See you there", threat)
-      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
-      assert [_one] = Ash.read!(AccountReport, authorize?: false)
     end
+
+    defp start_reading(person),
+      do: Accounts.start_reading(person.id, Vault.fingerprint("See you there"), authorize?: false)
 
     defp take_back(person), do: Accounts.withdraw_rules_check_agreement!(person, actor: person)
 

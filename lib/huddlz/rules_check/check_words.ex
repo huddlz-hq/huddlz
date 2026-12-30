@@ -22,8 +22,8 @@ defmodule Huddlz.RulesCheck.CheckWords do
   those seconds, like the writer still being an organizer, is for the action to ask
   again.
 
-  Someone's words are read one submission at a time. Read side by side, the same words
-  could be let through once while the other reading is about to hold them.
+  The same words by the same person are read one submission at a time; see
+  `Huddlz.Accounts.WordsBeingRead`.
 
   List this after the changes that lock anything else. Its hook then goes in front of
   theirs, and accounts are locked before groups everywhere.
@@ -31,12 +31,13 @@ defmodule Huddlz.RulesCheck.CheckWords do
   use Ash.Resource.Change
 
   alias Ash.Changeset
-  alias Ash.Error.Forbidden
+  alias Ash.Error.{Forbidden, Invalid}
   alias Huddlz.Accounts
   alias Huddlz.Accounts.{AccountLifecycleLock, AccountReport, Mailbox, User}
   alias Huddlz.RateLimit
   alias Huddlz.RulesCheck
   alias Huddlz.RulesCheck.NotSent
+  alias Huddlz.Vault
 
   @an_hour :timer.hours(1)
   @readings_an_hour 30
@@ -49,15 +50,25 @@ defmodule Huddlz.RulesCheck.CheckWords do
     |> Changeset.before_action(&check_again(&1, opts, actor), prepend?: true)
   end
 
-  # Agreed between all the servers, because two pages can be open on two of them. A
-  # server that goes away lets go of what it had.
-  defp one_at_a_time(changeset, submit, opts, writer) do
-    words = Changeset.get_attribute(changeset, opts[:attribute])
-    turn = {{__MODULE__, writer && writer.id, words}, self()}
+  defp one_at_a_time(changeset, submit, _opts, nil), do: submit.(changeset)
 
-    with :aborted <-
-           :global.trans(turn, fn -> submit.(changeset) end, [node() | Node.list()], 0),
-         do: {:error, NotSent.exception(reason: :being_checked)}
+  defp one_at_a_time(changeset, submit, opts, %{id: id}) do
+    fingerprint = changeset |> Changeset.get_attribute(opts[:attribute]) |> Vault.fingerprint()
+
+    case Accounts.start_reading(id, fingerprint, authorize?: false) do
+      {:ok, reading} ->
+        try do
+          submit.(changeset)
+        after
+          Accounts.finish_reading(reading, authorize?: false)
+        end
+
+      {:error, %Invalid{}} ->
+        {:error, NotSent.exception(reason: :being_checked)}
+
+      {:error, error} ->
+        {:error, error}
+    end
   end
 
   defp check(%{valid?: false} = changeset, _opts, _actor), do: changeset

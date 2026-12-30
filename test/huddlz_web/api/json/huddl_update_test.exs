@@ -59,14 +59,14 @@ defmodule HuddlzWeb.Api.Json.HuddlUpdateTest do
 
   test "it refuses the same words while they're still being read", ctx do
     agreed(ctx.owner)
-    test = self()
 
-    check_says("fine", nil, nil, fn ->
-      if self() == test do
-        again = Task.async(fn -> ctx |> send_update() |> json_response(409) end)
-        assert %{"errors" => [%{"code" => "check_in_progress"}]} = Task.await(again)
-      end
-    end)
+    again =
+      once(fn ->
+        assert %{"errors" => [%{"code" => "check_in_progress"}]} =
+                 ctx |> send_update() |> json_response(409)
+      end)
+
+    check_says("fine", nil, nil, again)
 
     assert ctx |> send_update() |> json_response(201)
   end
