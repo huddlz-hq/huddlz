@@ -14,6 +14,7 @@ defmodule Huddlz.Communities.Group do
 
   require Ash.Query
   alias Huddlz.Communities.ReleaseSpots
+  alias Huddlz.NameRules
 
   use Ash.Resource,
     otp_app: :huddlz,
@@ -448,6 +449,15 @@ defmodule Huddlz.Communities.Group do
   validations do
     validate string_length(:name, min: @name_length.first, max: @name_length.last) do
       message "Must be between 3 and 100 characters"
+    end
+
+    validate match(:name, NameRules.without_links()) do
+      where changing(:name)
+      message "Leave links and web addresses out of the name."
+    end
+
+    validate {NameRules.NotStaff, attribute: :name} do
+      where changing(:name)
     end
 
     validate match(:slug, @slug_format) do
