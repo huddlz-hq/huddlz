@@ -10,7 +10,24 @@ defmodule Huddlz.Application do
     :ok = Huddlz.JobRecovery.attach()
     Huddlz.ImageProcessing.configure_libvips()
 
-    children = [
+    # See https://hexdocs.pm/elixir/Supervisor.html
+    # for other strategies and supported options
+    opts = [strategy: :one_for_one, name: Huddlz.Supervisor]
+
+    :huddlz
+    |> Application.fetch_env!(:maintenance_mode)
+    |> children()
+    |> Supervisor.start_link(opts)
+  end
+
+  # Only what the maintenance page needs. Without the repo and Oban, nothing can
+  # change the database.
+  defp children(true = _maintenance?) do
+    [{Phoenix.PubSub, name: Huddlz.PubSub}, HuddlzWeb.Endpoint]
+  end
+
+  defp children(false) do
+    [
       HuddlzWeb.Telemetry,
       Huddlz.Repo,
       Huddlz.Storage.ImageUpload,
@@ -33,11 +50,6 @@ defmodule Huddlz.Application do
       {Absinthe.Subscription, HuddlzWeb.Endpoint},
       AshGraphql.Subscription.Batcher
     ]
-
-    # See https://hexdocs.pm/elixir/Supervisor.html
-    # for other strategies and supported options
-    opts = [strategy: :one_for_one, name: Huddlz.Supervisor]
-    Supervisor.start_link(children, opts)
   end
 
   @impl true

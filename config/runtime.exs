@@ -62,6 +62,9 @@ config :huddlz, HuddlzWeb.Endpoint,
 config :huddlz,
   token_signing_secret: required!("TOKEN_SIGNING_SECRET")
 
+# See HuddlzWeb.Plugs.Maintenance.
+config :huddlz, :maintenance_mode, optional("MAINTENANCE_MODE", "false") |> boolean!()
+
 config :huddlz, :dns_cluster_query, optional("DNS_CLUSTER_QUERY")
 
 # Platforms a group can connect a place on. Leave unset and the Social tab
