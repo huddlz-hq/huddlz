@@ -117,17 +117,22 @@ defmodule Huddlz.RulesCheckTest do
       assert %{verdict: :later} = check("Hello")
     end
 
-    test "a busy service is asked again before giving up" do
-      Req.Test.expect(Reader, &Plug.Conn.send_resp(&1, 529, ""))
-      Req.Test.expect(Reader, &Req.Test.json(&1, says("fine")))
+    test "a busy or unreachable service is asked again before giving up" do
+      for fails <- [&busy(&1, 529), &Req.Test.transport_error(&1, :timeout)] do
+        Req.Test.expect(Reader, fails)
+        Req.Test.expect(Reader, &Req.Test.json(&1, says("fine")))
 
-      assert %{verdict: :send} = check("Hello")
+        assert %{verdict: :send} = check("Hello")
+      end
     end
 
     test "it is not asked again when Anthropic says not to, or to wait too long" do
-      for header <- [{"x-should-retry", "false"}, {"retry-after", "60"}] do
+      for header <- [{"x-should-retry", "false"}, {"retry-after", "60"}],
+          body <- ["", "not json"] do
         Req.Test.expect(Reader, fn conn ->
-          conn |> Plug.Conn.merge_resp_headers([header]) |> Plug.Conn.send_resp(429, "")
+          conn
+          |> Plug.Conn.merge_resp_headers([header, {"content-type", "application/json"}])
+          |> Plug.Conn.send_resp(429, body)
         end)
 
         assert %{verdict: :later} = check("Hello")
@@ -143,7 +148,9 @@ defmodule Huddlz.RulesCheckTest do
             text(~s({"says": "fine"})),
             text(nil),
             says("probably"),
-            %{"stop_reason" => "end_turn", "content" => []}
+            %{"stop_reason" => "end_turn", "content" => []},
+            %{"stop_reason" => "end_turn", "content" => "bad"},
+            %{"stop_reason" => "end_turn", "content" => ["bad"]}
           ] do
         readers(%{@quick => answer})
         assert %{verdict: :later} = check("Hello")
@@ -201,6 +208,7 @@ defmodule Huddlz.RulesCheckTest do
           {<<255>>, :chat}
         ] do
       assert catch_error(check(text, place))
+      assert catch_error(Reader.read(:quick, text, place))
     end
 
     assert asked() == []
@@ -243,6 +251,13 @@ defmodule Huddlz.RulesCheckTest do
            } = careful
   end
 
+  test "token counts that make no sense are left out" do
+    for usage <- ["lots", %{"input_tokens" => 5}, %{"iterations" => [%{"input_tokens" => 5}]}] do
+      readers(%{@quick => Map.put(says("fine"), "usage", usage)})
+      assert %{verdict: :send, readings: [%{tokens: []}]} = check("Hello")
+    end
+  end
+
   defp check(text, place \\ :chat), do: RulesCheck.check(text, place)
 
   # Answers for each reader by model. Tells the test who was asked.
@@ -254,11 +269,15 @@ defmodule Huddlz.RulesCheckTest do
       send(test, {:asked, body["model"], conn, body})
 
       case Map.fetch!(answers, body["model"]) do
-        status when is_integer(status) -> Plug.Conn.send_resp(conn, status, "")
+        status when is_integer(status) -> busy(conn, status)
         answer -> Req.Test.json(conn, answer)
       end
     end)
   end
+
+  # Asks to be tried again at once, so the tests don't wait.
+  defp busy(conn, status),
+    do: conn |> Plug.Conn.put_resp_header("retry-after", "0") |> Plug.Conn.send_resp(status, "")
 
   defp asked do
     receive do

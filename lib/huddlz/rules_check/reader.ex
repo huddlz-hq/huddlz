@@ -16,6 +16,7 @@ defmodule Huddlz.RulesCheck.Reader do
 
   # 529 is Anthropic's "overloaded".
   @busy [408, 429, 500, 502, 503, 504, 529]
+  @pause 500
   @longest_wait :timer.seconds(5)
 
   @typedoc """
@@ -37,7 +38,7 @@ defmodule Huddlz.RulesCheck.Reader do
   def configured?, do: is_binary(api_key()) and String.trim(api_key()) != ""
 
   @spec read(:quick | :careful, String.t(), Instructions.place()) :: reading()
-  def read(reader, text, place) do
+  def read(reader, text, place) when is_binary(text) and is_atom(place) do
     if configured?(),
       do: ask(reader, text, place),
       else: nothing(@models[reader], "no API key")
@@ -86,15 +87,20 @@ defmodule Huddlz.RulesCheck.Reader do
   # Anthropic says when asking again is no use, and how long to wait. Whoever
   # asked can't wait long, so a longer wait counts as no answer.
   defp again?(_request, %Req.Response{status: status} = response) do
-    (Req.Response.get_retry_after(response) || 0) <= @longest_wait and
+    wait = Req.Response.get_retry_after(response) || @pause
+
+    again? =
       case Req.Response.get_header(response, "x-should-retry") do
         ["true"] -> true
         ["false"] -> false
         _ -> status in @busy
       end
+
+    again? and wait <= @longest_wait and {:delay, wait}
   end
 
-  defp again?(_request, _exception), do: true
+  defp again?(_request, %Req.TransportError{}), do: {:delay, @pause}
+  defp again?(_request, _exception), do: false
 
   defp reading({:ok, %{status: 200, body: %{"stop_reason" => "end_turn"} = body}}, model, text) do
     case answer(body, text) do
@@ -136,7 +142,7 @@ defmodule Huddlz.RulesCheck.Reader do
 
   # What it says decides; a rule or a quote on fine words means nothing.
   defp answer(body, text) do
-    with %{"text" => json} when is_binary(json) <- last_text(body),
+    with json when is_binary(json) <- last_text(body),
          {:ok, %{"says" => says, "rule" => rule, "quote" => quote, "why" => why}}
          when is_binary(says) and is_binary(why) <- Jason.decode(json),
          {:ok, says} <- Map.fetch(@says, String.downcase(says)) do
@@ -150,8 +156,10 @@ defmodule Huddlz.RulesCheck.Reader do
     end
   end
 
-  defp last_text(body),
-    do: (body["content"] || []) |> Enum.filter(&(&1["type"] == "text")) |> List.last()
+  defp last_text(body) do
+    texts = for %{"type" => "text", "text" => text} <- List.wrap(body["content"]), do: text
+    List.last(texts)
+  end
 
   defp written(quote, text) when is_binary(quote) and quote != "",
     do: if(text =~ quote, do: quote)
@@ -159,12 +167,15 @@ defmodule Huddlz.RulesCheck.Reader do
   defp written(_quote, _text), do: nil
 
   defp tokens(%{"iterations" => [_ | _] = attempts}, model),
-    do: Enum.map(attempts, &{&1["model"] || model, &1["input_tokens"], &1["output_tokens"]})
+    do: Enum.flat_map(attempts, &attempt(&1, model))
 
-  defp tokens(%{"input_tokens" => read, "output_tokens" => wrote}, model),
-    do: [{model, read, wrote}]
+  defp tokens(usage, model), do: attempt(usage, model)
 
-  defp tokens(_usage, _model), do: []
+  defp attempt(%{"input_tokens" => read, "output_tokens" => wrote} = usage, model)
+       when is_integer(read) and is_integer(wrote),
+       do: [{usage["model"] || model, read, wrote}]
+
+  defp attempt(_usage, _model), do: []
 
   defp api_key, do: Application.get_env(:huddlz, :anthropic, [])[:api_key]
 end
