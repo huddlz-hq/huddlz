@@ -67,13 +67,18 @@ defmodule Huddlz.RulesCheckTest do
       assert %{verdict: :block, rule: nil, quote: nil} = check("Anything")
     end
 
-    test "everything is read once" do
-      for says <- ["fine", "unsure", "breaks", "danger"] do
-        reader(says(says))
+    test "everything is read once, by the one model" do
+      answers = [stopped("refusal") | Enum.map(["fine", "unsure", "breaks", "danger"], &says/1)]
+
+      for answer <- answers do
+        reader(answer)
         check("Theo, you are an idiot")
 
-        assert_received {:asked, "claude-haiku-5-5", _conn, _body}
-        refute_received {:asked, _model, _conn, _body}
+        assert_received {:asked, conn, body}
+        refute_received {:asked, _conn, _body}
+        assert %{"model" => "claude-haiku-5-5", "output_config" => %{"effort" => "medium"}} = body
+        refute Map.has_key?(body, "fallbacks")
+        assert Plug.Conn.get_req_header(conn, "anthropic-beta") == []
       end
     end
   end
@@ -151,7 +156,7 @@ defmodule Huddlz.RulesCheckTest do
     reader(says("fine"))
     check("Is there parking?", :question)
 
-    assert_received {:asked, _model, conn, body}
+    assert_received {:asked, conn, body}
 
     assert {conn.method, conn.host, conn.request_path} ==
              {"POST", "api.anthropic.com", "/v1/messages"}
@@ -182,7 +187,7 @@ defmodule Huddlz.RulesCheckTest do
       assert catch_error(Reader.read(text, place))
     end
 
-    refute_received {:asked, _model, _conn, _body}
+    refute_received {:asked, _conn, _body}
   end
 
   test "token counts that make no sense are left out" do
@@ -204,7 +209,7 @@ defmodule Huddlz.RulesCheckTest do
 
     Req.Test.stub(Reader, fn conn ->
       body = conn |> Req.Test.raw_body() |> Jason.decode!()
-      send(test, {:asked, body["model"], conn, body})
+      send(test, {:asked, conn, body})
 
       case answer do
         :slow -> Process.sleep(:infinity)

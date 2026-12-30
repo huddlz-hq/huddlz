@@ -282,6 +282,14 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       refute_received :words_read
     end
 
+    test "suspending the organizer stops another try", ctx do
+      check_unreachable(fn -> suspend(ctx.owner) end)
+
+      assert {:error, %Ash.Error.Forbidden{}} = write(ctx.huddl, ctx.owner)
+      assert_received :words_read
+      refute_received :words_read
+    end
+
     test "taking the agreement back stops words that turn out to be fine", ctx do
       check_says("fine", nil, nil, fn -> take_back(ctx.owner) end)
 

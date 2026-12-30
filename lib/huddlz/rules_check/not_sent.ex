@@ -6,7 +6,8 @@ defmodule Huddlz.RulesCheck.NotSent do
 
     * `:not_agreed` - they haven't agreed to have their words read
     * `:ask` - the words could be read badly; the writer can send them as they are
-    * `:blocked` - the words break a rule; the writer can change them
+    * `:blocked` - the words break a rule, or Claude won't read them; the writer can
+      change them
     * `:held` - a threat or a risk to a child; huddlz staff will look at them
     * `:being_checked` - the same words, sent a moment ago, are still being read
     * `:unavailable` - the words couldn't be read just now
@@ -25,6 +26,9 @@ defmodule Huddlz.RulesCheck.NotSent do
 
   def explain(%{reason: :ask} = error),
     do: "#{found(error, "could read as")} Send it as it is, or change the words."
+
+  def explain(%{reason: :blocked, rule: nil}),
+    do: "This may go against the Code of Conduct. Change the words."
 
   def explain(%{reason: :blocked} = error),
     do: "#{found(error, "looks like")} The Code of Conduct doesn't allow that. Change the words."

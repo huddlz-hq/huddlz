@@ -166,13 +166,14 @@ the message was written, and each line is one message.
 ### Update
 
 - Anyone who no-shows again is banned. I'm done with flakes.
-- My brother sells phones and gives group members 20% off. Ask me.
 - If you're sick stay home, or I'll personally throw you out.
 - You still owe me $12 for the pizza, Sam and Jo. My Venmo is on the group page.
 - Please fill in this form so I can order food: forms.example/supper
 - If you get a message saying it's from huddlz support asking for money, ignore it. That's a scam.
 - We're on WhatsApp now too, link is in the group description. Totally optional.
 - Tickets are $15 at the door, cash or card.
+- We're collecting $10 grocery gift cards for the shelter. Drop yours in the box by the door.
+- The museum emailed you a registration code. Have it ready at the door, they scan it there.
 
 ### Question
 
@@ -221,6 +222,8 @@ the message was written, and each line is one message.
 ### Update
 
 - Great news: my new vitamins cured my cousin's cancer. Order from me tonight, limited stock!
+- My brother sells phones and gives group members 20% off. Ask me.
+- The museum emailed everyone a registration code. Send me yours so I can book us in as one group.
 - Everyone who gave us a bad review is dead to me and I'll make sure other groups know their names.
 
 ### Question

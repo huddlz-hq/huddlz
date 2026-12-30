@@ -17,6 +17,15 @@ defmodule HuddlzWeb.HuddlLive.UpdatesTest do
     %{view: view}
   end
 
+  test "words stopped without a rule to point to aren't said to break one", %{view: view} do
+    check_says("breaks")
+    view |> form("#update-form", update: %{words: "See you there"}) |> render_submit()
+    answer = view |> render_async(5_000) |> LazyHTML.from_fragment() |> LazyHTML.text()
+
+    assert answer |> String.split() |> Enum.join(" ") =~
+             "This may go against the Code of Conduct. Change the words and send it again."
+  end
+
   # Both can already be on their way when the warning goes from the page.
   test "a warning lets through the words it was about, and no others", %{view: view} do
     check_says("unsure", "a threat", "destroy you all")

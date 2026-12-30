@@ -390,6 +390,18 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
+  step "{string} tries to send it as it is from the app", %{args: [email]} = context do
+    errors = send_from_app(email, Map.put(context.app_input, :sendAsIs, true))
+    Map.put(context, :app_errors, errors)
+  end
+
+  step "the app says it breaks the rules as {string}", %{args: [rule]} = context do
+    assert [%{"code" => "breaks_rules", "vars" => vars}] = context.app_errors
+    vars = if is_binary(vars), do: Jason.decode!(vars), else: vars
+    assert vars["rule"] == rule
+    context
+  end
+
   step "the app says they need to agree first", context do
     assert [%{"code" => "agreement_required"}] = context.app_errors
     context

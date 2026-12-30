@@ -143,7 +143,10 @@ Feature: Updates from the organizers
     Then I'm told "you absolute clown" looks like "harassment", and to change the words
     And no update has been sent
     When the check finds nothing wrong
-    And I send the update "Theo, bring the dice"
+    And I send the update "Theo, you absolute clown"
+    Then I'm told "you absolute clown" looks like "harassment", and to change the words
+    And no update has been sent
+    When I send the update "Theo, bring the dice"
     Then the update "Theo, bring the dice" is on the page
 
   Scenario: A threat is held and huddlz staff are told
@@ -340,6 +343,10 @@ Feature: Updates from the organizers
     When "olive@example.com" agrees to the check from the app
     And "olive@example.com" sends "I will destroy you all at Catan" about "Winter supper" from the app
     Then the app says "I will destroy you all" could read as "a threat"
-    When "olive@example.com" sends it as it is from the app
+    When the check says "I will destroy you all" breaks the rules as "a threat"
+    And "olive@example.com" tries to send it as it is from the app
+    Then the app says it breaks the rules as "a threat"
+    When the check says "I will destroy you all" could read as "a threat"
+    And "olive@example.com" sends it as it is from the app
     Then "maya@example.com" reads "I will destroy you all at Catan" from "Olive Owner" in the app
     But "quinn@example.com" reads only that there is 1 update in the app

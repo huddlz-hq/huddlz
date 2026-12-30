@@ -87,10 +87,11 @@ defmodule Huddlz.Communities.HuddlUpdate do
     create :send do
       description """
       Send an update to everyone going to a huddl. The words are checked against the
-      Code of Conduct first. When they break a rule nothing is sent, and the error's
-      code is breaks_rules: change them. When they could be read badly nothing is sent
-      either, and the code is confirmation_required: send them again with send_as_is to
-      go ahead, or change them.
+      Code of Conduct first. When nothing is sent, the error's code says why.
+      confirmation_required: they could be read badly, so change them, or say that they
+      should go as they are and send them again. breaks_rules: change them.
+      held_for_staff: they read as a threat or a risk to a child, and huddlz staff will
+      look at them.
       """
 
       primary? true

@@ -167,6 +167,13 @@ defmodule HuddlzWeb.HuddlLive.Updates do
 
   defp send_words(%{assigns: %{update_writer: %{checking?: true}}} = socket, _as_is?), do: socket
 
+  # The same words would only be read again.
+  defp send_words(
+         %{assigns: %{update_writer: %{answer: %NotSent{reason: :blocked}}}} = socket,
+         _as_is?
+       ),
+       do: socket
+
   defp send_words(%{assigns: assigns} = socket, as_is?) do
     %{huddl: huddl, current_user: user, update_writer: %{words: words} = writer} = assigns
     input = %{send_as_is: as_is?}
@@ -464,8 +471,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
           {what(@answer)} looks like <strong>{@answer.rule}</strong>, which the
           <.link href={~p"/code-of-conduct"}>Code of Conduct</.link> doesn't allow.
         <% else %>
-          This looks like something the <.link href={~p"/code-of-conduct"}>Code of Conduct</.link>
-          doesn't allow.
+          This may go against the <.link href={~p"/code-of-conduct"}>Code of Conduct</.link>.
         <% end %>
         Change the words and send it again.
       </p>
