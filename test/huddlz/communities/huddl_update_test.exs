@@ -133,6 +133,20 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
     end
   end
 
+  describe "how many it went to" do
+    test "everyone going who can be told, without the writer", ctx do
+      for person <- [ctx.owner, generate(user()), generate(user())],
+          do: Communities.rsvp_huddl!(ctx.huddl, actor: person)
+
+      suspended = generate(user())
+      Communities.rsvp_huddl!(ctx.huddl, actor: suspended)
+      Ash.Seed.update!(suspended, %{suspended_at: DateTime.utc_now()})
+
+      {:ok, update} = write(ctx.huddl, ctx.owner)
+      assert Ash.Resource.get_metadata(update, :sent_to) == 2
+    end
+  end
+
   describe "removing" do
     test "any organizer can, and nobody else", ctx do
       {:ok, update} = write(ctx.huddl, ctx.owner)

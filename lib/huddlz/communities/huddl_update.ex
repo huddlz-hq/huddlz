@@ -97,7 +97,14 @@ defmodule Huddlz.Communities.HuddlUpdate do
         default false
       end
 
+      argument :submission, :uuid do
+        description "The id the update gets, so that a page can't send it twice"
+        public? false
+      end
+
       validate HuddlTakesUpdates
+
+      change set_attribute(:id, arg(:submission)), where: present(:submission)
 
       # The policy refuses callers who aren't signed in.
       change relate_actor(:author, allow_nil?: true)
@@ -203,16 +210,15 @@ defmodule Huddlz.Communities.HuddlUpdate do
   end
 
   @doc """
-  Everyone an update from this person is for: whoever has an RSVP, but not the waitlist,
-  since an update is for the people who will be there.
+  Everyone an update from this person goes to: whoever has an RSVP and can be told. The
+  waitlist isn't told, since an update is for the people who will be there.
   """
-  def going(huddl_id, author_id), do: RecipientHelpers.going_user_ids(huddl_id) -- [author_id]
-
-  @doc "How many of them would get it, leaving out suspended and deleted accounts."
-  def reach(huddl_id, author_id) do
-    huddl_id
-    |> going(author_id)
-    |> Notifications.recipients(:organizer_update, %{"huddl_id" => huddl_id})
-    |> length()
+  @spec recipients(Ecto.UUID.t(), Ecto.UUID.t()) :: [Ecto.UUID.t()]
+  def recipients(huddl_id, author_id) do
+    Notifications.recipients(
+      RecipientHelpers.going_user_ids(huddl_id) -- [author_id],
+      :organizer_update,
+      %{"huddl_id" => huddl_id}
+    )
   end
 end

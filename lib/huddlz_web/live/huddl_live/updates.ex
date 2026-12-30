@@ -21,18 +21,16 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   alias Huddlz.Communities.{Group, HuddlUpdate}
   alias Huddlz.RulesCheck
   alias Huddlz.RulesCheck.NotSent
+  alias Huddlz.SeeThrough
   alias HuddlzWeb.AuthReturnTo
   alias Phoenix.LiveView.JS
 
   @longest 2000
 
-  # How long a server that's shutting down waits for words that are being read.
-  @finish :timer.seconds(15)
-
   # `:reach` is how many people an update goes to. `:box` numbers the text box: a new
-  # one is empty, whatever the browser remembers. `:start?` puts the cursor in it, for
-  # someone who has just agreed. `:known` is when the newest update the box knows of from
-  # this person was sent; see `put_away_if_sent/1`.
+  # one is empty, whatever the browser remembers. `:key` tells this box from every other
+  # one there has been, and the browser holds on to it; see `submission/1`. `:start?` puts
+  # the cursor in the box, for someone who has just agreed.
   @writer %{
     can?: false,
     agreed?: false,
@@ -40,7 +38,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
     start?: false,
     words: "",
     box: 0,
-    known: "",
+    key: "",
     checking?: false,
     answer: nil
   }
@@ -52,7 +50,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   def on_mount(:default, _params, _session, socket) do
     {:cont,
      socket
-     |> assign(updates: [], update_writer: @writer, update_dialog: nil)
+     |> assign(updates: [], update_writer: %{@writer | key: new_key()}, update_dialog: nil)
      |> attach_hook(:updates, :handle_event, &handle_event/3)
      |> attach_hook(:updates, :handle_async, &handle_async/3)}
   end
@@ -73,7 +71,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
     |> write(
       can?: can?,
       agreed?: User.agreed_to_rules_check?(user),
-      reach: if(can?, do: HuddlUpdate.reach(huddl.id, user.id), else: 0)
+      reach: if(can?, do: length(HuddlUpdate.recipients(huddl.id, user.id)), else: 0)
     )
     |> put_away_if_sent()
   end
@@ -85,25 +83,24 @@ defmodule HuddlzWeb.HuddlLive.Updates do
       Communities.can_send_huddl_update?(user, huddl.id, "")
   end
 
-  # The words in the box can go out without it: sent before the page lost its
-  # connection, or from another page. Then they aren't there to send again.
-  defp put_away_if_sent(%{assigns: %{update_writer: %{checking?: true}}} = socket), do: socket
+  # The words in the box can go out without it, once the page has lost its connection.
+  # Then they aren't there to send again.
+  defp put_away_if_sent(%{assigns: %{updates: updates, update_writer: writer}} = socket) do
+    id = submission(writer)
 
-  defp put_away_if_sent(%{assigns: assigns} = socket) do
-    %{update_writer: %{known: known, words: words}, updates: updates, current_user: user} =
-      assigns
-
-    newest = Enum.find(updates, &(user && &1.author_id == user.id))
-
-    cond do
-      is_nil(newest) or moment(newest) <= known -> socket
-      newest.body == String.trim(words) -> sent(socket, newest)
-      true -> write(socket, known: moment(newest))
-    end
+    if not writer.checking? and Enum.any?(updates, &(&1.id == id)),
+      do: sent(socket, nil),
+      else: socket
   end
 
-  # As text, for the browser to hold on to. It sorts by time.
-  defp moment(update), do: DateTime.to_iso8601(update.sent_at)
+  # The id an update gets when it's sent with these words from this box. A page that
+  # comes back to them can tell whether they went out, and can't send them twice.
+  defp submission(%{key: key, words: words}) do
+    <<id::binary-16, _rest::binary>> = :crypto.hash(:sha256, [key, String.trim(words)])
+    Ecto.UUID.load!(id)
+  end
+
+  defp new_key, do: Ecto.UUID.generate()
 
   defp write(socket, changes), do: update(socket, :update_writer, &Enum.into(changes, &1))
 
@@ -135,10 +132,8 @@ defmodule HuddlzWeb.HuddlLive.Updates do
     do: {:halt, draft(socket, words)}
 
   # What the browser still had when the page lost its connection.
-  defp handle_event("recover_update", %{"update" => update}, socket) do
-    %{"words" => words, "known" => known} = update
-    {:halt, socket |> write(words: words, known: known) |> put_away_if_sent()}
-  end
+  defp handle_event("recover_update", %{"update" => %{"words" => words, "key" => key}}, socket),
+    do: {:halt, socket |> write(words: words, key: key) |> put_away_if_sent()}
 
   defp handle_event("send_update", %{"update" => %{"words" => words}}, socket),
     do: {:halt, socket |> draft(words) |> send_words(false)}
@@ -174,33 +169,17 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   defp send_words(%{assigns: %{update_writer: %{checking?: true}}} = socket, _as_is?), do: socket
 
   defp send_words(%{assigns: assigns} = socket, as_is?) do
-    %{huddl: huddl, current_user: user, update_writer: %{words: words}} = assigns
-
-    send = fn ->
-      Communities.send_huddl_update(huddl.id, words, %{send_as_is: as_is?}, actor: user)
-    end
+    %{huddl: huddl, current_user: user, update_writer: %{words: words} = writer} = assigns
+    input = %{send_as_is: as_is?}
+    opts = [actor: user, private_arguments: %{submission: submission(writer)}]
+    send = fn -> Communities.send_huddl_update(huddl.id, words, input, opts) end
 
     if String.trim(words) == "",
       do: write(socket, answer: "Write something first."),
       else:
         socket
         |> write(checking?: true, answer: nil)
-        |> start_async(:send_update, fn -> see_through(send) end)
-  end
-
-  # Not the page's own work: a threat is held, and an update goes out, even when the
-  # page is closed while the words are being read.
-  defp see_through(work) do
-    Huddlz.TaskSupervisor
-    |> Task.Supervisor.async_nolink(
-      fn ->
-        # Or a server that's shutting down wouldn't wait for it.
-        Process.flag(:trap_exit, true)
-        work.()
-      end,
-      shutdown: @finish
-    )
-    |> Task.await(:infinity)
+        |> start_async(:send_update, fn -> SeeThrough.run(send) end)
   end
 
   defp handle_async(:send_update, result, socket),
@@ -209,7 +188,8 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   defp handle_async(_name, _result, socket), do: {:cont, socket}
 
   # The page reloads its updates when it hears that one was sent.
-  defp answer(socket, {:ok, {:ok, update}}), do: sent(socket, update)
+  defp answer(socket, {:ok, {:ok, update}}),
+    do: sent(socket, Ash.Resource.get_metadata(update, :sent_to))
 
   defp answer(socket, {:ok, {:error, error}}) do
     case problem(error) do
@@ -219,6 +199,9 @@ defmodule HuddlzWeb.HuddlLive.Updates do
       %NotSent{reason: :being_checked} = problem ->
         socket |> write(answer: problem) |> put_away_if_sent()
 
+      :sent_before ->
+        sent(socket, nil)
+
       problem ->
         write(socket, answer: problem)
     end
@@ -226,15 +209,14 @@ defmodule HuddlzWeb.HuddlLive.Updates do
 
   defp answer(socket, {:exit, _reason}), do: write(socket, answer: went_wrong())
 
-  defp sent(socket, update) do
-    %{box: box, reach: reach} = socket.assigns.update_writer
-
+  # `sent_to` is how many people it went to, when this page is the one that sent it.
+  defp sent(socket, sent_to) do
     write(socket,
       words: "",
-      box: box + 1,
+      box: socket.assigns.update_writer.box + 1,
+      key: new_key(),
       start?: false,
-      known: moment(update),
-      answer: {:sent, reach}
+      answer: {:sent, sent_to}
     )
   end
 
@@ -244,6 +226,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   defp problem(_error), do: went_wrong()
 
   defp known_problem(%NotSent{} = error), do: error
+  defp known_problem(%{field: :id}), do: :sent_before
   defp known_problem(%{field: :body}), do: "Keep it under 2,000 characters."
 
   defp known_problem(%{field: field, message: message}) when field in [:huddl_id, :base],
@@ -298,7 +281,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
             <div class="update-copy">
               <header>
                 <strong>{update.author_name}</strong>
-                <time datetime={moment(update)}>{sent_at(update, @huddl)}</time>
+                <time datetime={DateTime.to_iso8601(update.sent_at)}>{sent_at(update, @huddl)}</time>
               </header>
               <p id={"update-words-of-#{update.id}"} class="update-words">{update.body}</p>
             </div>
@@ -342,17 +325,17 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   defp locked_copy(huddl, attendance, user),
     do: locked_copy(huddl.status, huddl.at_capacity, attendance, user, "them")
 
-  defp locked_copy(_status, _full?, :waitlisted, _user, them),
-    do: "You'll see #{them} here if a spot opens up for you."
-
   defp locked_copy(status, _full?, _attendance, _user, them)
        when status in [:completed, :cancelled],
-       do: "Only people who RSVPd can read #{them}."
+       do: "Only the organizers and people who RSVPd can read #{them}."
+
+  defp locked_copy(_status, _full?, :waitlisted, _user, them),
+    do: "You'll see #{them} here if a spot opens up for you."
 
   defp locked_copy(_status, _full?, _attendance, nil, them), do: "and RSVP to read #{them}."
 
   defp locked_copy(_status, true, _attendance, _user, them),
-    do: "Only people with a spot can read #{them}."
+    do: "Only the organizers and people with a spot can read #{them}."
 
   defp locked_copy(_status, _full?, _attendance, _user, them), do: "RSVP to read #{them}."
 
@@ -378,7 +361,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
       phx-submit="send_update"
       phx-auto-recover="recover_update"
     >
-      <input type="hidden" name="update[known]" value={@writer.known} />
+      <input type="hidden" name="update[key]" value={@writer.key} />
       <label class="form-label" for={@field}>Your update</label>
       <textarea
         id={@field}
@@ -448,13 +431,11 @@ defmodule HuddlzWeb.HuddlLive.Updates do
 
   attr :answer, :any, required: true
 
-  defp answer(%{answer: {:sent, reach}} = assigns) do
-    assigns = assign(assigns, :reach, reach)
+  defp answer(%{answer: {:sent, sent_to}} = assigns) do
+    assigns = assign(assigns, :copy, sent_copy(sent_to))
 
     ~H"""
-    <p id="update-sent" class="update-sent" role="status">
-      {if @reach == 0, do: "Posted.", else: "Sent to #{people(@reach)}."}
-    </p>
+    <p id="update-sent" class="update-sent" role="status">{@copy}</p>
     """
   end
 
@@ -522,6 +503,10 @@ defmodule HuddlzWeb.HuddlLive.Updates do
     <p class="form-error" role="alert">{@answer}</p>
     """
   end
+
+  defp sent_copy(nil), do: "Sent."
+  defp sent_copy(0), do: "Posted."
+  defp sent_copy(count), do: "Sent to #{people(count)}."
 
   defp what(%{quote: nil}), do: "This"
   defp what(%{quote: quote}), do: "“#{quote}”"

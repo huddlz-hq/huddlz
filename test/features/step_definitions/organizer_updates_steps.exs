@@ -79,6 +79,13 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
+  step "{string} has moved to {string}", %{args: [name, slug]} = context do
+    group = Group |> Ash.Query.filter(name == ^name) |> Ash.read_one!(authorize?: false)
+    owner = Accounts.get_user!(group.owner_id, authorize?: false)
+    Ash.update!(group, %{slug: slug}, action: :update_details, actor: owner)
+    context
+  end
+
   step "{string} has been suspended", %{args: [email]} = context do
     Accounts.suspend_user!(find_user(email), "Spam", actor: find_user("staff@example.com"))
     context
@@ -110,7 +117,8 @@ defmodule OrganizerUpdatesSteps do
 
     check_says(says, rule, quote, fn ->
       unless Process.put(:page_closed, true) do
-        send(scenario, {:reading, self()})
+        [sending | _page] = Process.get(:"$callers")
+        send(scenario, {:reading, self(), sending})
         receive do: (:page_closed -> :ok)
       end
     end)
@@ -289,6 +297,19 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
+  step "I open the update from my inbox", context do
+    session = context.session |> visit("/notifications") |> click_link("Open")
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "the email to {string} links to the huddl under {string}",
+       %{args: [email, slug]} = context do
+    context = deliver_queued(context)
+    assert [mail] = emails_to(context, email)
+    assert mail.text_body =~ "/groups/#{slug}/huddlz/"
+    context
+  end
+
   step "{string} can no longer read it from their inbox", %{args: [email]} = context do
     assert inbox(email) == []
     context
@@ -371,17 +392,17 @@ defmodule OrganizerUpdatesSteps do
     session |> click_button(button, "") |> unwrap(&Phoenix.LiveViewTest.render_async(&1, 5_000))
   end
 
-  # Waits for whoever is reading to be done, with or without the page.
+  # Waits for the sending to be done, with or without the page.
   defp close_while_reading(session) do
-    assert_receive {:reading, reader}, 5_000
-    done = Process.monitor(reader)
+    assert_receive {:reading, reader, sending}, 5_000
+    done = Process.monitor(sending)
 
     {_ref, _topic, browser} = session.view.proxy
     Process.unlink(browser)
     GenServer.stop(session.view.pid, {:shutdown, :closed})
 
     send(reader, :page_closed)
-    assert_receive {:DOWN, ^done, :process, _reader, _reason}, 5_000
+    assert_receive {:DOWN, ^done, :process, _sending, _reason}, 5_000
   end
 
   defp ended(title, days_ago) do

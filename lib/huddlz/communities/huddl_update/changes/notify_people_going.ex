@@ -1,7 +1,8 @@
 defmodule Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing do
   @moduledoc """
   Tells everyone an update is for that it's there; see
-  `Huddlz.Communities.HuddlUpdate.going/2`.
+  `Huddlz.Communities.HuddlUpdate.recipients/2`. The update's `:sent_to` metadata says
+  how many they were.
   """
   use Ash.Resource.Change
 
@@ -12,10 +13,10 @@ defmodule Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing do
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn _changeset, update ->
-      going = HuddlUpdate.going(update.huddl_id, update.author_id)
+      recipients = HuddlUpdate.recipients(update.huddl_id, update.author_id)
 
-      with :ok <- Notifications.deliver_many(going, :organizer_update, payload(update)),
-           do: {:ok, update}
+      with :ok <- Notifications.deliver_many(recipients, :organizer_update, payload(update)),
+           do: {:ok, Ash.Resource.put_metadata(update, :sent_to, length(recipients))}
     end)
   end
 

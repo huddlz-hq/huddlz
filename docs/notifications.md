@@ -54,7 +54,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 | C2 | Huddl details meaningfully changed | All current RSVPs | Activity | "Meaningful" = `starts_at`, `ends_at`, `time_zone`, `physical_location`, `virtual_link`, `title`, `capacity`, or `privacy`. Includes an updated `.ics` attachment for the people going; the waitlist gets the news without one. Skip cosmetic and no-op edits. |
 | C3 | Huddl cancelled / deleted | All current RSVPs | Transactional | Highest priority. People may have travel plans. |
 | C4 | Recurring series modified | Deduplicated RSVPs across retained upcoming instances | Activity | One summary per person, linked to their next retained RSVP. One calendar attachment per active RSVP on a published future huddl, preserving each instance UID; waitlisted and cancelled huddlz get no attachment. |
-| C5 | An organizer sent an update (`organizer_update`) | Everyone with an RSVP, except its writer | Activity | The payload names the update (`update_id`) and not its words. `UpdateReference` reads the words as the recipient when the inbox is opened and when the email or push goes out, so an update that was removed, or a spot that was given up, is never shown. The waitlist isn't told. The page counts the people it goes to the same way delivery picks them. |
+| C5 | An organizer sent an update (`organizer_update`) | Everyone with an RSVP, except its writer | Activity | The payload names the update (`update_id`) and not its words. `UpdateReference` reads the words as the recipient when the inbox is opened and when the email or push goes out, so an update that was removed, or a spot that was given up, is never shown. The huddl's title and address are read then too, so the link still works after the group's address has changed. The waitlist isn't told. The page counts the people it will go to the same way delivery picks them, and afterwards says how many it went to. |
 
 ### D. Huddl reminders (time-based, Oban cron)
 
@@ -86,7 +86,7 @@ Reminder jobs must be (a) scheduled when a huddl is created or rescheduled, (b) 
 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
-| G1 | The rules check held someone's words (`words_held`) | Every administrator | Transactional | Sent right away. Says what the words were taken for and opens the report; the words themselves are only there. Tried again when it fails, and nobody is told twice. Unlike other transactional messages, it's only emailed to a confirmed address. Settings list it, and the inbox explains it, only for administrators. |
+| G1 | The rules check held someone's words (`words_held`) | Every administrator | Transactional | Sent right away. Says what the words were taken for and opens the report; the words themselves are only there. Tried again when it fails; whoever already has the notice isn't told again. Unlike other transactional messages, it's only emailed to a confirmed address. Settings list it, and the inbox explains it, only for administrators. |
 
 ## Not notifications
 

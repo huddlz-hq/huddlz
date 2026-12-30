@@ -21,20 +21,27 @@ defmodule BrowserOrganizerUpdatesSteps do
     scenario = self()
 
     check_says("fine", nil, nil, fn ->
-      send(scenario, {:reading, self()})
+      [sending | _page] = Process.get(:"$callers")
+      send(scenario, {:reading, self(), sending})
       receive do: (:done -> :ok)
     end)
 
     conn = conn |> click_button("Send to 1 person") |> assert_has("button", text: "Checking…")
-    assert_receive {:reading, reader}, 5_000
-    Map.merge(context, %{conn: conn, reader: reader})
+    assert_receive {:reading, reader, sending}, 5_000
+    Map.merge(context, %{conn: conn, reader: reader, sending: sending})
   end
 
   step "the update goes out", context do
-    done = Process.monitor(context.reader)
+    done = Process.monitor(context.sending)
     send(context.reader, :done)
-    assert_receive {:DOWN, ^done, :process, _reader, _reason}, 5_000
+    assert_receive {:DOWN, ^done, :process, _sending, _reason}, 5_000
     assert [%{body: @words}] = Ash.read!(HuddlUpdate, authorize?: false)
+    context
+  end
+
+  step "I send another one from my phone", context do
+    check_says("fine")
+    Communities.send_huddl_update!(context.huddl.id, "Bring a coat.", actor: context.owner)
     context
   end
 
@@ -49,7 +56,7 @@ defmodule BrowserOrganizerUpdatesSteps do
 
   step "I'm told the update was sent", context do
     context.conn
-    |> assert_has("[role=status]", text: "Sent to 1 person.")
+    |> assert_has("[role=status]", text: "Sent.")
     |> assert_has("li", text: @words)
 
     context
@@ -82,6 +89,6 @@ defmodule BrowserOrganizerUpdatesSteps do
       |> assert_has("body .phx-connected")
       |> fill_in("Your update", with: @words)
 
-    Map.put(context, :conn, conn)
+    Map.merge(context, %{conn: conn, huddl: huddl, owner: owner})
   end
 end

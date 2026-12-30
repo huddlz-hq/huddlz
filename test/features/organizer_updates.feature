@@ -73,6 +73,15 @@ Feature: Updates from the organizers
     And I should see "You'll see it here if a spot opens up for you."
     And the update "The side door is open." is not on the page
 
+  Scenario: Someone who was still waiting when the huddl ended isn't promised a spot
+    Given "Winter supper" has room for 3 people
+    And "quinn@example.com" is on the waitlist for "Winter supper"
+    And "olive@example.com" has sent the update "The side door is open." about "Winter supper"
+    And "Winter supper" ended yesterday
+    And I am signed in as "quinn@example.com"
+    When I visit the huddl "Winter supper"
+    Then I should see "Only the organizers and people who RSVPd can read it."
+
   Scenario: An organizer agrees before their first update
     Given the check finds nothing wrong
     And I am signed in as "olive@example.com"
@@ -273,7 +282,7 @@ Feature: Updates from the organizers
     When I am signed in as "quinn@example.com"
     And I visit the huddl "Winter supper"
     Then I should see "1 update for people who RSVPd"
-    And I should see "Only people who RSVPd can read it."
+    And I should see "Only the organizers and people who RSVPd can read it."
 
   Scenario: An organizer sees that one person gets it
     Given "olive@example.com" has agreed to have their words checked
@@ -281,6 +290,14 @@ Feature: Updates from the organizers
     And I am signed in as "olive@example.com"
     When I visit the huddl "Winter supper"
     Then I should see "1 person going gets it here, and by email or phone if they have those on. The waitlist doesn't."
+
+  Scenario: An update opens from the inbox after its group has moved
+    Given "olive@example.com" has sent the update "The side door is open." about "Winter supper"
+    And "Supper Club" has moved to "supper-society"
+    And I am signed in as "maya@example.com"
+    When I open the update from my inbox
+    Then the update "The side door is open." is on the page
+    And the email to "maya@example.com" links to the huddl under "supper-society"
 
   Scenario: Someone who's been suspended isn't counted among the people who get it
     Given "olive@example.com" has agreed to have their words checked

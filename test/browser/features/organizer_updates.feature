@@ -8,6 +8,15 @@ Feature: Coming back to a huddl whose update was still being read
     Then I'm told the update was sent
     And there's nothing left to send
 
+  Scenario: The update went out while I was away, and so did another
+    Given I sent an update from a huddl's page in my browser, and it's being read
+    And my browser loses its connection
+    And the update goes out
+    And I send another one from my phone
+    When my browser reconnects
+    Then I'm told the update was sent
+    And there's nothing left to send
+
   Scenario: The update goes out once I'm back
     Given I sent an update from a huddl's page in my browser, and it's being read
     And my browser loses its connection
