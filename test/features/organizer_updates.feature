@@ -296,6 +296,7 @@ Feature: Updates from the organizers
     Then I should see "2 people who RSVPd get it here, and by email or phone if they have those on."
     When I send the update "Thank you all for coming!"
     Then the update "Thank you all for coming!" is on the page
+    And "maya@example.com" gets the update by email, on their phone and in their inbox
     When I am signed in as "quinn@example.com"
     And I visit the huddl "Winter supper"
     Then I should see "1 update for people who RSVPd"
