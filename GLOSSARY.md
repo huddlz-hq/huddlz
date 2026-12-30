@@ -5,7 +5,7 @@ huddlz helps groups organize and discover gatherings while preserving the local 
 ## Platform usage
 
 **Display name**:
-The name a person chooses to be recognized by on huddlz. Nicknames, international text, punctuation, emoji, and business names are welcome; web addresses, email addresses, and overt advertisements do not belong in a display name.
+The name a person chooses to be recognized by on huddlz. Nicknames, international text, punctuation, emoji, and business names are welcome; web addresses, email addresses, overt advertisements, and anything that reads as huddlz or its staff do not belong in a display name.
 
 **Sign-up**:
 The creation of a huddlz account, distinct from confirming its email address. A historical estimate of its date is not an observed sign-up date.

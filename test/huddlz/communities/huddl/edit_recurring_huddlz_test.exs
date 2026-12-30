@@ -119,6 +119,25 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     assert length(future_instances(source)) == 2
   end
 
+  test "a series titled before titles had to go without links can still be scheduled further" do
+    %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
+    source = Ash.Seed.update!(source, %{title: "Practice at example.com"})
+
+    Communities.update_huddl!(
+      source,
+      %{
+        description: "Bring water",
+        edit_type: "all",
+        repeat_until: Date.add(repeat_until, 7),
+        frequency: "weekly"
+      },
+      actor: owner
+    )
+
+    assert [_, _, _] = dates = future_instances(source)
+    assert Enum.all?(dates, &(to_string(&1.title) == "Practice at example.com"))
+  end
+
   test "edit-all on a public series regenerates without duplicating" do
     %{owner: owner, source: source, repeat_until: repeat_until} =
       build_series(true)

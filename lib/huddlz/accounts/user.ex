@@ -6,9 +6,9 @@ defmodule Huddlz.Accounts.User do
   require Logger
 
   alias Huddlz.Accounts.Checks.ImpersonatedActor
-  alias Huddlz.Accounts.DisplayName
   alias Huddlz.Accounts.User.Changes.EmailChangeStep
   alias Huddlz.Accounts.User.Changes.LimitResends
+  alias Huddlz.NameRules
   alias Huddlz.RateLimit.Keys
 
   @email_pattern ~r/^[^\s]+@[^\s]+$/
@@ -1021,9 +1021,8 @@ defmodule Huddlz.Accounts.User do
   end
 
   validations do
-    validate match(:display_name, DisplayName.allowed_pattern()) do
+    validate {NameRules, attribute: :display_name, refuse: [:contacts, :staff]} do
       where changing(:display_name)
-      message "Choose a display name without links or email addresses."
     end
 
     validate match(:email, @email_pattern) do

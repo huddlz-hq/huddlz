@@ -1,12 +1,13 @@
 defmodule Huddlz.RateLimit.Keys do
   @moduledoc """
-  Bucket-key functions for the auth-action rate limits on `Huddlz.Accounts.User`.
+  Bucket-key functions for the rate limits on actions.
 
-  All three keys are derived from the **email** being acted on, not the caller's IP.
-  Email is an argument/attribute of each action, so it is available no matter how the
-  action is invoked — the JSON API controller, AshAuthentication's generated routes,
-  or the sign-in/register LiveViews over the websocket. (A request-level plug can only
-  see the first two, which is why limiting lives on the action.)
+  The auth actions on `Huddlz.Accounts.User` are keyed by the **email** being acted
+  on, not the caller's IP. Email is an argument/attribute of each action, so it is
+  available no matter how the action is invoked — the JSON API controller,
+  AshAuthentication's generated routes, or the sign-in/register LiveViews over the
+  websocket. (A request-level plug can only see the first two, which is why limiting
+  lives on the action.)
 
   Per-email keying targets the threats where a single email is the victim: password
   guessing against one account, and registration/reset-email bombing of one address.
@@ -38,6 +39,9 @@ defmodule Huddlz.RateLimit.Keys do
 
   @doc "Key for the actions that have an AI read someone's words, by who wrote them."
   def rules_check(%Changeset{}, %{actor: actor}), do: "rules_check:#{actor && actor.id}"
+
+  @doc "Key for `:invite` and `:add_member`, which share one count per person doing it."
+  def invitations(%Changeset{}, %{actor: actor}), do: "invitations:#{actor && actor.id}"
 
   # Email is a `:ci_string`; fold to a stable lower-case string so casing/whitespace
   # variants of the same address share a bucket. A missing email (the action will

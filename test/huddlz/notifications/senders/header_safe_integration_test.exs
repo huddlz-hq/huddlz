@@ -3,7 +3,7 @@ defmodule Huddlz.Notifications.Senders.HeaderSafeIntegrationTest do
 
   alias Huddlz.Notifications.Triggers
 
-  @malicious "Eve\r\nBcc: x@evil.com"
+  @malicious "Eve\r\nBcc: x@evil.invalid"
 
   test "implemented registered senders strip CR/LF from built subjects" do
     user = generate(user(display_name: @malicious))
