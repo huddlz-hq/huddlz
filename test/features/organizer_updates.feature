@@ -158,6 +158,18 @@ Feature: Updates from the organizers
     And I should see "Maya, I know where you park"
     And I should see "Held by the rules check"
 
+  Scenario: The word about a held threat still opens it once someone else has handled it
+    Given "olive@example.com" has agreed to have their words checked
+    And the check says "I know where you park" is "a threat"
+    And I am signed in as "olive@example.com"
+    And I visit the huddl "Winter supper"
+    And I send the update "Maya, I know where you park"
+    And "staff@example.com" is told right away that words were held
+    When another administrator has handled it
+    And I am signed in as "staff@example.com"
+    And I open the notification in my inbox
+    Then I should see "Maya, I know where you park"
+
   Scenario: A held threat doesn't go out on a second try
     Given "olive@example.com" has agreed to have their words checked
     And the check says "I know where you park" is "a threat"
@@ -295,7 +307,7 @@ Feature: Updates from the organizers
     Given "olive@example.com" has sent the update "The side door is open." about "Winter supper"
     And "Supper Club" has moved to "supper-society"
     And I am signed in as "maya@example.com"
-    When I open the update from my inbox
+    When I open the notification in my inbox
     Then the update "The side door is open." is on the page
     And the email to "maya@example.com" links to the huddl under "supper-society"
 

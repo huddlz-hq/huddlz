@@ -2,6 +2,7 @@ defmodule OrganizerUpdatesSteps do
   use Cucumber.StepDefinition
 
   import ExUnit.Assertions
+  import Huddlz.Generator, only: [generate: 1, user: 1]
   import Huddlz.Test.Helpers.Authentication, only: [with_session: 1]
   import Huddlz.Test.Helpers.RulesCheck
   import HuddlzWeb.ApiCase, only: [authenticated_conn: 2, gql_post: 3]
@@ -297,7 +298,7 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
-  step "I open the update from my inbox", context do
+  step "I open the notification in my inbox", context do
     session = context.session |> visit("/notifications") |> click_link("Open")
     Map.merge(context, %{session: session, conn: session})
   end
@@ -320,6 +321,13 @@ defmodule OrganizerUpdatesSteps do
   step "{string} is told right away that words were held", %{args: [email]} = context do
     context = deliver_queued(context)
     assert [%{subject: "Held for you to look at" <> _}] = emails_to(context, email)
+    context
+  end
+
+  step "another administrator has handled it", context do
+    admin = generate(user(role: :admin))
+    [report] = Accounts.list_account_reports!(false, actor: admin)
+    Accounts.mark_report_handled!(report, actor: admin)
     context
   end
 
