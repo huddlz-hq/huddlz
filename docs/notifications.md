@@ -54,6 +54,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 | C2 | Huddl details meaningfully changed | All current RSVPs | Activity | "Meaningful" = `starts_at`, `ends_at`, `time_zone`, `physical_location`, `virtual_link`, `title`, `capacity`, or `privacy`. Includes an updated `.ics` attachment for the people going; the waitlist gets the news without one. Skip cosmetic and no-op edits. |
 | C3 | Huddl cancelled / deleted | All current RSVPs | Transactional | Highest priority. People may have travel plans. |
 | C4 | Recurring series modified | Deduplicated RSVPs across retained upcoming instances | Activity | One summary per person, linked to their next retained RSVP. One calendar attachment per active RSVP on a published future huddl, preserving each instance UID; waitlisted and cancelled huddlz get no attachment. |
+| C5 | An organizer sent an update (`organizer_update`) | Everyone with an RSVP, except its writer | Activity | The payload names the update (`update_id`) and not its words. `UpdateReference` reads the words as the recipient when the inbox is opened and when the email or push goes out, so an update that was removed, or that they may not read any more, is never shown. The waitlist isn't told. |
 
 ### D. Huddl reminders (time-based, Oban cron)
 
@@ -80,6 +81,12 @@ Reminder jobs must be (a) scheduled when a huddl is created or rescheduled, (b) 
 |---|---|---|---|---|
 | F1 | Weekly upcoming-huddlz digest | All members, opt-in | Digest | Re-engagement |
 | F2 | "30 days since your last visit" | Inactive users, opt-in | Digest | Reactivation. Easy to feel spammy. |
+
+### G. huddlz staff
+
+| ID | Trigger | Recipient | Category | Notes |
+|---|---|---|---|---|
+| G1 | The rules check held someone's words (`words_held`) | Every administrator | Transactional | Sent right away. Says what the words were taken for and opens the report; the words themselves are only there. Settings list it only for administrators. |
 
 ## Not notifications
 
@@ -123,6 +130,7 @@ Toggles (and the trigger they map to):
 - Account security alerts (A3, A4 — always on, shown disabled for transparency)
 - New huddl scheduled in a group I'm in (C1)
 - Huddl I'm RSVPd to was updated (C2)
+- An organizer sent an update about a huddl I'm going to (C5)
 - Huddl I'm RSVPd to was cancelled (C3 — always on, shown disabled)
 - 24-hour reminder (D1)
 - 1-hour reminder (D2)

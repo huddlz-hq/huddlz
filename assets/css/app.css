@@ -3091,7 +3091,7 @@ body .delete-confirm-submit:hover { filter: brightness(1.06); }
 
   body .delete-confirm-icon { width: 40px; height: 40px; }
   body .delete-confirm-actions { flex-direction: column; }
-  body .delete-confirm-actions .btn-secondary { width: 100%; justify-content: center; }
+  body .delete-confirm-actions :is(.btn-primary, .btn-secondary) { width: 100%; justify-content: center; }
 }
 
 body .share-modal-qr {
@@ -7283,6 +7283,7 @@ body .report-meta a { color: var(--soft); text-decoration: underline; text-decor
 body .report-meta a:hover { color: var(--accent-ink); }
 body .report-quote { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--text); }
 body .report-quote.muted { font-style: italic; }
+body .review-words { overflow-wrap: anywhere; white-space: pre-line; }
 body .review-facts.review-facts-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 body .review-flagged-row .row-title { display: flex; align-items: center; gap: 8px; }
 
@@ -7525,6 +7526,42 @@ body .page-nav:disabled {
     overflow-wrap: anywhere;
   }
   body .huddl-hero .hero-content .meta .meta-sep { display: none; }
+}
+
+/* What the organizers want people going to know, and the box they write it in. */
+body .huddl-updates { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--line); }
+body .updates-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin-bottom: 12px; }
+body .updates-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+body .updates-quiet { color: var(--muted); font-size: 13px; line-height: 1.5; }
+body .updates-quiet a, body .updates-locked { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+body .updates-locked strong { font-weight: 600; }
+body .updates-locked .updates-quiet { margin-top: 4px; }
+body .updates-list { display: grid; gap: 12px; margin-top: 16px; list-style: none; }
+body .update { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+body .update-icon { color: var(--accent-ink); }
+body .update-copy header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 14px; }
+body .update-copy header strong { font-weight: 600; }
+body .update-copy time { color: var(--muted); font-size: 12px; }
+body .update-words { margin-top: 4px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-line; }
+body .update-remove { display: grid; place-items: center; width: 44px; height: 44px; margin: -12px -12px 0 0; border-radius: var(--radius-sm); color: var(--muted); cursor: pointer; transition: color 150ms ease; }
+body .update-remove:hover { color: var(--text); }
+body .update-remove:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+body .update-form { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+body .update-form .form-textarea { min-height: 76px; }
+body .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+
+/* What someone agrees to before an AI reads their words. */
+body .check-title { margin: 0 40px 12px 0; font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+body .check-points { display: grid; gap: 16px; color: var(--soft); font-size: 14px; line-height: 1.55; }
+body .check-points ul { display: grid; gap: 12px; list-style: none; }
+body .check-points li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+body .check-points li > :first-child { margin-top: 3px; color: var(--accent-ink); }
+body .check-points strong { color: var(--text); font-weight: 600; }
+body .check-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+body .check-switch .row-title { font-size: 14px; font-weight: 500; }
+body .check-later { margin-top: 16px; color: var(--soft); font-size: 14px; line-height: 1.55; }
+@media (prefers-reduced-motion: reduce) {
+  body .update-remove { transition: none; }
 }
 
 /* Shared memories sit alongside the completed huddl details. */

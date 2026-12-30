@@ -1,0 +1,35 @@
+defmodule Huddlz.Test.Helpers.RulesCheck do
+  @moduledoc "Stands in for the AI that reads people's words."
+
+  alias Huddlz.Accounts
+  alias Huddlz.RulesCheck.Reader
+
+  @doc """
+  Has the reader say the same about everything it reads. The test gets
+  `:words_read` each time. `meanwhile` runs while the words are being read.
+  """
+  def check_says(says, rule \\ nil, quote \\ nil, meanwhile \\ fn -> :ok end) do
+    test = self()
+    answer = Jason.encode!(%{says: says, rule: rule, quote: quote, why: "Because."})
+
+    Req.Test.stub(Reader, fn conn ->
+      send(test, :words_read)
+      meanwhile.()
+
+      Req.Test.json(conn, %{
+        "stop_reason" => "end_turn",
+        "content" => [%{"type" => "text", "text" => answer}]
+      })
+    end)
+  end
+
+  @doc "Has the reader be out of reach, without making the test wait."
+  def check_unreachable do
+    Req.Test.stub(Reader, fn conn ->
+      conn |> Plug.Conn.put_resp_header("retry-after", "0") |> Plug.Conn.send_resp(503, "")
+    end)
+  end
+
+  @doc "The same person, having agreed to have their words read."
+  def agreed(user), do: Accounts.agree_to_rules_check!(user, actor: user)
+end

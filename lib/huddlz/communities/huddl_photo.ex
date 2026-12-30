@@ -4,7 +4,7 @@ defmodule Huddlz.Communities.HuddlPhoto do
   or confirmed attendee, once the huddl has ended.
   """
 
-  alias Ash.Error.Forbidden
+  alias Huddlz.Communities.Changes.{Reauthorize, RequireActiveGroup}
   alias Huddlz.Storage.HuddlPhotos
 
   use Ash.Resource,
@@ -38,7 +38,7 @@ defmodule Huddlz.Communities.HuddlPhoto do
       primary? true
       accept [:filename, :content_type, :size_bytes, :storage_path, :thumbnail_path, :huddl_id]
 
-      change fn changeset, _ -> Ash.Changeset.before_action(changeset, &reauthorize/1) end
+      change Reauthorize
       change relate_actor(:uploader)
     end
 
@@ -58,10 +58,10 @@ defmodule Huddlz.Communities.HuddlPhoto do
       primary? true
       require_atomic? false
 
+      change Reauthorize
+
       change fn changeset, _context ->
-        changeset
-        |> Ash.Changeset.before_action(&reauthorize/1)
-        |> Ash.Changeset.before_action(fn changeset ->
+        Ash.Changeset.before_action(changeset, fn changeset ->
           record = changeset.data
 
           with :ok <- HuddlPhotos.delete(record.storage_path),
@@ -105,7 +105,7 @@ defmodule Huddlz.Communities.HuddlPhoto do
   end
 
   changes do
-    change Huddlz.Communities.Changes.RequireActiveGroup, on: [:create, :destroy]
+    change RequireActiveGroup, on: [:create, :destroy]
   end
 
   attributes do
@@ -127,16 +127,4 @@ defmodule Huddlz.Communities.HuddlPhoto do
       public? true
     end
   end
-
-  # RequireActiveGroup has locked the same group row as roster changes. Check
-  # gallery access again before writing in case it changed while we waited.
-  defp reauthorize(%{context: %{private: %{authorize?: true} = private}} = changeset) do
-    if Ash.can?(changeset, private[:actor], maybe_is: false) do
-      changeset
-    else
-      Ash.Changeset.add_error(changeset, Forbidden.exception([]))
-    end
-  end
-
-  defp reauthorize(changeset), do: changeset
 end

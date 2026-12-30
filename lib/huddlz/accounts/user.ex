@@ -36,6 +36,8 @@ defmodule Huddlz.Accounts.User do
       update :resend_confirmation, :resend_confirmation
       update :update_notification_preferences, :update_notification_preferences
       update :update_theme_preference, :update_theme_preference
+      update :agree_to_rules_check, :agree_to_rules_check
+      update :withdraw_rules_check_agreement, :withdraw_rules_check_agreement
     end
   end
 
@@ -284,6 +286,11 @@ defmodule Huddlz.Accounts.User do
       prepare AshAuthentication.Preparations.FilterBySubject
     end
 
+    read :administrators do
+      description "System-only: the staff to tell when something needs them"
+      filter expr(is_admin)
+    end
+
     read :get_by_email do
       description "Looks up a user by their email"
       get? true
@@ -513,6 +520,22 @@ defmodule Huddlz.Accounts.User do
     update :update_theme_preference do
       description "Choose whether huddlz follows the device appearance or stays light or dark"
       accept [:theme_preference]
+    end
+
+    update :agree_to_rules_check do
+      description """
+      Agree that an AI service reads what this person writes to others
+      before it's sent. Without this they can't send anything that gets checked.
+      """
+
+      accept []
+      change set_attribute(:rules_check_agreed_at, &DateTime.utc_now/0)
+    end
+
+    update :withdraw_rules_check_agreement do
+      description "Take that agreement back. Nothing more they write is read or sent until they agree again."
+      accept []
+      change set_attribute(:rules_check_agreed_at, nil)
     end
 
     update :update_notification_preferences do
@@ -901,13 +924,14 @@ defmodule Huddlz.Accounts.User do
 
     # Broad admin bypass — applies to everything except the actions refused
     # here, so their own policies hold for admins too: no one changes their
-    # own role or suspends themselves. Viewing as someone else never counts
-    # as being an admin.
+    # own role, suspends themselves or agrees to anything for someone else.
+    # Viewing as someone else never counts as being an admin.
     bypass actor_attribute_equals(:role, :admin) do
       forbid_if ImpersonatedActor
       forbid_if action(:update_role)
       forbid_if action([:suspend, :restore])
       forbid_if action(:delete_account)
+      forbid_if action([:agree_to_rules_check, :withdraw_rules_check_agreement])
       authorize_if always()
     end
 
@@ -938,6 +962,16 @@ defmodule Huddlz.Accounts.User do
     policy action(:me) do
       description "Authenticated actors can read themselves"
       authorize_if actor_present()
+    end
+
+    policy action(:administrators) do
+      forbid_if always()
+    end
+
+    policy action([:agree_to_rules_check, :withdraw_rules_check_agreement]) do
+      description "Nobody can agree for someone else, including staff looking at huddlz as them"
+      forbid_if ImpersonatedActor
+      authorize_if expr(id == ^actor(:id))
     end
 
     policy action(:count_by_email) do
@@ -1113,6 +1147,11 @@ defmodule Huddlz.Accounts.User do
       default %{}
     end
 
+    attribute :rules_check_agreed_at, :utc_datetime_usec do
+      description "When the person agreed to have an AI read what they write to others; empty when they haven't, or took it back"
+      public? true
+    end
+
     attribute :legal_terms_accepted_at, :utc_datetime_usec do
       description "UTC timestamp of the user's most recent affirmative legal acceptance"
       sensitive? true
@@ -1206,4 +1245,8 @@ defmodule Huddlz.Accounts.User do
   @doc "True while the account is suspended. Nil-safe."
   def suspended?(%{suspended_at: %DateTime{}}), do: true
   def suspended?(_), do: false
+
+  @doc "True while the person agrees to have what they write read before it's sent. Nil-safe."
+  def agreed_to_rules_check?(%{rules_check_agreed_at: %DateTime{}}), do: true
+  def agreed_to_rules_check?(_), do: false
 end

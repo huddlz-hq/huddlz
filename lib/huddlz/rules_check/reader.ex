@@ -11,7 +11,9 @@ defmodule Huddlz.RulesCheck.Reader do
 
   @url "https://api.anthropic.com/v1/messages"
 
-  @models %{quick: "claude-haiku-5-5", careful: "claude-opus-5-6"}
+  # The cheapest one there is. On the examples it does as well in one reading as with a
+  # larger model reading what it objects to, for a fifteenth of the price.
+  @model "claude-haiku-5-5"
   @says %{"fine" => :fine, "unsure" => :unsure, "breaks" => :breaks, "danger" => :danger}
 
   # 529 is Anthropic's "overloaded".
@@ -20,39 +22,31 @@ defmodule Huddlz.RulesCheck.Reader do
   @longest_wait :timer.seconds(5)
 
   @typedoc """
-  What one reader made of the words. `:declined` means Claude would not answer
-  because of what they say; `:nothing` means no usable answer came back. `:model`
-  is the one that answered, and `:tokens` lists what each model read and wrote,
-  because one that declines can hand over to another.
+  What Claude made of the words. `:declined` means it would not answer because of
+  what they say; `:nothing` means no usable answer came back. `:tokens` is how much
+  it read and wrote.
   """
   @type reading :: %{
-          model: String.t(),
           says: :fine | :unsure | :breaks | :danger | :declined | :nothing,
           rule: String.t() | nil,
           quote: String.t() | nil,
           why: String.t() | nil,
-          tokens: [{String.t(), non_neg_integer(), non_neg_integer()}]
+          tokens: {non_neg_integer(), non_neg_integer()} | nil
         }
 
   @spec configured?() :: boolean()
   def configured?, do: is_binary(api_key()) and String.trim(api_key()) != ""
 
-  @spec read(:quick | :careful, String.t(), Instructions.place()) :: reading()
-  def read(reader, text, place) when is_binary(text) and is_atom(place) do
-    if configured?(),
-      do: ask(reader, text, place),
-      else: nothing(@models[reader], "no API key")
+  @spec read(String.t(), Instructions.place()) :: reading()
+  def read(text, place) when is_binary(text) and is_atom(place) do
+    if configured?(), do: ask(text, place), else: nothing("no API key")
   end
 
-  defp ask(reader, text, place) do
+  defp ask(text, place) do
     [
       url: @url,
-      json: request(reader, text, place),
-      headers: [
-        {"x-api-key", api_key()},
-        {"anthropic-version", "2026-10-21"},
-        {"anthropic-beta", "server-side-fallback-2026-07-01"}
-      ],
+      json: request(text, place),
+      headers: [{"x-api-key", api_key()}, {"anthropic-version", "2026-10-21"}],
       redirect: false,
       receive_timeout: :timer.seconds(20),
       retry: &again?/2,
@@ -61,23 +55,17 @@ defmodule Huddlz.RulesCheck.Reader do
     ]
     |> Keyword.merge(Application.get_env(:huddlz, :rules_check_req_options, []))
     |> Req.post()
-    |> reading(@models[reader], text)
+    |> reading(text)
   end
 
-  defp request(:quick, text, place), do: request(@models.quick, "low", text, place)
-
-  # A model that declines hands over to another one, where Anthropic offers it.
-  defp request(:careful, text, place),
-    do: @models.careful |> request("medium", text, place) |> Map.put(:fallbacks, "default")
-
-  defp request(model, effort, text, place) do
+  defp request(text, place) do
     %{
-      model: model,
+      model: @model,
       # Thinking counts too, so this is far more than the answer needs.
       max_tokens: 4_000,
       system: Instructions.system(),
       output_config: %{
-        effort: effort,
+        effort: "medium",
         format: %{type: "json_schema", schema: Instructions.answer_schema()}
       },
       messages: [%{role: "user", content: Instructions.message(text, place)}]
@@ -111,50 +99,35 @@ defmodule Huddlz.RulesCheck.Reader do
     end
   end
 
-  defp reading({:ok, %{status: 200, body: %{"stop_reason" => "end_turn"} = body}}, model, text) do
+  defp reading({:ok, %{status: 200, body: %{"stop_reason" => "end_turn"} = body}}, text) do
     case answer(body, text) do
-      {:ok, answer} -> model |> blank(body) |> Map.merge(answer)
-      :error -> nothing(model, "unreadable answer", body)
+      {:ok, answer} -> Map.merge(blank(body), answer)
+      :error -> nothing("unreadable answer", body)
     end
   end
 
-  defp reading({:ok, %{status: 200, body: %{"stop_reason" => "refusal"} = body}}, model, _text),
-    do: %{blank(model, body) | says: :declined}
+  defp reading({:ok, %{status: 200, body: %{"stop_reason" => "refusal"} = body}}, _text),
+    do: %{blank(body) | says: :declined}
 
-  defp reading({:ok, %{status: 200, body: %{"stop_reason" => reason} = body}}, model, _text)
+  defp reading({:ok, %{status: 200, body: %{"stop_reason" => reason} = body}}, _text)
        when is_binary(reason),
-       do: nothing(model, reason, body)
+       do: nothing(reason, body)
 
-  defp reading({:ok, %{status: status, body: %{"error" => %{"type" => type}}}}, model, _text)
+  defp reading({:ok, %{status: status, body: %{"error" => %{"type" => type}}}}, _text)
        when is_binary(type),
-       do: nothing(model, "#{status} #{type}")
+       do: nothing("#{status} #{type}")
 
-  defp reading({:ok, %{status: status}}, model, _text), do: nothing(model, status)
-
-  defp reading({:error, exception}, model, _text),
-    do: nothing(model, Exception.message(exception))
+  defp reading({:ok, %{status: status}}, _text), do: nothing(status)
+  defp reading({:error, exception}, _text), do: nothing(Exception.message(exception))
 
   # Says what went wrong, never what the words were.
-  defp nothing(model, reason, body \\ %{}) do
-    Logger.warning("Rules check: no answer from #{model} (#{reason})")
-    blank(model, body)
+  defp nothing(reason, body \\ %{}) do
+    Logger.warning("Rules check: no answer from #{@model} (#{reason})")
+    blank(body)
   end
 
-  defp blank(model, body) do
-    model = named(body, model)
-
-    %{
-      model: model,
-      says: :nothing,
-      rule: nil,
-      quote: nil,
-      why: nil,
-      tokens: tokens(body["usage"], model)
-    }
-  end
-
-  defp named(%{"model" => model}, _asked) when is_binary(model), do: model
-  defp named(_reply, asked), do: asked
+  defp blank(body),
+    do: %{says: :nothing, rule: nil, quote: nil, why: nil, tokens: tokens(body["usage"])}
 
   # What it says decides; a rule or a quote on fine words means nothing.
   defp answer(body, text) do
@@ -182,16 +155,11 @@ defmodule Huddlz.RulesCheck.Reader do
 
   defp written(_quote, _text), do: nil
 
-  defp tokens(%{"iterations" => [_ | _] = attempts}, model),
-    do: Enum.flat_map(attempts, &attempt(&1, model))
-
-  defp tokens(usage, model), do: attempt(usage, model)
-
-  defp attempt(%{"input_tokens" => read, "output_tokens" => wrote} = usage, model)
+  defp tokens(%{"input_tokens" => read, "output_tokens" => wrote})
        when is_integer(read) and read >= 0 and is_integer(wrote) and wrote >= 0,
-       do: [{named(usage, model), read, wrote}]
+       do: {read, wrote}
 
-  defp attempt(_usage, _model), do: []
+  defp tokens(_usage), do: nil
 
   defp api_key, do: Application.get_env(:huddlz, :anthropic, [])[:api_key]
 end

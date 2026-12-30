@@ -1257,6 +1257,8 @@ defmodule Huddlz.Communities.Huddl do
 
     has_many :attendees, Huddlz.Communities.HuddlAttendee
 
+    has_many :updates, Huddlz.Communities.HuddlUpdate
+
     has_many :huddl_cover_images, Huddlz.Communities.HuddlCoverImage
 
     has_many :organizer_blocks, Huddlz.Accounts.UserBlock do
@@ -1320,6 +1322,24 @@ defmodule Huddlz.Communities.Huddl do
                       (viewer_organizes_group or
                          exists(attendees, user_id == ^actor(:id) and is_nil(waitlisted_at)))
                   )
+    end
+
+    calculate :updates_visible, :boolean do
+      description """
+      Whether the viewer can read the organizers' updates: they run the group, or
+      they have an RSVP and the huddl is still open to them.
+      """
+
+      calculation expr(
+                    viewer_organizes_group or
+                      (exists(attendees, user_id == ^actor(:id) and is_nil(waitlisted_at)) and
+                         (is_publicly_visible or exists(group.members, id == ^actor(:id))))
+                  )
+    end
+
+    calculate :takes_updates, :boolean do
+      description "Whether organizers can send an update: until a week after the huddl ends"
+      calculation expr(published and not cancelled and ends_at > ago(7, :day))
     end
 
     calculate :published, :boolean do
@@ -1482,6 +1502,12 @@ defmodule Huddlz.Communities.Huddl do
     count :waitlist_count, :attendees do
       authorize? false
       filter expr(not is_nil(waitlisted_at))
+    end
+
+    count :update_count, :updates do
+      description "How many updates the organizers have sent. Anyone can see how many; only people going can read them."
+      public? true
+      authorize? false
     end
 
     first :current_image_url, :huddl_cover_images, :thumbnail_path do

@@ -105,7 +105,14 @@ defmodule Huddlz.Notifications.Senders.LayoutCoverageTest do
       rsvp_received: Map.put(huddl_payload, "rsvper_display_name", "Jordan Lee"),
       rsvp_cancelled: Map.put(huddl_payload, "rsvper_display_name", "Jordan Lee"),
       rsvp_confirmation: %{"huddl_id" => huddl.id},
-      waitlist_promoted: %{"huddl_id" => huddl.id}
+      waitlist_promoted: %{"huddl_id" => huddl.id},
+      organizer_update:
+        Map.merge(huddl_payload, %{
+          "update_id" => Ecto.UUID.generate(),
+          "update_body" => "The side door is open.\n\nBring a warm layer.",
+          "author_name" => "Alex Rivera"
+        }),
+      words_held: %{"report_id" => Ecto.UUID.generate(), "held_as" => "a threat"}
     }
 
     %{owner: owner, recipient: recipient, group: group, payloads: payloads}

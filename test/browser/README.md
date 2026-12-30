@@ -45,6 +45,8 @@ The command builds the actual app assets, starts the test endpoint and Chromium,
 | Crop on upload | The crop sheet opens on choosing a picture, real pointer drags move it, and the upload is the 16:9 crop that was chosen; full-screen sheet at 320px |
 | Refused copy | A copy that can no longer be made leaves for the group's empty new huddl page: characters and a save already on their way are dropped, and moving on with Tab is not undone. A reconnect puts back what was typed into a copy that is still allowed and nothing into the form left after its huddl is deleted |
 | Copy and new address | A copy that went through the new address sheet, cancelled or saved, is still that copy with what was typed, and the address chosen, after a reconnect; a huddl deleted while the sheet was open leaves the plain form with nothing put back |
+| Agreeing to the rules check | A profile page left open doesn't bring back an agreement taken back elsewhere when it reconnects |
+| Organizer updates | What an organizer was writing is still there after a reconnect; agreeing to the rules check puts the cursor in the box, and the box is empty once the update is sent |
 | Open page access | A page already open in a real browser follows a change of account role without a reload: one the person may no longer see leaves for where a new visit lands, and one they may still see is refreshed where it is, with no extra history entry, keeping the address the skip link gave it and keyboard focus in the page content |
 | Password recovery | A reset finished in the same browser returns to the huddl where Sign in was chosen; the destination rides on the session cookie written during a LiveView redirect, which the fast suite does not keep |
 

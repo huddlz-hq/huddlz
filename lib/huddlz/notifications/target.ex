@@ -53,6 +53,9 @@ defmodule Huddlz.Notifications.Target do
     end
   end
 
+  def resolve(%Notification{trigger: "words_held", source_url: source_url}, %User{}),
+    do: {:available, source_url}
+
   # The notice is about the group's connection; the huddl is only what was
   # being posted when it stopped.
   def resolve(

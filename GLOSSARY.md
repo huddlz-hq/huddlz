@@ -56,10 +56,10 @@ An AI assistant a person lets act as them on huddlz, today through an API key. W
 _Avoid_: Bot, integration, app
 
 **Account report**:
-A confirmed member's request for administrators to review an account they can already see, including the organizer of a public huddl without joining its group or RSVPing, for spam or another concern. A report does not itself suspend the account, but if the person deletes their account while one is open, their inbox cannot confirm a new account until every report is handled. A report's details and the reporter's identity are available only to huddlz staff for review.
+A confirmed member's request for administrators to review an account they can already see, including the organizer of a public huddl without joining its group or RSVPing, for spam or another concern. A report does not itself suspend the account, but if the person deletes their account while one is open, their inbox cannot confirm a new account until every report is handled. A report's details and the reporter's identity are available only to huddlz staff for review. Words the rules check held come to the same queue, with the words and no reporter.
 
 **Rules check**:
-The reading of someone's words against the Code of Conduct and the Terms before anyone else sees them. The words go out, go back to the writer to decide or change, or are held for staff. It judges words, never accounts: it suspends nobody and counts nothing against the writer.
+The reading of someone's words against the Code of Conduct and the Terms before anyone else sees them. The words go out, go back to the writer to decide or change, or are held for staff. It judges words, never accounts: it suspends nobody. Held words are an open account report, and sending them again gets nowhere until staff handle it. A person agrees to it before anything they write is read, and can take that back; without it they can't send what gets checked.
 _Avoid_: Moderation, filter, scan, AI review
 
 **Block**:
