@@ -2,6 +2,7 @@ defmodule Huddlz.Accounts.AccountReportConcurrencyTest do
   use ExUnit.Case, async: false
 
   import Huddlz.Generator
+  import Huddlz.Test.Helpers.Overlap
   import Huddlz.Test.Helpers.RulesCheck
 
   alias Ecto.Adapters.SQL.Sandbox
@@ -112,41 +113,4 @@ defmodule Huddlz.Accounts.AccountReportConcurrencyTest do
 
   defp delete(ctx),
     do: Accounts.delete_account(ctx.reported, "Password123!", actor: ctx.reported)
-
-  # Runs `first`, starts `second` on another connection, and commits `first`
-  # only once `second` is waiting for it.
-  defp overlap(first, second) do
-    {:ok, waiter} =
-      Repo.transact(fn ->
-        first.()
-        waiter = start_waiter(self(), second)
-        assert_receive {:backend, pid}, 5_000
-        await_lock_wait(pid, System.monotonic_time(:millisecond) + 5_000)
-        {:ok, waiter}
-      end)
-
-    Task.await(waiter, 10_000)
-  end
-
-  defp start_waiter(parent, action) do
-    Task.async(fn ->
-      Sandbox.unboxed_run(Repo, fn ->
-        %{rows: [[pid]]} = Repo.query!("SELECT pg_backend_pid()")
-        send(parent, {:backend, pid})
-        action.()
-      end)
-    end)
-  end
-
-  defp await_lock_wait(pid, deadline) do
-    %{rows: [[waiting]]} =
-      Repo.query!("SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", [pid])
-
-    unless waiting do
-      assert System.monotonic_time(:millisecond) < deadline,
-             "the expected PostgreSQL lock wait did not begin"
-
-      await_lock_wait(pid, deadline)
-    end
-  end
 end
