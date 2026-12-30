@@ -50,6 +50,8 @@ defmodule HuddlzWeb.Endpoint do
     only: HuddlzWeb.static_paths(),
     only_matching: HuddlzWeb.static_prefixes()
 
+  plug HuddlzWeb.Plugs.Maintenance
+
   # Code reloading can be explicitly enabled under the
   # :code_reloader configuration of your endpoint.
   if code_reloading? do

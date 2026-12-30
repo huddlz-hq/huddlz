@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="refresh" content="20" />
+    <meta name="theme-color" content="#ffd21f" />
+    <title>We’ll be right back · huddlz</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        overflow-x: hidden;
+        background: #ffd21f;
+        color: #1b1503;
+        font-family: Archivo, ui-sans-serif, system-ui, sans-serif;
+        font-stretch: 125%;
+      }
+      header {
+        padding: max(12px, 2.4vh) max(18px, 2.4vw);
+        font-size: clamp(25px, 2.5vw, 36px);
+        font-weight: 900;
+        letter-spacing: -0.05em;
+      }
+      main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(16px, 2.4vw, 26px);
+        padding: 24px max(18px, 4vw);
+        text-align: center;
+      }
+      h1 {
+        max-width: 11ch;
+        font-size: clamp(46px, 9.4vw, 132px);
+        font-weight: 900;
+        letter-spacing: -0.055em;
+        line-height: 0.9;
+        text-wrap: balance;
+      }
+      p {
+        max-width: 34em;
+        font-size: clamp(17px, 1.6vw, 21px);
+        font-weight: 600;
+        line-height: 1.4;
+        text-wrap: balance;
+      }
+      a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 52px;
+        padding: 0 26px;
+        border-radius: 999px;
+        background: #1b1503;
+        color: #ffd21f;
+        font-size: 17px;
+        font-weight: 700;
+        text-decoration: none;
+        transition: transform 160ms ease;
+      }
+      a:hover { transform: translateY(-2px); }
+      a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; color: #1b1503; background: #fff; }
+      svg { display: block; width: 100%; height: clamp(190px, 30vh, 320px); }
+
+      /* Every box moves on by one person, then the loop starts over unseen. */
+      .box { animation: pass 1.9s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
+      .lift { animation: lift 1.9s ease-in-out infinite; }
+      .person { transform-box: fill-box; transform-origin: 50% 100%; animation: sway 1.9s ease-in-out infinite; }
+      @keyframes pass { 0%, 30% { transform: translateX(0); } 85%, 100% { transform: translateX(100px); } }
+      @keyframes lift { 0%, 30%, 85%, 100% { transform: translateY(0); } 57% { transform: translateY(-13px); } }
+      @keyframes sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .box, .lift, .person { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>huddlz</header>
+
+    <main>
+      <h1>We’ll be right back.</h1>
+      <p>
+        We’re moving a few things around. It only takes a few minutes, and this page will bring you back by itself.
+      </p>
+      <a href="">Try again now</a>
+    </main>
+
+    <svg viewBox="0 0 1440 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <rect y="196" width="1440" height="34" fill="#f2c200" />
+      <g :for={p <- line()} transform={"translate(#{p.x} 206)"}>
+        <ellipse rx="30" ry="6" fill="#1b1503" opacity="0.16" />
+        <g class="person">
+          <g stroke-linecap="round" fill="none">
+            <path d="M-9 -6V-52M9 -6V-52" stroke={p.legs} stroke-width="13" />
+            <path d="M-13 -3H-6M6 -3H13" stroke="#1b1503" stroke-width="9" />
+          </g>
+          <path
+            d="M-17 -112Q0 -122 17 -112Q23 -108 24 -98L27 -48Q0 -40 -27 -48L-24 -98Q-23 -108 -17 -112Z"
+            fill={p.coat}
+          />
+          <rect x="-6" y="-124" width="12" height="13" rx="5" fill={p.skin} />
+          <circle :if={p.bun?} cx="0" cy="-163" r="9" fill={p.hair} />
+          <circle cy="-138" r="18" fill={p.skin} />
+          <path d="M-19 -136A19 19 0 0 1 19 -136Q8 -146 -4 -146Q-14 -146 -19 -136Z" fill={p.hair} />
+          <path
+            d="M-6 -137V-134M7 -137V-134"
+            stroke="#1b1503"
+            stroke-width="3"
+            stroke-linecap="round"
+          />
+          <path
+            d="M-5 -128Q1 -123 7 -128"
+            stroke="#1b1503"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            fill="none"
+          />
+        </g>
+      </g>
+      <g class="box">
+        <g :for={p <- line()} transform={"translate(#{p.x} 124)"}>
+          <g class="lift">
+            <rect x="-22" y="-19" width="44" height="36" rx="4" fill="#c98a5a" />
+            <path d="M-22 -8H22" stroke="#a9703f" stroke-width="2" />
+            <rect x="-5" y="-19" width="10" height="17" fill="#fff4dc" />
+          </g>
+        </g>
+      </g>
+      <g :for={p <- line()} transform={"translate(#{p.x} 206)"} fill="none" stroke-linecap="round">
+        <path
+          d="M-21 -102Q-37 -84 -24 -70M21 -102Q37 -84 24 -70"
+          stroke={p.coat}
+          stroke-width="11"
+        />
+        <path d="M-23 -70H-20M20 -70H23" stroke={p.skin} stroke-width="11" />
+      </g>
+    </svg>
+  </body>
+</html>
