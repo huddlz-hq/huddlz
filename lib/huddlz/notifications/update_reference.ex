@@ -3,7 +3,7 @@ defmodule Huddlz.Notifications.UpdateReference do
   Fills in what an organizer's update says as its notification is read or sent.
 
   A notification only names its update. The words are read as the recipient, so an
-  update that was removed, or a spot that was given up, is `:unavailable`.
+  update that was removed, or that they may not read any more, is `:unavailable`.
   """
 
   alias Huddlz.Communities.HuddlUpdate

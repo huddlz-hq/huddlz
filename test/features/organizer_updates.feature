@@ -125,7 +125,7 @@ Feature: Updates from the organizers
     And I send the update "Catan starts at eight"
     Then the update "Catan starts at eight" is on the page
 
-  Scenario: Words that break a rule don't go out until they're changed
+  Scenario: Words that break a rule don't go out, and the writer is asked to change them
     Given "olive@example.com" has agreed to have their words checked
     And the check says "you absolute clown" breaks the rules as "harassment"
     And I am signed in as "olive@example.com"

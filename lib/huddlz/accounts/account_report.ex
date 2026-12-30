@@ -146,7 +146,7 @@ defmodule Huddlz.Accounts.AccountReport do
     end
 
     read :still_held do
-      description "Open reports that already carry these words from this person"
+      description "An open report that already carries these words from this person"
       argument :reported_user_id, :uuid, allow_nil?: false
       argument :held_words, :string, allow_nil?: false, constraints: [trim?: false]
 
@@ -154,6 +154,8 @@ defmodule Huddlz.Accounts.AccountReport do
                reported_user_id == ^arg(:reported_user_id) and held_words == ^arg(:held_words) and
                  is_nil(handled_at) and expires_at > now()
              )
+
+      prepare build(limit: 1)
     end
 
     destroy :forget do

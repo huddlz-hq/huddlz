@@ -99,7 +99,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
      socket
      |> clear_flash()
      |> assign(update_form: form, sending_update?: true)
-     |> start_async(:send_update, fn -> Form.submit(form, params: params) end)}
+     |> start_async(:send_update, fn -> Form.submit(form, params: nil) end)}
   end
 
   defp handle_event("confirm_remove_update", %{"id" => id}, socket) do

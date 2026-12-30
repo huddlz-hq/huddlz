@@ -127,7 +127,6 @@ defmodule Huddlz.Communities do
 
     resource Huddlz.Communities.HuddlUpdate do
       define :send_huddl_update, action: :send, args: [:huddl_id, :body]
-      define :get_huddl_update, action: :read, get_by: [:id]
       define :list_huddl_updates, action: :for_huddl, args: [:huddl_id]
       define :remove_huddl_update, action: :remove
     end

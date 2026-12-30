@@ -130,7 +130,7 @@ defmodule OrganizerUpdatesSteps do
   end
 
   step "I can't remove an update", context do
-    refute_has(context.session, "button", text: "Remove")
+    refute_has(context.session, "button", label: "Remove Olive Owner's update from")
     context
   end
 

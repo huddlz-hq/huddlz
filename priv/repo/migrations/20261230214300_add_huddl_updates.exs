@@ -96,6 +96,9 @@ defmodule Huddlz.Repo.Migrations.AddHuddlUpdates do
   end
 
   def down do
+    # The releases before this one can't open an inbox that holds these.
+    execute "DELETE FROM notifications WHERE trigger IN ('organizer_update', 'words_held')"
+
     drop_if_exists index(:huddl_updates_versions, [:version_inserted_at])
 
     drop constraint(:huddl_updates_versions, "huddl_updates_versions_actor_id_fkey")
