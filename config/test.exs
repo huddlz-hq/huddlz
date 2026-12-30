@@ -46,6 +46,10 @@ config :huddlz, social_req_plug: {Req.Test, Huddlz.Social}
 
 config :huddlz, apns_req_plug: {Req.Test, Huddlz.Notifications.Apns}
 
+config :huddlz, :anthropic, api_key: "test-anthropic-key"
+
+config :huddlz, :rules_check_req_options, plug: {Req.Test, Huddlz.RulesCheck.Reader}
+
 # test_helper.exs adds a signing key made for the run.
 config :huddlz, :apns, key_id: "TESTKEY123", team_id: "TESTTEAM12", topic: "com.huddlz.Huddlz"
 

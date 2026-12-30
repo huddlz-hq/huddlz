@@ -91,6 +91,11 @@ if config_env() != :test do
     topic: optional("APNS_TOPIC", "com.huddlz.Huddlz")
 end
 
+# The Claude API key for the rules check (`Huddlz.RulesCheck`).
+if config_env() != :test do
+  config :huddlz, :anthropic, api_key: optional("ANTHROPIC_API_KEY")
+end
+
 # =============================================================================
 # Mailer Configuration
 # =============================================================================
