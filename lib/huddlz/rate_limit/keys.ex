@@ -37,7 +37,7 @@ defmodule Huddlz.RateLimit.Keys do
     "auth:delete_account:" <> to_string(id)
   end
 
-  @doc "Key for inviting and adding people to groups, by who does it."
+  @doc "Key for `:invite` and `:add_member`, which share one count per person doing it."
   def invitations(%Changeset{}, %{actor: actor}), do: "invitations:#{actor && actor.id}"
 
   # Email is a `:ci_string`; fold to a stable lower-case string so casing/whitespace

@@ -62,7 +62,6 @@ defmodule Huddlz.Communities.GroupInvitation do
     ignore_attributes [:inserted_at, :updated_at, :email]
   end
 
-  # Each one gets an email they didn't ask for. Both ways count toward the same limit.
   rate_limit do
     backend Huddlz.RateLimit
 

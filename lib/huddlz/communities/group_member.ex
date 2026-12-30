@@ -70,7 +70,6 @@ defmodule Huddlz.Communities.GroupMember do
     end
   end
 
-  # Each one gets an email they didn't ask for. Both ways count toward the same limit.
   rate_limit do
     backend Huddlz.RateLimit
 
