@@ -46,10 +46,14 @@ defmodule Huddlz.RulesCheck.Reader do
   end
 
   defp ask(reader, text, place, still_allowed?) do
+    body = reader |> request(text, place) |> Jason.encode!()
+
     [
       url: @url,
-      json: request(reader, text, place),
+      body: &leave(&1, body, still_allowed?),
       headers: [
+        {"content-type", "application/json"},
+        {"content-length", "#{byte_size(body)}"},
         {"x-api-key", api_key()},
         {"anthropic-version", "2026-10-21"},
         {"anthropic-beta", "server-side-fallback-2026-07-01"}
@@ -62,16 +66,24 @@ defmodule Huddlz.RulesCheck.Reader do
     ]
     |> Keyword.merge(Application.get_env(:huddlz, :rules_check_req_options, []))
     |> Req.new()
-    |> Req.Request.prepend_request_steps(allowed: &halt_unless(&1, still_allowed?))
+    |> Req.Request.prepend_request_steps(another_try: &Req.Request.put_private(&1, :left, false))
     |> Req.post()
     |> reading(@models[reader], text)
   end
 
-  # A request step, because those run again before another try.
-  defp halt_unless(request, still_allowed?) do
-    if still_allowed?.(),
-      do: request,
-      else: Req.Request.halt(request, RuntimeError.exception("no longer allowed"))
+  # Asked for once there's a connection for it to leave by, since waiting for one takes
+  # time, and again for another try.
+  defp leave(request, body, still_allowed?) do
+    cond do
+      Req.Request.get_private(request, :left) ->
+        {:done, request}
+
+      still_allowed?.() ->
+        {:data, body, Req.Request.put_private(request, :left, true)}
+
+      true ->
+        {:halt, request}
+    end
   end
 
   defp request(:quick, text, place), do: request(@models.quick, "low", text, place)
@@ -139,6 +151,7 @@ defmodule Huddlz.RulesCheck.Reader do
        when is_binary(type),
        do: nothing(model, "#{status} #{type}")
 
+  defp reading({:ok, %{status: nil}}, model, _text), do: nothing(model, "no longer allowed")
   defp reading({:ok, %{status: status}}, model, _text), do: nothing(model, status)
 
   defp reading({:error, exception}, model, _text),
