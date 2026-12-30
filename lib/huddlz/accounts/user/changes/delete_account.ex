@@ -7,7 +7,9 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   nothing personal remains on it: the email becomes an unreachable
   placeholder, the name reads "Deleted member", and the password, home
   location, pending email change and preferences are cleared. The person
-  can register again later with the same address.
+  can come back later with the same address, unless a report on them is still
+  open: then `Huddlz.Accounts.Mailbox` holds the inbox until every report is
+  handled, so deleting the account does not escape a suspension.
 
   Inside the transaction: every stored token is revoked, API keys are
   destroyed, profile pictures are removed, upcoming RSVP and waitlist spots
@@ -21,7 +23,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts.{Credentials, ProfilePicture, User}
+  alias Huddlz.Accounts.{Credentials, Mailbox, ProfilePicture, User}
   alias Huddlz.Communities.{Group, GroupInvitation, GroupLock, GroupMember, Huddl, ReleaseSpots}
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Notifications.Notification
@@ -72,7 +74,21 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     archive_owned_groups(owned_groups, opts)
     leave_groups(user, opts)
     ReleaseSpots.release_upcoming(user, opts)
-    changeset
+    hold_inbox(changeset)
+  end
+
+  # An address the person never confirmed may be someone else's.
+  defp hold_inbox(%{data: %{confirmed_at: nil}} = changeset), do: changeset
+
+  defp hold_inbox(%{data: user} = changeset) do
+    if Ash.load!(user, :open_report_count, authorize?: false).open_report_count > 0,
+      do:
+        Ash.Changeset.force_change_attribute(
+          changeset,
+          :held_inbox,
+          Mailbox.fingerprint(user.email)
+        ),
+      else: changeset
   end
 
   defp remove_profile_pictures(user, opts) do

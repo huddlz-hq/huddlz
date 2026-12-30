@@ -70,6 +70,8 @@ defmodule Huddlz.Accounts.User do
     reference_source? false
     sensitive_attributes :ignore
 
+    ignore_actions [:forget_held_inbox]
+
     ignore_attributes [
       :inserted_at,
       :updated_at,
@@ -152,6 +154,7 @@ defmodule Huddlz.Accounts.User do
 
     custom_indexes do
       index "email gin_trgm_ops", name: "users_email_gin_index", using: "GIN"
+      index [:held_inbox], where: "held_inbox IS NOT NULL"
     end
   end
 
@@ -499,6 +502,12 @@ defmodule Huddlz.Accounts.User do
       end
 
       change Huddlz.Accounts.User.Changes.DeleteAccount
+    end
+
+    update :forget_held_inbox do
+      description "System-only: let go of a deleted account's inbox once nothing can hold it"
+      accept []
+      change set_attribute(:held_inbox, nil)
     end
 
     update :update_theme_preference do
@@ -1078,6 +1087,11 @@ defmodule Huddlz.Accounts.User do
 
     attribute :deleted_at, :utc_datetime_usec do
       description "When the person deleted their account; the row is kept anonymized"
+    end
+
+    attribute :held_inbox, :string do
+      description "Fingerprint of a deleted account's inbox, kept while a report or suspension could still need it"
+      sensitive? true
     end
 
     attribute :theme_preference, Huddlz.Accounts.ThemePreference do

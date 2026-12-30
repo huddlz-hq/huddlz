@@ -4,6 +4,9 @@ defmodule Huddlz.Vault do
   webhook address a social connection posts through. AES-256-GCM with a
   key derived from the endpoint's secret key base, so no new secret is
   needed and rotating the base invalidates every stored value at once.
+
+  `fingerprint/1` is for a value huddlz must recognize but not keep. Rotating
+  the base makes it unrecognizable too.
   """
 
   @aad "huddlz.vault"
@@ -31,8 +34,16 @@ defmodule Huddlz.Vault do
     end
   end
 
-  defp key do
+  @doc "A keyed fingerprint that recognizes a value again and cannot be turned back into it."
+  @spec fingerprint(String.t()) :: String.t()
+  def fingerprint(plain) when is_binary(plain),
+    do:
+      :hmac
+      |> :crypto.mac(:sha256, key("fingerprint:"), plain)
+      |> Base.url_encode64(padding: false)
+
+  defp key(use \\ "vault:") do
     base = Application.fetch_env!(:huddlz, HuddlzWeb.Endpoint)[:secret_key_base]
-    :crypto.hash(:sha256, "vault:" <> base)
+    :crypto.hash(:sha256, use <> base)
   end
 end

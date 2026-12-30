@@ -1,6 +1,10 @@
 defmodule Huddlz.Accounts.MailboxTest do
-  use ExUnit.Case, async: true
+  use Huddlz.DataCase, async: true
 
+  import Huddlz.Generator
+
+  alias Huddlz.Accounts
+  alias Huddlz.Accounts.AccountReport
   alias Huddlz.Accounts.Mailbox
 
   test "spellings that reach one inbox read the same" do
@@ -20,4 +24,46 @@ defmodule Huddlz.Accounts.MailboxTest do
     assert Mailbox.of("m.aya@example.com") == "m.aya@example.com"
     assert Mailbox.of("+maya@example.com") == "+maya@example.com"
   end
+
+  describe "forget_released/0" do
+    test "lets go of an inbox once every report on it has expired" do
+      now = DateTime.utc_now()
+      handled = deleted_with_report(%{handled_at: now})
+      expired = deleted_with_report(%{expires_at: DateTime.add(now, -1, :day)})
+
+      suspended = deleted_with_report(%{expires_at: DateTime.add(now, -1, :day)})
+      Ash.Seed.update!(suspended, %{suspended_at: now})
+
+      assert :ok = Mailbox.forget_released()
+
+      # A handled report can be reopened until it expires.
+      assert held_inbox(handled)
+      assert held_inbox(suspended)
+      refute held_inbox(expired)
+    end
+  end
+
+  defp deleted_with_report(report) do
+    user = generate(user())
+
+    Ash.Seed.seed!(
+      AccountReport,
+      Map.merge(
+        %{
+          reported_user_id: user.id,
+          reporter_id: generate(user()).id,
+          reason: :spam,
+          expires_at: DateTime.add(DateTime.utc_now(), 30, :day)
+        },
+        report
+      )
+    )
+
+    Ash.Seed.update!(user, %{
+      deleted_at: DateTime.utc_now(),
+      held_inbox: Mailbox.fingerprint(user.email)
+    })
+  end
+
+  defp held_inbox(user), do: Accounts.get_user!(user.id, authorize?: false).held_inbox
 end
