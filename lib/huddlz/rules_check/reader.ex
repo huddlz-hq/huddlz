@@ -87,8 +87,6 @@ defmodule Huddlz.RulesCheck.Reader do
   # Anthropic says when asking again is no use, and how long to wait. Whoever
   # asked can't wait long, so a longer wait counts as no answer.
   defp again?(_request, %Req.Response{status: status} = response) do
-    wait = Req.Response.get_retry_after(response) || @pause
-
     again? =
       case Req.Response.get_header(response, "x-should-retry") do
         ["true"] -> true
@@ -96,11 +94,22 @@ defmodule Huddlz.RulesCheck.Reader do
         _ -> status in @busy
       end
 
+    wait = wait(Req.Response.get_header(response, "retry-after"))
     again? and wait <= @longest_wait and {:delay, wait}
   end
 
   defp again?(_request, %Req.TransportError{}), do: {:delay, @pause}
   defp again?(_request, _exception), do: false
+
+  defp wait([]), do: @pause
+
+  # A wait we can't read is one we can't keep. Atoms sort after every number.
+  defp wait([seconds | _]) do
+    case Integer.parse(seconds) do
+      {seconds, ""} when seconds >= 0 -> :timer.seconds(seconds)
+      _ -> :infinity
+    end
+  end
 
   defp reading({:ok, %{status: 200, body: %{"stop_reason" => "end_turn"} = body}}, model, text) do
     case answer(body, text) do
@@ -112,11 +121,13 @@ defmodule Huddlz.RulesCheck.Reader do
   defp reading({:ok, %{status: 200, body: %{"stop_reason" => "refusal"} = body}}, model, _text),
     do: %{blank(model, body) | says: :declined}
 
-  defp reading({:ok, %{status: 200, body: %{"stop_reason" => reason} = body}}, model, _text),
-    do: nothing(model, reason, body)
+  defp reading({:ok, %{status: 200, body: %{"stop_reason" => reason} = body}}, model, _text)
+       when is_binary(reason),
+       do: nothing(model, reason, body)
 
-  defp reading({:ok, %{status: status, body: %{"error" => %{"type" => type}}}}, model, _text),
-    do: nothing(model, "#{status} #{type}")
+  defp reading({:ok, %{status: status, body: %{"error" => %{"type" => type}}}}, model, _text)
+       when is_binary(type),
+       do: nothing(model, "#{status} #{type}")
 
   defp reading({:ok, %{status: status}}, model, _text), do: nothing(model, status)
 
@@ -130,15 +141,20 @@ defmodule Huddlz.RulesCheck.Reader do
   end
 
   defp blank(model, body) do
+    model = named(body, model)
+
     %{
-      model: body["model"] || model,
+      model: model,
       says: :nothing,
       rule: nil,
       quote: nil,
       why: nil,
-      tokens: tokens(body["usage"], body["model"] || model)
+      tokens: tokens(body["usage"], model)
     }
   end
+
+  defp named(%{"model" => model}, _asked) when is_binary(model), do: model
+  defp named(_reply, asked), do: asked
 
   # What it says decides; a rule or a quote on fine words means nothing.
   defp answer(body, text) do
@@ -172,8 +188,8 @@ defmodule Huddlz.RulesCheck.Reader do
   defp tokens(usage, model), do: attempt(usage, model)
 
   defp attempt(%{"input_tokens" => read, "output_tokens" => wrote} = usage, model)
-       when is_integer(read) and is_integer(wrote),
-       do: [{usage["model"] || model, read, wrote}]
+       when is_integer(read) and read >= 0 and is_integer(wrote) and wrote >= 0,
+       do: [{named(usage, model), read, wrote}]
 
   defp attempt(_usage, _model), do: []
 

@@ -127,7 +127,7 @@ defmodule Huddlz.RulesCheckTest do
     end
 
     test "it is not asked again when Anthropic says not to, or to wait too long" do
-      for header <- [{"x-should-retry", "false"}, {"retry-after", "60"}],
+      for header <- [{"x-should-retry", "false"}, {"retry-after", "60"}, {"retry-after", "0.5"}],
           body <- ["", "not json"] do
         Req.Test.expect(Reader, fn conn ->
           conn
@@ -150,7 +150,9 @@ defmodule Huddlz.RulesCheckTest do
             says("probably"),
             %{"stop_reason" => "end_turn", "content" => []},
             %{"stop_reason" => "end_turn", "content" => "bad"},
-            %{"stop_reason" => "end_turn", "content" => ["bad"]}
+            %{"stop_reason" => "end_turn", "content" => ["bad"]},
+            %{"stop_reason" => %{}},
+            %{"error" => %{"type" => %{}}}
           ] do
         readers(%{@quick => answer})
         assert %{verdict: :later} = check("Hello")
@@ -251,8 +253,18 @@ defmodule Huddlz.RulesCheckTest do
            } = careful
   end
 
+  test "a model that isn't named is put down to the one that was asked" do
+    readers(%{@quick => Map.put(says("fine"), "model", %{})})
+    assert %{readings: [%{model: @quick}]} = check("Hello")
+  end
+
   test "token counts that make no sense are left out" do
-    for usage <- ["lots", %{"input_tokens" => 5}, %{"iterations" => [%{"input_tokens" => 5}]}] do
+    for usage <- [
+          "lots",
+          %{"input_tokens" => 5},
+          %{"input_tokens" => -5, "output_tokens" => 5},
+          %{"iterations" => [%{"input_tokens" => 5}]}
+        ] do
       readers(%{@quick => Map.put(says("fine"), "usage", usage)})
       assert %{verdict: :send, readings: [%{tokens: []}]} = check("Hello")
     end
