@@ -199,6 +199,16 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
                write(ctx.huddl, ctx.owner, send_as_is: true)
     end
 
+    test "asking for words that break a rule to be sent as they are changes nothing", ctx do
+      check_says("breaks", "harassment", "See you there")
+
+      assert %NotSent{reason: :blocked, rule: "harassment"} =
+               not_sent(write(ctx.huddl, ctx.owner, send_as_is: true))
+
+      assert updates() == []
+      assert Ash.read!(AccountReport, authorize?: false) == []
+    end
+
     test "asking for a threat to be sent as it is changes nothing", ctx do
       check_says("danger", "a threat", "See you there")
 
@@ -264,17 +274,6 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
   end
 
   describe "while the words are being read" do
-    test "taking the agreement back stops the second reader and the update", ctx do
-      check_says("breaks", "harassment", "See you there", fn -> take_back(ctx.owner) end)
-
-      assert %NotSent{reason: :not_agreed} =
-               not_sent(write(ctx.huddl, ctx.owner, send_as_is: true))
-
-      assert_received :words_read
-      refute_received :words_read
-      assert updates() == []
-    end
-
     test "taking the agreement back stops another try", ctx do
       check_unreachable(fn -> take_back(ctx.owner) end)
 
@@ -290,15 +289,6 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       assert updates() == []
     end
 
-    test "suspending the organizer stops the second reader and the update", ctx do
-      check_says("breaks", nil, nil, fn -> suspend(ctx.owner) end)
-
-      assert {:error, %Ash.Error.Forbidden{}} = write(ctx.huddl, ctx.owner, send_as_is: true)
-      assert_received :words_read
-      refute_received :words_read
-      assert updates() == []
-    end
-
     test "suspending the organizer stops words that turn out to be fine", ctx do
       check_says("fine", nil, nil, fn -> suspend(ctx.owner) end)
 
@@ -310,11 +300,8 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       password = Bcrypt.hash_pwd_salt("Password123!")
       owner = Ash.Seed.update!(ctx.owner, %{hashed_password: password})
 
-      # The second reader is asked only while the agreement stands, and the account
-      # takes it along, so it goes while that one reads.
       check_says("danger", "a threat", "See you there", fn ->
-        if Process.put(:read_once, true),
-          do: Accounts.delete_account!(owner, "Password123!", actor: owner)
+        Accounts.delete_account!(owner, "Password123!", actor: owner)
       end)
 
       assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
@@ -335,13 +322,11 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       password = Bcrypt.hash_pwd_salt("Password123!")
       now_at = "olive-#{System.unique_integer([:positive])}@example.com"
 
-      # Any change of address finishes, and the account goes, during the second reading.
+      # A change of address finishes, and the account goes, during the reading.
       check_says("danger", "a threat", "See you there", fn ->
-        if Process.put(:read_once, true) do
-          owner = Ash.Seed.update!(ctx.owner, %{email: now_at, hashed_password: password})
-          Accounts.delete_account!(owner, "Password123!", actor: owner)
-          Mailbox.forget_released()
-        end
+        owner = Ash.Seed.update!(ctx.owner, %{email: now_at, hashed_password: password})
+        Accounts.delete_account!(owner, "Password123!", actor: owner)
+        Mailbox.forget_released()
       end)
 
       assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))

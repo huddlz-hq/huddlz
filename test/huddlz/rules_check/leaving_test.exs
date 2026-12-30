@@ -1,5 +1,5 @@
 defmodule Huddlz.RulesCheck.LeavingTest do
-  # Changes where the readers are, for the whole app.
+  # Changes where the reader is, for the whole app.
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
@@ -30,7 +30,7 @@ defmodule Huddlz.RulesCheck.LeavingTest do
     end
 
     capture_log(fn ->
-      assert %{says: :nothing} = Reader.read(:quick, "See you there", :chat, still_allowed?)
+      assert %{says: :nothing} = Reader.read("See you there", :chat, still_allowed?)
     end)
 
     assert_receive {:arrived, arrived}
@@ -38,7 +38,7 @@ defmodule Huddlz.RulesCheck.LeavingTest do
   end
 
   test "they leave whole while it stands" do
-    capture_log(fn -> Reader.read(:quick, "See you there", :chat, fn -> true end) end)
+    capture_log(fn -> Reader.read("See you there", :chat, fn -> true end) end)
 
     assert_receive {:arrived, arrived}
     [head, body] = String.split(arrived, "\r\n\r\n")
@@ -49,7 +49,7 @@ defmodule Huddlz.RulesCheck.LeavingTest do
   end
 
   test "they leave again on another try" do
-    capture_log(fn -> Reader.read(:quick, "See you there", :chat, fn -> true end) end)
+    capture_log(fn -> Reader.read("See you there", :chat, fn -> true end) end)
 
     # Nobody answers the first time, so it's tried once more.
     for _try <- 1..2 do

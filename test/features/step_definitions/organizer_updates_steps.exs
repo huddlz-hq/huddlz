@@ -192,6 +192,16 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
+  step "I'm told {string} looks like {string}, and to change the words",
+       %{args: [quote, rule]} = context do
+    context.session
+    |> assert_has("[role=alert]", text: "“#{quote}” looks like #{rule}")
+    |> assert_has("[role=alert]", text: "Change the words and send it again.")
+    |> refute_has("button", text: "Send it as it is")
+
+    context
+  end
+
   step "I'm no longer asked whether to send it as it is", context do
     refute_has(context.session, "button", text: "Send it as it is")
     context

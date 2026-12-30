@@ -5,7 +5,7 @@ defmodule Huddlz.Test.Helpers.RulesCheck do
   alias Huddlz.RulesCheck.Reader
 
   @doc """
-  Has both readers say the same about everything they read. The test gets
+  Has the reader say the same about everything it reads. The test gets
   `:words_read` each time. `meanwhile` runs while the words are being read.
   """
   def check_says(says, rule \\ nil, quote \\ nil, meanwhile \\ fn -> :ok end) do
@@ -24,7 +24,7 @@ defmodule Huddlz.Test.Helpers.RulesCheck do
   end
 
   @doc """
-  Has the readers be out of reach, without making the test wait. The test gets
+  Has the reader be out of reach, without making the test wait. The test gets
   `:words_read` for each try, and `meanwhile` runs during it.
   """
   def check_unreachable(meanwhile \\ fn -> :ok end) do

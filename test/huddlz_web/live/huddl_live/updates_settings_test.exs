@@ -25,21 +25,6 @@ defmodule HuddlzWeb.HuddlLive.UpdatesSettingsTest do
     refute_received :words_read
   end
 
-  test "words that break a rule can't be sent once the check may stop them", ctx do
-    put_setting(:rules_check_blocks, true)
-    check_says("breaks", "harassment", "you clown")
-
-    ctx.conn
-    |> visit(ctx.page)
-    |> fill_in("Your update", with: "Theo, you clown")
-    |> click_button("Post update")
-    |> unwrap(&Phoenix.LiveViewTest.render_async(&1, 5_000))
-    |> assert_has("[role=alert]", text: "“you clown” looks like harassment")
-    |> refute_has("button", text: "Send it as it is")
-
-    assert %NotSent{reason: :blocked} = not_sent(write(ctx, %{send_as_is: true}))
-  end
-
   test "someone who writes a great deal in an hour is asked to wait", ctx do
     Huddlz.RateLimitTestHelper.enable_rate_limiting()
     for _ <- 1..30, do: assert({:ok, _update} = write(ctx))

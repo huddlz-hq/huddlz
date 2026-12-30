@@ -48,6 +48,11 @@ defmodule HuddlzWeb.Api.Json.HuddlUpdateTest do
 
     assert ctx |> send_update(%{send_as_is: true}) |> json_response(201)
 
+    check_says("breaks", "harassment", "See you")
+
+    assert %{"code" => "breaks_rules", "detail" => "“See you” looks like harassment." <> _} =
+             refused(send_update(ctx, %{send_as_is: true}))
+
     check_says("danger", "a threat", "See you")
     assert %{"code" => "held_for_staff"} = refused(send_update(ctx, %{send_as_is: true}))
 

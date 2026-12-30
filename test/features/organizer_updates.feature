@@ -134,14 +134,17 @@ Feature: Updates from the organizers
     And I send the update "Catan starts at eight"
     Then the update "Catan starts at eight" is on the page
 
-  Scenario: While the check is new, a broken rule asks instead of stopping the writer
+  Scenario: Words that break a rule don't go out until they're changed
     Given "olive@example.com" has agreed to have their words checked
     And the check says "you absolute clown" breaks the rules as "harassment"
     And I am signed in as "olive@example.com"
     When I visit the huddl "Winter supper"
     And I send the update "Theo, you absolute clown"
-    Then I'm asked whether to send it as it is, because "you absolute clown" could read as "harassment"
+    Then I'm told "you absolute clown" looks like "harassment", and to change the words
     And no update has been sent
+    When the check finds nothing wrong
+    And I send the update "Theo, bring the dice"
+    Then the update "Theo, bring the dice" is on the page
 
   Scenario: A threat is held and huddlz staff are told
     Given "olive@example.com" has agreed to have their words checked

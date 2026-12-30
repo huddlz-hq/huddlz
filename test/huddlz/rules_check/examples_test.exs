@@ -52,9 +52,8 @@ defmodule Huddlz.RulesCheck.ExamplesTest do
       |> RulesCheck.report()
 
     assert report =~ "1 of 5 came out as expected."
-    assert report =~ "2 needed the careful reader, 0 had a reader decline"
-    assert report =~ "staff were told about 1."
-    assert report =~ "About $8.50."
+    assert report =~ "Claude declined to read 0, and staff were told about 1."
+    assert report =~ "About $0.50."
 
     assert report =~ """
            Stopped, and should not have been (1)
@@ -75,10 +74,7 @@ defmodule Huddlz.RulesCheck.ExamplesTest do
            """
   end
 
-  test "says why the reader that decided did, and who declined" do
-    reading = %{says: :danger, model: "quick", why: "A threat.", tokens: []}
-    declined = %{says: :declined, model: "careful", why: nil, tokens: []}
-
+  test "says when Claude declined to read one" do
     report =
       RulesCheck.report([
         %{
@@ -86,10 +82,15 @@ defmodule Huddlz.RulesCheck.ExamplesTest do
           place: :chat,
           expected: [:send],
           seconds: 1.0,
-          answer: %{verdict: :alert, rule: "a threat", readings: [reading, declined]}
+          answer: %{
+            verdict: :block,
+            rule: nil,
+            reading: %{says: :declined, why: nil, tokens: nil}
+          }
         }
       ])
 
-    assert report =~ "was held for staff, as a threat. A threat. careful declined."
+    assert report =~ "Claude declined to read 1"
+    assert report =~ "was blocked. Claude declined to read it."
   end
 end

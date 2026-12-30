@@ -87,9 +87,10 @@ defmodule Huddlz.Communities.HuddlUpdate do
     create :send do
       description """
       Send an update to everyone going to a huddl. The words are checked against the
-      Code of Conduct first. When they could be read badly nothing is sent, and the
-      error's code is confirmation_required: send them again with send_as_is to go
-      ahead, or change them.
+      Code of Conduct first. When they break a rule nothing is sent, and the error's
+      code is breaks_rules: change them. When they could be read badly nothing is sent
+      either, and the code is confirmation_required: send them again with send_as_is to
+      go ahead, or change them.
       """
 
       primary? true
@@ -185,8 +186,8 @@ defmodule Huddlz.Communities.HuddlUpdate do
     end
 
     attribute :check_said, :atom do
-      description "What the rules check made of the words: fine, could be read badly, or breaks a rule"
-      constraints one_of: [:send, :ask, :block]
+      description "What the rules check made of the words: fine, or could be read badly"
+      constraints one_of: [:send, :ask]
     end
 
     attribute :check_rule, :string do

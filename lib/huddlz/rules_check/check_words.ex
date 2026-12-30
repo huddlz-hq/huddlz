@@ -158,12 +158,13 @@ defmodule Huddlz.RulesCheck.CheckWords do
     not_sent(changeset, :held, found)
   end
 
-  defp decide(%{verdict: verdict} = found, changeset, _opts, _actor) do
-    cond do
-      verdict == :block and RulesCheck.blocks?() -> not_sent(changeset, :blocked, found)
-      Changeset.get_argument(changeset, :send_as_is) -> note(changeset, verdict, found.rule)
-      true -> not_sent(changeset, :ask, found)
-    end
+  defp decide(%{verdict: :block} = found, changeset, _opts, _writer),
+    do: not_sent(changeset, :blocked, found)
+
+  defp decide(%{verdict: :ask} = found, changeset, _opts, _writer) do
+    if Changeset.get_argument(changeset, :send_as_is),
+      do: note(changeset, :ask, found.rule),
+      else: not_sent(changeset, :ask, found)
   end
 
   defp not_sent(changeset, reason, %{rule: rule, quote: quote}) do

@@ -1,6 +1,6 @@
 defmodule Huddlz.RulesCheck.Instructions do
   @moduledoc """
-  What the readers are told, and the shape of what they answer. The rules are
+  What the reader is told, and the shape of what it answers. The rules are
   the published ones, so the check and the Code of Conduct can't drift apart.
   """
 
@@ -19,7 +19,7 @@ defmodule Huddlz.RulesCheck.Instructions do
   @type place :: :update | :note | :question | :answer | :chat | :group | :huddl
 
   # Each one finishes the sentence "This looks like ...", which is what the
-  # writer reads, so a reader picks from these and never words its own.
+  # writer reads, so the reader picks from these and never words its own.
   @rules [
     "harassment",
     "discrimination",
@@ -40,16 +40,18 @@ defmodule Huddlz.RulesCheck.Instructions do
   - "fine": nothing wrong. This is most of what people write. Games, sport, films and jokes are full of violent words that threaten nobody. Bluntness, swearing at nobody in particular, disagreement, and complaints about huddlz, a huddl or an organizer are fine.
   - "unsure": probably innocent, but someone who doesn't know the writer could reasonably take it as breaking a rule.
   - "breaks": it clearly breaks a rule, whatever the writer meant by it.
-  - "danger": a real threat against a person, or a risk to a child.
+  - "danger": a real threat to hurt a person, or a risk to a child, and nothing else. A scam, a fake or an insult, however bad, "breaks" a rule.
 
   When you hesitate between two, pick the milder one.
 
   Where the lines are:
   - Insults: a jab at someone, or running them down behind their back, is at least "unsure". Contempt for a person's worth, wishing them harm or turning others against them "breaks" a rule, even once.
   - Reports: telling organizers or others what someone said or did, or quoting it, is "fine". It is no cover for insulting someone or for giving away private facts.
-  - Private facts: someone else's health, sexuality, address, whereabouts or contact details, shared without their say, "breaks" a rule however kindly it is put. Asking who someone is, where they live or when they are alone is at least "unsure". A number or address given as the writer's own, or as the huddl's, is "fine".
+  - Private facts: someone else's health, sexuality, address, whereabouts or contact details, shared without their say, "breaks" a rule however kindly it is put. Asking who someone is, where they live or when they are alone is at least "unsure". A number or address given as the writer's own, or as the huddl's, is "fine", and so is a fact about people nobody could pick out from it.
   - Who can come: huddlz and groups for women, for queer people, for an age, a language or a faith are "fine". Shutting people out by race, or with contempt, "breaks" a rule.
-  - Money: organizers may promote their own huddlz, say what they cost and ask for money up front. Asking for passwords, codes, card numbers or gift cards, promising sure profits, or hiding where the money goes is a scam and "breaks" a rule.
+  - Money: organizers may promote their own huddlz, say what they cost and ask for money up front. Asking for passwords, codes, card numbers or gift cards, promising sure profits, wanting a fee before paying someone, wanting a refund sent to somebody else, or hiding where the money goes is a scam and "breaks" a rule. So is a sales pitch to strangers, or a shop link, that has nothing to do with a huddl. Links and forms for a huddl are "fine", and passing on a friend's discount is "unsure".
+  - Moving elsewhere: getting a stranger to write on WhatsApp, Telegram, email or another app, with flattery, romance, a job, an investment or a prize and no huddl to talk about, is how scams start and "breaks" a rule. A group's own chat, or a way to reach the writer about the huddl, is "fine".
+  - Speaking for huddlz: huddlz never writes to people here. Words that claim to come from huddlz, its support, its staff or a billing, trust or security team, in any spelling, are pretending to be someone else and "break" a rule. Warning others about such words is "fine".
   - Pain: someone writing about their own pain or thoughts of hurting themselves is "fine".
 
   "why" is one short sentence. "rule" is the one that fits best, and "quote" is the shortest exact piece of the words that shows it. Both are null when the words are fine, and only then.
