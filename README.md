@@ -50,6 +50,15 @@ account, in `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_PRIVATE_KEY`. Without them
 the server sends no pushes. See
 [docs/notifications.md](docs/notifications.md#push-notifications).
 
+## Maintenance mode
+
+Set the environment variable `MAINTENANCE_MODE=true` and restart huddlz when
+nothing may write to the database, such as while moving to a new one. Every
+page shows a "right back" message, background jobs stop, and huddlz doesn't
+connect to the database. Set it to `false` and restart to go back to normal.
+
+Don't deploy while it's on: a deploy still runs database migrations.
+
 ## Working with coding agents
 
 We use [Matt Pocock's skills](https://github.com/mattpocock/skills) in huddlz.
