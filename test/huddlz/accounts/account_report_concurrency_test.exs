@@ -53,6 +53,24 @@ defmodule Huddlz.Accounts.AccountReportConcurrencyTest do
     end)
   end
 
+  test "deleting an account waits for its words to be known as being read", ctx do
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:ok, _} = overlap(fn -> assert {:ok, _} = read(ctx) end, fn -> delete(ctx) end)
+      assert Accounts.get_user!(ctx.reported.id, authorize?: false).held_inbox
+    end)
+  end
+
+  test "nothing by the account is read once it's being deleted", ctx do
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, error} =
+               overlap(fn -> assert {:ok, _} = delete(ctx) end, fn -> read(ctx) end)
+
+      assert Exception.message(error) =~ "Account unavailable"
+    end)
+  end
+
+  defp read(ctx), do: Accounts.start_reading(ctx.reported.id, "words", authorize?: false)
+
   defp report(ctx) do
     Accounts.report_account(%{reported_user_id: ctx.reported.id, reason: :spam},
       actor: ctx.reporter

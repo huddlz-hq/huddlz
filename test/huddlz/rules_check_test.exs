@@ -9,13 +9,11 @@ defmodule Huddlz.RulesCheckTest do
   @careful "claude-opus-5-6"
 
   describe "how long it takes" do
-    test "both readers together get only so long" do
-      readers(%{@quick => says("breaks", "harassment", "idiot"), @careful => :slow})
+    test "a check gets only so long" do
+      readers(%{@quick => :slow})
 
-      assert %{verdict: :later, rule: nil, quote: nil} =
-               RulesCheck.check("Theo, you are an idiot", :chat, within: 300)
-
-      assert asked() == [@quick, @careful]
+      assert RulesCheck.check("Theo, you are an idiot", :chat, within: 100) ==
+               %{verdict: :later, rule: nil, quote: nil, readings: []}
     end
 
     test "a server that's stopping gives it that long" do

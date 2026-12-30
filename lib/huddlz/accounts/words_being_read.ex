@@ -39,6 +39,9 @@ defmodule Huddlz.Accounts.WordsBeingRead do
 
       change set_attribute(:until, &__MODULE__.until/0)
 
+      # Deleting an account looks at what's being read; see `Huddlz.Accounts.Mailbox`.
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:writer_id]}
+
       change before_action(fn changeset, _context ->
                __MODULE__
                |> Ash.Query.filter(until < now())

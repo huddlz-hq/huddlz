@@ -31,6 +31,7 @@ defmodule Huddlz.RulesCheck.CheckWords do
   use Ash.Resource.Change
 
   alias Ash.Changeset
+  alias Ash.Error.Changes.InvalidAttribute
   alias Ash.Error.{Forbidden, Invalid}
   alias Huddlz.Accounts
   alias Huddlz.Accounts.{AccountLifecycleLock, AccountReport, User}
@@ -63,7 +64,8 @@ defmodule Huddlz.RulesCheck.CheckWords do
           Accounts.finish_reading(reading, authorize?: false)
         end
 
-      {:error, %Invalid{}} ->
+      # There's a mark for them already. A deleted account can't make one either.
+      {:error, %Invalid{errors: [%InvalidAttribute{}]}} ->
         {:error, NotSent.exception(reason: :being_checked)}
 
       {:error, error} ->
