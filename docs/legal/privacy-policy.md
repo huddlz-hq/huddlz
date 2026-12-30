@@ -92,8 +92,8 @@ made by you or a group organizer:
 - organizers may see information needed to manage their groups and huddlz,
   including membership and RSVP information;
 - updates an organizer sends about a huddl may be read by the people going to it
-  and by the group's organizers, and are sent to the people going by email and
-  phone notification; and
+  and by the group's organizers, and may reach the people going by email or phone
+  notification, depending on their settings; and
 - virtual links and precise meeting details may be limited to eligible members
   or attendees.
 
@@ -126,19 +126,20 @@ Some messages you write to other people on the Service, such as updates to the
 people going to a huddl, are read by artificial intelligence before they are
 sent. It looks for violations of our Terms and Code of Conduct. We ask for your
 agreement first, and you can take it back in your profile at any time. Without
-it, those messages are not checked and cannot be sent.
+it, those messages are not checked and cannot be sent. Taking it back does not
+reach text Anthropic has already received.
 
 To check a message, we send Anthropic its text and what kind of message it is. We
 do not send your name, email address, or account details, unless you write them in
 the message. Anthropic processes the text for us and does not use it to train its
-models. It deletes the text within 30 days, unless its own safety systems flag it.
-In that case it may keep the text for up to two years and the related safety
-scores for up to seven years.
+models. It normally deletes the text within 30 days. If its own safety systems flag
+the text, it may keep it for up to two years and the related safety scores for up
+to seven years. It may also keep text for longer when the law requires it.
 
 If a message is sent, we keep it with what the check found. If it is not sent, we
 do not keep it, with one exception: a message that reads as a threat or a risk to a
-child is held for huddlz staff to read. We keep a held message for up to two years,
-with the account that wrote it.
+child is held for huddlz staff to read. We keep a held message with the account that
+wrote it, even if that account is deleted, and delete the message after two years.
 
 ### Safety, rights, and legal compliance
 

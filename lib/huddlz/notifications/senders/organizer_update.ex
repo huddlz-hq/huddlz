@@ -23,7 +23,7 @@ defmodule Huddlz.Notifications.Senders.OrganizerUpdate do
       subject: "#{huddl}: update from #{author}",
       kicker: "Update · #{text(payload, "group_name", "your group")}",
       title: "#{author} wrote about #{huddl}",
-      paragraphs: payload |> text("update_body", "") |> String.split(~r/\R+/, trim: true),
+      paragraphs: payload |> text("update_body", "") |> String.split(~r/\R+/u, trim: true),
       action: {"Open the huddl", Urls.huddl_url(payload)},
       aside: "Replies to this email don't reach the organizers."
     })

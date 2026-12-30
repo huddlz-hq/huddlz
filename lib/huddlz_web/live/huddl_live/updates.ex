@@ -226,7 +226,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
 
       <%= if @huddl.updates_visible do %>
         <p :if={@updates == [] and @writer.can? and not @writer.agreed?} class="updates-quiet">
-          Tell the people {going(@huddl)} something they need to know. Only they can read it.
+          Tell the people {going(@huddl)} something they need to know. Only they and the organizers can read it.
         </p>
         <ul :if={@updates != []} class="updates-list">
           <li :for={update <- @updates} id={"update-#{update.id}"} class="update">
@@ -245,7 +245,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
               class="update-remove"
               phx-click={JS.push_focus() |> JS.push("confirm_remove_update")}
               phx-value-id={update.id}
-              aria-label="Remove this update"
+              aria-label={"Remove #{update.author_name}'s update from #{sent_at(update, @huddl)}"}
             >
               <.icon name="hero-trash" class="size-4" />
             </button>
@@ -363,8 +363,8 @@ defmodule HuddlzWeb.HuddlLive.Updates do
 
   defp gets_it(huddl, reach) do
     ngettext(
-      "1 person %{going} gets it by email and on their phone.",
-      "%{count} people %{going} get it by email and on their phone.",
+      "1 person %{going} gets it here, and by email or phone if they have those on.",
+      "%{count} people %{going} get it here, and by email or phone if they have those on.",
       reach,
       going: going(huddl)
     )
@@ -492,6 +492,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
       phx-click="remove_update"
       phx-disable-with="Removing…"
     >
+      <p class="mb-2 line-clamp-2">“{@update.body}”</p>
       <p>
         People going can't read it here or in their notifications any more. Emails and phone notifications already sent can't be taken back.
       </p>

@@ -234,7 +234,7 @@ Feature: Updates from the organizers
     And "Winter supper" ended yesterday
     And I am signed in as "olive@example.com"
     When I visit the huddl "Winter supper"
-    Then I should see "2 people who RSVPd get it by email and on their phone."
+    Then I should see "2 people who RSVPd get it here, and by email or phone if they have those on."
     When I send the update "Thank you all for coming!"
     Then the update "Thank you all for coming!" is on the page
     When I am signed in as "quinn@example.com"
@@ -247,7 +247,7 @@ Feature: Updates from the organizers
     And "sam@example.com" cancels their RSVP to "Winter supper"
     And I am signed in as "olive@example.com"
     When I visit the huddl "Winter supper"
-    Then I should see "1 person going gets it by email and on their phone. The waitlist doesn't."
+    Then I should see "1 person going gets it here, and by email or phone if they have those on. The waitlist doesn't."
 
   Scenario: Only organizers can send updates
     Given "maya@example.com" has agreed to have their words checked

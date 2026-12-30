@@ -32,14 +32,14 @@ defmodule HuddlzWeb.Components.RulesCheckAgreement do
           <.icon name="hero-clock" class="size-4" />
           <span>
             <strong>How long it keeps them:</strong>
-            up to 30 days, or up to 2 years if its own safety checks flag them. It doesn't train its AI on them.
+            normally up to 30 days. Up to 2 years if its own safety checks flag them, and longer if the law requires it. It doesn't train its AI on them.
           </span>
         </li>
         <li>
           <.icon name="hero-shield-exclamation" class="size-4" />
           <span>
             <strong>When a person reads them:</strong>
-            if something reads as a threat or a risk to a child, it isn't sent and huddlz staff look at it.
+            if something reads as a threat or a risk to a child, it isn't sent. huddlz staff look at it, and we keep it for 2 years.
           </span>
         </li>
       </ul>

@@ -25,7 +25,7 @@ defmodule Huddlz.Notifications.Senders.WordsHeld do
       title: "Someone's words were held",
       paragraphs: [
         ["Someone wrote something that reads as ", {:strong, held_as}, "."],
-        "It wasn't sent, and nobody else has seen it. Read it and decide whether anything more is needed."
+        "It wasn't sent. Read it and decide whether anything more is needed."
       ],
       action: {"Open the report", url(~p"/admin/reports?#{[review: payload["report_id"]]}")},
       footer: Footer.account("You're receiving this email because you're a huddlz administrator.")

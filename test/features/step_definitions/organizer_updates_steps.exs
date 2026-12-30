@@ -107,7 +107,8 @@ defmodule OrganizerUpdatesSteps do
     session =
       context.session
       |> assert_has("li", text: words)
-      |> click_button("Remove this update")
+      |> click_button("Remove Olive Owner's update from")
+      |> assert_has("[role=dialog]", text: words)
       |> click_button("Remove update")
 
     Map.merge(context, %{session: session, conn: session})

@@ -416,7 +416,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
           <p class="review-key">{if held?(@report), do: "What they wrote", else: "Details"}</p>
           <p class="review-value">
             <span class="review-words">{said(@report) || "No details"}</span>
-            <small :if={held?(@report)}>It wasn't sent. Nobody else on huddlz has seen it.</small>
+            <small :if={held?(@report)}>It wasn't sent.</small>
           </p>
         </div>
         <div>
