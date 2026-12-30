@@ -3,7 +3,8 @@ defmodule Huddlz.Communities.Changes.LimitInvitations do
   Caps how many people one person can invite or add to groups in a day. Each one
   gets an email they didn't ask for.
 
-  Only what was saved counts, so an invitation that's refused or fails costs nothing.
+  An invitation that's refused or fails costs nothing. One that succeeds counts, even
+  if a transaction the caller opened around it is undone later; nothing here does that.
   Several at the very same moment can go a little past the limit.
   """
   use Ash.Resource.Change

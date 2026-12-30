@@ -24,7 +24,9 @@ defmodule Huddlz.NameRulesTest do
             "例子.com",
             "my-asp.net",
             "asp.net.example.com",
+            "asp.net/",
             "asp.net/path",
+            "socket.io/#docs",
             "asp.net?next=example",
             "asp.net#example",
             "Write to win@example.com"

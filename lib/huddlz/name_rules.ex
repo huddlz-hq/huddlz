@@ -42,7 +42,7 @@ defmodule Huddlz.NameRules do
 
   # Things people meet about that happen to be spelled like a web address.
   topics =
-    ~S"(?!(?:(?:asp|ado|ml|vb)\.net|socket\.io|fast\.ai)(?![\p{L}\p{M}\p{N}-]|[./:?#][\p{L}\p{N}]))"
+    ~S"(?!(?:(?:asp|ado|ml|vb)\.net|socket\.io|fast\.ai)(?![\p{L}\p{M}\p{N}-]|/|[.:?#][\p{L}\p{N}]))"
 
   label = ~S/[\p{L}\p{N}][\p{L}\p{M}\p{N}-]*/
   domain = ~S/(?:/ <> label <> ~S/\.)+(?:/ <> suffixes <> ~S/)(?![\p{L}\p{M}\p{N}-])/
@@ -95,7 +95,13 @@ defmodule Huddlz.NameRules do
     do: [field: opts[:attribute], value: to_string(name), message: message]
 
   defp refusal(name, opts) do
-    name = name |> to_string() |> String.codepoints() |> Enum.take(@longest) |> Enum.join()
+    name =
+      name
+      |> to_string()
+      |> Stream.unfold(&String.next_codepoint/1)
+      |> Enum.take(@longest)
+      |> Enum.join()
+
     Enum.find_value(opts[:refuse], &(refused?(&1, name) && message(&1, opts[:attribute])))
   end
 
