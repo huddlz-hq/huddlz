@@ -162,6 +162,18 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
       assert updates() == []
     end
 
+    test "doesn't let the page that sent it send it again", ctx do
+      page = [actor: ctx.owner, private_arguments: %{submission: Ecto.UUID.generate()}]
+      check_says("fine")
+      update = Communities.send_huddl_update!(ctx.huddl.id, "See you there", page)
+      Communities.remove_huddl_update!(update, actor: ctx.owner)
+
+      assert {:error, %{errors: [%{field: :id}]}} =
+               Communities.send_huddl_update(ctx.huddl.id, "See you there", page)
+
+      assert updates() == []
+    end
+
     test "takes the words out of the history too", ctx do
       {:ok, update} = write(ctx.huddl, ctx.owner)
       Communities.remove_huddl_update!(update, actor: ctx.owner)

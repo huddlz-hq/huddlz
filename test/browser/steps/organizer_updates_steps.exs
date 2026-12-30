@@ -45,6 +45,23 @@ defmodule BrowserOrganizerUpdatesSteps do
     context
   end
 
+  step "another organizer removes it", context do
+    organizer = generate(user())
+
+    generate(
+      group_member(
+        group_id: context.group.id,
+        user_id: organizer.id,
+        role: :organizer,
+        actor: context.owner
+      )
+    )
+
+    [update] = Ash.read!(HuddlUpdate, authorize?: false)
+    Communities.remove_huddl_update!(update, actor: organizer)
+    context
+  end
+
   step "I send it a second time", context do
     Map.put(context, :conn, click_button(context.conn, "Send to 1 person"))
   end
@@ -55,10 +72,7 @@ defmodule BrowserOrganizerUpdatesSteps do
   end
 
   step "I'm told the update was sent", context do
-    context.conn
-    |> assert_has("[role=status]", text: "Sent.")
-    |> assert_has("li", text: @words)
-
+    assert_has(context.conn, "[role=status]", text: "Sent.")
     context
   end
 
@@ -89,6 +103,6 @@ defmodule BrowserOrganizerUpdatesSteps do
       |> assert_has("body .phx-connected")
       |> fill_in("Your update", with: @words)
 
-    Map.merge(context, %{conn: conn, huddl: huddl, owner: owner})
+    Map.merge(context, %{conn: conn, group: group, huddl: huddl, owner: owner})
   end
 end

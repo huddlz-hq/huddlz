@@ -71,7 +71,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
     |> write(
       can?: can?,
       agreed?: User.agreed_to_rules_check?(user),
-      reach: if(can?, do: length(HuddlUpdate.recipients(huddl.id, user.id)), else: 0)
+      reach: if(can?, do: HuddlUpdate.reach(huddl.id, user.id), else: 0)
     )
     |> put_away_if_sent()
   end
@@ -84,13 +84,12 @@ defmodule HuddlzWeb.HuddlLive.Updates do
   end
 
   # The words in the box can go out without it, once the page has lost its connection.
-  # Then they aren't there to send again.
-  defp put_away_if_sent(%{assigns: %{updates: updates, update_writer: writer}} = socket) do
-    id = submission(writer)
-
-    if not writer.checking? and Enum.any?(updates, &(&1.id == id)),
-      do: sent(socket, nil),
-      else: socket
+  # Then they aren't there to send again, even if the update has been removed since.
+  defp put_away_if_sent(%{assigns: %{update_writer: writer}} = socket) do
+    if not writer.checking? and String.trim(writer.words) != "" and
+         HuddlUpdate.sent?(submission(writer)),
+       do: sent(socket, nil),
+       else: socket
   end
 
   # The id an update gets when it's sent with these words from this box. A page that

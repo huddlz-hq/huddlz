@@ -18,8 +18,10 @@ defmodule Huddlz.Communities.HuddlUpdate do
   alias Huddlz.Communities.Changes.{Reauthorize, RequireActiveGroup}
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing
-  alias Huddlz.Communities.HuddlUpdate.Validations.HuddlTakesUpdates
+  alias Huddlz.Communities.HuddlUpdate.Validations.{HuddlTakesUpdates, NotSentBefore}
   alias Huddlz.Notifications
+
+  require Ash.Query
 
   graphql do
     type :huddl_update
@@ -105,6 +107,10 @@ defmodule Huddlz.Communities.HuddlUpdate do
       validate HuddlTakesUpdates
 
       change set_attribute(:id, arg(:submission)), where: present(:submission)
+
+      validate NotSentBefore do
+        before_action? true
+      end
 
       # The policy refuses callers who aren't signed in.
       change relate_actor(:author, allow_nil?: true)
@@ -210,15 +216,25 @@ defmodule Huddlz.Communities.HuddlUpdate do
   end
 
   @doc """
-  Everyone an update from this person goes to: whoever has an RSVP and can be told. The
-  waitlist isn't told, since an update is for the people who will be there.
+  Everyone an update from this person is for: whoever has an RSVP, but not the waitlist,
+  since an update is for the people who will be there.
   """
-  @spec recipients(Ecto.UUID.t(), Ecto.UUID.t()) :: [Ecto.UUID.t()]
-  def recipients(huddl_id, author_id) do
-    Notifications.recipients(
-      RecipientHelpers.going_user_ids(huddl_id) -- [author_id],
-      :organizer_update,
-      %{"huddl_id" => huddl_id}
-    )
+  @spec going(Ecto.UUID.t(), Ecto.UUID.t()) :: [Ecto.UUID.t()]
+  def going(huddl_id, author_id), do: RecipientHelpers.going_user_ids(huddl_id) -- [author_id]
+
+  @doc "How many of them would get it, leaving out suspended and deleted accounts."
+  @spec reach(Ecto.UUID.t(), Ecto.UUID.t()) :: non_neg_integer()
+  def reach(huddl_id, author_id) do
+    huddl_id
+    |> going(author_id)
+    |> Notifications.count_reachable(:organizer_update, %{"huddl_id" => huddl_id})
+  end
+
+  @doc "Whether an update with this id was ever sent. The history knows, once it's removed."
+  @spec sent?(Ecto.UUID.t()) :: boolean()
+  def sent?(id) do
+    __MODULE__.Version
+    |> Ash.Query.filter(version_source_id == ^id)
+    |> Ash.exists?(authorize?: false)
   end
 end

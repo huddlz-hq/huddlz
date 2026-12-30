@@ -162,20 +162,28 @@ defmodule Huddlz.Notifications do
     result
   end
 
-  @doc "Which of these people `deliver_many/3` would tell."
-  def recipients(user_ids, trigger, payload) do
-    for {id, _payload} <- user_ids |> Map.new(&{&1, payload}) |> eligible_deliveries(trigger),
-        do: id
-  end
+  @doc "How many of these people `deliver_many/3` would tell."
+  @spec count_reachable([Ecto.UUID.t()], atom(), map()) :: non_neg_integer()
+  def count_reachable(user_ids, trigger, payload),
+    do: user_ids |> Map.new(&{&1, payload}) |> eligible_deliveries(trigger) |> length()
 
   @doc "Raises a shared notification for each eligible recipient, stopping on enqueue failure."
   def deliver_many([], _trigger, _payload), do: :ok
 
   def deliver_many(user_ids, trigger, payload) do
+    with {:ok, _count} <- deliver_and_count(user_ids, trigger, payload), do: :ok
+  end
+
+  @doc "`deliver_many/3`, saying how many people it told."
+  @spec deliver_and_count([Ecto.UUID.t()], atom(), map()) ::
+          {:ok, non_neg_integer()} | {:error, term()}
+  def deliver_and_count(user_ids, trigger, payload) do
     payload = stored_payload!(trigger, payload)
     deliveries = user_ids |> Map.new(&{&1, payload}) |> eligible_deliveries(trigger)
 
-    with :ok <- enqueue_each(deliveries, trigger), do: queue_pushes(deliveries, trigger)
+    with :ok <- enqueue_each(deliveries, trigger),
+         :ok <- queue_pushes(deliveries, trigger),
+         do: {:ok, length(deliveries)}
   end
 
   defp enqueue_each(deliveries, trigger) do
