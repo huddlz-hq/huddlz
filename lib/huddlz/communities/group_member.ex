@@ -9,7 +9,7 @@ defmodule Huddlz.Communities.GroupMember do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Huddlz.Communities.MembershipEvents, Huddlz.Communities.ActivityLog],
-    extensions: [AshJsonApi.Resource, AshGraphql.Resource],
+    extensions: [AshJsonApi.Resource, AshGraphql.Resource, AshRateLimiter],
     fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
   graphql do
@@ -69,6 +69,16 @@ defmodule Huddlz.Communities.GroupMember do
     end
   end
 
+  # Each one gets an email they didn't ask for. Both ways count toward the same limit.
+  rate_limit do
+    backend Huddlz.RateLimit
+
+    action :add_member,
+      limit: 30,
+      per: :timer.hours(24),
+      key: &Huddlz.RateLimit.Keys.invitations/2
+  end
+
   actions do
     defaults [:read, :destroy]
 
@@ -108,7 +118,6 @@ defmodule Huddlz.Communities.GroupMember do
       change manage_relationship(:group_id, :group, type: :append)
       change manage_relationship(:user_id, :user, type: :append)
       change set_attribute(:role, arg(:role))
-      change Huddlz.Communities.Changes.LimitInvitations
       change {Huddlz.Communities.GroupMember.Changes.Notify, trigger: :group_member_added}
     end
 

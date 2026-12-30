@@ -77,12 +77,6 @@ defmodule Huddlz.RateLimit do
     end
   end
 
-  @doc """
-  Whether `limit` events were counted against `key` within the `scale` (ms) window.
-  Counts nothing itself, for actions that count only what succeeded.
-  """
-  def reached?(key, scale, limit), do: enabled?() and Local.get(key, scale) >= limit
-
   # Kill-switch. Defaults on; the test env disables it (`config :huddlz,
   # :rate_limit_enabled, false`) so the suite isn't throttled, and the rate-limit
   # tests flip it back on for their own scope.

@@ -1,12 +1,13 @@
 defmodule Huddlz.RateLimit.Keys do
   @moduledoc """
-  Bucket-key functions for the auth-action rate limits on `Huddlz.Accounts.User`.
+  Bucket-key functions for the rate limits on actions.
 
-  All three keys are derived from the **email** being acted on, not the caller's IP.
-  Email is an argument/attribute of each action, so it is available no matter how the
-  action is invoked — the JSON API controller, AshAuthentication's generated routes,
-  or the sign-in/register LiveViews over the websocket. (A request-level plug can only
-  see the first two, which is why limiting lives on the action.)
+  The auth actions on `Huddlz.Accounts.User` are keyed by the **email** being acted
+  on, not the caller's IP. Email is an argument/attribute of each action, so it is
+  available no matter how the action is invoked — the JSON API controller,
+  AshAuthentication's generated routes, or the sign-in/register LiveViews over the
+  websocket. (A request-level plug can only see the first two, which is why limiting
+  lives on the action.)
 
   Per-email keying targets the threats where a single email is the victim: password
   guessing against one account, and registration/reset-email bombing of one address.
@@ -34,6 +35,11 @@ defmodule Huddlz.RateLimit.Keys do
   @doc "Key for `:delete_account` (an update action, keyed by user id)."
   def delete_account(%Changeset{data: %{id: id}}, _context) do
     "auth:delete_account:" <> to_string(id)
+  end
+
+  @doc "Key for inviting and adding people to groups, by who does it."
+  def invitations(%Changeset{context: context}, _context) do
+    "invitations:#{get_in(context, [:private, :actor, Access.key(:id)])}"
   end
 
   # Email is a `:ci_string`; fold to a stable lower-case string so casing/whitespace

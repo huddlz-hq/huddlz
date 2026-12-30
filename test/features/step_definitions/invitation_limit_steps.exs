@@ -2,6 +2,7 @@ defmodule InvitationLimitSteps do
   use Cucumber.StepDefinition
 
   import ExUnit.Assertions
+  import HuddlzWeb.ApiCase, only: [authenticated_conn: 2, gql_post: 3]
   import Swoosh.TestAssertions, only: [refute_email_sent: 1]
 
   alias Huddlz.Communities
@@ -33,28 +34,25 @@ defmodule InvitationLimitSteps do
     :ok
   end
 
-  step "I add {string} to {string}", %{args: [email, group_name]} = context do
-    assert {:ok, _member} = add(context, email, group_name)
-    :ok
+  step "I add {string} to {string} from the app", %{args: [email, group_name]} = context do
+    query = """
+    mutation($input: AddMemberInput!) { addMember(input: $input) { errors { code } } }
+    """
+
+    input = %{groupId: find_group(context, group_name).id, userId: find_user(context, email).id}
+
+    response =
+      Phoenix.ConnTest.build_conn()
+      |> authenticated_conn(context.current_user)
+      |> gql_post(query, %{input: input})
+      |> Phoenix.ConnTest.json_response(200)
+
+    Map.put(context, :app_errors, response["data"]["addMember"]["errors"])
   end
 
-  step "I can't add {string} to {string} today", %{args: [email, group_name]} = context do
-    assert {:error, error} = add(context, email, group_name)
-
-    assert Exception.message(error) =~
-             "You can invite or add 30 people a day. Try again tomorrow."
-
-    :ok
-  end
-
-  # Who adds them is said only as it runs, which an action allows.
-  defp add(context, email, group_name) do
-    Huddlz.Communities.GroupMember
-    |> Ash.Changeset.for_create(:add_member, %{
-      group_id: find_group(context, group_name).id,
-      user_id: find_user(context, email).id
-    })
-    |> Ash.create(actor: context.current_user)
+  step "the app says I've made too many requests", context do
+    assert [%{"code" => "too_many_requests"}] = context.app_errors
+    context
   end
 
   defp find_user(context, email),

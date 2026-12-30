@@ -12,6 +12,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Huddlz.Communities.ActivityLog],
+    extensions: [AshRateLimiter],
     fragments: [Huddlz.Audit.Trail]
 
   postgres do
@@ -60,6 +61,13 @@ defmodule Huddlz.Communities.GroupInvitation do
     ignore_attributes [:inserted_at, :updated_at, :email]
   end
 
+  # Each one gets an email they didn't ask for. Both ways count toward the same limit.
+  rate_limit do
+    backend Huddlz.RateLimit
+
+    action :invite, limit: 30, per: :timer.hours(24), key: &Huddlz.RateLimit.Keys.invitations/2
+  end
+
   actions do
     defaults [:read]
 
@@ -106,7 +114,6 @@ defmodule Huddlz.Communities.GroupInvitation do
 
       validate GroupIsPrivate, only_when_valid?: true
       validate InviteeIsNotMember, only_when_valid?: true, before_action?: true
-      change Huddlz.Communities.Changes.LimitInvitations
       change Huddlz.Communities.GroupInvitation.Changes.QueueEmail
       change Announce
     end

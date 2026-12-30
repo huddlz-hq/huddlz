@@ -304,6 +304,9 @@ defmodule HuddlzWeb.OrganizeLive do
     if vars[:constraint_type] == :unique, do: %{error | field: :email}, else: error
   end
 
+  defp invitation_form_error(_changeset, %AshRateLimiter.LimitExceeded{}),
+    do: {:email, "You can invite or add 30 people a day. Try again tomorrow.", []}
+
   defp invitation_form_error(_changeset, error), do: error
 
   defp normalize_invitation_expiration(
