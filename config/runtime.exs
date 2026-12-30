@@ -45,7 +45,9 @@ check_origin = optional("PHX_CHECK_ORIGIN", "true") |> boolean!()
 
 # In production (https), use standard port 443 (behind reverse proxy).
 # In development (http), use the actual server port (e.g., 4000).
-url_port = if scheme == "https", do: 443, else: port
+# PHX_URL_PORT overrides both, for a proxy that serves https on another port.
+default_url_port = if scheme == "https", do: 443, else: port
+url_port = optional("PHX_URL_PORT", to_string(default_url_port)) |> integer!()
 
 config :huddlz, HuddlzWeb.Endpoint,
   url: [host: host, port: url_port, scheme: scheme],
