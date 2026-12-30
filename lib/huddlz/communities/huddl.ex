@@ -861,15 +861,14 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     read :still_on do
-      description "Internal check at delivery: the huddl a queued notification is about, while it is neither cancelled nor over (or only not cancelled, with `even_if_over`) and, given an attendee, while they have a spot. A draft counts: people with a spot on one are told of changes to it."
+      description "Internal check at delivery: the huddl a queued notification is about, while it is neither cancelled nor over and, given an attendee, while they have a spot. A draft counts: people with a spot on one are told of changes to it."
 
       get? true
       argument :id, :uuid, allow_nil?: false
       argument :attendee_id, :uuid
-      argument :even_if_over, :boolean, default: false
 
       filter expr(
-               id == ^arg(:id) and not cancelled and (^arg(:even_if_over) or ends_at > now()) and
+               id == ^arg(:id) and not cancelled and ends_at > now() and
                  (is_nil(^arg(:attendee_id)) or
                     exists(attendees, user_id == ^arg(:attendee_id) and is_nil(waitlisted_at)))
              )

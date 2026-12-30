@@ -138,9 +138,8 @@ to seven years. It may also keep text for longer to enforce its own rules or whe
 the law requires it. Reviewers it has approved may read the text, for example when
 its safety systems flag it.
 
-If a message is sent, we keep it with what the check found. If it is not sent, we
-do not keep it, with one exception: a message that reads as a threat or a risk to a
-child is held for huddlz staff to read. We keep a held message with the account that
+If a message is not sent, we do not keep it, with one exception: a message that
+reads as a threat or a risk to a child is held for huddlz staff to read. We keep a held message with the account that
 wrote it, even if that account is deleted, and delete the message after two years.
 
 ### Safety, rights, and legal compliance

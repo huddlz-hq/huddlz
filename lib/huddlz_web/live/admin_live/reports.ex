@@ -34,28 +34,23 @@ defmodule HuddlzWeb.AdminLive.Reports do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    review_id = valid_id(params["review"])
+    scope = if params["scope"] == "handled", do: :handled, else: :open
 
     socket =
       socket
-      |> assign(:scope, scope(params["scope"], review_id, socket.assigns.current_user))
+      |> assign(:scope, scope)
       |> assign(:account_id, valid_id(params["account_id"]))
       |> assign(:review, nil)
       |> load_reports()
 
-    {:noreply, set_review(socket, review_id && build_review(review_id, socket))}
-  end
+    review =
+      case valid_id(params["review"]) do
+        nil -> nil
+        id -> build_review(id, socket)
+      end
 
-  # A link to one report opens the list it's in now.
-  defp scope(nil, review_id, actor) when is_binary(review_id) do
-    case Accounts.get_account_report(review_id, actor: actor, load: [:handled]) do
-      {:ok, %{handled: true}} -> :handled
-      _ -> :open
-    end
+    {:noreply, set_review(socket, review)}
   end
-
-  defp scope("handled", _review_id, _actor), do: :handled
-  defp scope(_scope, _review_id, _actor), do: :open
 
   @impl true
   def handle_event("review", %{"id" => id}, socket) do

@@ -288,7 +288,7 @@ defmodule Huddlz.Accounts.User do
 
     read :administrators do
       description "System-only: the staff to tell when something needs them"
-      filter expr(is_admin and is_nil(deleted_at) and is_nil(suspended_at))
+      filter expr(is_admin)
     end
 
     read :get_by_email do
@@ -529,7 +529,6 @@ defmodule Huddlz.Accounts.User do
       """
 
       accept []
-      change filter(expr(is_nil(deleted_at)))
       change set_attribute(:rules_check_agreed_at, &DateTime.utc_now/0)
     end
 

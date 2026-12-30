@@ -9,14 +9,12 @@ defmodule Huddlz.RulesCheck.NotSent do
     * `:blocked` - the words break a rule, or Claude won't read them; the writer can
       change them
     * `:held` - a threat or a risk to a child; huddlz staff will look at them
-    * `:being_checked` - the same words, sent a moment ago, are still being read
     * `:unavailable` - the words couldn't be read just now
-    * `:too_many` - the writer has had a lot read in the past hour
 
-  `:rule` and `:quote` say what was found, as in `Huddlz.RulesCheck.check/3`, and
-  either can be `nil`.
+  `:field` is where the words were written. `:rule` and `:quote` say what was found,
+  as in `Huddlz.RulesCheck.check/2`, and either can be `nil`.
   """
-  use Splode.Error, fields: [:reason, :rule, :quote, :retry_after_ms], class: :invalid
+  use Splode.Error, fields: [:field, :reason, :rule, :quote], class: :invalid
 
   def message(error), do: explain(error)
 
@@ -36,22 +34,8 @@ defmodule Huddlz.RulesCheck.NotSent do
   def explain(%{reason: :held} = error),
     do: "#{found(error, "reads as")} It wasn't sent, and huddlz staff will look at it."
 
-  def explain(%{reason: :being_checked}),
-    do: "These words are already being checked. Give it a moment."
-
   def explain(%{reason: :unavailable}),
     do: "We can't check messages right now. Try again in a few minutes."
-
-  def explain(%{reason: :too_many, retry_after_ms: wait}),
-    do: "You've written a lot in the past hour. Try again in #{minutes(wait)}."
-
-  @doc "How long until the writer can try again, in words."
-  def minutes(ms) do
-    case ceil(ms / :timer.minutes(1)) do
-      minutes when minutes <= 1 -> "a minute"
-      minutes -> "#{minutes} minutes"
-    end
-  end
 
   defp found(%{rule: nil}, _verb), do: "This might break the rules."
   defp found(%{rule: rule, quote: nil}, verb), do: "This #{verb} #{rule}."
@@ -62,9 +46,13 @@ defmodule Huddlz.RulesCheck.NotSent do
   def code(%{reason: :ask}), do: "confirmation_required"
   def code(%{reason: :blocked}), do: "breaks_rules"
   def code(%{reason: :held}), do: "held_for_staff"
-  def code(%{reason: :being_checked}), do: "check_in_progress"
   def code(%{reason: :unavailable}), do: "check_unavailable"
-  def code(%{reason: :too_many}), do: "too_many_requests"
+
+  defimpl AshPhoenix.FormData.Error do
+    alias Huddlz.RulesCheck.NotSent
+
+    def to_form_error(error), do: {error.field, NotSent.explain(error), []}
+  end
 
   defimpl AshGraphql.Error do
     alias Huddlz.RulesCheck.NotSent
@@ -77,7 +65,7 @@ defmodule Huddlz.RulesCheck.NotSent do
         short_message: message,
         vars: Map.take(error, [:rule, :quote]),
         code: NotSent.code(error),
-        fields: []
+        fields: [error.field]
       }
     end
   end
@@ -88,16 +76,12 @@ defmodule Huddlz.RulesCheck.NotSent do
     def to_json_api_error(error) do
       %AshJsonApi.Error{
         id: Ash.UUID.generate(),
-        status_code: status(error.reason),
+        status_code: 422,
         code: NotSent.code(error),
         title: "NotSent",
         detail: NotSent.explain(error),
         meta: %{rule: error.rule, quote: error.quote}
       }
     end
-
-    defp status(:being_checked), do: 409
-    defp status(:too_many), do: 429
-    defp status(_reason), do: 422
   end
 end

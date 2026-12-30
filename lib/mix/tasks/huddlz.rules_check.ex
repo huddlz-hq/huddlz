@@ -127,7 +127,6 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
 
   defp why(%{says: :declined}), do: "Claude declined to read it."
   defp why(%{why: why}), do: why
-  defp why(nil), do: nil
 
   defp summary(results, wrong) do
     seconds = results |> Enum.map(& &1.seconds) |> Enum.sort()

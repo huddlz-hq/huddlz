@@ -25,30 +25,6 @@
       "type": "text"
     },
     {
-      "allow_nil?": true,
-      "default": "nil",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "check_said",
-      "type": "text"
-    },
-    {
-      "allow_nil?": true,
-      "default": "nil",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "check_rule",
-      "type": "text"
-    },
-    {
       "allow_nil?": false,
       "default": "fragment(\"(now() AT TIME ZONE 'utc')\")",
       "generated?": false,
@@ -162,7 +138,7 @@
   ],
   "custom_statements": [],
   "has_create_action": true,
-  "hash": "D6DEFB64DF4A55AF989BADF825EAE9F808A150F238703CA83BDBC26C0FE31BC2",
+  "hash": "54DB5EC54E30A5FF9C69FDE65D5A71EEA714663322ED774C9734E636F799211F",
   "identities": [],
   "multitenancy": {
     "attribute": null,

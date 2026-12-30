@@ -27,32 +27,12 @@ defmodule Huddlz.Accounts.RulesCheckAgreementTest do
     end
   end
 
-  # In these, `person` is who they were before they agreed, as on a page left open.
-  describe "from a page left open" do
-    setup do
-      person =
-        Ash.Seed.update!(generate(user()), %{
-          hashed_password: Bcrypt.hash_pwd_salt("Password123!")
-        })
+  # `person` is who they were before they agreed, as on a page left open.
+  test "an agreement can be taken back from a page left open" do
+    person = generate(user())
+    Accounts.agree_to_rules_check!(person, actor: person)
+    Accounts.withdraw_rules_check_agreement!(person, actor: person)
 
-      Accounts.agree_to_rules_check!(person, actor: person)
-      %{person: person}
-    end
-
-    test "taking the agreement back takes it back", %{person: person} do
-      Accounts.withdraw_rules_check_agreement!(person, actor: person)
-      refute agreed?(person)
-    end
-
-    test "deleting the account takes the agreement along, for good", %{person: person} do
-      Accounts.delete_account!(person, "Password123!", actor: person)
-      refute agreed?(person)
-
-      assert {:error, _gone} = Accounts.agree_to_rules_check(person, actor: person)
-      refute agreed?(person)
-    end
+    refute person.id |> Accounts.get_user!(authorize?: false) |> User.agreed_to_rules_check?()
   end
-
-  defp agreed?(person),
-    do: person.id |> Accounts.get_user!(authorize?: false) |> User.agreed_to_rules_check?()
 end

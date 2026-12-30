@@ -237,10 +237,10 @@ defmodule HuddlzWeb.HuddlLive.Show do
           <.updates
             huddl={@huddl}
             updates={@updates}
-            writer={@update_writer}
+            form={@update_form}
+            sending?={@sending_update?}
             attendance={@attendance}
             current_user={@current_user}
-            return_to={@auth_return_to}
           />
 
           <section :if={@can_view_photos} class="huddl-photos">

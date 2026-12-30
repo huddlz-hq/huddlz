@@ -10,8 +10,6 @@ defmodule Huddlz.Repo.Migrations.AddHuddlUpdates do
     create table(:huddl_updates, primary_key: false) do
       add :id, :uuid, null: false, default: fragment("gen_random_uuid()"), primary_key: true
       add :body, :text, null: false
-      add :check_said, :text
-      add :check_rule, :text
 
       add :sent_at, :utc_datetime_usec,
         null: false,

@@ -53,9 +53,8 @@ defmodule Huddlz.Notifications.Target do
     end
   end
 
-  # Someone who isn't an administrator any more has no reports to open.
-  def resolve(%Notification{trigger: "words_held", source_url: source_url}, %User{} = user),
-    do: if(User.admin?(user), do: {:available, source_url}, else: :resolved)
+  def resolve(%Notification{trigger: "words_held", source_url: source_url}, %User{}),
+    do: {:available, source_url}
 
   # The notice is about the group's connection; the huddl is only what was
   # being posted when it stopped.

@@ -1,23 +1,21 @@
 defmodule Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing do
   @moduledoc """
-  Tells everyone an update is for that it's there; see
-  `Huddlz.Communities.HuddlUpdate.going/2`. The update's `:sent_to` metadata says
-  how many they were.
+  Tells everyone with an RSVP that there's an update, except its writer. The waitlist
+  isn't told, since an update is for the people who will be there.
   """
   use Ash.Resource.Change
 
-  alias Huddlz.Communities.HuddlUpdate
+  alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Notifications
   alias Huddlz.Notifications.Payload
 
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn _changeset, update ->
-      going = HuddlUpdate.going(update.huddl_id, update.author_id)
+      going = RecipientHelpers.going_user_ids(update.huddl_id) -- [update.author_id]
 
-      with {:ok, count} <-
-             Notifications.deliver_and_count(going, :organizer_update, payload(update)),
-           do: {:ok, Ash.Resource.put_metadata(update, :sent_to, count)}
+      with :ok <- Notifications.deliver_many(going, :organizer_update, payload(update)),
+           do: {:ok, update}
     end)
   end
 

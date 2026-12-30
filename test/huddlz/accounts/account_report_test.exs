@@ -59,19 +59,6 @@ defmodule Huddlz.Accounts.AccountReportTest do
       assert told.(ctx.owner) == []
     end
 
-    test "someone who isn't an administrator any more hears nothing of it", ctx do
-      hold(ctx.reported, "I know where you park")
-      Oban.drain_queue(queue: :notifications)
-      former = Ash.Seed.update!(ctx.admin, %{role: :user})
-
-      assert [%{title: "For huddlz staff", description: nil, source_url: nil, payload: %{}}] =
-               Huddlz.Notifications.list_for_user!(actor: former, page: false)
-
-      payload = %{"report_id" => Ecto.UUID.generate(), "held_as" => "a threat"}
-      assert :skipped = Huddlz.Notifications.deliver_now(former, :words_held, payload)
-      assert :skipped = Huddlz.Notifications.push_message(former, :words_held, payload)
-    end
-
     test "only administrators see the alert among their phone settings", ctx do
       staff? = fn person ->
         settings = Huddlz.Notifications.get_push_settings!(actor: person)

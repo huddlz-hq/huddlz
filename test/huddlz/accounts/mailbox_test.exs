@@ -25,34 +25,6 @@ defmodule Huddlz.Accounts.MailboxTest do
     assert Mailbox.of("+maya@example.com") == "+maya@example.com"
   end
 
-  describe "deleting an account whose words are being read" do
-    test "keeps its inbox, if it was theirs, in case a report comes of them" do
-      password = Bcrypt.hash_pwd_salt("Password123!")
-
-      now = DateTime.utc_now()
-
-      # A mark that has run out was left by a server that was cut off.
-      for {confirmed_at, until, held} <- [
-            {now, DateTime.add(now, 60), true},
-            {nil, DateTime.add(now, 60), false},
-            {now, DateTime.add(now, -1), false}
-          ] do
-        user =
-          Ash.Seed.update!(generate(user()), %{
-            confirmed_at: confirmed_at,
-            hashed_password: password
-          })
-
-        reading = Accounts.start_reading!(user.id, "words", authorize?: false)
-        Ash.Seed.update!(reading, %{until: until})
-        Accounts.delete_account!(user, "Password123!", actor: user)
-
-        assert is_binary(held_inbox(user)) == held
-        refute Mailbox.barred?(user.email)
-      end
-    end
-  end
-
   describe "forget_released/0" do
     test "lets go of an inbox once every report on it has expired" do
       now = DateTime.utc_now()

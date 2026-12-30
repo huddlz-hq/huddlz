@@ -7533,8 +7533,7 @@ body .huddl-updates { margin-top: 32px; padding-top: 32px; border-top: 1px solid
 body .updates-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin-bottom: 12px; }
 body .updates-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 body .updates-quiet { color: var(--muted); font-size: 13px; line-height: 1.5; }
-body .updates-quiet a, body .update-answer a, body .check-points a { text-decoration: underline; }
-body .updates-locked { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+body .updates-quiet a, body .updates-locked { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 body .updates-locked strong { font-weight: 600; }
 body .updates-locked .updates-quiet { margin-top: 4px; }
 body .updates-list { display: grid; gap: 12px; margin-top: 16px; list-style: none; }
@@ -7548,11 +7547,8 @@ body .update-remove { display: grid; place-items: center; width: 44px; height: 4
 body .update-remove:hover { color: var(--text); }
 body .update-remove:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
 body .update-form { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
-body .update-form .form-textarea { min-height: 76px; margin: 6px 0 8px; }
+body .update-form .form-textarea { min-height: 76px; }
 body .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
-body .update-sent { margin-top: 12px; color: var(--accent-ink); font-size: 14px; font-weight: 600; }
-body .update-answer { margin-top: 12px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: var(--radius-sm); background: var(--warn-soft); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
-body .update-answer strong { font-weight: 600; }
 
 /* What someone agrees to before an AI reads their words. */
 body .check-title { margin: 0 40px 12px 0; font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }

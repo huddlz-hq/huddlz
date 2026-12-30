@@ -126,14 +126,6 @@ defmodule Huddlz.NotificationsTest do
       assert Notifications.should_deliver?(user, :password_changed, entry)
     end
 
-    test "what's for huddlz staff waits for a confirmed address, transactional or not" do
-      entry = transactional()
-      assert Notifications.should_deliver?(generate(user(role: :admin)), :words_held, entry)
-
-      unconfirmed = generate(user(role: :admin, confirmed_at: nil))
-      refute Notifications.should_deliver?(unconfirmed, :words_held, entry)
-    end
-
     test "unconfirmed users skip activity and digest categories" do
       user = generate(user(confirmed_at: nil))
       refute Notifications.should_deliver?(user, :rsvp_received, activity(default: true))

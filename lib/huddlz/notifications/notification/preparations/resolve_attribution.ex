@@ -2,8 +2,7 @@ defmodule Huddlz.Notifications.Notification.Preparations.ResolveAttribution do
   @moduledoc "Resolves stored notification attribution before it reaches the inbox."
   use Ash.Resource.Preparation
 
-  alias Huddlz.Accounts.User
-  alias Huddlz.Notifications.{Attribution, SeriesReference, Summary, Triggers, UpdateReference}
+  alias Huddlz.Notifications.{Attribution, SeriesReference, Summary, UpdateReference}
 
   @impl true
   def prepare(query, _opts, %{actor: actor}) do
@@ -17,20 +16,9 @@ defmodule Huddlz.Notifications.Notification.Preparations.ResolveAttribution do
         messages
         |> SeriesReference.resolve_many(actor)
         |> UpdateReference.resolve_many(actor)
-        |> Enum.map(&for_staff(&1, User.admin?(actor)))
 
       {:ok, Enum.zip_with(notifications, resolved, &resolve/2)}
     end)
-  end
-
-  # What staff were told isn't for someone who has left them.
-  defp for_staff({trigger, _payload} = message, false = _admin?),
-    do: if(Triggers.for_staff?(trigger), do: :staff_only, else: message)
-
-  defp for_staff(message, _admin?), do: message
-
-  defp resolve(notification, :staff_only) do
-    %{notification | title: "For huddlz staff", description: nil, source_url: nil, payload: %{}}
   end
 
   defp resolve(notification, :unavailable) do

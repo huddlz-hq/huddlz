@@ -36,6 +36,9 @@ defmodule Huddlz.RateLimit.Keys do
     "auth:delete_account:" <> to_string(id)
   end
 
+  @doc "Key for the actions that have an AI read someone's words, by who wrote them."
+  def rules_check(%Changeset{}, %{actor: actor}), do: "rules_check:#{actor && actor.id}"
+
   # Email is a `:ci_string`; fold to a stable lower-case string so casing/whitespace
   # variants of the same address share a bucket. A missing email (the action will
   # reject it anyway) buckets together under the empty suffix.

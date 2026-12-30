@@ -23,7 +23,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts.{Credentials, Mailbox, ProfilePicture, User, WordsBeingRead}
+  alias Huddlz.Accounts.{Credentials, Mailbox, ProfilePicture, User}
   alias Huddlz.Communities.{Group, GroupInvitation, GroupLock, GroupMember, Huddl, ReleaseSpots}
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Notifications.Notification
@@ -38,13 +38,8 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
   @impl true
   def change(changeset, _opts, _context) do
-    Ash.Changeset.before_action(changeset, &(&1 |> forget_the_person() |> cut_ties()))
-  end
-
-  # Only once the row is locked and read again. Before that, whatever the person has
-  # filled in since their page loaded looks empty already, and would stay.
-  defp forget_the_person(changeset) do
-    Ash.Changeset.force_change_attributes(changeset, %{
+    changeset
+    |> Ash.Changeset.force_change_attributes(%{
       email: "deleted-#{changeset.data.id}@deleted.huddlz.invalid",
       display_name: @display_name,
       role: :user,
@@ -62,6 +57,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
       rules_check_agreed_at: nil,
       deleted_at: DateTime.utc_now()
     })
+    |> Ash.Changeset.before_action(&cut_ties/1)
   end
 
   defp cut_ties(%{data: %User{} = user} = changeset) do
@@ -86,7 +82,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   defp hold_inbox(%{data: %{confirmed_at: nil}} = changeset), do: changeset
 
   defp hold_inbox(%{data: user} = changeset) do
-    if reported?(user) or being_read?(user),
+    if Ash.load!(user, :open_report_count, authorize?: false).open_report_count > 0,
       do:
         Ash.Changeset.force_change_attribute(
           changeset,
@@ -94,16 +90,6 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
           Mailbox.fingerprint(user.email)
         ),
       else: changeset
-  end
-
-  defp reported?(user),
-    do: Ash.load!(user, :open_report_count, authorize?: false).open_report_count > 0
-
-  # What they wrote a moment ago can still turn into a report.
-  defp being_read?(user) do
-    WordsBeingRead
-    |> Ash.Query.filter(writer_id == ^user.id and until > now())
-    |> Ash.exists?(authorize?: false)
   end
 
   defp remove_profile_pictures(user, opts) do

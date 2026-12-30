@@ -31,10 +31,7 @@ defmodule Huddlz.Application do
       HuddlzWeb.Endpoint,
       {AshAuthentication.Supervisor, [otp_app: :huddlz]},
       {Absinthe.Subscription, HuddlzWeb.Endpoint},
-      AshGraphql.Subscription.Batcher,
-      # For `Huddlz.SeeThrough`. Last, so a stopping server finishes this first, while the
-      # page can still hear how it went and everything it needs is running.
-      {Task.Supervisor, name: Huddlz.TaskSupervisor}
+      AshGraphql.Subscription.Batcher
     ]
 
     # See https://hexdocs.pm/elixir/Supervisor.html

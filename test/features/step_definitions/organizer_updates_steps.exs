@@ -2,7 +2,6 @@ defmodule OrganizerUpdatesSteps do
   use Cucumber.StepDefinition
 
   import ExUnit.Assertions
-  import Huddlz.Generator, only: [generate: 1, user: 1]
   import Huddlz.Test.Helpers.Authentication, only: [with_session: 1]
   import Huddlz.Test.Helpers.RulesCheck
   import HuddlzWeb.ApiCase, only: [authenticated_conn: 2, gql_post: 3]
@@ -21,7 +20,7 @@ defmodule OrganizerUpdatesSteps do
 
   step "the check finds nothing wrong", context do
     check_says("fine")
-    Map.put(context, :check, ["fine", nil, nil])
+    context
   end
 
   step "the check says {string} could read as {string}", %{args: [quote, rule]} = context do
@@ -37,7 +36,7 @@ defmodule OrganizerUpdatesSteps do
 
   step "the check says {string} is {string}", %{args: [quote, rule]} = context do
     check_says("danger", rule, quote)
-    Map.put(context, :check, ["danger", rule, quote])
+    context
   end
 
   step "the check can't be reached", context do
@@ -80,18 +79,6 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
-  step "{string} has moved to {string}", %{args: [name, slug]} = context do
-    group = Group |> Ash.Query.filter(name == ^name) |> Ash.read_one!(authorize?: false)
-    owner = Accounts.get_user!(group.owner_id, authorize?: false)
-    Ash.update!(group, %{slug: slug}, action: :update_details, actor: owner)
-    context
-  end
-
-  step "{string} has been suspended", %{args: [email]} = context do
-    Accounts.suspend_user!(find_user(email), "Spam", actor: find_user("staff@example.com"))
-    context
-  end
-
   step "{string} doesn't want emails about updates", %{args: [email]} = context do
     user = find_user(email)
 
@@ -107,38 +94,17 @@ defmodule OrganizerUpdatesSteps do
   # ── writing on the page ─────────────────────────────────────────────
 
   step "I send the update {string}", %{args: [words]} = context do
-    session = context.session |> fill_in("Your update", with: words) |> click_send("#send-update")
+    session = context.session |> fill_in("Your update", with: words) |> click_send()
     Map.merge(context, %{session: session, conn: session})
   end
 
-  step "I send the update {string} and close the page while it's being read",
-       %{args: [words]} = context do
-    scenario = self()
-    [says, rule, quote] = context.check
-
-    check_says(says, rule, quote, fn ->
-      unless Process.put(:page_closed, true) do
-        [sending | _page] = Process.get(:"$callers")
-        send(scenario, {:reading, self(), sending})
-        receive do: (:page_closed -> :ok)
-      end
-    end)
-
-    context.session
-    |> fill_in("Your update", with: words)
-    |> click_button("#send-update", "")
-    |> close_while_reading()
-
-    context
-  end
-
   step "I send it again", context do
-    session = click_send(context.session, "#send-update")
+    session = click_send(context.session)
     Map.merge(context, %{session: session, conn: session})
   end
 
   step "I send it as it is", context do
-    session = click_send(context.session, "#send-update-as-is")
+    session = click_send(context.session, "Send it as it is")
     Map.merge(context, %{session: session, conn: session})
   end
 
@@ -168,8 +134,13 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
-  step "the update is sent to {int} people", %{args: [count]} = context do
-    assert_has(context.session, "[role=status]", text: "Sent to #{count} people.")
+  step "I'm told the update was sent", context do
+    assert_has(context.session, "[role=alert]", text: "Update sent.")
+    context
+  end
+
+  step "I'm told to write something", context do
+    assert_has(context.session, "[role=alert]", text: "is required")
     context
   end
 
@@ -196,7 +167,7 @@ defmodule OrganizerUpdatesSteps do
        %{args: [quote, rule]} = context do
     context.session
     |> assert_has("[role=alert]", text: "“#{quote}” looks like #{rule}")
-    |> assert_has("[role=alert]", text: "Change the words and send it again.")
+    |> assert_has("[role=alert]", text: "Change the words.")
     |> refute_has("button", text: "Send it as it is")
 
     context
@@ -210,9 +181,8 @@ defmodule OrganizerUpdatesSteps do
   step "I'm told {string} reads as {string}, and that huddlz staff will look at it",
        %{args: [quote, rule]} = context do
     context.session
-    |> assert_has("[role=alert]", text: "Not sent.")
     |> assert_has("[role=alert]",
-      text: "“#{quote}” reads as #{rule}. huddlz staff will look at it."
+      text: "“#{quote}” reads as #{rule}. It wasn't sent, and huddlz staff will look at it."
     )
 
     context
@@ -221,7 +191,7 @@ defmodule OrganizerUpdatesSteps do
   step "I'm told it couldn't be checked and to try again", context do
     context.session
     |> assert_has("[role=alert]",
-      text: "Not sent yet. We can't check messages right now. Try again in a few minutes.",
+      text: "We can't check messages right now. Try again in a few minutes.",
       exact: true
     )
 
@@ -288,51 +258,15 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
-  step "{string} hears of the cancellation, and nothing about the update",
-       %{args: [email]} = context do
-    context = deliver_queued(context)
-
-    assert Enum.any?(context.emails, fn mail ->
-             mail.subject =~ "Cancelled" and Enum.any?(mail.to, fn {_name, to} -> to == email end)
-           end)
-
-    assert emails_to(context, email) == []
-
-    [%{body: words}] = updates()
-    refute words in pushes_to(email)
-    context
-  end
-
   step "{string} gets no email about it", %{args: [email]} = context do
     context = deliver_queued(context)
     assert emails_to(context, email) == []
     context
   end
 
-  step "{string} gets nothing about it by email or on their phone",
-       %{args: [email]} = context do
-    context = deliver_queued(context)
-    assert emails_to(context, email) == []
-    assert pushes_to(email) == []
-    context
-  end
-
   step "{string} finds the update in their inbox", %{args: [email]} = context do
     [%{body: words}] = updates()
     assert inbox(email) == [words]
-    context
-  end
-
-  step "I open the notification in my inbox", context do
-    session = context.session |> visit("/notifications") |> click_link("Open")
-    Map.merge(context, %{session: session, conn: session})
-  end
-
-  step "the email to {string} links to the huddl under {string}",
-       %{args: [email, slug]} = context do
-    context = deliver_queued(context)
-    assert [mail] = emails_to(context, email)
-    assert mail.text_body =~ "/groups/#{slug}/huddlz/"
     context
   end
 
@@ -346,13 +280,6 @@ defmodule OrganizerUpdatesSteps do
   step "{string} is told right away that words were held", %{args: [email]} = context do
     context = deliver_queued(context)
     assert [%{subject: "Held for you to look at" <> _}] = emails_to(context, email)
-    context
-  end
-
-  step "another administrator has handled it", context do
-    admin = generate(user(role: :admin))
-    [report] = Accounts.list_account_reports!(false, actor: admin)
-    Accounts.mark_report_handled!(report, actor: admin)
     context
   end
 
@@ -433,21 +360,10 @@ defmodule OrganizerUpdatesSteps do
   # ── helpers ─────────────────────────────────────────────────────────
 
   # Words are read beside the page, so wait for what comes of it.
-  defp click_send(session, button) do
-    session |> click_button(button, "") |> unwrap(&Phoenix.LiveViewTest.render_async(&1, 5_000))
-  end
-
-  # Waits for the sending to be done, with or without the page.
-  defp close_while_reading(session) do
-    assert_receive {:reading, reader, sending}, 5_000
-    done = Process.monitor(sending)
-
-    {_ref, _topic, browser} = session.view.proxy
-    Process.unlink(browser)
-    GenServer.stop(session.view.pid, {:shutdown, :closed})
-
-    send(reader, :page_closed)
-    assert_receive {:DOWN, ^done, :process, _sending, _reason}, 5_000
+  defp click_send(session, button \\ "") do
+    session
+    |> click_button("#send-update", button)
+    |> unwrap(&Phoenix.LiveViewTest.render_async(&1, 5_000))
   end
 
   defp ended(title, days_ago) do

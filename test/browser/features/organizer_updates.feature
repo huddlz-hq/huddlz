@@ -1,39 +1,11 @@
 @organizer_updates_browser
-Feature: Coming back to a huddl whose update was still being read
-  Scenario: The update went out while I was away
-    Given I sent an update from a huddl's page in my browser, and it's being read
-    And my browser loses its connection
-    And the update goes out
-    When my browser reconnects
-    Then I'm told the update was sent
-    And there's nothing left to send
-
-  Scenario: The update went out while I was away, and so did another
-    Given I sent an update from a huddl's page in my browser, and it's being read
-    And my browser loses its connection
-    And the update goes out
-    And I send another one from my phone
-    When my browser reconnects
-    Then I'm told the update was sent
-    And there's nothing left to send
-
-  Scenario: The update went out while I was away, and was removed again
-    Given I sent an update from a huddl's page in my browser, and it's being read
-    And my browser loses its connection
-    And the update goes out
-    And another organizer removes it
-    When my browser reconnects
-    Then I'm told the update was sent
-    And there's nothing left to send
-
-  Scenario: The update goes out once I'm back
-    Given I sent an update from a huddl's page in my browser, and it's being read
-    And my browser loses its connection
-    When my browser reconnects
-    And I send it a second time
-    Then I'm told it's already being checked
-    When the update goes out
-    Then I'm told the update was sent
+Feature: Writing an update, in a browser
+  Scenario: Agreeing leads straight to writing, and a sent update leaves the box
+    Given I haven't agreed to have my words checked, and have my huddl open in a browser
+    When I agree to have them checked
+    Then I can start typing my update
+    When I send it
+    Then the update is on the huddl's page
     And there's nothing left to send
 
   Scenario: What I was still writing is there when I come back

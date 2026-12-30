@@ -5,7 +5,6 @@ defmodule HuddlzWeb.HuddlLive.UpdatesSettingsTest do
   import Huddlz.Test.Helpers.RulesCheck
 
   alias Huddlz.Communities
-  alias Huddlz.RulesCheck.NotSent
 
   setup %{conn: conn} do
     owner = agreed(generate(user()))
@@ -17,30 +16,34 @@ defmodule HuddlzWeb.HuddlLive.UpdatesSettingsTest do
   end
 
   test "nobody is invited to write what can't be checked", ctx do
-    put_setting(:anthropic, api_key: nil)
+    kept = Application.get_env(:huddlz, :anthropic)
+    Application.put_env(:huddlz, :anthropic, api_key: nil)
+    on_exit(fn -> Application.put_env(:huddlz, :anthropic, kept) end)
 
     ctx.conn |> visit(ctx.page) |> refute_has("textarea") |> refute_has("button", text: "Send")
 
-    assert %NotSent{reason: :unavailable} = not_sent(write(ctx))
+    assert {:error, _not_sent} = write(ctx)
     refute_received :words_read
   end
 
   test "someone who writes a great deal in an hour is asked to wait", ctx do
     Huddlz.RateLimitTestHelper.enable_rate_limiting()
-    for _ <- 1..30, do: assert({:ok, _update} = write(ctx))
+    session = visit(ctx.conn, ctx.page)
 
-    assert %NotSent{reason: :too_many} = error = not_sent(write(ctx))
-    assert NotSent.explain(error) =~ ~r/^You've written a lot .* Try again in \d+ minutes\.$/
+    for _ <- 1..30 do
+      assert {:ok, _update} = write(ctx)
+      assert_received :words_read
+    end
+
+    session
+    |> fill_in("Your update", with: "See you there")
+    |> click_button("#send-update", "")
+    |> unwrap(&Phoenix.LiveViewTest.render_async/1)
+    |> assert_has("[role=alert]", text: "You've written a lot in the past hour. Try again later.")
+
+    refute_received :words_read
   end
 
-  defp write(ctx, opts \\ %{}),
-    do: Communities.send_huddl_update(ctx.huddl.id, "Theo, you clown", opts, actor: ctx.owner)
-
-  defp not_sent({:error, %{errors: errors}}), do: Enum.find(errors, &is_struct(&1, NotSent))
-
-  defp put_setting(key, value) do
-    kept = Application.get_env(:huddlz, key)
-    Application.put_env(:huddlz, key, value)
-    on_exit(fn -> Application.put_env(:huddlz, key, kept) end)
-  end
+  defp write(ctx),
+    do: Communities.send_huddl_update(ctx.huddl.id, "See you there", actor: ctx.owner)
 end

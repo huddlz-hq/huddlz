@@ -3,35 +3,6 @@ defmodule Huddlz.RulesCheckTest do
 
   alias Huddlz.RulesCheck
   alias Huddlz.RulesCheck.Reader
-  alias Huddlz.SeeThrough
-
-  describe "how long it takes" do
-    test "a check gets only so long" do
-      reader(:slow)
-
-      assert RulesCheck.check("Theo, you are an idiot", :chat, within: 100) ==
-               %{verdict: :later, rule: nil, quote: nil, reading: nil}
-    end
-
-    test "a server that's stopping gives it that long" do
-      {:ok, fly} = File.read("fly.toml")
-      [_, seconds] = Regex.run(~r/^kill_timeout = (\d+)$/m, fly)
-      jobs = Application.fetch_env!(:huddlz, Oban)[:shutdown_grace_period]
-      http = Application.fetch_env!(:huddlz, HuddlzWeb.Endpoint)[:http]
-      requests = http[:thousand_island_options][:shutdown_timeout]
-
-      # Saving what comes of it can wait on the database, for 15 seconds a query.
-      saving = :timer.seconds(30)
-      assert requests >= RulesCheck.longest() + saving
-      assert SeeThrough.longest() >= RulesCheck.longest() + saving
-
-      # One after the other. Pages only have to be told to go.
-      pages = :timer.seconds(5)
-
-      assert :timer.seconds(String.to_integer(seconds)) >=
-               SeeThrough.longest() + pages + requests + jobs
-    end
-  end
 
   describe "what happens to the words" do
     test "words with nothing wrong go out" do
@@ -212,7 +183,6 @@ defmodule Huddlz.RulesCheckTest do
       send(test, {:asked, conn, body})
 
       case answer do
-        :slow -> Process.sleep(:infinity)
         status when is_integer(status) -> busy(conn, status)
         answer -> Req.Test.json(conn, answer)
       end

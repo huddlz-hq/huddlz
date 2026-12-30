@@ -162,28 +162,14 @@ defmodule Huddlz.Notifications do
     result
   end
 
-  @doc "How many of these people `deliver_many/3` would tell."
-  @spec count_reachable([Ecto.UUID.t()], atom(), map()) :: non_neg_integer()
-  def count_reachable(user_ids, trigger, payload),
-    do: user_ids |> Map.new(&{&1, payload}) |> eligible_deliveries(trigger) |> length()
-
   @doc "Raises a shared notification for each eligible recipient, stopping on enqueue failure."
   def deliver_many([], _trigger, _payload), do: :ok
 
   def deliver_many(user_ids, trigger, payload) do
-    with {:ok, _count} <- deliver_and_count(user_ids, trigger, payload), do: :ok
-  end
-
-  @doc "`deliver_many/3`, saying how many people it told."
-  @spec deliver_and_count([Ecto.UUID.t()], atom(), map()) ::
-          {:ok, non_neg_integer()} | {:error, term()}
-  def deliver_and_count(user_ids, trigger, payload) do
     payload = stored_payload!(trigger, payload)
     deliveries = user_ids |> Map.new(&{&1, payload}) |> eligible_deliveries(trigger)
 
-    with :ok <- enqueue_each(deliveries, trigger),
-         :ok <- queue_pushes(deliveries, trigger),
-         do: {:ok, length(deliveries)}
+    with :ok <- enqueue_each(deliveries, trigger), do: queue_pushes(deliveries, trigger)
   end
 
   defp enqueue_each(deliveries, trigger) do
@@ -213,7 +199,7 @@ defmodule Huddlz.Notifications do
   defp eligible_deliveries(payloads, trigger) do
     User
     |> Ash.Query.filter(id in ^Map.keys(payloads))
-    |> Ash.Query.select([:id, :role, :deleted_at, :suspended_at])
+    |> Ash.Query.select([:id, :deleted_at, :suspended_at])
     |> Ash.read!(authorize?: false)
     |> Enum.filter(&reachable?(&1, trigger))
     |> Enum.map(&{&1.id, Map.fetch!(payloads, &1.id)})
@@ -387,12 +373,6 @@ defmodule Huddlz.Notifications do
        when trigger in [:rsvp_confirmation, :waitlist_promoted],
        do: still_on?(huddl_id, %{attendee_id: user.id})
 
-  # An update is for the people going. An organizer can still read one after giving
-  # up their spot, and doesn't need to be told of it. It can be about a huddl that's
-  # over, like where the lost scarf is.
-  defp still_relevant?(user, :organizer_update, %{"huddl_id" => huddl_id}),
-    do: still_on?(huddl_id, %{attendee_id: user.id, even_if_over: true})
-
   defp still_relevant?(_user, _trigger, _payload), do: true
 
   defp still_on?(huddl_id, params \\ %{}) do
@@ -508,30 +488,28 @@ defmodule Huddlz.Notifications do
   """
   @spec should_deliver?(User.t(), atom(), map()) :: boolean()
   def should_deliver?(user, trigger, entry) do
-    reachable?(user, trigger) and user_can_receive?(user, trigger, entry.category) and
+    reachable?(user, trigger) and user_can_receive?(user, entry.category) and
       preference_allows?(user, trigger, entry)
   end
 
   # A deleted account hears nothing at all. A suspended account hears from
   # huddlz exactly once, about the suspension itself. Nothing else reaches
-  # it, in-app or by email. What is for huddlz staff stops with the role.
+  # it, in-app or by email.
   defp reachable?(%User{deleted_at: %DateTime{}}, _trigger), do: false
 
   defp reachable?(%User{suspended_at: %DateTime{}}, trigger),
     do: trigger == :account_suspended
 
-  defp reachable?(user, trigger), do: User.admin?(user) or not Triggers.for_staff?(trigger)
+  defp reachable?(_user, _trigger), do: true
 
   # Transactional security emails (password changed, account removed, etc.)
   # must go through even before email confirmation — otherwise an attacker
   # could mutate accounts in the unconfirmed window with no notice. Activity
-  # and digest emails wait until the user has confirmed their address, and so does
-  # what is only for huddlz staff to know.
-  defp user_can_receive?(%User{confirmed_at: nil}, trigger, category),
-    do: category == :transactional and not Triggers.for_staff?(trigger)
-
-  defp user_can_receive?(%User{}, _trigger, _category), do: true
-  defp user_can_receive?(_, _, _), do: false
+  # and digest emails wait until the user has confirmed their address.
+  defp user_can_receive?(%User{}, :transactional), do: true
+  defp user_can_receive?(%User{confirmed_at: nil}, _category), do: false
+  defp user_can_receive?(%User{}, _category), do: true
+  defp user_can_receive?(_, _), do: false
 
   defp preference_allows?(_user, _trigger, %{category: :transactional}), do: true
   defp preference_allows?(user, trigger, _entry), do: preference_for(user, trigger)

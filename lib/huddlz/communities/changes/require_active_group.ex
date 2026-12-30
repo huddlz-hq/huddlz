@@ -9,11 +9,9 @@ defmodule Huddlz.Communities.Changes.RequireActiveGroup do
     Ash.Changeset.before_action(changeset, &require_active/1, prepend?: true)
   end
 
-  @doc "The group a changeset is about, by its own id, its group's or its huddl's."
-  @spec parent_group_id(Ash.Changeset.t()) :: {:ok, Ecto.UUID.t() | nil} | {:error, term()}
-  def parent_group_id(%{resource: Group, data: %{id: id}}), do: {:ok, id}
+  defp parent_group_id(%{resource: Group, data: %{id: id}}), do: {:ok, id}
 
-  def parent_group_id(changeset) do
+  defp parent_group_id(changeset) do
     group_id = value(changeset, :group_id)
     huddl_id = value(changeset, :huddl_id)
 

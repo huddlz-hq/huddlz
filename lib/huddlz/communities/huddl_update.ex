@@ -12,17 +12,13 @@ defmodule Huddlz.Communities.HuddlUpdate do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     notifiers: [Ash.Notifier.PubSub],
-    extensions: [AshJsonApi.Resource, AshGraphql.Resource],
+    extensions: [AshJsonApi.Resource, AshGraphql.Resource, AshRateLimiter],
     fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
-  alias Huddlz.Accounts.AccountLifecycleLock
   alias Huddlz.Communities.Changes.{Reauthorize, RequireActiveGroup}
-  alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing
-  alias Huddlz.Communities.HuddlUpdate.Validations.{HuddlTakesUpdates, NotSentBefore}
-  alias Huddlz.Notifications
-
-  require Ash.Query
+  alias Huddlz.Communities.HuddlUpdate.Validations.HuddlTakesUpdates
+  alias Huddlz.RateLimit.Keys
 
   graphql do
     type :huddl_update
@@ -70,6 +66,17 @@ defmodule Huddlz.Communities.HuddlUpdate do
     ignore_attributes [:body]
   end
 
+  # Reading words costs money.
+  rate_limit do
+    backend Huddlz.RateLimit
+
+    action :send,
+      limit: 30,
+      per: :timer.hours(1),
+      key: &Keys.rules_check/2,
+      on: :before_transaction
+  end
+
   actions do
     defaults [:read]
 
@@ -102,18 +109,7 @@ defmodule Huddlz.Communities.HuddlUpdate do
         default false
       end
 
-      argument :submission, :uuid do
-        description "The id the update gets, so that a page can't send it twice"
-        public? false
-      end
-
       validate HuddlTakesUpdates
-
-      change set_attribute(:id, arg(:submission)), where: present(:submission)
-
-      validate NotSentBefore do
-        before_action? true
-      end
 
       # The policy refuses callers who aren't signed in.
       change relate_actor(:author, allow_nil?: true)
@@ -123,17 +119,8 @@ defmodule Huddlz.Communities.HuddlUpdate do
       change {Huddlz.RulesCheck.CheckWords,
               attribute: :body, place: :update, source: {:huddl, :huddl_id}}
 
+      # Reading takes seconds, and the writer can stop being an organizer meanwhile.
       change Reauthorize
-
-      validate HuddlTakesUpdates do
-        before_action? true
-      end
-
-      # Not before the words are read, which can take longer for one than for the next.
-      change before_action(fn changeset, _context ->
-               Ash.Changeset.force_change_attribute(changeset, :sent_at, DateTime.utc_now())
-             end)
-
       change NotifyPeopleGoing
     end
 
@@ -143,9 +130,6 @@ defmodule Huddlz.Communities.HuddlUpdate do
       require_atomic? false
 
       change RequireActiveGroup
-      # After the group's, so that it's in front: accounts are locked before groups.
-      change {AccountLifecycleLock, participants: [:actor], refuse_suspended?: true}
-      change Reauthorize
     end
   end
 
@@ -186,15 +170,6 @@ defmodule Huddlz.Communities.HuddlUpdate do
       constraints max_length: 2000
     end
 
-    attribute :check_said, :atom do
-      description "What the rules check made of the words: fine, or could be read badly"
-      constraints one_of: [:send, :ask]
-    end
-
-    attribute :check_rule, :string do
-      description "The rule the check named, when the organizer sent the words anyway"
-    end
-
     create_timestamp :sent_at do
       public? true
     end
@@ -223,28 +198,5 @@ defmodule Huddlz.Communities.HuddlUpdate do
       public? true
       description "The organizer who wrote it, or a neutral label once their account is suspended"
     end
-  end
-
-  @doc """
-  Everyone an update from this person is for: whoever has an RSVP, but not the waitlist,
-  since an update is for the people who will be there.
-  """
-  @spec going(Ecto.UUID.t(), Ecto.UUID.t()) :: [Ecto.UUID.t()]
-  def going(huddl_id, author_id), do: RecipientHelpers.going_user_ids(huddl_id) -- [author_id]
-
-  @doc "How many of them would get it, leaving out suspended and deleted accounts."
-  @spec reach(Ecto.UUID.t(), Ecto.UUID.t()) :: non_neg_integer()
-  def reach(huddl_id, author_id) do
-    huddl_id
-    |> going(author_id)
-    |> Notifications.count_reachable(:organizer_update, %{"huddl_id" => huddl_id})
-  end
-
-  @doc "Whether an update with this id was ever sent. The history knows, once it's removed."
-  @spec sent?(Ecto.UUID.t()) :: boolean()
-  def sent?(id) do
-    __MODULE__.Version
-    |> Ash.Query.filter(version_source_id == ^id)
-    |> Ash.exists?(authorize?: false)
   end
 end

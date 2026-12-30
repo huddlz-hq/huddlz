@@ -37,26 +37,16 @@ defmodule Huddlz.RulesCheck.Reader do
   @spec configured?() :: boolean()
   def configured?, do: is_binary(api_key()) and String.trim(api_key()) != ""
 
-  @spec read(String.t(), Instructions.place(), (-> boolean())) :: reading()
-  def read(text, place, still_allowed? \\ fn -> true end)
-      when is_binary(text) and is_atom(place) do
-    if configured?(),
-      do: ask(text, place, still_allowed?),
-      else: nothing("no API key")
+  @spec read(String.t(), Instructions.place()) :: reading()
+  def read(text, place) when is_binary(text) and is_atom(place) do
+    if configured?(), do: ask(text, place), else: nothing("no API key")
   end
 
-  defp ask(text, place, still_allowed?) do
-    body = text |> request(place) |> Jason.encode!()
-
+  defp ask(text, place) do
     [
       url: @url,
-      body: &leave(&1, body, still_allowed?),
-      headers: [
-        {"content-type", "application/json"},
-        {"content-length", "#{byte_size(body)}"},
-        {"x-api-key", api_key()},
-        {"anthropic-version", "2026-10-21"}
-      ],
+      json: request(text, place),
+      headers: [{"x-api-key", api_key()}, {"anthropic-version", "2026-10-21"}],
       redirect: false,
       receive_timeout: :timer.seconds(20),
       retry: &again?/2,
@@ -64,25 +54,8 @@ defmodule Huddlz.RulesCheck.Reader do
       max_retries: 1
     ]
     |> Keyword.merge(Application.get_env(:huddlz, :rules_check_req_options, []))
-    |> Req.new()
-    |> Req.Request.prepend_request_steps(another_try: &Req.Request.put_private(&1, :left, false))
     |> Req.post()
     |> reading(text)
-  end
-
-  # Asked for once there's a connection for it to leave by, since waiting for one takes
-  # time, and again for another try.
-  defp leave(request, body, still_allowed?) do
-    cond do
-      Req.Request.get_private(request, :left) ->
-        {:done, request}
-
-      still_allowed?.() ->
-        {:data, body, Req.Request.put_private(request, :left, true)}
-
-      true ->
-        {:halt, request}
-    end
   end
 
   defp request(text, place) do
@@ -144,7 +117,6 @@ defmodule Huddlz.RulesCheck.Reader do
        when is_binary(type),
        do: nothing("#{status} #{type}")
 
-  defp reading({:ok, %{status: nil}}, _text), do: nothing("no longer allowed")
   defp reading({:ok, %{status: status}}, _text), do: nothing(status)
   defp reading({:error, exception}, _text), do: nothing(Exception.message(exception))
 

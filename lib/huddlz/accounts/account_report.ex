@@ -25,7 +25,7 @@ defmodule Huddlz.Accounts.AccountReport do
     authorizers: [Ash.Policy.Authorizer],
     extensions: [AshGraphql.Resource, AshJsonApi.Resource]
 
-  alias Huddlz.Accounts.{AccountLifecycleLock, User}
+  alias Huddlz.Accounts.User
 
   graphql do
     type :account_report
@@ -80,7 +80,7 @@ defmodule Huddlz.Accounts.AccountReport do
       change set_attribute(:reason, arg(:reason))
       # A person deleting their account waits for a report on its way, and so
       # keeps their inbox held; a report that comes second is refused.
-      change {AccountLifecycleLock, participants: [:reported_user_id]}
+      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:reported_user_id]}
       # Let the confirmation policy refuse anonymous callers rather than
       # failing to relate them.
       change relate_actor(:reporter, allow_nil?: true)
@@ -136,12 +136,7 @@ defmodule Huddlz.Accounts.AccountReport do
     end
 
     create :hold_words do
-      description """
-      System-only: puts words the rules check held in front of administrators, and
-      tells them right away. Someone who deletes their account in the seconds it
-      takes to read their words doesn't take them along.
-      """
-
+      description "System-only: puts words the rules check held in front of administrators"
       accept [:reported_user_id, :held_words, :held_as, :source_type, :source_id]
 
       validate present(:held_words)
@@ -199,17 +194,6 @@ defmodule Huddlz.Accounts.AccountReport do
 
       validate present(:handled_at)
       validate compare(:expires_at, greater_than: &DateTime.utc_now/0)
-
-      # Words it holds can't go out meanwhile, and are looked at in one report at a
-      # time; see `Huddlz.RulesCheck.CheckWords`.
-      change before_action(fn %{data: report} = changeset, _context ->
-               AccountLifecycleLock.hold(report.reported_user_id)
-
-               if held_elsewhere?(report),
-                 do: Ash.Changeset.add_error(changeset, "These words are in an open report."),
-                 else: changeset
-             end)
-
       change set_attribute(:handled_at, nil)
       change set_attribute(:handled_by_id, nil)
     end
@@ -339,9 +323,4 @@ defmodule Huddlz.Accounts.AccountReport do
       where expr(is_nil(handled_at))
     end
   end
-
-  defp held_elsewhere?(%{held_words: nil}), do: false
-
-  defp held_elsewhere?(%{reported_user_id: id, held_words: words}),
-    do: Huddlz.Accounts.words_still_held!(id, words, authorize?: false) != []
 end

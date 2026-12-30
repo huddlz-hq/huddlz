@@ -6,9 +6,7 @@
 app = 'huddlz'
 primary_region = 'iad'
 kill_signal = 'SIGTERM'
-# How long the server gets to finish what it's doing. test/huddlz/rules_check_test.exs
-# adds up what that can be.
-kill_timeout = 150
+kill_timeout = 45
 
 [build]
 

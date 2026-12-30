@@ -23,29 +23,11 @@ defmodule Huddlz.Test.Helpers.RulesCheck do
     end)
   end
 
-  @doc """
-  Has the reader be out of reach, without making the test wait. The test gets
-  `:words_read` for each try, and `meanwhile` runs during it.
-  """
-  def check_unreachable(meanwhile \\ fn -> :ok end) do
-    test = self()
-
+  @doc "Has the reader be out of reach, without making the test wait."
+  def check_unreachable do
     Req.Test.stub(Reader, fn conn ->
-      send(test, :words_read)
-      meanwhile.()
-
       conn |> Plug.Conn.put_resp_header("retry-after", "0") |> Plug.Conn.send_resp(503, "")
     end)
-  end
-
-  @doc "Something to do during the first reading and no other, whoever's words they are."
-  def once(meanwhile) do
-    readings = :counters.new(1, [])
-
-    fn ->
-      :counters.add(readings, 1, 1)
-      if :counters.get(readings, 1) == 1, do: meanwhile.()
-    end
   end
 
   @doc "The same person, having agreed to have their words read."
