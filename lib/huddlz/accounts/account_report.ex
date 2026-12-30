@@ -138,14 +138,14 @@ defmodule Huddlz.Accounts.AccountReport do
     create :hold_words do
       description """
       System-only: puts words the rules check held in front of administrators, and
-      tells them right away.
+      tells them right away. Someone who deletes their account in the seconds it
+      takes to read their words doesn't take them along.
       """
 
       accept [:reported_user_id, :held_words, :held_as, :source_type, :source_id]
 
       validate present(:held_words)
 
-      change {Huddlz.Accounts.AccountLifecycleLock, participants: [:reported_user_id]}
       change Huddlz.Accounts.AccountReport.Changes.SetExpiry
       change Huddlz.Accounts.AccountReport.Changes.TellAdministrators
     end

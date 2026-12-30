@@ -341,8 +341,8 @@ defmodule OrganizerUpdatesSteps do
     end)
 
     for email <- ["maya@example.com", "sam@example.com", "quinn@example.com"], do: phone(email)
+    Oban.drain_queue(queue: :notifications, with_recursion: true)
     Oban.drain_queue(queue: :push, with_recursion: true)
-    Oban.drain_queue(queue: :notifications)
     Map.put(context, :emails, Map.get(context, :emails, []) ++ mailbox())
   end
 

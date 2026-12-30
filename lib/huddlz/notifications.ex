@@ -199,7 +199,7 @@ defmodule Huddlz.Notifications do
   defp eligible_deliveries(payloads, trigger) do
     User
     |> Ash.Query.filter(id in ^Map.keys(payloads))
-    |> Ash.Query.select([:id, :deleted_at, :suspended_at])
+    |> Ash.Query.select([:id, :role, :deleted_at, :suspended_at])
     |> Ash.read!(authorize?: false)
     |> Enum.filter(&reachable?(&1, trigger))
     |> Enum.map(&{&1.id, Map.fetch!(payloads, &1.id)})
@@ -494,13 +494,13 @@ defmodule Huddlz.Notifications do
 
   # A deleted account hears nothing at all. A suspended account hears from
   # huddlz exactly once, about the suspension itself. Nothing else reaches
-  # it, in-app or by email.
+  # it, in-app or by email. What is for huddlz staff stops with the role.
   defp reachable?(%User{deleted_at: %DateTime{}}, _trigger), do: false
 
   defp reachable?(%User{suspended_at: %DateTime{}}, trigger),
     do: trigger == :account_suspended
 
-  defp reachable?(_user, _trigger), do: true
+  defp reachable?(user, trigger), do: User.admin?(user) or not Triggers.for_staff?(trigger)
 
   # Transactional security emails (password changed, account removed, etc.)
   # must go through even before email confirmation — otherwise an attacker

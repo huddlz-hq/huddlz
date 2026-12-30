@@ -86,7 +86,7 @@ Reminder jobs must be (a) scheduled when a huddl is created or rescheduled, (b) 
 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
-| G1 | The rules check held someone's words (`words_held`) | Every administrator | Transactional | Sent right away. Says what the words were taken for and opens the report; the words themselves are only there. The settings page doesn't list it for anyone else. |
+| G1 | The rules check held someone's words (`words_held`) | Every administrator | Transactional | Sent right away. Says what the words were taken for and opens the report; the words themselves are only there. Tried again until every administrator is told. Settings list it, and the inbox explains it, only for administrators. |
 
 ## Not notifications
 

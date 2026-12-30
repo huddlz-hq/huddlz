@@ -1,20 +1,13 @@
 defmodule Huddlz.Accounts.AccountReport.Changes.TellAdministrators do
-  @moduledoc """
-  Tells every administrator that words were held. The notice says what they were
-  taken for and leads to the report; the words themselves stay there.
-  """
+  @moduledoc "Queues the word to administrators along with the report it's about."
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts
-  alias Huddlz.Notifications
+  alias Huddlz.Accounts.AccountReport.TellAdministrators
 
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn _changeset, report ->
-      staff = Accounts.list_administrators!(authorize?: false)
-      payload = %{"report_id" => report.id, "held_as" => report.held_as}
-
-      with :ok <- Notifications.deliver_many(Enum.map(staff, & &1.id), :words_held, payload),
+      with {:ok, _job} <- %{report_id: report.id} |> TellAdministrators.new() |> Oban.insert(),
            do: {:ok, report}
     end)
   end
