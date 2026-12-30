@@ -5,8 +5,8 @@ defmodule Huddlz.Accounts.AccountReportConcurrencyTest do
   import Huddlz.Test.Helpers.RulesCheck
 
   alias Ecto.Adapters.SQL.Sandbox
-  alias Huddlz.Accounts.AccountReport
   alias Huddlz.{Accounts, Communities, Repo}
+  alias Huddlz.Accounts.AccountReport
   alias Huddlz.RulesCheck.NotSent
 
   setup do
