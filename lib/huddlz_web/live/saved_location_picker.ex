@@ -75,10 +75,10 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
         <div class="location-display" data-testid="saved-location-selected">
           <div class="location-current">
             <.stroke_icon name="pin" size="16" aria-hidden="true" />
-            <span data-testid="saved-location-display">
-              {@selected_location.name || @selected_location.address}
-              <span :if={@selected_location.name}>— {@selected_location.address}</span>
-            </span>
+            <div class="location-text" data-testid="saved-location-display">
+              <div>{@selected_location.name || @selected_location.address}</div>
+              <div :if={@selected_location.name} class="location-address" phx-no-format>{@selected_location.address}</div>
+            </div>
           </div>
           <div class="location-actions">
             <button

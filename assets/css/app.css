@@ -5954,29 +5954,38 @@ body .location-display {
   flex-wrap: wrap;
 }
 
+/* The chosen place. Names and addresses run long, so the box grows with
+   its text instead of holding one line. */
 body .location-current {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 14px;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 9px 14px;
   border: 1px solid var(--accent);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
 }
 
-body .location-current .size-4 { flex: 0 0 auto; }
+/* Centered on the first line of text. */
+body .location-current > :first-child { flex: 0 0 auto; margin-top: 2px; }
+body .location-current > :last-child { min-width: 0; overflow-wrap: anywhere; }
+
+body .location-text > * { white-space: pre-line; }
+body .location-address { color: var(--soft); font-size: 13px; font-weight: 400; }
 
 body .location-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 
-/* On narrow screens the pill + buttons stack; let each row span the full
-   width so the location pill doesn't sit as a tiny chip next to a wall of
+/* On narrow screens the box + buttons stack; let each row span the full
+   width so the location box doesn't sit as a tiny chip next to a wall of
    whitespace, and so the Change/Clear buttons line up across the bottom. */
 @media (max-width: 760px) {
-  body .location-current { width: 100%; box-sizing: border-box; }
+  body .location-current { width: 100%; }
   body .location-actions { width: 100%; }
   body .location-actions > .btn-secondary { flex: 1 1 auto; justify-content: center; }
 }
