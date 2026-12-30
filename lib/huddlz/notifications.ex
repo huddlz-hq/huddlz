@@ -488,7 +488,7 @@ defmodule Huddlz.Notifications do
   """
   @spec should_deliver?(User.t(), atom(), map()) :: boolean()
   def should_deliver?(user, trigger, entry) do
-    reachable?(user, trigger) and user_can_receive?(user, entry.category) and
+    reachable?(user, trigger) and user_can_receive?(user, trigger, entry.category) and
       preference_allows?(user, trigger, entry)
   end
 
@@ -505,11 +505,13 @@ defmodule Huddlz.Notifications do
   # Transactional security emails (password changed, account removed, etc.)
   # must go through even before email confirmation — otherwise an attacker
   # could mutate accounts in the unconfirmed window with no notice. Activity
-  # and digest emails wait until the user has confirmed their address.
-  defp user_can_receive?(%User{}, :transactional), do: true
-  defp user_can_receive?(%User{confirmed_at: nil}, _category), do: false
-  defp user_can_receive?(%User{}, _category), do: true
-  defp user_can_receive?(_, _), do: false
+  # and digest emails wait until the user has confirmed their address, and so does
+  # what is only for huddlz staff to know.
+  defp user_can_receive?(%User{confirmed_at: nil}, trigger, category),
+    do: category == :transactional and not Triggers.for_staff?(trigger)
+
+  defp user_can_receive?(%User{}, _trigger, _category), do: true
+  defp user_can_receive?(_, _, _), do: false
 
   defp preference_allows?(_user, _trigger, %{category: :transactional}), do: true
   defp preference_allows?(user, trigger, _entry), do: preference_for(user, trigger)
