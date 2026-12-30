@@ -1,6 +1,7 @@
 defmodule Huddlz.LegalTest do
   use ExUnit.Case, async: true
 
+  alias Huddlz.Legal
   alias Huddlz.Legal.Markdown
 
   test "keeps wrapped list text in the same list item" do
@@ -32,5 +33,16 @@ defmodule Huddlz.LegalTest do
                 ]}
              ]
            } = Markdown.parse(markdown)
+  end
+
+  test "gives the words under one heading and nothing after it" do
+    section = Legal.section(:conduct, "3. Unacceptable conduct")
+
+    assert section =~ "- harassment, bullying, stalking, intimidation, threats, or violence;"
+    refute section =~ "4. "
+
+    assert_raise ArgumentError, ~r/no section "3. Something else"/, fn ->
+      Legal.section(:conduct, "3. Something else")
+    end
   end
 end

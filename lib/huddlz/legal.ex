@@ -166,14 +166,18 @@ defmodule Huddlz.Legal do
   @doc "The words under one numbered heading, for `Huddlz.RulesCheck` to read."
   @spec section(:terms | :conduct | :privacy, String.t()) :: String.t()
   def section(key, heading) do
-    [_heading | rest] =
-      Enum.drop_while(document(key).blocks, &(&1 != {:heading, 2, heading}))
+    case Enum.drop_while(document(key).blocks, &(&1 != {:heading, 2, heading})) do
+      [_heading | rest] ->
+        rest
+        |> Enum.take_while(&(not match?({:heading, 2, _text}, &1)))
+        |> Enum.map_join("\n", &words/1)
 
-    rest
-    |> Enum.take_while(&(not match?({:heading, 2, _text}, &1)))
-    |> Enum.map_join("\n", fn
-      {:unordered_list, items} -> Enum.map_join(items, "\n", &"- #{&1}")
-      {_kind, text} -> text
-    end)
+      [] ->
+        raise ArgumentError, "the #{key} document has no section #{inspect(heading)}"
+    end
   end
+
+  defp words({:heading, _level, text}), do: text
+  defp words({:paragraph, text}), do: text
+  defp words({_list, items}), do: Enum.map_join(items, "\n", &"- #{&1}")
 end

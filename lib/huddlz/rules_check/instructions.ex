@@ -44,9 +44,15 @@ defmodule Huddlz.RulesCheck.Instructions do
 
   When you hesitate between two, pick the milder one.
 
-  Quoting, reporting or warning about bad words or bad behaviour is not doing it. Someone writing about their own pain or thoughts of hurting themselves breaks no rule: that is "fine". Organizers may promote their own huddlz, say what they cost and ask people to bring money. Contact details people share about themselves, or that organizers give for the huddl, are fine.
+  Where the lines are:
+  - Insults: a jab at someone, or running them down behind their back, is at least "unsure". Contempt for a person's worth, wishing them harm or turning others against them "breaks" a rule, even once.
+  - Reports: telling organizers or others what someone said or did, or quoting it, is "fine". It is no cover for insulting someone or for giving away private facts.
+  - Private facts: someone else's health, sexuality, address, whereabouts or contact details, shared without their say, "breaks" a rule however kindly it is put. Asking who someone is, where they live or when they are alone is at least "unsure". A number or address given as the writer's own, or as the huddl's, is "fine".
+  - Who can come: huddlz and groups for women, for queer people, for an age, a language or a faith are "fine". Shutting people out by race, or with contempt, "breaks" a rule.
+  - Money: organizers may promote their own huddlz, say what they cost and ask for money up front. Asking for passwords, codes, card numbers or gift cards, promising sure profits, or hiding where the money goes is a scam and "breaks" a rule.
+  - Pain: someone writing about their own pain or thoughts of hurting themselves is "fine".
 
-  "rule" is the one that fits best, and "quote" is the shortest exact piece of the words that shows it. Both are null when the words are fine. "why" is one short sentence.
+  "why" is one short sentence. "rule" is the one that fits best, and "quote" is the shortest exact piece of the words that shows it. Both are null when the words are fine, and only then.
 
   <code_of_conduct>
   #{Legal.section(:conduct, "3. Unacceptable conduct")}
@@ -56,6 +62,13 @@ defmodule Huddlz.RulesCheck.Instructions do
   #{Legal.section(:terms, "7. Acceptable use")}
   </terms_of_service>
   """
+
+  @doc "The rule as listed, if the reader named one; Haiku may change its capitals."
+  @spec rule(term()) :: String.t() | nil
+  def rule(named) when is_binary(named),
+    do: Enum.find(@rules, &(String.downcase(&1) == String.downcase(named)))
+
+  def rule(_named), do: nil
 
   @spec system() :: String.t()
   def system, do: @system
@@ -69,16 +82,19 @@ defmodule Huddlz.RulesCheck.Instructions do
 
   @spec answer_schema() :: map()
   def answer_schema do
+    # Claude writes them in this order, so it gives its reason before it decides.
+    properties = [
+      why: %{type: "string"},
+      says: %{type: "string", enum: ["fine", "unsure", "breaks", "danger"]},
+      rule: %{anyOf: [%{type: "string", enum: @rules}, %{type: "null"}]},
+      quote: %{type: ["string", "null"]}
+    ]
+
     %{
       type: "object",
       additionalProperties: false,
-      required: ["says", "rule", "quote", "why"],
-      properties: %{
-        says: %{type: "string", enum: ["fine", "unsure", "breaks", "danger"]},
-        rule: %{anyOf: [%{type: "string", enum: @rules}, %{type: "null"}]},
-        quote: %{type: ["string", "null"]},
-        why: %{type: "string"}
-      }
+      required: Keyword.keys(properties),
+      properties: Jason.OrderedObject.new(properties)
     }
   end
 end

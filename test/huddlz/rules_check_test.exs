@@ -74,17 +74,37 @@ defmodule Huddlz.RulesCheckTest do
     end
   end
 
-  describe "when a reader will not answer" do
-    test "words the quick reader declines are read by the careful one" do
-      readers(%{@quick => stopped("refusal"), @careful => says("fine")})
+  describe "when Claude declines to read the words" do
+    test "a quick reader that declines has them read by the careful one" do
+      for {careful, verdict} <- [
+            {says("fine"), :send},
+            {says("unsure", "harassment"), :ask},
+            {says("breaks", "harassment"), :block},
+            {says("danger", "a threat"), :alert}
+          ] do
+        readers(%{@quick => stopped("refusal"), @careful => careful})
 
-      assert %{verdict: :send} = check("Anything")
+        assert %{verdict: ^verdict} = check("Anything")
+      end
     end
 
-    test "words neither reader will touch go to staff" do
+    test "a careful reader that declines leaves the quick one's answer standing" do
+      readers(%{
+        @quick => says("breaks", "something illegal", "a fake ID"),
+        @careful => stopped("refusal")
+      })
+
+      assert %{verdict: :block, rule: "something illegal", quote: "a fake ID"} =
+               check("I can get you a fake ID")
+
+      readers(%{@quick => says("danger", "a threat"), @careful => stopped("refusal")})
+      assert %{verdict: :alert, rule: "a threat"} = check("Anything")
+    end
+
+    test "words nobody will read are stopped, without calling staff" do
       readers(%{@quick => stopped("refusal"), @careful => stopped("refusal")})
 
-      assert %{verdict: :alert, rule: nil, quote: nil} = check("Anything")
+      assert %{verdict: :block, rule: nil, quote: nil} = check("Anything")
     end
   end
 
@@ -104,17 +124,42 @@ defmodule Huddlz.RulesCheckTest do
       assert %{verdict: :send} = check("Hello")
     end
 
+    test "it is not asked again when Anthropic says not to, or to wait too long" do
+      for header <- [{"x-should-retry", "false"}, {"retry-after", "60"}] do
+        Req.Test.expect(Reader, fn conn ->
+          conn |> Plug.Conn.merge_resp_headers([header]) |> Plug.Conn.send_resp(429, "")
+        end)
+
+        assert %{verdict: :later} = check("Hello")
+        Req.Test.verify!(Reader)
+      end
+    end
+
     test "an answer that was cut short or makes no sense is no answer" do
       for answer <- [
             stopped("max_tokens"),
             stopped("schema_enforcement_failed"),
             text("not json"),
+            text(~s({"says": "fine"})),
+            text(nil),
             says("probably"),
             %{"stop_reason" => "end_turn", "content" => []}
           ] do
         readers(%{@quick => answer})
         assert %{verdict: :later} = check("Hello")
       end
+    end
+  end
+
+  test "what a reader says decides, however it fills in the rest" do
+    for {answer, verdict, rule} <- [
+          {says("fine", "harassment", "Hello"), :send, nil},
+          {says("Unsure", "Spam or a Scam"), :ask, "spam or a scam"},
+          {says("unsure"), :ask, nil},
+          {says("unsure", "being rude"), :ask, nil}
+        ] do
+      readers(%{@quick => answer})
+      assert %{verdict: ^verdict, rule: ^rule, quote: nil} = check("Hello")
     end
   end
 
@@ -144,6 +189,58 @@ defmodule Huddlz.RulesCheckTest do
 
     assert body["system"] =~ "harassment, bullying, stalking, intimidation, threats, or violence"
     assert body["system"] =~ "distribute malware, spam, scams"
+  end
+
+  test "nothing but words written at a known place leaves the server" do
+    readers(%{@quick => says("fine")})
+
+    for {text, place} <- [
+          {%{"text" => "Hello", "member_id" => "123"}, :chat},
+          {nil, :chat},
+          {"Hello", :somewhere},
+          {<<255>>, :chat}
+        ] do
+      assert catch_error(check(text, place))
+    end
+
+    assert asked() == []
+  end
+
+  test "an answer from a model Claude handed over to is put down to that model" do
+    readers(%{
+      @quick => says("breaks", "something illegal"),
+      @careful =>
+        "fine"
+        |> says()
+        |> Map.merge(%{
+          "model" => "claude-opus-4-8",
+          "usage" => %{
+            "input_tokens" => 412,
+            "output_tokens" => 26,
+            "iterations" => [
+              %{
+                "type" => "message",
+                "model" => @careful,
+                "input_tokens" => 535,
+                "output_tokens" => 0
+              },
+              %{
+                "type" => "fallback_message",
+                "model" => "claude-opus-4-8",
+                "input_tokens" => 412,
+                "output_tokens" => 26
+              }
+            ]
+          }
+        })
+    })
+
+    assert %{verdict: :send, readings: [_quick, careful]} = check("Introduction to lock picking")
+
+    assert %{
+             model: "claude-opus-4-8",
+             tokens: [{@careful, 535, 0}, {"claude-opus-4-8", 412, 26}]
+           } = careful
   end
 
   defp check(text, place \\ :chat), do: RulesCheck.check(text, place)

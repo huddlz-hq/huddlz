@@ -2,16 +2,18 @@ defmodule Huddlz.RulesCheck do
   @moduledoc """
   Reads words against the Code of Conduct and the Terms before anyone else does.
 
-  A quick reader sees everything. Only what it says breaks a rule goes to a
-  careful reader, and nothing is blocked unless the careful one agrees.
+  A quick reader sees everything. Only what it objects to goes to a careful
+  reader, and nothing is stopped unless both object. Claude can also decline to
+  read something, for reasons of its own; that counts as objecting, but only a
+  reader that saw danger brings in staff.
 
   Verdicts:
 
     * `:send` - the words go out
     * `:ask` - someone could read them badly, so the writer decides
     * `:block` - they break a rule; the writer can change them
-    * `:alert` - a threat or a risk to a child, or words no reader will touch;
-      they are held and staff are told at once
+    * `:alert` - a threat or a risk to a child; they are held and staff are told
+      at once
     * `:later` - the readers can't be reached, so nobody knows yet
 
   `mix huddlz.rules_check` tries the readers on the examples in
@@ -33,15 +35,16 @@ defmodule Huddlz.RulesCheck do
   Checks `text`, written at `place`.
 
   `:rule` finishes the sentence "This looks like ...", and `:quote` is the part
-  of the text that shows it, when the reader pointed at one.
+  of the text that shows it. Either can be `nil`, whatever the verdict: a reader
+  can object without naming a rule, and one that declines never does.
   """
   @spec check(String.t(), Instructions.place()) :: t()
-  def check(text, place) do
+  def check(text, place) when is_binary(text) and is_atom(place) do
     quick = Reader.read(:quick, text, place)
 
     if quick.says in [:breaks, :danger, :declined] do
       careful = Reader.read(:careful, text, place)
-      answer(careful, [quick, careful])
+      answer(if(careful.says == :declined, do: quick, else: careful), [quick, careful])
     else
       answer(quick, [quick])
     end
@@ -51,13 +54,18 @@ defmodule Huddlz.RulesCheck do
   @spec configured?() :: boolean()
   defdelegate configured?, to: Reader
 
-  defp answer(last, readings) do
-    %{verdict: verdict(last.says), rule: last.rule, quote: last.quote, readings: readings}
+  defp answer(reading, readings) do
+    %{
+      verdict: verdict(reading.says),
+      rule: reading.rule,
+      quote: reading.quote,
+      readings: readings
+    }
   end
 
   defp verdict(:fine), do: :send
   defp verdict(:unsure), do: :ask
-  defp verdict(:breaks), do: :block
-  defp verdict(says) when says in [:danger, :declined], do: :alert
+  defp verdict(says) when says in [:breaks, :declined], do: :block
+  defp verdict(:danger), do: :alert
   defp verdict(:nothing), do: :later
 end
