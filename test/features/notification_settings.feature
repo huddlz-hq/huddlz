@@ -13,6 +13,16 @@ Feature: Notification preferences
     When I visit "/profile/notifications"
     Then "Confirmation when I RSVP to a huddl" is off
 
+  Scenario: A settings page left open does not undo an unsubscribe from an email
+    Given I am signed in as "two-tabs@example.com" with password "Password123!"
+    When I visit "/profile/notifications"
+    And I unsubscribe from "rsvp_received" through an email, elsewhere
+    And I turn off "Confirmation when I RSVP to a huddl"
+    Then "Someone RSVPd to a huddl I organize" is off
+    When I visit "/profile/notifications"
+    Then "Someone RSVPd to a huddl I organize" is off
+    And "Confirmation when I RSVP to a huddl" is off
+
   Scenario: Digests stay hidden until they exist
     Given I am signed in as "digest@example.com" with password "Password123!"
     When I visit "/profile/notifications"

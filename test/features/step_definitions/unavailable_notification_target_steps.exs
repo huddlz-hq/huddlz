@@ -2,6 +2,7 @@ defmodule UnavailableNotificationTargetSteps do
   use Cucumber.StepDefinition
 
   import Huddlz.Generator
+  import PhoenixTest
 
   alias Huddlz.Communities
   alias Huddlz.Notifications
@@ -40,5 +41,10 @@ defmodule UnavailableNotificationTargetSteps do
     :ok = Communities.destroy_huddl(huddl, authorize?: false)
 
     context
+  end
+
+  step "I open the notification {string}", %{args: [title]} = context do
+    session = click_link(context[:session] || context[:conn], "Open #{title}")
+    Map.merge(context, %{session: session, conn: session})
   end
 end

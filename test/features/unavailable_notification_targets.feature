@@ -15,3 +15,18 @@ Feature: Unavailable notification targets
     And I should see "Destination unavailable"
     And I should not see "Open"
     And the "Mark read" button should be visible
+
+  Scenario: News that a huddl was cancelled opens the huddl
+    Given the following users exist:
+      | email                      | display_name |
+      | owner+targets@example.com  | Owner Olive  |
+      | member+targets@example.com | Maya Chen    |
+    And a public group "Target Book Club" exists with owner "owner+targets@example.com"
+    And an upcoming huddl "Book swap" exists in "Target Book Club"
+    And "member+targets@example.com" RSVPs to "Book swap"
+    And the owner cancels "Book swap" because "Venue closed"
+    And I am signed in as "member+targets@example.com"
+    When I visit "/notifications"
+    And I open the notification "Cancelled: Book swap"
+    Then I should see "This huddl was cancelled"
+    And I should see "Venue closed"
