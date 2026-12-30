@@ -2,6 +2,10 @@ defmodule HuddlzWeb.Components.RulesCheckAgreement do
   @moduledoc """
   What someone agrees to when they let an AI read their words before they're sent.
   The same points wherever we ask, so that nobody agrees to less than they're told.
+
+  They name no company, so that we can change to another one without asking everyone
+  again. That only holds while all of this is true of the new one too. The Privacy
+  Policy names the one we use.
   """
   use Phoenix.Component
 
@@ -18,13 +22,13 @@ defmodule HuddlzWeb.Components.RulesCheckAgreement do
     ~H"""
     <div id={@id} class="check-points">
       <p>
-        Claude, an AI made by Anthropic, reads what you write to other people here before it's sent. It looks for threats, harassment and scams.
+        An AI service reads what you write to other people here before it's sent. It looks for threats, harassment and scams.
       </p>
       <ul>
         <li>
           <.icon name="hero-paper-airplane" class="size-4" />
           <span>
-            <strong>What Anthropic gets:</strong>
+            <strong>What it gets:</strong>
             your words, and what kind of message they are. Not your name, email or account, unless you write them.
           </span>
         </li>
@@ -32,7 +36,7 @@ defmodule HuddlzWeb.Components.RulesCheckAgreement do
           <.icon name="hero-clock" class="size-4" />
           <span>
             <strong>How long it keeps them:</strong>
-            normally up to 30 days. Up to 2 years if its own safety checks flag them, and longer if the law requires it. It doesn't train its AI on them.
+            normally up to 30 days. Longer if its own safety checks flag them or the law requires it. It doesn't train its AI on them.
           </span>
         </li>
         <li>
@@ -44,7 +48,8 @@ defmodule HuddlzWeb.Components.RulesCheckAgreement do
         </li>
       </ul>
       <p class="muted">
-        It can get things wrong. More in the <.link href={~p"/privacy"}>Privacy Policy</.link>.
+        It can get things wrong. Our <.link href={~p"/privacy"}>Privacy Policy</.link>
+        says which AI company we use.
       </p>
     </div>
     """

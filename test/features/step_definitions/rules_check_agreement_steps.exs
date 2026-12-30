@@ -21,10 +21,11 @@ defmodule RulesCheckAgreementSteps do
 
   step "I'm told who reads my words and what they keep", context do
     context.session
-    |> assert_has("*", text: "an AI made by Anthropic")
+    |> assert_has("*", text: "An AI service reads what you write")
     |> assert_has("*", text: "Not your name, email or account")
     |> assert_has("*", text: "up to 30 days")
     |> assert_has("*", text: "huddlz staff look at it")
+    |> assert_has("*", text: "Our Privacy Policy says which AI company we use")
 
     context
   end

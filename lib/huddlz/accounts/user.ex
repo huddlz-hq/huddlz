@@ -524,7 +524,7 @@ defmodule Huddlz.Accounts.User do
 
     update :agree_to_rules_check do
       description """
-      Agree that Claude, an AI by Anthropic, reads what this person writes to others
+      Agree that an AI service reads what this person writes to others
       before it's sent. Without this they can't send anything that gets checked.
       """
 
