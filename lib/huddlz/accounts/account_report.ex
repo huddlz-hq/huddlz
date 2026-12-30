@@ -12,6 +12,10 @@ defmodule Huddlz.Accounts.AccountReport do
   notification is sent to the reported person.
   Reports expire two years after they were sent, whatever became of the
   account.
+
+  The rules check puts reports in the same queue when it holds someone's
+  words (`:hold_words`). Those have no reporter, and carry the words, which
+  reached nobody else.
   """
 
   use Ash.Resource,
@@ -78,7 +82,7 @@ defmodule Huddlz.Accounts.AccountReport do
       # keeps their inbox held; a report that comes second is refused.
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:reported_user_id]}
       # Let the confirmation policy refuse anonymous callers rather than
-      # failing to relate them; stored reports still require a reporter.
+      # failing to relate them.
       change relate_actor(:reporter, allow_nil?: true)
       change Huddlz.Accounts.AccountReport.Changes.SetExpiry
 
@@ -129,6 +133,33 @@ defmodule Huddlz.Accounts.AccountReport do
       end
 
       run Huddlz.Accounts.AccountReport.Actions.ReportFromSource
+    end
+
+    create :hold_words do
+      description "System-only: puts words the rules check held in front of administrators"
+      accept [:reported_user_id, :held_words, :held_as, :source_type, :source_id]
+
+      validate present(:held_words)
+
+      change Huddlz.Accounts.AccountReport.Changes.SetExpiry
+      change Huddlz.Accounts.AccountReport.Changes.TellAdministrators
+    end
+
+    read :still_held do
+      description "An open report that already carries these words from this person"
+      argument :reported_user_id, :uuid, allow_nil?: false
+      argument :held_words, :string, allow_nil?: false, constraints: [trim?: false]
+
+      filter expr(
+               reported_user_id == ^arg(:reported_user_id) and held_words == ^arg(:held_words) and
+                 is_nil(handled_at) and expires_at > now()
+             )
+
+      prepare build(limit: 1)
+    end
+
+    destroy :forget do
+      description "System-only: deletes a report whose held words have been kept long enough"
     end
 
     read :queue do
@@ -189,6 +220,10 @@ defmodule Huddlz.Accounts.AccountReport do
       authorize_if always()
     end
 
+    policy action([:hold_words, :still_held, :forget]) do
+      forbid_if always()
+    end
+
     policy action([:report_organizer, :report_group]) do
       description "Signed-in people may ask; reporting the account itself decides the rest"
       authorize_if actor_present()
@@ -218,6 +253,16 @@ defmodule Huddlz.Accounts.AccountReport do
       description "The reporter's own words, if any"
       constraints max_length: 1000, trim?: true
       public? true
+    end
+
+    attribute :held_words, :string do
+      description "What the person wrote, when the rules check held it instead of sending it"
+      sensitive? true
+      constraints trim?: false
+    end
+
+    attribute :held_as, :string do
+      description "What the rules check took the held words for, if it said"
     end
 
     attribute :source_type, :atom do
@@ -259,8 +304,7 @@ defmodule Huddlz.Accounts.AccountReport do
     end
 
     belongs_to :reporter, User do
-      description "Who sent the report; administrators only"
-      allow_nil? false
+      description "Who sent the report; administrators only. Nobody, when the rules check held the words"
     end
 
     belongs_to :handled_by, User do

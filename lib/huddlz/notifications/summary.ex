@@ -86,6 +86,9 @@ defmodule Huddlz.Notifications.Summary do
   defp title(:recurring_huddl_generation_failed, %{"huddl_title" => huddl}),
     do: "Recurring dates need attention: #{huddl}"
 
+  defp title(:organizer_update, %{"huddl_title" => huddl, "author_name" => author}),
+    do: "#{huddl}: update from #{author}"
+
   # Reminders
   defp title(:huddl_reminder_24h, %{"huddl_title" => huddl}),
     do: "Reminder: #{huddl} (24h)"
@@ -114,6 +117,9 @@ defmodule Huddlz.Notifications.Summary do
   defp title(:weekly_digest, _), do: "Weekly digest"
   defp title(:reactivation_nudge, _), do: "We've missed you on huddlz"
 
+  # huddlz staff
+  defp title(:words_held, _), do: "Someone's words were held"
+
   # Fallback to the registry label for any trigger missing a clause above
   defp title(trigger, _) do
     case Triggers.fetch(trigger) do
@@ -139,6 +145,14 @@ defmodule Huddlz.Notifications.Summary do
   defp description(:huddl_cancelled, %{"cancellation_reason" => reason})
        when is_binary(reason) and reason != "",
        do: reason
+
+  # The words are filled in as the notification is read or pushed, never stored.
+  defp description(:organizer_update, %{"update_body" => body}), do: body
+
+  defp description(:words_held, %{"held_as" => held_as}) when is_binary(held_as),
+    do: "They read as #{held_as}, and weren't sent."
+
+  defp description(:words_held, _), do: "They weren't sent."
 
   defp description(:group_join_suggestion, %{"huddl_title" => huddl}),
     do: "You RSVPd to #{huddl} and are not a member yet."
@@ -181,6 +195,8 @@ defmodule Huddlz.Notifications.Summary do
   # ─── Source URLs ───────────────────────────────────────────────────────
 
   defp source_url(_trigger, %{"target_path" => "/notifications"}), do: "/notifications"
+
+  defp source_url(:words_held, %{"report_id" => id}), do: "/admin/reports?review=#{id}"
 
   # The suggestion is about the group; the huddl is only why it was raised.
   defp source_url(:social_connection_stopped, %{"group_slug" => slug}) when is_binary(slug),

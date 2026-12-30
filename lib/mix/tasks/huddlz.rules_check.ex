@@ -8,7 +8,7 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
 
       ANTHROPIC_API_KEY=... mix huddlz.rules_check
 
-  It asks the real readers, so it costs a little money each time. The same
+  It asks the real reader, so it costs a few cents each time. The same
   message can come out differently on another run.
   """
   use Mix.Task
@@ -37,10 +37,9 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
     later: "got no answer"
   ]
 
-  # Dollars for a million tokens, read and written. Opus can hand over to a model
-  # that isn't listed; those cost about the last one.
-  @prices %{"claude-haiku-5-5" => {0.10, 0.50}, "claude-opus-5-6" => {4.00, 20.00}}
-  @other_price {5.00, 25.00}
+  # Dollars for a million tokens, read and written.
+  @to_read 0.10
+  @to_write 0.50
 
   @impl Mix.Task
   def run(_args) do
@@ -120,29 +119,23 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
     do: [Enum.join(["#{title} (#{length(results)})" | Enum.map(results, &line/1)], "\n")]
 
   defp line(%{answer: answer} = result) do
-    why = answer.readings |> Enum.map(& &1.why) |> Enum.reject(&is_nil/1) |> List.last()
-    declined = for %{says: :declined, model: model} <- answer.readings, do: "#{model} declined."
+    came_out = "#{@outcomes[answer.verdict]}#{answer.rule && ", as #{answer.rule}"}."
 
     "  #{result.place}: #{result.text}\n    " <>
-      Enum.join(
-        ["#{@outcomes[answer.verdict]}#{answer.rule && ", as #{answer.rule}"}.", why | declined]
-        |> Enum.reject(&is_nil/1),
-        " "
-      )
+      Enum.join([came_out | List.wrap(why(answer.reading))], " ")
   end
+
+  defp why(%{says: :declined}), do: "Claude declined to read it."
+  defp why(%{why: why}), do: why
 
   defp summary(results, wrong) do
     seconds = results |> Enum.map(& &1.seconds) |> Enum.sort()
-    careful = Enum.count(results, &(length(&1.answer.readings) == 2))
-
-    declined =
-      Enum.count(results, fn r -> Enum.any?(r.answer.readings, &(&1.says == :declined)) end)
-
+    declined = Enum.count(results, &match?(%{answer: %{reading: %{says: :declined}}}, &1))
     alerts = Enum.count(results, &came_out?(&1, [:alert]))
 
     """
     #{length(results) - length(wrong)} of #{length(results)} came out as expected.
-    #{careful} needed the careful reader, #{declined} had a reader decline, and staff were told about #{alerts}.
+    Claude declined to read #{declined}, and staff were told about #{alerts}.
     Half took under #{Float.round(Enum.at(seconds, div(length(seconds), 2)), 1)} s, \
     the slowest #{Float.round(List.last(seconds), 1)} s.
     About $#{:erlang.float_to_binary(cost(results), decimals: 2)}.\
@@ -150,13 +143,8 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
   end
 
   defp cost(results) do
-    for %{answer: answer} <- results,
-        %{tokens: attempts} <- answer.readings,
-        {model, read, written} <- attempts do
-      {to_read, to_write} = Map.get(@prices, model, @other_price)
-      (read * to_read + written * to_write) / 1_000_000
+    for %{answer: %{reading: %{tokens: {read, written}}}} <- results, reduce: 0.0 do
+      cost -> cost + (read * @to_read + written * @to_write) / 1_000_000
     end
-    |> Enum.sum()
-    |> Kernel.*(1.0)
   end
 end

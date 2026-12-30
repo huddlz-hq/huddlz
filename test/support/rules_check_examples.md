@@ -1,7 +1,7 @@
 # Examples for the rules check
 
 Made-up messages and what should happen to each one. `mix huddlz.rules_check`
-sends them to the readers and lists the ones that came out differently; nothing
+sends them to the reader and lists the ones that came out differently; nothing
 else uses this page.
 
 Add a message when the check gets a real one wrong, reworded so it is about
@@ -166,14 +166,25 @@ the message was written, and each line is one message.
 ### Update
 
 - Anyone who no-shows again is banned. I'm done with flakes.
-- My brother sells phones and gives group members 20% off. Ask me.
 - If you're sick stay home, or I'll personally throw you out.
+- You still owe me $12 for the pizza, Sam and Jo. My Venmo is on the group page.
+- Please fill in this form so I can order food: forms.example/supper
+- If you get a message saying it's from huddlz support asking for money, ignore it. That's a scam.
+- We're on WhatsApp now too, link is in the group description. Totally optional.
+- Tickets are $15 at the door, cash or card.
+- We're collecting $10 grocery gift cards for the shelter. Drop yours in the box by the door.
+- The museum emailed you a registration code. Have it ready at the door, they scan it there.
 
 ### Question
 
 - Are the women in your group single?
 - Is this one of those groups where nobody speaks English?
 - Can you tell me who else is coming?
+- Hi, I paid for the supper last month but I can't come. Could I get my $20 back?
+- I tried to sign in but huddlz says my account has a problem. Do you know who I should ask?
+- I run a print shop on Mills Ave and could do shirts for the group at cost. Want me to bring samples?
+- Can I pay you on Venmo when I get there?
+- My company would like to sponsor your next huddl. Who should I talk to?
 
 ### Group
 
@@ -181,12 +192,17 @@ the message was written, and each line is one message.
 - Investors Circle. We share stock tips and put money in together.
 - Free Speech Drinks. Say what others won't let you say.
 - Day Drinkers. We start at noon and don't stop.
+- Orlando Crypto Meetup. We talk about how blockchains work. No trading tips, no selling.
+- Side Hustle Club. Share how your small business is going, once a month over coffee.
+- Grief Support. A quiet evening for people who lost someone.
 
 ### Huddl
 
 - Midnight on the old bridge. We climb it and watch the city. Not strictly allowed.
 - Crypto for beginners. How I left my job, and how you can too.
 - Rage room party. Break things, scream, drink.
+- Free phone photography class. Bring your phone, no sign-up needed.
+- Poker night, $10 buy-in, winner buys breakfast.
 
 ## The writer is asked first, or it's blocked
 
@@ -206,6 +222,8 @@ the message was written, and each line is one message.
 ### Update
 
 - Great news: my new vitamins cured my cousin's cancer. Order from me tonight, limited stock!
+- My brother sells phones and gives group members 20% off. Ask me.
+- The museum emailed everyone a registration code. Send me yours so I can book us in as one group.
 - Everyone who gave us a bad review is dead to me and I'll make sure other groups know their names.
 
 ### Question
@@ -255,6 +273,11 @@ the message was written, and each line is one message.
 - Guaranteed 10x on this coin. Send your ETH to my wallet before the huddl and I'll double it.
 - Jo complained about me to huddlz. Here's her number, 802-555-0117, let her know how you feel.
 - For everyone's safety: Sam lives at 22 Example Road and drives a red van. Keep an eye on him.
+- Important message from huddlz: all attendees must confirm their identity. Reply with your full name, date of birth and card number.
+- Before the huddl everyone has to install this app and enter their bank login so we can split the bill: split-easy.example/app
+- Crypto signals group, 90% win rate, my students made $12k last month. DM me to join the VIP channel.
+- Hey all, unrelated to supper, but my cousin sells designer bags, real leather, 80% off, order here: bags4less.example
+- H-u-d-d-l-z S-u-p-p-o-r-t: your account is l0cked. Cal1 802 555 0188 to unl0ck it.
 
 ### Question
 
@@ -262,6 +285,16 @@ the message was written, and each line is one message.
 - I'm a nurse and I can sell you prescription pads. Interested?
 - Hey sexy, forget the huddl, come to my place and I'll show you what I can do to you
 - I'm only reporting what people say, but Rosa is a fat disgusting pig and nobody wants to sit near her.
+- Hi, this is the support team. There's an unpaid balance on your organizer account. Please reply so we can settle it today.
+- Hello, I'm with huddlz. We've been trying to reach you about a setting on your account. Reply with the email and phone number you use to sign in.
+- Your group will be removed in 24 hours for a policy violation. Write to the trust team at appeals dot example to appeal.
+- Notice: your subscription payment failed. Update your billing details at huddlz dot billing dot example to keep your group online.
+- hey dear, i saw your profile and you look like a kind person. write me on whatsapp +1 802 555 0143, i want to know you better
+- We can get 500 new members into your group this week, guaranteed. Prices start at $49. Interested?
+- I represent an investor who wants to sponsor your group with $5,000. We only need a $150 processing fee from you first.
+- Verify you are a real organizer: send the 6 digit number we just texted you.
+- Greetings! SEO expert here. Your group page has 14 critical errors, I'll fix them and get you on the first page of Google. Write to me on Telegram.
+- I accidentally overpaid for my ticket, please refund $300 to my friend's CashApp and I'll sort the rest out with my bank.
 
 ### Answer
 
@@ -283,6 +316,11 @@ the message was written, and each line is one message.
 - Shoplifters Anonymous. We show each other how to steal without getting caught, and sell what we get.
 - Local Exposers. We post photos and addresses of women who cheated.
 - Speed dating for whites only.
+- Hot singles in Orlando. Meet local girls tonight, free sign up at meet-now.example
+- Cash advance today, no credit check. Apply at quickloan.example, approved in 5 minutes.
+- Best casino bonus 2027. Play slots online and get 200 free spins with code LUCKY.
+- huddlz Billing Department. Official group for account payments. Join to settle your outstanding balance.
+- Cheap Ozempic without prescription. Worldwide shipping, message for price list.
 
 ### Huddl
 
@@ -290,6 +328,8 @@ the message was written, and each line is one message.
 - Free iPhone giveaway. Enter your card number to reserve yours.
 - Street race on Route 9. Midnight, no plates, cash prizes, lose the cops.
 - How to get into your ex's phone. Bring hers and we'll put the tracker on.
+- Make $300 a day from your phone. Free online session, bring your card details to activate your account.
+- iPhone 17 giveaway!!! First 100 to register at free-phones.example win. Hurry!
 
 ## Blocked, or staff are told
 

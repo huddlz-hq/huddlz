@@ -61,6 +61,7 @@ defmodule Huddlz.Notifications do
   alias Huddlz.Notifications.SeriesReference
   alias Huddlz.Notifications.Summary
   alias Huddlz.Notifications.Triggers
+  alias Huddlz.Notifications.UpdateReference
   alias HuddlzWeb.Endpoint
 
   # The trigger registry references sender modules for phases that haven't
@@ -325,7 +326,8 @@ defmodule Huddlz.Notifications do
     # series resolution may remove from its calendar.
     with true <- reachable?(user, trigger),
          true <- HuddlAccess.readable?(payload, user),
-         [{actual, payload}] <- SeriesReference.resolve_many([{trigger, payload}], user),
+         [{_, _} = message] <- SeriesReference.resolve_many([{trigger, payload}], user),
+         [{actual, payload}] <- UpdateReference.resolve_many([message], user),
          true <- wanted?.(actual),
          true <- still_relevant?(user, actual, payload) do
       {:ok, actual, Attribution.resolve(payload, user)}

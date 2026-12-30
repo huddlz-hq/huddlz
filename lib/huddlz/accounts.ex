@@ -34,6 +34,9 @@ defmodule Huddlz.Accounts do
         action: :update_home_location,
         args: [:home_location, :home_latitude, :home_longitude, :home_time_zone]
 
+      define :agree_to_rules_check, action: :agree_to_rules_check
+      define :withdraw_rules_check_agreement, action: :withdraw_rules_check_agreement
+      define :list_administrators, action: :administrators
       define :change_email, action: :change_email, args: [:email, :current_password]
       define :resend_confirmation, action: :resend_confirmation
     end
@@ -64,6 +67,8 @@ defmodule Huddlz.Accounts do
       define :get_account_report, action: :read, get_by: [:id]
       define :count_account_reports, action: :count_queue, args: [:handled]
       define :list_account_reports, action: :queue, args: [{:optional, :handled}]
+      define :hold_words, action: :hold_words
+      define :words_still_held, action: :still_held, args: [:reported_user_id, :held_words]
       define :mark_report_handled, action: :mark_handled
       define :reopen_report, action: :reopen
     end

@@ -51,6 +51,9 @@ defmodule Huddlz.Notifications.Triggers do
     recurring_huddl_generation_failed:
       {:transactional, Senders.RecurringHuddlGenerationFailed,
        "Recurring huddl dates need attention"},
+    organizer_update:
+      {:activity, Senders.OrganizerUpdate,
+       "An organizer sent an update about a huddl I'm going to"},
 
     # D — Huddl reminders
     huddl_reminder_24h:
@@ -71,8 +74,14 @@ defmodule Huddlz.Notifications.Triggers do
     # F — Digests (deferred, default OFF)
     weekly_digest: {:digest, Senders.WeeklyDigest, "Weekly digest of upcoming huddlz"},
     reactivation_nudge:
-      {:digest, Senders.ReactivationNudge, "Re-engagement email after long absence"}
+      {:digest, Senders.ReactivationNudge, "Re-engagement email after long absence"},
+
+    # G — huddlz staff
+    words_held: {:transactional, Senders.WordsHeld, "Someone's words were held for me to look at"}
   ]
+
+  # Only administrators ever get these, so only they are told about them.
+  @staff [:words_held]
 
   @triggers Map.new(@registry, fn {trigger, {category, sender, label}} ->
               {trigger,
@@ -132,6 +141,10 @@ defmodule Huddlz.Notifications.Triggers do
     |> Enum.filter(fn {_atom, entry} -> entry.category == category end)
     |> Map.new()
   end
+
+  @doc "Whether a trigger is only ever for administrators."
+  @spec for_staff?(atom()) :: boolean()
+  def for_staff?(trigger), do: trigger in @staff
 
   @doc """
   The string key used in `User.notification_preferences` and

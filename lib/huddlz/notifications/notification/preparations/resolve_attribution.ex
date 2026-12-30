@@ -2,7 +2,7 @@ defmodule Huddlz.Notifications.Notification.Preparations.ResolveAttribution do
   @moduledoc "Resolves stored notification attribution before it reaches the inbox."
   use Ash.Resource.Preparation
 
-  alias Huddlz.Notifications.{Attribution, SeriesReference, Summary}
+  alias Huddlz.Notifications.{Attribution, SeriesReference, Summary, UpdateReference}
 
   @impl true
   def prepare(query, _opts, %{actor: actor}) do
@@ -12,7 +12,11 @@ defmodule Huddlz.Notifications.Notification.Preparations.ResolveAttribution do
       messages =
         Enum.zip_with(notifications, payloads, &{String.to_existing_atom(&1.trigger), &2})
 
-      resolved = SeriesReference.resolve_many(messages, actor)
+      resolved =
+        messages
+        |> SeriesReference.resolve_many(actor)
+        |> UpdateReference.resolve_many(actor)
+
       {:ok, Enum.zip_with(notifications, resolved, &resolve/2)}
     end)
   end

@@ -37,6 +37,9 @@ defmodule Huddlz.RateLimit.Keys do
     "auth:delete_account:" <> to_string(id)
   end
 
+  @doc "Key for the actions that have an AI read someone's words, by who wrote them."
+  def rules_check(%Changeset{}, %{actor: actor}), do: "rules_check:#{actor && actor.id}"
+
   @doc "Key for `:invite` and `:add_member`, which share one count per person doing it."
   def invitations(%Changeset{}, %{actor: actor}), do: "invitations:#{actor && actor.id}"
 

@@ -22,13 +22,15 @@ defmodule HuddlzWeb.GraphqlUserExposureTest do
              {:query, :me},
              # Mutation result wrappers — each underlying action policy is
              # `id == ^actor(:id)`, so result is always the actor themselves.
+             {:agree_to_rules_check_result, :result},
              {:change_email_result, :result},
              {:change_password_result, :result},
              {:resend_confirmation_result, :result},
              {:update_display_name_result, :result},
              {:update_home_location_result, :result},
              {:update_notification_preferences_result, :result},
-             {:update_theme_preference_result, :result}
+             {:update_theme_preference_result, :result},
+             {:withdraw_rules_check_agreement_result, :result}
            ])
 
   test "no unsanctioned GraphQL exposure of the User type" do

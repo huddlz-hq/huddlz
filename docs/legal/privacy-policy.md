@@ -1,7 +1,7 @@
 # huddlz Privacy Policy
 
-**Effective date:** July 25, 2026
-**Version:** 2026-07-25
+**Effective date:** December 30, 2026
+**Version:** 2026-12-30
 
 This Privacy Policy explains how huddlz collects, uses, shares, and retains
 personal information when you use huddlz.com and related services (the
@@ -24,6 +24,8 @@ Depending on how you use the Service, you may provide:
   locations, virtual links, capacity, visibility, and recurrence settings;
 - participation information, including group membership, organizer role, RSVPs,
   waitlist status, and cancellations;
+- messages you write to other people on the Service, such as updates to the
+  people going to a huddl;
 - communications and support information you send to us;
 - API credentials you create; and
 - other content you choose to submit.
@@ -88,7 +90,10 @@ made by you or a group organizer:
 - private-group and private-huddl information is limited according to the
   Service's access controls;
 - organizers may see information needed to manage their groups and huddlz,
-  including membership and RSVP information; and
+  including membership and RSVP information;
+- updates an organizer sends about a huddl may be read by the people going to it
+  and by the group's organizers, and may reach the people going by email or phone
+  notification, depending on their settings; and
 - virtual links and precise meeting details may be limited to eligible members
   or attendees.
 
@@ -107,11 +112,35 @@ including:
 
 - hosting, database, networking, and S3-compatible object-storage providers;
 - Mailgun for transactional email;
-- Google Maps Platform services for place search and geocoding; and
+- Google Maps Platform services for place search and geocoding;
+- Anthropic, whose artificial intelligence, Claude, reads some messages before
+  they are sent, as described below; and
 - professional advisers or technical contractors when reasonably necessary.
 
 These providers receive information needed for their services. Their own terms
 and privacy policies may also apply when you interact directly with them.
+
+### Messages checked by artificial intelligence
+
+Some messages you write to other people on the Service, such as updates to the
+people going to a huddl, are read by artificial intelligence before they are
+sent. It looks for violations of our Terms and Code of Conduct. We ask for your
+agreement first, and you can take it back in your profile at any time. Without
+it, those messages are not checked and cannot be sent. Taking it back does not
+reach text Anthropic has already received.
+
+To check a message, we send Anthropic its text and what kind of message it is. We
+do not send your name, email address, or account details, unless you write them in
+the message. Anthropic processes the text for us and does not use it to train its
+models. It normally deletes the text within 30 days. If its own safety systems flag
+the text, it may keep it for up to two years and the related safety scores for up
+to seven years. It may also keep text for longer to enforce its own rules or when
+the law requires it. Reviewers it has approved may read the text, for example when
+its safety systems flag it.
+
+If a message is not sent, we do not keep it, with one exception: a message that
+reads as a threat or a risk to a child is held for huddlz staff to read. We keep a held message with the account that
+wrote it, even if that account is deleted, and delete the message after two years.
 
 ### Safety, rights, and legal compliance
 
@@ -155,6 +184,7 @@ Retention varies by information type. For example:
 
 - account, membership, RSVP, group, and huddl information may remain while the
   account or related community remains active;
+- updates about a huddl remain with it until an organizer removes them;
 - authentication tokens and API credentials are retained until they expire or
   are revoked, plus limited security records where appropriate;
 - deleted images may remain temporarily in cleanup queues, backups, or logs;
@@ -187,7 +217,9 @@ Depending on the feature, you may:
 - leave groups or cancel RSVPs;
 - change visibility settings for content you are authorized to manage;
 - revoke API keys or authentication sessions;
-- unsubscribe from eligible email notifications; and
+- unsubscribe from eligible email notifications;
+- agree, or stop agreeing, to have messages checked by artificial intelligence;
+  and
 - request access, correction, deletion, or information about your personal
   information by contacting support@huddlz.com.
 
