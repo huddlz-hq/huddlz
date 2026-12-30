@@ -131,18 +131,21 @@ defmodule Huddlz.Notifications.NotificationTest do
 
     test "hear that one was marked read or unread, or all of them read", ctx do
       %{user: user, changed: changed} = ctx
-      {:ok, _job} = Notifications.deliver(user, :password_changed)
-      assert_received ^changed
+      for _ <- 1..2, do: {:ok, _job} = Notifications.deliver(user, :password_changed)
+      for _ <- 1..2, do: assert_received(^changed)
 
-      [notification] = Notifications.list_for_user!(actor: user, page: false)
+      [notification, _other] = Notifications.list_for_user!(actor: user, page: false)
       read = Notifications.mark_read!(notification, actor: user)
       assert_received ^changed
+      refute_received ^changed
 
       Notifications.mark_unread!(read, actor: user)
       assert_received ^changed
+      refute_received ^changed
 
       :ok = Notifications.mark_all_read(user)
       assert_received ^changed
+      refute_received ^changed
     end
   end
 

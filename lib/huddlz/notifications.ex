@@ -419,6 +419,7 @@ defmodule Huddlz.Notifications do
     |> case do
       %Ash.BulkResult{status: :success} ->
         Phoenix.PubSub.broadcast(@pubsub, unread_topic(user.id), unread_changed(user.id))
+        :ok
 
       %Ash.BulkResult{errors: errors} ->
         {:error, errors}
