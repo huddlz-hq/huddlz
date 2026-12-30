@@ -162,4 +162,18 @@ defmodule Huddlz.Legal do
 
   @spec document(:terms | :conduct | :privacy) :: map()
   def document(key), do: Map.fetch!(@documents, key)
+
+  @doc "The words under one numbered heading, for `Huddlz.RulesCheck` to read."
+  @spec section(:terms | :conduct | :privacy, String.t()) :: String.t()
+  def section(key, heading) do
+    [_heading | rest] =
+      Enum.drop_while(document(key).blocks, &(&1 != {:heading, 2, heading}))
+
+    rest
+    |> Enum.take_while(&(not match?({:heading, 2, _text}, &1)))
+    |> Enum.map_join("\n", fn
+      {:unordered_list, items} -> Enum.map_join(items, "\n", &"- #{&1}")
+      {_kind, text} -> text
+    end)
+  end
 end
