@@ -70,13 +70,16 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
       refute html =~ "Knows where I park"
     end
 
-    test "a card shows the first of many", ctx do
-      for n <- 1..12, do: reported(ctx.sam, :other, "Number #{n}")
+    test "a card starts with a few of many, and shows the rest when asked", ctx do
+      for n <- 1..60, do: reported(ctx.sam, :other, "Number #{n}")
       {:ok, view, _html} = live(ctx.conn, ~p"/admin/reports")
-      html = render_click(view, "review", %{"id" => ctx.sam.id})
+      refute render_click(view, "review", %{"id" => ctx.sam.id}) =~ "Sells coins"
 
-      assert html =~ "Showing the first 5."
-      refute html =~ "Sells coins"
+      view |> element("button", "Show more") |> render_click()
+      html = view |> element("button", "Show more") |> render_click()
+      assert html =~ "Sells coins"
+      refute html =~ "Show more"
+
       render_click(view, "mark_handled", %{"id" => ctx.sam.id})
 
       assert [_only_rileys] =
@@ -84,6 +87,19 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
                  authorize?: false,
                  query: [distinct: :reported_user_id]
                )
+    end
+
+    test "the news of a report shows that report, however many there are", ctx do
+      old = reported(ctx.sam, :other, "The one in the news")
+      for n <- 1..6, do: reported(ctx.sam, :other, "Number #{n}")
+
+      {:ok, _view, html} = live(ctx.conn, ~p"/admin/reports?review=#{old.id}")
+      assert html =~ "The one in the news"
+      assert html =~ "Number 6"
+
+      Accounts.suspend_user!(ctx.sam, "Spam", actor: generate(user(role: :admin)))
+      {:ok, _view, html} = live(ctx.conn, ~p"/admin/reports?review=#{old.id}")
+      assert html =~ "The one in the news"
     end
   end
 

@@ -19,6 +19,6 @@ Feature: Staff review controls remain usable across screen sizes
 
   @mobile
   Scenario: The news of a report leads to it on a phone
-    Given members have reported six accounts
+    Given members have reported six accounts, and the first one six more times
     When I open the news of the first report in my browser
     Then that report is open in front of me

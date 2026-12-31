@@ -2,10 +2,11 @@ defmodule HuddlzWeb.AdminLive.Reports do
   @moduledoc """
   The administrators' report queue at `/admin/reports`: whom members reported
   and whose words the rules check held, open or handled. Each person is one row,
-  with the worst that was said about them, and opens into a card with the reports,
-  the account as far as the administrator can ordinarily see it, and the two ways
-  to answer them all at once: suspend the account, with the same dialog Users has,
-  or mark them handled. A report never suspends anyone on its own.
+  with the worst that was said about them, and opens into a card with the two ways
+  to answer everything at once, the account as far as the administrator can
+  ordinarily see it, and the reports. The answers are to suspend the account, with
+  the same dialog Users has, or to mark the reports handled. A report never
+  suspends anyone on its own.
   """
   use HuddlzWeb, :live_view
 
@@ -18,8 +19,9 @@ defmodule HuddlzWeb.AdminLive.Reports do
 
   require Ash.Query
 
-  # How many reports a card shows. More than this don't change what to do.
+  # How many reports a card starts with, and how many more each time someone asks.
   @shown 5
+  @more 50
 
   # `:app` first: it reads the role as it stands once the page is listening,
   # so the admin gate decides on the current role, not the one just loaded.
@@ -36,25 +38,31 @@ defmodule HuddlzWeb.AdminLive.Reports do
     scope = if params["scope"] == "handled", do: :handled, else: :open
 
     # The news of a report leads to whoever it's about, also once it's handled.
-    {scope, reviewing} =
+    {scope, reviewing, report_id} =
       case Accounts.get_account_report(valid_id(params["review"]),
              actor: socket.assigns.current_user,
              load: [:handled]
            ) do
-        {:ok, %{handled: true} = report} -> {:handled, report.reported_user_id}
-        {:ok, report} -> {:open, report.reported_user_id}
-        _none -> {scope, nil}
+        {:ok, %{handled: true} = report} -> {:handled, report.reported_user_id, report.id}
+        {:ok, report} -> {:open, report.reported_user_id, report.id}
+        _none -> {scope, nil, nil}
       end
 
     {:noreply,
      socket
-     |> assign(scope: scope, account_id: valid_id(params["account_id"]), reviewing: reviewing)
+     |> assign(scope: scope, account_id: valid_id(params["account_id"]))
+     |> assign(reviewing: reviewing, report_id: report_id, shown: @shown)
      |> load()}
   end
 
   @impl true
   def handle_event("review", %{"id" => id}, socket) do
-    {:noreply, socket |> update(:reviewing, &if(&1 == id, do: nil, else: valid_id(id))) |> load()}
+    reviewing = if socket.assigns.reviewing != id, do: valid_id(id)
+    {:noreply, socket |> assign(reviewing: reviewing, report_id: nil, shown: @shown) |> load()}
+  end
+
+  def handle_event("show_more", _params, socket) do
+    {:noreply, socket |> update(:shown, &(&1 + @more)) |> load()}
   end
 
   # What came in after the page was loaded stays open, because nobody has seen it.
@@ -150,24 +158,31 @@ defmodule HuddlzWeb.AdminLive.Reports do
   ]
 
   defp load(socket) do
-    %{scope: scope, account_id: account_id, reviewing: reviewing} = socket.assigns
-    actor = socket.assigns.current_user
+    %{scope: scope, account_id: account_id, current_user: actor} = socket.assigns
     only = %{reported_user_id: account_id}
 
     socket
     |> assign(:loaded_at, DateTime.utc_now())
     |> assign(:people, reports(socket, only, one_each(order(scope))))
-    |> assign(
-      :reports,
-      if(reviewing,
-        do:
-          reports(socket, %{reported_user_id: reviewing}, sort: order(scope), limit: @shown + 1),
-        else: []
-      )
-    )
+    |> load_reviewed()
     |> assign(:open_count, Accounts.count_account_reports!(false, only, actor: actor))
     |> assign(:handled_count, Accounts.count_account_reports!(true, only, actor: actor))
     |> assign(:open_report_count, Accounts.count_account_reports!(false, actor: actor))
+  end
+
+  defp load_reviewed(%{assigns: %{reviewing: nil}} = socket),
+    do: assign(socket, reports: [], more?: false)
+
+  # The report someone followed the news of comes first, wherever it stands.
+  defp load_reviewed(%{assigns: %{scope: scope, reviewing: id, shown: shown}} = socket) do
+    about = %{reported_user_id: id}
+    followed = reports(socket, about, filter: [id: [in: List.wrap(socket.assigns.report_id)]])
+    reports = reports(socket, about, sort: order(scope), limit: shown + 1)
+
+    assign(socket,
+      reports: Enum.uniq_by(followed ++ Enum.take(reports, shown), & &1.id),
+      more?: length(reports) > shown
+    )
   end
 
   defp reports(%{assigns: %{scope: scope, current_user: actor}}, about, query),
@@ -181,7 +196,8 @@ defmodule HuddlzWeb.AdminLive.Reports do
   defp one_each(order), do: [distinct: :reported_user_id, distinct_sort: order, sort: order]
 
   defp order(:open), do: [urgent: :desc, inserted_at: :desc]
-  defp order(:handled), do: [handled_at: :desc]
+  # Reports handled together keep the order they had, down to the last.
+  defp order(:handled), do: [handled_at: :desc, inserted_at: :desc]
 
   defp reports_path(scope, nil), do: ~p"/admin/reports?scope=#{scope}"
   defp reports_path(scope, id), do: ~p"/admin/reports?scope=#{scope}&account_id=#{id}"
@@ -274,14 +290,16 @@ defmodule HuddlzWeb.AdminLive.Reports do
                   phx-value-id={report.reported_user_id}
                   aria-expanded={@reviewing == report.reported_user_id}
                 >
-                  Review
+                  {if @reviewing == report.reported_user_id, do: "Close", else: "Review"}
                 </.button>
                 <.report_row_menu report={report} current_user={@current_user} />
               </div>
               <.review_card
                 :if={@reviewing == report.reported_user_id}
+                id={"report-#{@report_id || report.id}"}
                 report={report}
                 reports={@reports}
+                more?={@more?}
                 current_user={@current_user}
               />
             </div>
@@ -359,58 +377,24 @@ defmodule HuddlzWeb.AdminLive.Reports do
     """
   end
 
+  attr :id, :string, required: true, doc: "where the news of a report leads"
   attr :report, :map, required: true, doc: "the one that stands for the person"
-  attr :reports, :list, required: true, doc: "one more than there's room for when there are more"
+  attr :reports, :list, required: true
+  attr :more?, :boolean, required: true
   attr :current_user, :map, required: true
 
   defp review_card(assigns) do
     user = assigns.report.reported_user
-
-    assigns =
-      assign(assigns,
-        shown: Enum.take(assigns.reports, @shown),
-        more?: length(assigns.reports) > @shown,
-        user: user,
-        can_suspend: can_suspend?(user, assigns.current_user)
-      )
+    can_suspend = can_suspend?(user, assigns.current_user)
+    assigns = assign(assigns, user: user, can_suspend: can_suspend)
 
     ~H"""
-    <div class="review-card" id={"review-card-#{@user.id}"}>
-      <div class="review-flagged">
-        <div :for={report <- @shown} id={"report-#{report.id}"} class="review-report">
-          <.what_was_said report={report} />
-          <button
-            :if={report.handled}
-            type="button"
-            class="link-btn"
-            phx-click="reopen"
-            phx-value-id={report.id}
-          >
-            Reopen
-          </button>
-        </div>
-      </div>
-      <p :if={@more?} class="review-lead">Showing the first {length(@shown)}.</p>
-      <div>
-        <p class="review-key">Account</p>
-        <p class="review-value">
-          {account_status(@user)}
-          <small>{@user.email} · <.link navigate={users_link(@user)}>Open in Users</.link></small>
-        </p>
-      </div>
-      <div class="review-foot">
+    <div class="review-card" id={@id}>
+      <div :if={@can_suspend or not @report.handled} class="review-foot">
         <p :if={not @report.handled} class="muted">
           {if @can_suspend, do: "Suspending closes every report about them. "}Mark handled closes them and leaves the account as it is.
         </p>
         <div class="review-actions">
-          <button
-            type="button"
-            class="link-btn"
-            phx-click="review"
-            phx-value-id={@user.id}
-          >
-            Collapse
-          </button>
           <.button
             :if={not @report.handled}
             id={"review-handle-#{@user.id}"}
@@ -430,6 +414,28 @@ defmodule HuddlzWeb.AdminLive.Reports do
           </.button>
         </div>
       </div>
+      <div>
+        <p class="review-key">Account</p>
+        <p class="review-value">
+          {account_status(@user)}
+          <small>{@user.email} · <.link navigate={users_link(@user)}>Open in Users</.link></small>
+        </p>
+      </div>
+      <div class="review-flagged">
+        <div :for={report <- @reports} class="review-report">
+          <.what_was_said report={report} />
+          <button
+            :if={report.handled}
+            type="button"
+            class="link-btn"
+            phx-click="reopen"
+            phx-value-id={report.id}
+          >
+            Reopen
+          </button>
+        </div>
+      </div>
+      <.button :if={@more?} phx-click="show_more" class="self-start">Show more</.button>
     </div>
     """
   end

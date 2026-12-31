@@ -24,10 +24,6 @@ defmodule HuddlzWeb.AdminLive.Users do
     {:ok,
      socket
      |> assign(:page_title, "Users")
-     |> assign(
-       :open_report_count,
-       Accounts.count_account_reports!(false, actor: socket.assigns.current_user)
-     )
      |> assign(:action, nil)
      |> assign(:review, nil)}
   end
@@ -153,6 +149,7 @@ defmodule HuddlzWeb.AdminLive.Users do
     |> assign(:others, others)
     |> assign(:active_count, Accounts.count_users_by_email!(query, false, actor: actor))
     |> assign(:suspended_count, Accounts.count_users_by_email!(query, true, actor: actor))
+    |> assign(:open_report_count, Accounts.count_account_reports!(false, actor: actor))
   end
 
   defp users_path(:suspended, ""), do: ~p"/admin/users?scope=suspended"
