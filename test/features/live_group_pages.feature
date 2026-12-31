@@ -156,6 +156,14 @@ Feature: Group pages keep up while they are open
     When I open "Live Page Walkers" from the groups I organize
     Then I should see "Recent activity"
 
+  Scenario: The list of groups I organize follows a renamed group
+    Given I am signed in as "owner-live@example.com"
+    And I visit "/organize"
+    When the owner renames the group "Live Page Hikers" to "Live Page Walkers"
+    Then the page I have open says "Live Page Walkers"
+    When I open "Live Page Walkers" from the groups I organize
+    Then I should see "Recent activity"
+
   Scenario: The list of groups I organize counts a new member
     Given I am signed in as "owner-live@example.com"
     And I visit "/organize"

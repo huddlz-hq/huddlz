@@ -135,7 +135,7 @@ defmodule HuddlzWeb.OrganizeLive do
         query: [sort: [name: :asc]]
       )
 
-    assign(socket, :owned_groups, groups)
+    assign(socket, owned_groups: groups, sidebar_owned_groups: groups)
   end
 
   defp assign_group_edit_permission(socket) do
