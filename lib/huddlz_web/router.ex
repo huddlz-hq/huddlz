@@ -261,6 +261,7 @@ defmodule HuddlzWeb.Router do
 
     # Custom authentication pages
     ash_authentication_live_session :custom_auth_routes,
+      session: {HuddlzWeb.AuthLive.Register, :visitor, []},
       on_mount: [
         {HuddlzWeb.LiveUserAuth, :browser_identity},
         {HuddlzWeb.LiveUserAuth, :live_no_user}

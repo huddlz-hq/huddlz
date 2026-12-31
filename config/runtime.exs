@@ -96,6 +96,14 @@ if config_env() != :test do
     topic: optional("APNS_TOPIC", "com.huddlz.Huddlz")
 end
 
+# The Cloudflare Turnstile keys for the bot check at sign-up (`Huddlz.BotCheck`).
+# Until both are set, sign-ups go unchecked.
+if config_env() != :test do
+  config :huddlz, :turnstile,
+    site_key: optional("TURNSTILE_SITE_KEY"),
+    secret_key: optional("TURNSTILE_SECRET_KEY")
+end
+
 # The Claude API key for the rules check (`Huddlz.RulesCheck`).
 if config_env() != :test do
   config :huddlz, :anthropic, api_key: optional("ANTHROPIC_API_KEY")

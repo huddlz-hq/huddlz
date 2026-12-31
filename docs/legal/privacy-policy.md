@@ -120,6 +120,8 @@ including:
 - hosting, database, networking, and S3-compatible object-storage providers;
 - Mailgun for transactional email;
 - Google Maps Platform services for place search and geocoding;
+- Cloudflare, whose Turnstile service looks at your browser and network address
+  on the sign-up page to tell people from bots;
 - Anthropic, whose artificial intelligence, Claude, reads some messages before
   they are sent, as described below; and
 - professional advisers or technical contractors when reasonably necessary.

@@ -80,11 +80,14 @@ config :huddlz, Oban,
      ]}
   ]
 
-# Per-email rate limits on the authentication actions, enforced at the Ash action
-# layer (see `Huddlz.Accounts.User` and `Huddlz.RateLimit`).
+# Rate limits on the authentication actions, enforced at the Ash action layer (see
+# `Huddlz.Accounts.User` and `Huddlz.RateLimit`). They count per email, except
+# network_sign_ups. That one leaves room for a table of people signing up on the
+# same Wi-Fi.
 config :huddlz, :auth_rate_limits,
   sign_in: [limit: 10, per: :timer.minutes(1)],
   register: [limit: 5, per: :timer.minutes(1)],
+  network_sign_ups: [limit: 20, per: :timer.hours(24)],
   password_reset: [limit: 3, per: :timer.hours(1)],
   delete_account: [limit: 5, per: :timer.minutes(5)]
 

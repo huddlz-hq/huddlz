@@ -117,7 +117,8 @@ generated routes, and the LiveViews), so one rule covers them all.
 
 Limits are **per email**, configured under `:auth_rate_limits` (see
 `config/config.exs`): sign-in 10/min, register 5/min, password-reset
-3/hour. The store is `Huddlz.RateLimit`, a Hammer ETS counter kept
+3/hour. Sign-ups also count **per network**, 20/day, by the address in Fly's
+`Fly-Client-IP` header. The store is `Huddlz.RateLimit`, a Hammer ETS counter kept
 loosely in sync across nodes by broadcasting each hit over
 `Phoenix.PubSub` (eventually consistent — fine for these coarse caps and
 needs no extra infrastructure). Because enforcement is on the action, the
@@ -127,13 +128,13 @@ with a `Retry-After`.
 
 **Deferred:**
 
-- **Per-IP limits** (password spray from one source, bulk signups, and —
-  importantly — closing the targeted-lockout vector below). IP is only
-  reliably available on the HTTP paths, not the LiveView socket
-  (AshAuthentication threads `remote_ip` into action context only on its
-  HTTP dispatcher). Adding per-IP limits means threading the client IP
-  into the action context from each entry point (incl. reading peer/
-  forwarded IP at LiveView mount).
+- **A bot check for sign-ups in the iPhone app.** The sign-up page has one
+  (`Huddlz.BotCheck`), but the app signs up through `POST /api/auth/register`,
+  where only the limits above hold. Apple's App Attest could close that.
+- **Per-IP limits on sign-in** (password spray from one source and —
+  importantly — closing the targeted-lockout vector below). The sign-in page
+  would pass the visitor's address into the action context the way the sign-up
+  page does.
 
   The sign-in limit is currently **per email only**, which carries a known
   trade-off: someone who knows a victim's email can spend junk attempts to

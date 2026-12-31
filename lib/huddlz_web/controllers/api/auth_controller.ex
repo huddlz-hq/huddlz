@@ -15,7 +15,9 @@ defmodule HuddlzWeb.Api.AuthController do
 
   def register(conn, params) do
     User
-    |> Ash.Changeset.for_create(:register_with_password, params)
+    |> Ash.Changeset.for_create(:register_with_password, params,
+      context: %{remote_ip: conn.remote_ip, from_app?: true}
+    )
     |> Ash.create()
     |> case do
       {:ok, user} ->

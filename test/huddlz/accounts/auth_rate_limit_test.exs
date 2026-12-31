@@ -1,6 +1,6 @@
 defmodule Huddlz.Accounts.AuthRateLimitTest do
   @moduledoc """
-  The auth actions are rate limited per email at the action layer, so the limit
+  The auth actions are rate limited at the action layer, mostly per email, so the limit
   applies no matter how the action is invoked. These tests drive the actions
   directly and assert the limit surfaces as `AshRateLimiter.LimitExceeded`.
   """
@@ -10,6 +10,7 @@ defmodule Huddlz.Accounts.AuthRateLimitTest do
   import Huddlz.RateLimitTestHelper
 
   alias Huddlz.Accounts.User
+  alias Huddlz.RateLimit.Keys
 
   setup do
     enable_rate_limiting()
@@ -84,6 +85,19 @@ defmodule Huddlz.Accounts.AuthRateLimitTest do
       assert {:error, error} = register(email)
       assert limit_exceeded?(error)
     end
+  end
+
+  describe "sign-ups from one network" do
+    test "an IPv6 network counts as one, whichever of its addresses is used" do
+      in_a_network =
+        &Keys.network_sign_ups(sign_up_from({0x2001, 0xDB8, 1, &1, 0, 0, 0, &2}), %{})
+
+      assert in_a_network.(2, 1) == in_a_network.(2, 99)
+      refute in_a_network.(2, 1) == in_a_network.(3, 1)
+    end
+
+    defp sign_up_from(address),
+      do: User |> Ash.Changeset.new() |> Ash.Changeset.set_context(%{remote_ip: address})
   end
 
   describe "request_password_reset_token" do

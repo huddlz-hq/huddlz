@@ -69,3 +69,5 @@ config :huddlz, :sql_sandbox?, true
 
 # CORS — allow all origins so tests don't have to configure them
 config :huddlz, :cors_origins, :all
+
+config :huddlz, :bot_check_req_options, plug: {Req.Test, Huddlz.BotCheck}

@@ -66,7 +66,8 @@ defmodule HuddlzWeb.Endpoint do
     cookie_key: "request_logger"
 
   plug Plug.RequestId
-  plug RemoteIp
+  # Fly sets this header itself. Visitors can write what they like in the others.
+  plug RemoteIp, headers: ["fly-client-ip"]
   plug HuddlzWeb.RequestPath, event_prefix: [:phoenix, :endpoint]
 
   plug Corsica,
