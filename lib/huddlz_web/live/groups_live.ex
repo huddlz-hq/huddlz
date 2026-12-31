@@ -325,7 +325,7 @@ defmodule HuddlzWeb.GroupsLive do
         <h3 class="card-title">
           <.link navigate={~p"/groups/#{@drop_in.group.slug}"}>{@drop_in.group.name}</.link>
         </h3>
-        <div class="card-meta dropped-in-fact">
+        <div class="dropped-in-fact">
           <.icon name={spot_icon(@drop_in.spot)} class="size-4" />
           <span>{spot_line(@drop_in)}</span>
         </div>

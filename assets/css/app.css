@@ -1718,17 +1718,29 @@ body .card-title {
 
 body .card-group { overflow-wrap: anywhere; }
 
+/* A dot leads each part. The first one on a line falls outside the clip, so a
+   line that wraps neither starts nor ends with a dot. */
 body .card-meta {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
+  margin: 4px 0 0 -19px;
+  clip-path: inset(0 0 0 19px);
   color: var(--muted);
   font-size: 14px;
 }
 
-body .card-meta .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--line-strong); }
+body .card-meta > span { position: relative; padding-left: 19px; }
+
+body .card-meta > span::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1.5px);
+  left: 8px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
 
 body .card-foot {
   display: flex;
@@ -3059,7 +3071,7 @@ body .dropped-in > .btn-secondary { align-self: flex-start; }
 body .dropped-in-card:hover { transform: none; }
 body .dropped-in-card .card-title a { color: inherit; text-decoration: none; }
 body .dropped-in-card .card-title a:hover { color: var(--accent-ink); }
-body .dropped-in-fact { align-items: flex-start; gap: 6px; color: var(--soft); flex-wrap: nowrap; }
+body .dropped-in-fact { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; color: var(--soft); font-size: 14px; }
 body .dropped-in-fact [class*="hero-"] { flex: 0 0 auto; margin-top: 1px; color: var(--muted); }
 body .dropped-in-actions { justify-content: flex-start; gap: 8px; }
 
@@ -4139,7 +4151,7 @@ body .side-actions > .btn-muted {
 body .side-actions > .side-actions-primary { height: 44px; font-size: 15px; }
 
 body .side-actions-row { display: flex; gap: 8px; }
-body .side-actions-row > .btn-secondary { flex: 1 1 0; justify-content: center; }
+body .side-actions-row > .btn-secondary { flex: 1 1 auto; justify-content: center; padding-inline: 12px; white-space: nowrap; }
 
 /* Share section: two buttons to a row. Share… is hidden where the browser
    has no share sheet, and Copy link then takes the whole first row. The

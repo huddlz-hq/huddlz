@@ -40,14 +40,8 @@ defmodule HuddlzWeb.Components.ListingCards do
         <h3 class="card-title">{@huddl.title}</h3>
         <div class="card-meta">
           <span>{format_meta_when(@huddl)}</span>
-          <%= if @distance do %>
-            <span class="dot"></span>
-            <span>{format_distance(@distance)}</span>
-          <% end %>
-          <%= if @huddl.rsvp_count > 0 || @huddl.max_attendees do %>
-            <span class="dot"></span>
-            <span>{rsvp_label(@huddl)}</span>
-          <% end %>
+          <span :if={@distance}>{format_distance(@distance)}</span>
+          <span :if={@huddl.rsvp_count > 0 || @huddl.max_attendees}>{rsvp_label(@huddl)}</span>
         </div>
       </:body>
     </.card>
