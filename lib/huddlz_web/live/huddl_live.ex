@@ -9,7 +9,9 @@ defmodule HuddlzWeb.HuddlLive do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.ListingCards, only: [group_card: 1, huddl_card: 1]
+  import HuddlzWeb.GroupUpdates, only: [follow: 2, skip_waiting_huddl_changes: 0]
   import HuddlzWeb.Live.Helpers.ParamHelpers
+  import HuddlzWeb.Moments, only: [starts_and_ends: 1, wake_at: 2]
 
   alias Huddlz.Communities
   alias Huddlz.TimeZone
@@ -55,10 +57,13 @@ defmodule HuddlzWeb.HuddlLive do
     user = socket.assigns[:current_user]
 
     {:ok,
-     assign(socket,
+     socket
+     |> follow([:published])
+     |> assign(
        browser_time_zone: BrowserTimeZone.for_socket(socket),
        home: home(user),
        live_navigation?: live_navigation?(socket),
+       new_count: 0,
        results_loading?: false,
        search_ref: nil
      )}
@@ -150,8 +155,7 @@ defmodule HuddlzWeb.HuddlLive do
   def handle_async({:search, ref, page}, {:ok, results}, %{assigns: %{search_ref: ref}} = socket) do
     {:noreply,
      socket
-     |> assign(results)
-     |> assign(results_loading?: false, search_ref: nil)
+     |> show_results(results)
      |> patch_page_overflow(page)}
   end
 
@@ -308,6 +312,14 @@ defmodule HuddlzWeb.HuddlLive do
       else: {:noreply, socket}
   end
 
+  def handle_info({change, _id}, socket)
+      when change in [:huddl_changed, :group_changed, :group_membership_changed] do
+    skip_waiting_huddl_changes()
+    {:noreply, refresh(socket)}
+  end
+
+  def handle_info(:moment_passed, socket), do: {:noreply, refresh(socket)}
+
   # Without a place there is nothing to be nearest to.
   defp anywhere_path(%{sort: :nearest} = assigns),
     do: discover_path(assigns, location_cleared?: true, sort: @defaults.sort)
@@ -370,11 +382,56 @@ defmodule HuddlzWeb.HuddlLive do
 
   defp location_params(_filters), do: []
 
+  defp perform_search(socket, page),
+    do: show_results(socket, search_results(search_input(socket.assigns), page))
+
   # Whatever a search still running in the background finds is out of date.
-  defp perform_search(socket, page) do
+  defp show_results(socket, results) do
     socket
-    |> assign(results_loading?: false, search_ref: nil)
-    |> assign(search_results(search_input(socket.assigns), page))
+    |> assign(results)
+    |> assign(results_loading?: false, search_ref: nil, new_count: 0, read_at: DateTime.utc_now())
+    |> follow_results()
+  end
+
+  # The cards change or go where they stand. Huddlz published since are only
+  # counted, and join them once the reader asks.
+  defp refresh(%{assigns: %{results_loading?: true}} = socket), do: socket
+
+  defp refresh(%{assigns: %{page_info: %{current_page: page}} = assigns} = socket) do
+    found = search_results(search_input(assigns), page)
+
+    kept =
+      for shown <- assigns.results, result <- found.results, result.id == shown.id, do: result
+
+    cond do
+      # The list stays as it is while the database can't answer.
+      found.failed? ->
+        socket
+
+      kept == [] ->
+        socket |> show_results(found) |> patch_page_overflow(page)
+
+      true ->
+        socket
+        |> assign(%{found | results: kept})
+        |> assign(:new_count, Enum.count(found.results -- kept, &new?(&1, assigns.read_at)))
+        |> follow_results()
+    end
+  end
+
+  defp new?(%{published_at: published_at}, read_at), do: DateTime.after?(published_at, read_at)
+  defp new?(_group, _read_at), do: false
+
+  defp follow_results(%{assigns: %{scope: :huddlz, results: huddlz}} = socket) do
+    socket
+    |> follow(Enum.flat_map(huddlz, &[huddl: &1.id, details: &1.group_id]))
+    |> wake_at(starts_and_ends(huddlz))
+  end
+
+  defp follow_results(%{assigns: %{scope: :groups, results: groups}} = socket) do
+    socket
+    |> follow(Enum.flat_map(groups, &[details: &1.id, members: &1.id]))
+    |> wake_at([])
   end
 
   defp search_results(assigns, page) do
@@ -394,6 +451,7 @@ defmodule HuddlzWeb.HuddlLive do
 
     %{
       results: results,
+      failed?: is_nil(count),
       page_info: page_info,
       farther_count: farther_count(assigns, page_info),
       nothing_near?: nothing_near?(assigns, page_info),
@@ -496,7 +554,7 @@ defmodule HuddlzWeb.HuddlLive do
     >
       <div class="page-head">
         <div>
-          <h1>{discover_h1(@scope, @yours, @search_query)}</h1>
+          <h1 id="discover-title" tabindex="-1">{discover_h1(@scope, @yours, @search_query)}</h1>
           <p :if={@yours == :all}>{discover_subtitle(assigns)}</p>
         </div>
       </div>
@@ -594,6 +652,11 @@ defmodule HuddlzWeb.HuddlLive do
           </div>
           <.card_skeleton_grid label={"Loading #{@scope}"} />
         <% else %>
+          <div class="discover-new" role="status">
+            <.button :if={@new_count > 0} variant={:primary} phx-click={show_new(assigns)}>
+              Show {new_label(@new_count)}
+            </.button>
+          </div>
           <div class="discover-meta">
             <span>{result_count_label(@page_info.total_count, @scope)}</span>
             <%!-- When nothing matches, the empty state offers the way out. --%>
@@ -746,6 +809,17 @@ defmodule HuddlzWeb.HuddlLive do
   defp result_count_label(1, :huddlz), do: "1 huddl"
   defp result_count_label(1, :groups), do: "1 group"
   defp result_count_label(count, scope), do: "#{count} #{scope}"
+
+  # The same page again, from its top.
+  defp show_new(assigns) do
+    assigns
+    |> same_filters_path(page: assigns.page_info.current_page)
+    |> JS.patch()
+    |> JS.focus(to: "#discover-title")
+  end
+
+  defp new_label(1), do: "1 new huddl"
+  defp new_label(count), do: "#{count} new huddlz"
 
   defp any_filter_active?(assigns) do
     not is_nil(assigns.search_query) or not is_nil(assigns.event_type_filter) or

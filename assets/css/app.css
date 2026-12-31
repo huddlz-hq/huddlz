@@ -7040,6 +7040,28 @@ body .sort-group .chip { height: 34px; padding: 0 12px; border-color: transparen
 body .sort-group .chip:hover { color: var(--text); }
 body .sort-group .chip.is-active { background: var(--panel-2); color: var(--text); font-weight: 750; }
 
+/* Offers huddlz published since the list was read. It floats over the list,
+   and stays in sight further down, so its arrival moves nothing. */
+body .discover-new {
+  position: sticky;
+  top: 80px;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  height: 0;
+}
+/* The page scrolls, not its body, which would keep the offer from staying. */
+body .content-body:has(.discover-new) { overflow: clip; }
+body .discover-new .btn-primary {
+  flex: none;
+  box-shadow: var(--shadow);
+  animation: discover-new-in 240ms ease-out;
+}
+@keyframes discover-new-in { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) {
+  body .discover-new .btn-primary { animation: none; }
+}
+
 /* Closes a list the distance limit cut short. */
 body .discover-farther {
   margin: 24px 0 0;

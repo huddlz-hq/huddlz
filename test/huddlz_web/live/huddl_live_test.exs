@@ -5,6 +5,8 @@ defmodule HuddlzWeb.HuddlLiveTest do
   import Mox
   import Phoenix.LiveViewTest
 
+  alias AshPostgres.DataLayer
+
   setup :verify_on_exit!
 
   describe "Huddl listing" do
@@ -645,6 +647,26 @@ defmodule HuddlzWeb.HuddlLiveTest do
 
       assert has_element?(view, ".card-title", to_string(group.name))
       refute has_element?(view, ".card-title", huddl.title)
+    end
+
+    test "a search that crashes on arrival leaves an empty page that fills with news", %{
+      conn: conn,
+      huddl: huddl
+    } do
+      hold_background_queries()
+      {:ok, view, _html} = live_navigate(conn, ~p"/discover")
+      assert_receive {:held, search}, 5_000
+
+      Mimic.stub(DataLayer, :run_query, fn query, resource ->
+        if self() == search, do: raise("the search crashed")
+        Mimic.call_original(DataLayer, :run_query, [query, resource])
+      end)
+
+      send(search, :continue)
+
+      assert render_async(view, 5_000) =~ "Nothing coming up"
+      send(view.pid, {:huddl_changed, huddl.id})
+      assert has_element?(view, ".card-title", huddl.title)
     end
 
     test "a full page load keeps the results in the first render", %{conn: conn, huddl: huddl} do
