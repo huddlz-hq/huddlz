@@ -15,9 +15,9 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
   alias Huddlz.Accounts.User
   alias Phoenix.LiveView.JS
 
-  @doc "The dialog's action for suspending or restoring `user`, with its form."
-  def account_action(type, user, actor) when type in [:suspend, :restore] do
-    form = AshPhoenix.Form.for_update(user, type, actor: actor, as: "form")
+  @doc "The dialog's action for suspending or restoring `user`, with its form and what to start it with."
+  def account_action(type, user, actor, params \\ %{}) when type in [:suspend, :restore] do
+    form = AshPhoenix.Form.for_update(user, type, actor: actor, as: "form", params: params)
     %{type: type, user: user, form: to_form(form)}
   end
 
@@ -68,7 +68,7 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
           help="Kept with the account and shown only to administrators. Reports and reporters stay out of the email."
         />
 
-        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <div class="mt-4 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <.button id="account-action-cancel" phx-click="cancel_action">Cancel</.button>
           <.button
             id="account-action-confirm"
@@ -114,6 +114,7 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
       "Other members see “Suspended account” instead of their name and picture.",
       "Their messages in huddlz' chats are hidden until the account is restored.",
       "Their groups and huddlz stay and are flagged for review.",
+      "Every open report about them is handled.",
       "They get one email with the support address. Nothing from this form is in it."
     ]
 

@@ -20,12 +20,10 @@ defmodule BrowserReportReviewSteps do
       actor: reporter
     )
 
-    Accounts.suspend_user!(owner, "Repeated advertisements", actor: admin)
-
     conn =
       context.conn |> sign_in(admin) |> visit("/admin/reports") |> assert_has(".phx-connected")
 
-    Map.merge(context, %{conn: conn, reported: owner})
+    Map.merge(context, %{conn: conn, admin: admin, reported: owner})
   end
 
   step "the report review controls stay together", context do
@@ -51,7 +49,7 @@ defmodule BrowserReportReviewSteps do
       context.conn
       |> assert_has(".review-card", text: "Repeated advertisements")
       |> assert_has(".review-card button", text: "Mark handled")
-      |> refute_has("button", text: "Suspend account")
+      |> assert_has(".review-card button", text: "Suspend account")
       |> assert_browser("!new URL(window.location.href).searchParams.has('account_id')")
 
     Map.put(context, :conn, conn)
@@ -98,12 +96,14 @@ defmodule BrowserReportReviewSteps do
   end
 
   step "I review the suspended account in Users", context do
+    Accounts.suspend_user!(context.reported, "Repeated advertisements", actor: context.admin)
+
     conn =
       context.conn
       |> visit("/admin/users?scope=suspended")
       |> assert_has(".phx-connected")
       |> click_button("Review")
-      |> assert_has(".review-card a", text: "1 open report")
+      |> assert_has(".review-card a", text: "Reports about them")
 
     Map.put(context, :conn, conn)
   end

@@ -7295,11 +7295,12 @@ body .report-meta a:hover { color: var(--accent-ink); }
 body .report-quote { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--text); }
 body .report-quote.muted { font-style: italic; }
 body .review-words { overflow-wrap: anywhere; white-space: pre-line; }
-body .review-facts.review-facts-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-body .review-flagged-row .row-title { display: flex; align-items: center; gap: 8px; }
+/* Far enough down that the news of a report also shows whom it's about. */
+body .review-report { padding: 12px 14px; border-top: 1px solid var(--line); scroll-margin-top: 210px; }
+body .review-report:first-child { border-top: 0; }
+body .review-report .link-btn { margin-top: 8px; }
 
 @media (max-width: 720px) {
-  body .review-facts.review-facts-3 { grid-template-columns: 1fr; }
   body .report-row { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
 

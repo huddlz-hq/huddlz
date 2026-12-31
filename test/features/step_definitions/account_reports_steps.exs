@@ -58,6 +58,12 @@ defmodule AccountReportsSteps do
     Map.merge(context, %{session: session, conn: session})
   end
 
+  step "{string} is listed once with {string}", %{args: [name, text]} = context do
+    assert_has(context.session, ".member-row", text: name, count: 1)
+    assert_has(context.session, ".member-row", text: text)
+    context
+  end
+
   # ── what is on record ───────────────────────────────────────────────
 
   step "there are no reports about {string}", %{args: [email]} = context do
@@ -83,12 +89,12 @@ defmodule AccountReportsSteps do
     context
   end
 
-  step "the report about {string} is handled by {string}",
+  step "the reports about {string} are handled by {string}",
        %{args: [reported, admin]} = context do
     admin_id = find_user(admin).id
 
-    assert [%AccountReport{handled_at: %DateTime{}, handled_by_id: ^admin_id}] =
-             reports_about(reported)
+    for report <- reports_about(reported),
+        do: assert(%{handled_at: %DateTime{}, handled_by_id: ^admin_id} = report)
 
     context
   end

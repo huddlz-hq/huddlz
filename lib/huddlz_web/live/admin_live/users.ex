@@ -377,8 +377,8 @@ defmodule HuddlzWeb.AdminLive.Users do
         The original name and email are kept here and in participation history only.
       </p>
       <p>
-        <.link navigate={~p"/admin/reports?account_id=#{@review.user.id}"}>
-          {ngettext("1 open report", "%{count} open reports", @review.user.open_report_count)}
+        <.link navigate={~p"/admin/reports?scope=handled&account_id=#{@review.user.id}"}>
+          Reports about them
         </.link>
       </p>
       <div class="review-facts">

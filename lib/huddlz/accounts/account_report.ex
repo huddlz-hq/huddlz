@@ -4,8 +4,9 @@ defmodule Huddlz.Accounts.AccountReport do
   they can already see: what's wrong, with optional details.
 
   A report never suspends anyone by itself. Administrators read the queue,
-  look at the account within their ordinary access, suspend when
-  warranted, and mark the report handled. The reporter gets one thanks
+  look at the account within their ordinary access, and either suspend it,
+  which closes every report about it, or mark the reports handled. The
+  reporter gets one thanks
   and nothing else. Report details and reporter identities are available
   only to huddlz staff through account administration; no report
   notification is sent to the reported person.
@@ -183,14 +184,14 @@ defmodule Huddlz.Accounts.AccountReport do
     end
 
     action :count_queue, :integer do
-      description "Count unexpired reports using the same rules as the queue"
+      description "Count the people in the queue, however many reports there are about each"
       argument :handled, :boolean, default: false
       argument :reported_user_id, :uuid
 
       run fn input, context ->
         __MODULE__
         |> Ash.Query.for_read(:queue, input.arguments, actor: context.actor)
-        |> Ash.count()
+        |> Ash.count(field: :reported_user_id, uniq?: true)
       end
     end
 
@@ -322,6 +323,10 @@ defmodule Huddlz.Accounts.AccountReport do
 
     calculate :handled, :boolean, expr(not is_nil(handled_at)) do
       public? true
+    end
+
+    calculate :urgent, :boolean, expr(reason == :threat or not is_nil(held_words)) do
+      description "Whether someone could get hurt, so staff see it first"
     end
   end
 

@@ -1,8 +1,8 @@
 defmodule Huddlz.Accounts.AccountReport.Changes.TellOfReport do
   @moduledoc """
   Tells every administrator that an account was reported: once until its reports
-  are handled, and always about a threat. The notice says only what's wrong, and
-  leads to the report.
+  are handled, and once more when someone reports it as a threat. The notice says
+  only what's wrong, and leads to the report.
   """
   use Ash.Resource.Change
 
@@ -18,11 +18,18 @@ defmodule Huddlz.Accounts.AccountReport.Changes.TellOfReport do
   end
 
   defp news?(%{__metadata__: %{upsert_skipped: true}}), do: false
-  defp news?(%{reason: :threat}), do: true
 
-  defp news?(%{reported_user_id: id}) do
-    open = Accounts.list_account_reports!(false, %{reported_user_id: id}, authorize?: false)
-    match?([_only], open)
+  defp news?(%{reported_user_id: id, reason: reason}) do
+    alike = if reason == :threat, do: [reason: :threat], else: []
+    query = [filter: alike, limit: 2]
+
+    match?(
+      [_only],
+      Accounts.list_account_reports!(false, %{reported_user_id: id},
+        query: query,
+        authorize?: false
+      )
+    )
   end
 
   defp tell(_report, false), do: :ok

@@ -1,12 +1,11 @@
 defmodule HuddlzWeb.AdminLive.Reports do
   @moduledoc """
-  The administrators' report queue at `/admin/reports`: what members asked
-  an administrator to look at, open or handled, newest first. A row opens
-  into a review card with the reporter's words, the account as far as the
-  administrator can ordinarily see it, the other open reports on it, the
-  same suspend dialog Users has, and Mark handled. A report never
-  suspends anyone on its own. Words the rules check held are here too, with
-  the words in place of a reporter's.
+  The administrators' report queue at `/admin/reports`: whom members reported
+  and whose words the rules check held, open or handled. Each person is one row,
+  with the worst that was said about them, and opens into a card with the reports,
+  the account as far as the administrator can ordinarily see it, and the two ways
+  to answer them all at once: suspend the account, with the same dialog Users has,
+  or mark them handled. A report never suspends anyone on its own.
   """
   use HuddlzWeb, :live_view
 
@@ -17,6 +16,11 @@ defmodule HuddlzWeb.AdminLive.Reports do
   alias Huddlz.Accounts.User
   alias HuddlzWeb.Layouts
 
+  require Ash.Query
+
+  # How many reports a card shows. More than this don't change what to do.
+  @shown 5
+
   # `:app` first: it reads the role as it stands once the page is listening,
   # so the admin gate decides on the current role, not the one just loaded.
   on_mount {HuddlzWeb.LiveUserAuth, :app}
@@ -24,64 +28,50 @@ defmodule HuddlzWeb.AdminLive.Reports do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok,
-     socket
-     |> assign(:page_title, "Reports")
-     |> assign(:action, nil)
-     |> assign(:review, nil)
-     |> stream_configure(:reports, dom_id: &"report-#{&1.id}")
-     |> stream(:reports, [])}
+    {:ok, assign(socket, page_title: "Reports", action: nil)}
   end
 
   @impl true
   def handle_params(params, _uri, socket) do
     scope = if params["scope"] == "handled", do: :handled, else: :open
 
-    socket =
-      socket
-      |> assign(:scope, scope)
-      |> assign(:account_id, valid_id(params["account_id"]))
-      |> assign(:review, nil)
-      |> load_reports()
-
-    review =
-      case valid_id(params["review"]) do
-        nil -> nil
-        id -> build_review(id, socket)
+    # The news of a report leads to whoever it's about, also once it's handled.
+    {scope, reviewing} =
+      case Accounts.get_account_report(valid_id(params["review"]),
+             actor: socket.assigns.current_user,
+             load: [:handled]
+           ) do
+        {:ok, %{handled: true} = report} -> {:handled, report.reported_user_id}
+        {:ok, report} -> {:open, report.reported_user_id}
+        _none -> {scope, nil}
       end
 
-    {:noreply, set_review(socket, review)}
+    {:noreply,
+     socket
+     |> assign(scope: scope, account_id: valid_id(params["account_id"]), reviewing: reviewing)
+     |> load()}
   end
 
   @impl true
   def handle_event("review", %{"id" => id}, socket) do
-    review =
-      if socket.assigns.review && socket.assigns.review.report.id == id,
-        do: nil,
-        else: build_review(id, socket)
-
-    {:noreply, set_review(socket, review)}
+    {:noreply, socket |> update(:reviewing, &if(&1 == id, do: nil, else: valid_id(id))) |> load()}
   end
 
-  def handle_event("collapse_review", _params, socket) do
-    {:noreply, set_review(socket, nil)}
-  end
-
+  # What came in after the page was loaded stays open, because nobody has seen it.
   def handle_event("mark_handled", %{"id" => id}, socket) do
-    actor = socket.assigns.current_user
+    %{current_user: actor, loaded_at: loaded_at, people: people} = socket.assigns
+    %{reported_user: person} = Enum.find(people, &(&1.reported_user_id == id))
 
-    with {:ok, report} <- Accounts.get_account_report(id, actor: actor),
-         {:ok, _handled} <- Accounts.mark_report_handled(report, actor: actor) do
-      {:noreply,
-       socket
-       |> assign(:review, nil)
-       |> put_flash(:info, "Report handled")
-       |> load_reports()}
-    else
-      _ ->
-        {:noreply,
-         socket |> put_flash(:error, "That report is already handled.") |> load_reports()}
-    end
+    false
+    |> Accounts.query_to_list_account_reports(%{reported_user_id: id}, actor: actor)
+    |> Ash.Query.filter(inserted_at <= ^loaded_at)
+    |> Accounts.mark_report_handled!(actor: actor)
+
+    {:noreply,
+     socket
+     |> assign(:reviewing, nil)
+     |> put_flash(:info, "The reports about #{person.display_name} are handled.")
+     |> load()}
   end
 
   def handle_event("reopen", %{"id" => id}, socket) do
@@ -91,7 +81,6 @@ defmodule HuddlzWeb.AdminLive.Reports do
          {:ok, _reopened} <- Accounts.reopen_report(report, actor: actor) do
       {:noreply,
        socket
-       |> assign(:review, nil)
        |> put_flash(:info, "Report reopened")
        |> push_patch(to: reopened_report_path(id, socket.assigns.account_id))}
     else
@@ -102,17 +91,23 @@ defmodule HuddlzWeb.AdminLive.Reports do
            :error,
            "Could not reopen this report. It may already be open, expired, or have a newer open report from the same member."
          )
-         |> load_reports()}
+         |> load()}
     end
   end
 
   # A report only ever leads to a suspension, whatever the event asks for.
+  # The reason starts as what was reported.
   def handle_event("open_action", %{"id" => id}, socket) do
-    actor = socket.assigns.current_user
+    %{current_user: actor, people: people} = socket.assigns
+    report = Enum.find(people, &(&1.reported_user_id == id))
+    params = if report, do: %{"reason" => reason_label(report)}, else: %{}
 
     case Accounts.get_user(id, actor: actor) do
-      {:ok, user} -> {:noreply, assign(socket, :action, account_action(:suspend, user, actor))}
-      _ -> {:noreply, put_flash(socket, :error, "User not found")}
+      {:ok, user} ->
+        {:noreply, assign(socket, :action, account_action(:suspend, user, actor, params))}
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "User not found")}
     end
   end
 
@@ -132,10 +127,12 @@ defmodule HuddlzWeb.AdminLive.Reports do
       {:ok, suspended} ->
         {:noreply,
          socket
-         |> assign(:action, nil)
-         |> put_flash(:info, "#{suspended.display_name} is suspended")
-         |> load_reports()
-         |> refresh_review()}
+         |> assign(action: nil, reviewing: nil)
+         |> put_flash(
+           :info,
+           "#{suspended.display_name} is suspended, and the reports about them are handled."
+         )
+         |> load()}
 
       {:error, form} ->
         {:noreply, assign(socket, :action, %{action | form: form})}
@@ -147,66 +144,44 @@ defmodule HuddlzWeb.AdminLive.Reports do
   @loads [
     :source,
     :handled,
-    reporter: [:current_profile_picture_url],
+    reporter: [],
     handled_by: [],
     reported_user: [:current_profile_picture_url, :open_report_count, :suspended_by]
   ]
 
-  defp load_reports(%{assigns: %{scope: scope}} = socket) do
+  defp load(socket) do
+    %{scope: scope, account_id: account_id, reviewing: reviewing} = socket.assigns
     actor = socket.assigns.current_user
-    filter = %{reported_user_id: socket.assigns.account_id}
-
-    reports =
-      Accounts.list_account_reports!(scope == :handled, filter, actor: actor, load: @loads)
+    only = %{reported_user_id: account_id}
 
     socket
-    |> assign(:reports_empty, reports == [])
-    |> assign(:report_summary, summary(reports))
-    |> stream(:reports, reports, reset: true)
-    |> assign(:open_count, Accounts.count_account_reports!(false, filter, actor: actor))
-    |> assign(:handled_count, Accounts.count_account_reports!(true, filter, actor: actor))
+    |> assign(:loaded_at, DateTime.utc_now())
+    |> assign(:people, reports(socket, only, one_each(order(scope))))
+    |> assign(
+      :reports,
+      if(reviewing,
+        do:
+          reports(socket, %{reported_user_id: reviewing}, sort: order(scope), limit: @shown + 1),
+        else: []
+      )
+    )
+    |> assign(:open_count, Accounts.count_account_reports!(false, only, actor: actor))
+    |> assign(:handled_count, Accounts.count_account_reports!(true, only, actor: actor))
     |> assign(:open_report_count, Accounts.count_account_reports!(false, actor: actor))
   end
 
-  defp build_review(report_id, socket) do
-    actor = socket.assigns.current_user
+  defp reports(%{assigns: %{scope: scope, current_user: actor}}, about, query),
+    do:
+      Accounts.list_account_reports!(scope == :handled, about,
+        actor: actor,
+        load: @loads,
+        query: query
+      )
 
-    case Accounts.list_account_reports!(
-           socket.assigns.scope == :handled,
-           %{reported_user_id: socket.assigns.account_id},
-           actor: actor,
-           load: @loads,
-           query: [filter: [id: report_id]]
-         ) do
-      [] ->
-        nil
+  defp one_each(order), do: [distinct: :reported_user_id, distinct_sort: order, sort: order]
 
-      [report] ->
-        others =
-          Accounts.list_account_reports!(false, %{reported_user_id: report.reported_user_id},
-            actor: actor,
-            load: [:source, reporter: []],
-            query: [filter: [id: [not_eq: report.id]]]
-          )
-
-        %{report: report, others: others}
-    end
-  end
-
-  defp set_review(socket, review) do
-    previous = socket.assigns.review
-    socket |> assign(:review, review) |> refresh_row(previous) |> refresh_row(review)
-  end
-
-  defp refresh_row(socket, nil), do: socket
-  defp refresh_row(socket, %{report: report}), do: stream_insert(socket, :reports, report)
-
-  defp refresh_review(%{assigns: %{review: nil}} = socket), do: socket
-
-  defp refresh_review(%{assigns: %{review: %{report: %{id: id}}}} = socket) do
-    review = build_review(id, socket)
-    socket |> assign(:review, review) |> refresh_row(review)
-  end
+  defp order(:open), do: [urgent: :desc, inserted_at: :desc]
+  defp order(:handled), do: [handled_at: :desc]
 
   defp reports_path(scope, nil), do: ~p"/admin/reports?scope=#{scope}"
   defp reports_path(scope, id), do: ~p"/admin/reports?scope=#{scope}&account_id=#{id}"
@@ -241,7 +216,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
       open_report_count={@open_report_count}
     >
       <.page_head title="Reports">
-        What members asked an administrator to look at, and what the rules check held. A report never suspends anyone on its own; you decide from the account.
+        Whom members reported, and whose words the rules check held. A report never suspends anyone on its own; you decide once for each person.
       </.page_head>
 
       <div class="admin-users-bar">
@@ -267,16 +242,13 @@ defmodule HuddlzWeb.AdminLive.Reports do
         <section class="role-section" aria-labelledby="reports-heading">
           <div class="role-section-head">
             <h3 id="reports-heading">{scope_heading(@scope)}</h3>
-            <span class="muted count">{@report_summary}</span>
-            <span class="muted role-section-hint">
-              Newest first
-            </span>
+            <span class="muted role-section-hint">{scope_order(@scope)}</span>
           </div>
-          <p :if={@reports_empty} class="muted role-section-empty">{empty_copy(@scope)}</p>
-          <div class="row-list" id="report-rows" phx-update="stream">
+          <p :if={@people == []} class="muted role-section-empty">{empty_copy(@scope)}</p>
+          <div class="row-list">
             <div
-              :for={{dom_id, report} <- @streams.reports}
-              id={dom_id}
+              :for={report <- @people}
+              id={"person-#{report.reported_user_id}"}
               class="row member-row report-row"
             >
               <.person_mark user={report.reported_user} />
@@ -287,45 +259,29 @@ defmodule HuddlzWeb.AdminLive.Reports do
                     :if={not report.handled and report.reported_user.open_report_count > 1}
                     variant={:cyan}
                   >
-                    {report.reported_user.open_report_count} open
+                    {report.reported_user.open_report_count} reports
                   </.pill>
                   <.pill :if={User.suspended?(report.reported_user)} variant={:magenta}>
                     Suspended {format_date(report.reported_user.suspended_at)}
                   </.pill>
                 </div>
-                <div class="meta report-meta">
-                  <.reason_pill report={report} />
-                  <span :if={report.reporter}>
-                    by <strong>{report.reporter.display_name}</strong>
-                  </span>
-                  <span>
-                    {report.reporter && "· "}<.source_label
-                      source={report.source}
-                      type={report.source_type}
-                    />
-                  </span>
-                  <span>· {format_datetime(report.inserted_at)}</span>
-                  <span :if={report.handled}>
-                    · Handled by {handled_by_name(report)} {format_date(report.handled_at)}
-                  </span>
-                </div>
-                <p :if={said(report)} class="report-quote">“{said(report)}”</p>
-                <p :if={is_nil(said(report))} class="report-quote muted">No details</p>
+                <.what_was_said :if={@reviewing != report.reported_user_id} report={report} />
               </div>
               <div class="account-row-actions">
                 <.button
-                  id={"review-#{report.id}"}
+                  id={"review-#{report.reported_user_id}"}
                   phx-click="review"
-                  phx-value-id={report.id}
-                  aria-expanded={@review != nil && @review.report.id == report.id}
+                  phx-value-id={report.reported_user_id}
+                  aria-expanded={@reviewing == report.reported_user_id}
                 >
                   Review
                 </.button>
                 <.report_row_menu report={report} current_user={@current_user} />
               </div>
               <.review_card
-                :if={@review && @review.report.id == report.id}
-                review={@review}
+                :if={@reviewing == report.reported_user_id}
+                report={report}
+                reports={@reports}
                 current_user={@current_user}
               />
             </div>
@@ -345,7 +301,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
     assigns =
       assign(assigns,
         can_suspend: can_suspend?(assigns.report.reported_user, assigns.current_user),
-        menu_id: "report-menu-#{assigns.report.id}"
+        menu_id: "report-menu-#{assigns.report.reported_user_id}"
       )
 
     ~H"""
@@ -358,9 +314,9 @@ defmodule HuddlzWeb.AdminLive.Reports do
         menu={@menu_id}
         icon="hero-no-symbol"
         danger
-        id={"suspend-#{@report.id}"}
+        id={"suspend-#{@report.reported_user_id}"}
         phx-click="open_action"
-        phx-value-id={@report.reported_user.id}
+        phx-value-id={@report.reported_user_id}
       >
         Suspend account
       </.row_menu_item>
@@ -369,9 +325,9 @@ defmodule HuddlzWeb.AdminLive.Reports do
         :if={not @report.handled}
         menu={@menu_id}
         icon="hero-check-circle"
-        id={"handle-#{@report.id}"}
+        id={"handle-#{@report.reported_user_id}"}
         phx-click="mark_handled"
-        phx-value-id={@report.id}
+        phx-value-id={@report.reported_user_id}
       >
         Mark handled
       </.row_menu_item>
@@ -379,110 +335,99 @@ defmodule HuddlzWeb.AdminLive.Reports do
     """
   end
 
-  attr :review, :map, required: true
+  # One report: what's wrong, who says so, from where, and the words.
+  attr :report, :map, required: true
+
+  defp what_was_said(assigns) do
+    ~H"""
+    <div class="meta report-meta">
+      <.reason_pill report={@report} />
+      <span :if={@report.reporter}>by <strong>{@report.reporter.display_name}</strong></span>
+      <span>
+        <.source_label source={@report.source} type={@report.source_type} />
+        · {format_datetime(@report.inserted_at)}
+      </span>
+      <span :if={@report.handled}>
+        Handled by {handled_by_name(@report)} {format_date(@report.handled_at)}
+      </span>
+    </div>
+    <p :if={said(@report)} class="report-quote review-words">“{said(@report)}”</p>
+    <p :if={is_nil(said(@report))} class="report-quote muted">No details</p>
+    <p :if={held?(@report)} class="meta">
+      Reads as {@report.held_as || "a threat or a risk to a child"}. It wasn't sent.
+    </p>
+    """
+  end
+
+  attr :report, :map, required: true, doc: "the one that stands for the person"
+  attr :reports, :list, required: true, doc: "one more than there's room for when there are more"
   attr :current_user, :map, required: true
 
   defp review_card(assigns) do
-    report = assigns.review.report
+    user = assigns.report.reported_user
 
     assigns =
       assign(assigns,
-        report: report,
-        user: report.reported_user,
-        can_suspend: can_suspend?(report.reported_user, assigns.current_user)
+        shown: Enum.take(assigns.reports, @shown),
+        more?: length(assigns.reports) > @shown,
+        user: user,
+        can_suspend: can_suspend?(user, assigns.current_user)
       )
 
     ~H"""
-    <div class="review-card" id={"review-card-#{@report.id}"}>
-      <p class="review-lead">
-        <strong>{reported_by(@report)}</strong>
-        on {format_datetime(@report.inserted_at)},
-        <.source_label
-          source={@report.source}
-          type={@report.source_type}
-          through={
-            if @report.source_type == :huddl, do: "the huddl page for ", else: "the members of "
-          }
-        />.
-      </p>
-      <div class="review-facts review-facts-3">
-        <div>
-          <p class="review-key">What's wrong</p>
-          <p class="review-value">
-            {reason_label(@report)}
-            <small :if={held?(@report)}>Reads as {@report.held_as || "a threat or a risk to a child"}</small>
-          </p>
-        </div>
-        <div>
-          <p class="review-key">{if held?(@report), do: "What they wrote", else: "Details"}</p>
-          <p class="review-value">
-            <span class="review-words">{said(@report) || "No details"}</span>
-            <small :if={held?(@report)}>It wasn't sent.</small>
-          </p>
-        </div>
-        <div>
-          <p class="review-key">Account</p>
-          <p class="review-value">
-            {account_status(@user)}
-            <small>
-              {@user.email} · <.link navigate={users_link(@user)}>Open in Users</.link>
-            </small>
-          </p>
+    <div class="review-card" id={"review-card-#{@user.id}"}>
+      <div class="review-flagged">
+        <div :for={report <- @shown} id={"report-#{report.id}"} class="review-report">
+          <.what_was_said report={report} />
+          <button
+            :if={report.handled}
+            type="button"
+            class="link-btn"
+            phx-click="reopen"
+            phx-value-id={report.id}
+          >
+            Reopen
+          </button>
         </div>
       </div>
+      <p :if={@more?} class="review-lead">Showing the first {length(@shown)}.</p>
+      <div>
+        <p class="review-key">Account</p>
+        <p class="review-value">
+          {account_status(@user)}
+          <small>{@user.email} · <.link navigate={users_link(@user)}>Open in Users</.link></small>
+        </p>
+      </div>
       <div class="review-foot">
-        <p class="muted">
-          Mark handled closes this report only. The reported person isn't told.
+        <p :if={not @report.handled} class="muted">
+          {if @can_suspend, do: "Suspending closes every report about them. "}Mark handled closes them and leaves the account as it is.
         </p>
         <div class="review-actions">
-          <button type="button" class="link-btn" phx-click="collapse_review">Collapse</button>
+          <button
+            type="button"
+            class="link-btn"
+            phx-click="review"
+            phx-value-id={@user.id}
+          >
+            Collapse
+          </button>
+          <.button
+            :if={not @report.handled}
+            id={"review-handle-#{@user.id}"}
+            phx-click="mark_handled"
+            phx-value-id={@user.id}
+          >
+            <.icon name="hero-check-circle" class="size-4" /> Mark handled
+          </.button>
           <.button
             :if={@can_suspend}
-            id={"review-suspend-#{@report.id}"}
+            id={"review-suspend-#{@user.id}"}
+            variant={:destructive}
             phx-click="open_action"
             phx-value-id={@user.id}
           >
             <.icon name="hero-no-symbol" class="size-4" /> Suspend account
           </.button>
-          <.button
-            :if={@report.handled}
-            id={"review-reopen-#{@report.id}"}
-            phx-click="reopen"
-            phx-value-id={@report.id}
-            phx-disable-with="Reopening..."
-          >
-            Reopen
-          </.button>
-          <.button
-            :if={not @report.handled}
-            id={"review-handle-#{@report.id}"}
-            variant={:primary}
-            phx-click="mark_handled"
-            phx-value-id={@report.id}
-          >
-            <.icon name="hero-check-circle" class="size-4" /> Mark handled
-          </.button>
-        </div>
-      </div>
-      <div>
-        <p class="review-key">Also open on this account</p>
-        <div class="review-flagged">
-          <p :if={@review.others == []} class="muted review-flagged-empty">
-            No other open reports.
-          </p>
-          <div :for={other <- @review.others} class="review-flagged-row">
-            <div>
-              <div class="row-title">
-                <.reason_pill report={other} />
-                {other.reporter && other.reporter.display_name}
-              </div>
-              <div class="meta">
-                <.source_label source={other.source} type={other.source_type} />
-                · {said(other) || "no details"}
-              </div>
-            </div>
-            <span class="muted">{format_date(other.inserted_at)}</span>
-          </div>
         </div>
       </div>
     </div>
@@ -505,14 +450,12 @@ defmodule HuddlzWeb.AdminLive.Reports do
   attr :source, :any, required: true
   attr :type, :atom, required: true
 
-  attr :through, :string, default: nil, doc: "words before the source, ending in a space"
-
   defp source_label(%{source: nil} = assigns),
     do: ~H"<span>from {closed_door(@type)}</span>"
 
   defp source_label(assigns) do
     ~H"""
-    <span>from {@through}<.link navigate={source_path(@source)}>{@source.name}</.link></span>
+    <span>from <.link navigate={source_path(@source)}>{@source.name}</.link></span>
     """
   end
 
@@ -526,15 +469,11 @@ defmodule HuddlzWeb.AdminLive.Reports do
   defp scope_heading(:open), do: "Open"
   defp scope_heading(:handled), do: "Handled"
 
+  defp scope_order(:open), do: "Threats first, then newest"
+  defp scope_order(:handled), do: "Latest first"
+
   defp empty_copy(:open), do: "Nothing to review."
   defp empty_copy(:handled), do: "Nothing has been handled yet."
-
-  defp summary(reports) do
-    accounts = reports |> Enum.map(& &1.reported_user_id) |> Enum.uniq() |> length()
-
-    ngettext("1 report", "%{count} reports", length(reports)) <>
-      " · " <> ngettext("1 account", "%{count} accounts", accounts)
-  end
 
   defp reason_label(%{held_words: words}) when is_binary(words), do: "Held by the rules check"
   defp reason_label(%{reason: reason}), do: Reason.label(reason)
@@ -543,9 +482,6 @@ defmodule HuddlzWeb.AdminLive.Reports do
 
   # The words staff read: the person's own when they were held, otherwise the reporter's.
   defp said(report), do: report.held_words || report.details
-
-  defp reported_by(%{reporter: nil}), do: "Held by the rules check"
-  defp reported_by(%{reporter: reporter}), do: "Reported by #{reporter.display_name}"
 
   defp closed_door(:huddl), do: "a huddl you cannot open"
   defp closed_door(:group), do: "a group you cannot open"

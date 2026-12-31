@@ -90,7 +90,7 @@ Reminder jobs must be (a) scheduled when a huddl is created or rescheduled, (b) 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
 | G1 | The rules check held someone's words (`words_held`) | Every administrator | Transactional | Sent right away. Says what the words were taken for and opens the report; the words themselves are only there. Settings list it only for administrators. |
-| G2 | Someone reported an account, or a chat message that goes to huddlz staff (`account_reported`) | Every administrator | Transactional | Once per account until its reports are handled, and always about a threat. Says what's wrong and opens the report; who reported whom is only there. |
+| G2 | Someone reported an account, or a chat message that goes to huddlz staff (`account_reported`) | Every administrator | Transactional | Once per account until its reports are handled, and once more when someone reports it as a threat. Says what's wrong and opens the report; who reported whom is only there. |
 
 ## Not notifications
 
