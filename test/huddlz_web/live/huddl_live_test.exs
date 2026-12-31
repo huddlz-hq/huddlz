@@ -629,6 +629,31 @@ defmodule HuddlzWeb.HuddlLiveTest do
       assert length(titles) == 20
       assert [hd(titles), List.last(titles)] == [to_string(second.title), "Walk no. 21"]
     end
+
+    test "the last page still leads back once its huddl would fit on the first", %{conn: conn} do
+      host = generate(user())
+      group = generate(group(is_public: true, owner_id: host.id, actor: host))
+
+      walks =
+        for n <- 1..21,
+            do:
+              generate(
+                huddl(
+                  group_id: group.id,
+                  actor: host,
+                  title: "Walk no. #{n}",
+                  date: Date.add(eastern_today(), n)
+                )
+              )
+
+      {:ok, view, _html} = live(conn, ~p"/discover?page=2")
+      Huddlz.Communities.cancel_huddl!(hd(walks), "It rains", actor: host)
+      Huddlz.Communities.update_huddl!(List.last(walks), %{title: "Last walk"}, actor: host)
+      assert view |> render() |> card_titles() == ["Last walk"]
+
+      view |> element("#discovery-pagination-previous") |> render_click()
+      assert view |> render() |> card_titles() |> length() == 20
+    end
   end
 
   describe "live navigation" do

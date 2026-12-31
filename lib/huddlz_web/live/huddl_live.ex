@@ -419,6 +419,8 @@ defmodule HuddlzWeb.HuddlLive do
       else
         socket
         |> assign(%{found | results: results, read_at: assigns.read_at})
+        # A page that is one too many by now still leads back to the others.
+        |> update(:page_info, &%{&1 | total_pages: max(&1.total_pages, page)})
         |> assign(:new_count, length(new))
         |> follow_results(results ++ new)
       end
