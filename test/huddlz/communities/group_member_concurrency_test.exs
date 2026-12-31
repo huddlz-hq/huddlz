@@ -196,7 +196,10 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
 
   defp announcements(count, wait) do
     receive do
-      {_change, id} = announcement when is_binary(id) ->
+      {{:access_changed, _group_id}, _user_id} = announcement ->
+        [announcement | announcements(count - 1, wait)]
+
+      {:group_membership_changed, _group_id} = announcement ->
         [announcement | announcements(count - 1, wait)]
     after
       wait -> []

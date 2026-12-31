@@ -338,6 +338,10 @@ defmodule HuddlzWeb.LiveUserAuth do
         {signal, ^admin_id}, socket when signal in [:access_changed, :account_suspended] ->
           refresh_viewing(socket, session)
 
+        # Their own groups are no part of the page they are viewing.
+        {{:access_changed, _group_id}, ^admin_id}, socket ->
+          {:halt, socket}
+
         _message, socket ->
           {:cont, socket}
       end)
@@ -480,11 +484,11 @@ defmodule HuddlzWeb.LiveUserAuth do
   defp hear(:access_changed, socket), do: {:halt, revisit(socket)}
 
   # A visit starts the page over, and what someone was writing goes with it.
-  # A page about something else has nothing to decide again, so it carries on.
+  # A page about something else keeps going, and only its sidebar follows.
   defp hear({:access_changed, group_id}, socket) do
-    if shows_group?(socket, group_id),
-      do: {:halt, revisit(socket)},
-      else: {:halt, socket}
+    if about_something_else?(socket, group_id),
+      do: {:halt, refresh_sidebar_groups(socket)},
+      else: {:halt, revisit(socket)}
   end
 
   defp hear(:account_suspended, socket),
@@ -504,16 +508,16 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp hear(_news, socket), do: {:cont, socket}
 
-  @lists_of_groups_and_huddlz [
-    HuddlzWeb.CalendarLive,
-    HuddlzWeb.GroupsLive,
-    HuddlzWeb.HuddlLive,
-    HuddlzWeb.NotificationsLive
+  @pages_without_groups [
+    HuddlzWeb.GroupLive.New,
+    HuddlzWeb.ProfileLive,
+    HuddlzWeb.ProfileLive.ApiKeys,
+    HuddlzWeb.ProfileLive.Notifications
   ]
 
-  defp shows_group?(%{assigns: %{group: %{id: id}}}, group_id), do: id == group_id
-  defp shows_group?(%{assigns: %{huddl: %{group_id: id}}}, group_id), do: id == group_id
-  defp shows_group?(%{view: view}, _group_id), do: view in @lists_of_groups_and_huddlz
+  defp about_something_else?(%{assigns: %{group: %{id: id}}}, group_id), do: id != group_id
+  defp about_something_else?(%{assigns: %{huddl: %{group_id: id}}}, group_id), do: id != group_id
+  defp about_something_else?(%{view: view}, _group_id), do: view in @pages_without_groups
 
   defp organizer_access_result(%{view: HuddlzWeb.GroupsLive} = socket), do: {:cont, socket}
   defp organizer_access_result(socket), do: {:halt, socket}

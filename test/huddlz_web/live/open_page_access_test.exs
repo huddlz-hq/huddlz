@@ -194,7 +194,14 @@ defmodule HuddlzWeb.OpenPageAccessTest do
     end
 
     # What these list may be the group's, so they are read again.
-    for path <- ["/agenda", "/calendar/month", "/discover", "/notifications"] do
+    for path <- [
+          "/agenda",
+          "/calendar/month",
+          "/discover",
+          "/groups",
+          "/notifications",
+          "/organize"
+        ] do
       test "reloads an open #{path}", ctx do
         view = open(ctx.organizer, unquote(path))
 
@@ -202,6 +209,36 @@ defmodule HuddlzWeb.OpenPageAccessTest do
 
         assert_revisits(view, unquote(path))
       end
+    end
+
+    test "reloads the admin pages, which may name the group", ctx do
+      admin = generate(user(role: :admin))
+
+      membership =
+        generate(group_member(group_id: ctx.group.id, user_id: admin.id, actor: ctx.owner))
+
+      paths = ["/admin", "/admin/users", "/admin/reports"]
+      views = for path <- paths, do: {path, open(admin, path)}
+
+      Communities.remove_member!(membership, ctx.group.id, admin.id, actor: ctx.owner)
+
+      for {path, view} <- views, do: assert_revisits(view, path)
+    end
+
+    test "reloads an open invitation to the group", ctx do
+      member = generate(user())
+      group = generate(group(is_public: false, owner_id: ctx.owner.id, actor: ctx.owner))
+
+      invitation = Communities.invite_to_group!(group.id, member.id, :organizer, actor: ctx.owner)
+
+      membership =
+        generate(group_member(group_id: group.id, user_id: member.id, actor: ctx.owner))
+
+      view = open(member, "/invitations/#{invitation.id}")
+
+      Communities.remove_member!(membership, group.id, member.id, actor: ctx.owner)
+
+      assert_revisits(view, "/invitations/#{invitation.id}")
     end
 
     test "leaves pages about something else alone", ctx do
@@ -329,6 +366,17 @@ defmodule HuddlzWeb.OpenPageAccessTest do
 
       assert_revisits(view, path)
       assert {:error, {_kind, _to}} = build_conn() |> login(ctx.organizer) |> live(path)
+    end
+
+    test "takes a permanently deleted group out of the sidebar of any other page", ctx do
+      Communities.cancel_huddl!(ctx.huddl, nil, actor: ctx.owner)
+      view = open(ctx.organizer, "/profile")
+      assert has_element?(view, "#mobile-navigation-drawer", to_string(ctx.group.name))
+
+      Communities.destroy_group!(ctx.group, actor: ctx.owner)
+
+      refute has_element?(view, "#mobile-navigation-drawer", to_string(ctx.group.name))
+      refute_redirected(view)
     end
 
     # The Social page also follows the group itself, and a group that is gone
@@ -461,6 +509,22 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       Communities.change_member_role!(membership, :member, actor: owner)
 
       assert_revisits(view, path)
+    end
+
+    test "the borrowed page is left alone by the admin's own groups", %{conn: conn} do
+      admin = generate(user(role: :admin))
+      owner = generate(user())
+      person = generate(user())
+      group = generate(group(is_public: true, owner_id: owner.id, actor: owner))
+      membership = generate(group_member(group_id: group.id, user_id: admin.id, actor: owner))
+
+      conn = conn |> login(admin) |> post(~p"/admin/impersonations/#{person.id}")
+      {:ok, view, _html} = conn |> recycle() |> live("/profile")
+
+      Communities.remove_member!(membership, group.id, admin.id, actor: owner)
+
+      assert render(view) =~ "Viewing huddlz as"
+      refute_redirected(view)
     end
   end
 end
