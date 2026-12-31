@@ -155,7 +155,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
     socket
     |> wake_at(starts_and_ends(upcoming(stats.next_huddl)))
-    |> assign(:turnout_nudge, Communities.latest_uncounted_huddl!(group.id, actor: user))
+    |> assign(:turnout_nudge, turnout_nudge(socket.assigns, group, user))
     |> assign(:stats, stats)
     |> assign(:activity, Communities.list_group_activity!(group.id, @activity_limit, actor: user))
   end
@@ -170,10 +170,14 @@ defmodule HuddlzWeb.OrganizeLive do
         &{&1, Communities.count_organizer_huddlz!(group.id, &1, actor: user)}
       )
 
+    # Whichever rows are listed, a huddl that ends moves between them.
+    upcoming =
+      if state == :published, do: huddlz, else: list_group_huddlz(group, :published, user)
+
     time_zone = socket.assigns.time_zone
 
     socket
-    |> wake_at([end_of_day(time_zone) | starts_and_ends(huddlz)])
+    |> wake_at([end_of_day(time_zone) | starts_and_ends(upcoming)])
     |> assign(:today, today(time_zone))
     |> assign(:huddlz_list, huddlz)
     |> assign(:huddlz_counts, counts)
@@ -185,6 +189,13 @@ defmodule HuddlzWeb.OrganizeLive do
     |> assign_members(list_group_members(group, user))
     |> assign_new(:invitation_form, fn -> invitation_form(user) end)
     |> refresh_invitations(group, user)
+  end
+
+  # A turnout being written down keeps its place when another huddl ends.
+  defp turnout_nudge(%{turnout_editor: editor, turnout_nudge: nudge}, group, user) do
+    if editing?(editor, nudge),
+      do: nudge,
+      else: Communities.latest_uncounted_huddl!(group.id, actor: user)
   end
 
   defp upcoming(nil), do: []
@@ -1461,7 +1472,7 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   def handle_event("cancel_turnout", _params, socket) do
-    {:noreply, assign(socket, :turnout_editor, nil)}
+    {:noreply, socket |> assign(:turnout_editor, nil) |> refresh_huddlz()}
   end
 
   def handle_event("validate_turnout", %{"turnout" => params}, socket) do

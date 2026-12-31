@@ -406,9 +406,12 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
   start, then says "Happening now" until its end.
   """
   def countdowns(entries) do
+    now = DateTime.utc_now()
+
     entries
     |> Enum.map(& &1.huddl)
     |> Moments.starts_and_ends()
+    |> Enum.filter(&DateTime.after?(&1, now))
     |> Enum.map(&Moments.next_whole_hour/1)
   end
 

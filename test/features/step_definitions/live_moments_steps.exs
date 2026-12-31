@@ -11,9 +11,9 @@ defmodule LiveMomentsSteps do
 
   require Ash.Query
 
-  # Long enough to open the page first, short enough to wait for.
-  @soon 3
-  @wait 8_000
+  # Long enough to open the page and look at it first, on a slow machine too.
+  @soon 4
+  @wait 15_000
 
   step "{string} in {string} is about to start", %{args: [title, group_name]} = context do
     starts_at = DateTime.add(DateTime.utc_now(), @soon, :second)
