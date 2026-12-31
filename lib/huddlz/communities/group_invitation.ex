@@ -340,12 +340,16 @@ defmodule Huddlz.Communities.GroupInvitation do
     # Subscribers reload with their own actor; never broadcast whom it was sent to.
     transform fn notification -> {:invitation_changed, notification.data.id} end
 
-    # Opening an emailed invitation claims it, so a page that opened it again
-    # on hearing of a claim would never stop.
     publish_all :create, ["group", :group_id]
     publish_all :create, ["invitee", :invitee_id]
     publish_all :update, ["group", :group_id], except: [:claim]
-    publish_all :update, ["invitee", :invitee_id], except: [:claim]
+    publish_all :update, ["invitee", :invitee_id]
+    publish_all :destroy, ["group", :group_id]
+
+    # Someone unconfirmed claims an emailed invitation each time they open it.
+    # Until that binds it there is no news, and their page would open it again
+    # without end.
+    publish :claim, ["group", :group_id], filter: & &1.data.invitee_id
   end
 
   attributes do
