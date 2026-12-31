@@ -62,3 +62,21 @@ Feature: Open pages follow a person's current access
     When the owner demotes me in "Open Page Elixir" in another session
     Then the page I have open says "You don't have permission to manage locations for this group"
     And the page I have open no longer lists "1 Hidden Lane"
+
+  Scenario: What I am writing for one group stays when I am removed from another
+    Given a public group "Open Page Hikers" exists with owner "owner-opa@example.com"
+    And "organizer-opa@example.com" is an organizer of "Open Page Elixir"
+    And "organizer-opa@example.com" is a member of "Open Page Hikers"
+    And I am signed in as "organizer-opa@example.com"
+    And I have the new huddl form for "Open Page Elixir" open
+    When I start a huddl called "Spring picnic"
+    And the owner removes me from "Open Page Hikers" in another session
+    Then the huddl I am writing is still called "Spring picnic"
+
+  Scenario: What I am changing about myself stays when I am removed from a group
+    Given "member-opa@example.com" is a member of "Open Page Elixir"
+    And I am signed in as "member-opa@example.com"
+    And I visit "/profile"
+    When I start changing my display name to "Maya of the Hills"
+    And the owner removes me from "Open Page Elixir" in another session
+    Then the display name I am changing is still "Maya of the Hills"

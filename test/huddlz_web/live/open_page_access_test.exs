@@ -193,6 +193,40 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       assert_receive {:DOWN, ^ref, :process, _pid, _reason}
     end
 
+    # What these list may be the group's, so they are read again.
+    for path <- ["/agenda", "/calendar/month", "/discover", "/notifications"] do
+      test "reloads an open #{path}", ctx do
+        view = open(ctx.organizer, unquote(path))
+
+        Communities.change_member_role!(ctx.membership, :member, actor: ctx.owner)
+
+        assert_revisits(view, unquote(path))
+      end
+    end
+
+    test "leaves pages about something else alone", ctx do
+      other = generate(group(is_public: true, owner_id: ctx.organizer.id, actor: ctx.organizer))
+      huddl = generate(huddl(group_id: other.id, creator_id: ctx.organizer.id))
+
+      views =
+        for path <- [
+              "/groups/new",
+              "/organize/#{other.slug}/settings",
+              "/groups/#{other.slug}/huddlz/#{huddl.id}/edit",
+              "/groups/#{other.slug}/huddlz/#{huddl.id}",
+              "/profile/api-keys"
+            ],
+            do: open(ctx.organizer, path)
+
+      Communities.change_member_role!(ctx.membership, :member, actor: ctx.owner)
+
+      for view <- views do
+        # Answered after the change was heard, so a visit would have begun.
+        render(view)
+        refute_redirected(view)
+      end
+    end
+
     test "keeps the person on the page of results they were on", ctx do
       for _ <- 1..21 do
         group = generate(group(is_public: true, owner_id: ctx.owner.id, actor: ctx.owner))

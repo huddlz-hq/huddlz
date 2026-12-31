@@ -331,7 +331,6 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     assert {:ok, _membership} =
              Communities.change_member_role(member_membership, :organizer, actor: owner)
 
-    view = revisited(view, conn, ~p"/organize")
     assert has_element?(view, group_link)
   end
 
@@ -351,7 +350,6 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     assert {:ok, _membership} =
              Communities.change_member_role(organizer_membership, :member, actor: owner)
 
-    view = revisited(view, conn, ~p"/organize")
     refute has_element?(view, group_link)
   end
 

@@ -479,6 +479,14 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp hear(:access_changed, socket), do: {:halt, revisit(socket)}
 
+  # A visit starts the page over, and what someone was writing goes with it.
+  # A page about something else has nothing to decide again, so it carries on.
+  defp hear({:access_changed, group_id}, socket) do
+    if shows_group?(socket, group_id),
+      do: {:halt, revisit(socket)},
+      else: {:halt, socket}
+  end
+
   defp hear(:account_suspended, socket),
     do: {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/account-suspended?signed_out=1")}
 
@@ -495,6 +503,17 @@ defmodule HuddlzWeb.LiveUserAuth do
   end
 
   defp hear(_news, socket), do: {:cont, socket}
+
+  @lists_of_groups_and_huddlz [
+    HuddlzWeb.CalendarLive,
+    HuddlzWeb.GroupsLive,
+    HuddlzWeb.HuddlLive,
+    HuddlzWeb.NotificationsLive
+  ]
+
+  defp shows_group?(%{assigns: %{group: %{id: id}}}, group_id), do: id == group_id
+  defp shows_group?(%{assigns: %{huddl: %{group_id: id}}}, group_id), do: id == group_id
+  defp shows_group?(%{view: view}, _group_id), do: view in @lists_of_groups_and_huddlz
 
   defp organizer_access_result(%{view: HuddlzWeb.GroupsLive} = socket), do: {:cont, socket}
   defp organizer_access_result(socket), do: {:halt, socket}
