@@ -8,6 +8,7 @@ defmodule HuddlzWeb.GroupLive.Show do
   import HuddlzWeb.Components.ListingCards, only: [huddl_card: 1, member_count_label: 1]
   import HuddlzWeb.GroupUpdates
   import HuddlzWeb.Live.Helpers.ParamHelpers
+  import HuddlzWeb.LiveUserAuth, only: [refresh_sidebar_groups: 1]
   import HuddlzWeb.ReportAccount, only: [report_menu: 1, report_account_dialog: 1]
 
   alias Huddlz.Accounts.ConfirmationDestination
@@ -136,7 +137,9 @@ defmodule HuddlzWeb.GroupLive.Show do
 
     case Communities.get_visible_group(shown.id, actor: user, load: @group_loads) do
       {:ok, group} when group.slug != shown.slug or group.archived_at != shown.archived_at ->
-        push_patch(socket, to: current_path(socket.assigns, group), replace: true)
+        socket
+        |> refresh_sidebar_groups()
+        |> push_patch(to: current_path(socket.assigns, group), replace: true)
 
       {:ok, group} ->
         assign_group(socket, group)

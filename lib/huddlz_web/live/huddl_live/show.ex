@@ -1368,7 +1368,9 @@ defmodule HuddlzWeb.HuddlLive.Show do
   defp refresh_attendance(socket, huddl, user) do
     case Communities.get_huddl(huddl.id, load: @huddl_loads, actor: user) do
       {:ok, %{group: %{slug: slug}}} when slug != huddl.group.slug ->
-        push_patch(socket, to: ~p"/groups/#{slug}/huddlz/#{huddl.id}", replace: true)
+        socket
+        |> HuddlzWeb.LiveUserAuth.refresh_sidebar_groups()
+        |> push_patch(to: ~p"/groups/#{slug}/huddlz/#{huddl.id}", replace: true)
 
       {:ok, %{group: %{slug: _slug}} = reloaded} ->
         assign_huddl(socket, reloaded)

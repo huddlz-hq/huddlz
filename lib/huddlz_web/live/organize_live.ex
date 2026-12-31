@@ -90,6 +90,11 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   @impl true
+  # This patch only gives the page its renamed group's address.
+  def handle_params(%{"group_slug" => slug}, _uri, %{assigns: %{renamed_to: slug}} = socket) do
+    {:noreply, assign(socket, :renamed_to, nil)}
+  end
+
   def handle_params(params, _uri, socket) do
     user = socket.assigns.current_user
     action = socket.assigns.live_action
@@ -1568,9 +1573,16 @@ defmodule HuddlzWeb.OrganizeLive do
       when change in [:group_changed, :group_membership_changed] do
     socket = refresh_group(socket)
 
-    if socket.assigns.group.slug == slug,
-      do: {:noreply, socket},
-      else: {:noreply, push_patch(socket, to: address(socket), replace: true)}
+    case socket.assigns.group.slug do
+      ^slug ->
+        {:noreply, socket}
+
+      new_slug ->
+        {:noreply,
+         socket
+         |> assign(:renamed_to, new_slug)
+         |> push_patch(to: address(socket), replace: true)}
+    end
   end
 
   defp address(%{assigns: %{live_action: action, group: group} = assigns}) do

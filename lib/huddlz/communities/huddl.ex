@@ -613,6 +613,8 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     read :by_group do
+      description "A group's huddlz that have not ended yet, soonest first."
+
       argument :group_id, :uuid do
         allow_nil? false
       end
@@ -1050,6 +1052,7 @@ defmodule Huddlz.Communities.Huddl do
     publish :update, [:id]
     publish :publish, [:id]
     publish :cancel, [:id]
+    publish :record_turnout, [:id]
     publish :destroy, [:id]
 
     # Pages that list a group's huddlz follow all of them at once.

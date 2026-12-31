@@ -20,6 +20,41 @@ defmodule LiveGroupPagesSteps do
     Map.update(context, :huddls, [huddl], &[huddl | &1])
   end
 
+  step "the owner publishes {string} in {string} for {int} weeks",
+       %{args: [title, group_name, weeks]} = context do
+    group = find_group(group_name)
+    first = Date.add(eastern_today(), 3)
+
+    generate(
+      huddl(
+        title: title,
+        group_id: group.id,
+        actor: owner_of(group),
+        date: first,
+        is_recurring: true,
+        frequency: "weekly",
+        repeat_until: Date.add(first, 7 * (weeks - 1))
+      )
+    )
+
+    context
+  end
+
+  step "the later dates of the series are ready", context do
+    Oban.drain_queue(queue: :default)
+    context
+  end
+
+  step "the page I have open lists {int} {string}", %{args: [count, title]} = context do
+    session = assert_has(context.session, "h3", text: title, count: count, timeout: @wait)
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "I open {string} from the groups I organize", %{args: [name]} = context do
+    session = within(context.session, ".sb-orgs", &click_link(&1, name))
+    Map.merge(context, %{session: session, conn: session})
+  end
+
   step "{string} is happening now in {string}", %{args: [title, group_name]} = context do
     now = DateTime.utc_now()
 

@@ -24,6 +24,13 @@ Feature: Group pages keep up while they are open
     When the owner cancels "Sunset hike"
     Then the page I have open no longer lists "Sunset hike"
 
+  Scenario: The later dates of a series appear once they are ready
+    Given I visit the group page for "Live Page Hikers"
+    When the owner publishes "Monday stroll" in "Live Page Hikers" for 3 weeks
+    Then the page I have open lists 1 "Monday stroll"
+    When the later dates of the series are ready
+    Then the page I have open lists 3 "Monday stroll"
+
   Scenario: A huddl that has started stays on the group's page until it ends
     Given "Lunch walk" is happening now in "Live Page Hikers"
     When I visit the group page for "Live Page Hikers"
@@ -54,6 +61,14 @@ Feature: Group pages keep up while they are open
     Then the page I have open says "Live Page Walkers"
     When the owner makes "Live Page Walkers" private
     Then the page I have open is gone
+
+  Scenario: A huddl's page shows turnout written down somewhere else
+    Given the in-person huddl "Autumn hike" in "Live Page Hikers" ended yesterday with 4 RSVPs
+    And I am signed in as "owner-live@example.com"
+    And I visit the huddl "Autumn hike"
+    Then I should see "Turnout not recorded"
+    When the turnout for "Autumn hike" was recorded as 2 in the room
+    Then the page I have open says "50% showed"
 
   Scenario: Editing a huddl still works after its group was renamed
     Given the owner publishes "Sunrise hike" in "Live Page Hikers"
@@ -117,6 +132,29 @@ Feature: Group pages keep up while they are open
     And I click "Save changes"
     Then the page I have open is at "/groups/live-page-walkers"
     And I should see "We meet on Tuesdays"
+
+  Scenario: An organizer's overview stays readable when the group is archived
+    Given I am signed in as "owner-live@example.com"
+    And I visit "/organize/live-page-hikers"
+    When the owner archives the group "Live Page Hikers"
+    Then the page I have open says "This group is archived"
+    And I should see "Recent activity"
+
+  Scenario: What I am about to do to a member waits while the group is renamed
+    Given I am signed in as "owner-live@example.com"
+    And I open the organizer roster for "Live Page Hikers"
+    When I choose "Remove from group" from the menu for "Member Maya"
+    And the owner renames the group "Live Page Hikers" to "Live Page Walkers"
+    Then the page I have open is at "/organize/live-page-walkers/members"
+    And I should see "Remove Member Maya?"
+
+  Scenario: Other pages I open from a renamed group's page still work
+    Given I am signed in as "owner-live@example.com"
+    And I visit the group page for "Live Page Hikers"
+    When the owner renames the group "Live Page Hikers" to "Live Page Walkers"
+    Then the page I have open is at "/groups/live-page-walkers"
+    When I open "Live Page Walkers" from the groups I organize
+    Then I should see "Recent activity"
 
   Scenario: The list of groups I organize counts a new member
     Given I am signed in as "owner-live@example.com"
