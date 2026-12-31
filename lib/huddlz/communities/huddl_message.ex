@@ -71,11 +71,6 @@ defmodule Huddlz.Communities.HuddlMessage do
       primary? true
       accept [:huddl_id, :body]
 
-      argument :send_as_is, :boolean do
-        description "The writer has seen that the words could be read badly, and wants them sent"
-        default false
-      end
-
       validate HuddlTakesMessages
 
       # The policy refuses callers who aren't signed in.

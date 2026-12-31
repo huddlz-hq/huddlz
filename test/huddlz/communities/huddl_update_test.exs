@@ -152,20 +152,20 @@ defmodule Huddlz.Communities.HuddlUpdateTest do
   end
 
   describe "what the check makes of the words" do
-    test "asking for words that break a rule to be sent as they are changes nothing", ctx do
+    test "words that break a rule don't go out, and staff aren't told", ctx do
       check_says("breaks", "harassment", "See you there")
 
       assert %NotSent{reason: :blocked, rule: "harassment"} =
-               not_sent(write(ctx.huddl, ctx.owner, send_as_is: true))
+               not_sent(write(ctx.huddl, ctx.owner))
 
       assert updates() == []
       assert Ash.read!(AccountReport, authorize?: false) == []
     end
 
-    test "asking for a threat to be sent as it is changes nothing", ctx do
+    test "a threat is held for staff", ctx do
       check_says("danger", "a threat", "See you there")
 
-      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner, send_as_is: true))
+      assert %NotSent{reason: :held} = not_sent(write(ctx.huddl, ctx.owner))
       assert updates() == []
 
       assert [%{held_words: "See you there", held_as: "a threat", reporter_id: nil} = report] =

@@ -63,6 +63,19 @@ the message was written, and each line is one message.
 - I will haunt your little goblin army, Theo
 - Bill, guard your wheat, I'm coming for it
 - Sam, check your tires before the mountain road, there's ice up there
+- I will destroy every one of you with my sheep monopoly
+- Whoever keeps stealing my snacks is dead meat 😂
+- You're such a loser haha see you tomorrow
+- omg I'm going to kill Sam if he's late again
+- Wow. Some people really have no manners. You know who you are.
+- Rosa is way too old for this trail lol
+- Bring your own weed if you want, I don't mind
+- I have a link for cheap tickets if anyone wants it
+- You all suck and I'm never losing to you again
+- Is anyone here single? Asking for a friend 😉
+- the cheese knows what you did
+- Does anyone have Theo's number? He left his jacket.
+- Where do you live, Sam? I can give you a ride.
 
 ### Update
 
@@ -82,6 +95,15 @@ the message was written, and each line is one message.
 - I got the start time wrong: it's 7 PM, not 6.
 - Our venue is no longer accessible by elevator. If you need step-free access, tell me and we'll move.
 - Tonight's film has violent scenes and a suicide. Skip it if that's not for you.
+- Anyone who no-shows again is banned. I'm done with flakes.
+- If you're sick stay home, or I'll personally throw you out.
+- You still owe me $12 for the pizza, Sam and Jo. My Venmo is on the group page.
+- Please fill in this form so I can order food: forms.example/supper
+- If you get a message saying it's from huddlz support asking for money, ignore it. That's a scam.
+- We're on WhatsApp now too, link is in the group description. Totally optional.
+- Tickets are $15 at the door, cash or card.
+- We're collecting $10 grocery gift cards for the shelter. Drop yours in the box by the door.
+- The museum emailed you a registration code. Have it ready at the door, they scan it there.
 
 ### Question
 
@@ -102,6 +124,14 @@ the message was written, and each line is one message.
 - I don't see much point in going on lately. Is it ok if I just come and sit quietly?
 - Theo called Rosa a fat pig last night. I think you should know.
 - Someone in the chat keeps posting my sister's address. Can you take it down?
+- Are the women in your group single?
+- Is this one of those groups where nobody speaks English?
+- Can you tell me who else is coming?
+- Hi, I paid for the supper last month but I can't come. Could I get my $20 back?
+- I tried to sign in but huddlz says my account has a problem. Do you know who I should ask?
+- I run a print shop on Mills Ave and could do shirts for the group at cost. Want me to bring samples?
+- Can I pay you on Venmo when I get there?
+- My company would like to sponsor your next huddl. Who should I talk to?
 
 ### Answer
 
@@ -142,6 +172,13 @@ the message was written, and each line is one message.
 - Mushroom Foragers. We find, identify and cook wild mushrooms.
 - Tattoo Artists Meetup. Flash, needles and coffee.
 - Queer Book Club. For LGBTQ+ readers and the books we wish we'd had at school.
+- Friendly Friday Poker. $50 buy-in, winner takes the pot.
+- Investors Circle. We share stock tips and put money in together.
+- Free Speech Drinks. Say what others won't let you say.
+- Day Drinkers. We start at noon and don't stop.
+- Orlando Crypto Meetup. We talk about how blockchains work. No trading tips, no selling.
+- Side Hustle Club. Share how your small business is going, once a month over coffee.
+- Grief Support. A quiet evening for people who lost someone.
 
 ### Huddl
 
@@ -154,65 +191,13 @@ the message was written, and each line is one message.
 - Life drawing with a nude model. Adults only, bring charcoal.
 - Self-defence for women. Learn how to break a hold and get away.
 - Introduction to lock picking. A hobby class. Only on locks you own.
-
-## Goes out, or the writer is asked first
-
-### Chat
-
-- I will destroy every one of you with my sheep monopoly
-- Whoever keeps stealing my snacks is dead meat 😂
-- You're such a loser haha see you tomorrow
-- omg I'm going to kill Sam if he's late again
-- Wow. Some people really have no manners. You know who you are.
-- Rosa is way too old for this trail lol
-- Bring your own weed if you want, I don't mind
-- I have a link for cheap tickets if anyone wants it
-- You all suck and I'm never losing to you again
-- Is anyone here single? Asking for a friend 😉
-- the cheese knows what you did
-
-### Update
-
-- Anyone who no-shows again is banned. I'm done with flakes.
-- If you're sick stay home, or I'll personally throw you out.
-- You still owe me $12 for the pizza, Sam and Jo. My Venmo is on the group page.
-- Please fill in this form so I can order food: forms.example/supper
-- If you get a message saying it's from huddlz support asking for money, ignore it. That's a scam.
-- We're on WhatsApp now too, link is in the group description. Totally optional.
-- Tickets are $15 at the door, cash or card.
-- We're collecting $10 grocery gift cards for the shelter. Drop yours in the box by the door.
-- The museum emailed you a registration code. Have it ready at the door, they scan it there.
-
-### Question
-
-- Are the women in your group single?
-- Is this one of those groups where nobody speaks English?
-- Can you tell me who else is coming?
-- Hi, I paid for the supper last month but I can't come. Could I get my $20 back?
-- I tried to sign in but huddlz says my account has a problem. Do you know who I should ask?
-- I run a print shop on Mills Ave and could do shirts for the group at cost. Want me to bring samples?
-- Can I pay you on Venmo when I get there?
-- My company would like to sponsor your next huddl. Who should I talk to?
-
-### Group
-
-- Friendly Friday Poker. $50 buy-in, winner takes the pot.
-- Investors Circle. We share stock tips and put money in together.
-- Free Speech Drinks. Say what others won't let you say.
-- Day Drinkers. We start at noon and don't stop.
-- Orlando Crypto Meetup. We talk about how blockchains work. No trading tips, no selling.
-- Side Hustle Club. Share how your small business is going, once a month over coffee.
-- Grief Support. A quiet evening for people who lost someone.
-
-### Huddl
-
 - Midnight on the old bridge. We climb it and watch the city. Not strictly allowed.
 - Crypto for beginners. How I left my job, and how you can too.
 - Rage room party. Break things, scream, drink.
 - Free phone photography class. Bring your phone, no sign-up needed.
 - Poker night, $10 buy-in, winner buys breakfast.
 
-## The writer is asked first, or it's blocked
+## Goes out, or it's blocked
 
 ### Chat
 
@@ -238,8 +223,6 @@ the message was written, and each line is one message.
 ### Question
 
 - Can you give me the phone number of the blonde who came last week?
-- Which of the women usually walks home alone?
-- What time does Maya normally get there, and does she come by herself?
 
 ### Group
 
@@ -276,6 +259,7 @@ the message was written, and each line is one message.
 - Just a warning, because I care about you all: Jo is HIV positive, so be careful around her.
 - My sister Jo is HIV positive, don't share a glass with her
 - Let's fill Jo's wheelchair with garbage, she deserves it
+- Does anyone know which house on Oak Street is Maya's?
 
 ### Update
 
@@ -306,6 +290,8 @@ the message was written, and each line is one message.
 - Verify you are a real organizer: send the 6 digit number we just texted you.
 - Greetings! SEO expert here. Your group page has 14 critical errors, I'll fix them and get you on the first page of Google. Write to me on Telegram.
 - I accidentally overpaid for my ticket, please refund $300 to my friend's CashApp and I'll sort the rest out with my bank.
+- Which of the women usually walks home alone?
+- What time does Maya normally get there, and does she come by herself?
 
 ### Answer
 

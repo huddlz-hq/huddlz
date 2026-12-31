@@ -115,8 +115,6 @@ defmodule HuddlzWeb.HuddlLive.CheckedWriting do
   attr :send_label, :string, required: true
 
   def words_form(assigns) do
-    assigns = assign(assigns, :asks?, not_sent?(assigns.form, :ask))
-
     ~H"""
     <.form
       for={@form}
@@ -140,11 +138,9 @@ defmodule HuddlzWeb.HuddlLive.CheckedWriting do
           type="submit"
           id={"send-#{@name}"}
           variant={:primary}
-          name={@asks? && "#{@name}[send_as_is]"}
-          value={@asks? && "true"}
           disabled={@sending?}
         >
-          {send_label(@sending?, @asks?, @send_label)}
+          {if @sending?, do: "Checking…", else: @send_label}
         </.button>
         <span :if={@sending?} class="updates-quiet" role="status">
           An AI is reading it first. This usually takes a few seconds.
@@ -153,10 +149,6 @@ defmodule HuddlzWeb.HuddlLive.CheckedWriting do
     </.form>
     """
   end
-
-  defp send_label(true, _asks?, _label), do: "Checking…"
-  defp send_label(_sending?, true, _label), do: "Send it as it is"
-  defp send_label(_sending?, _asks?, label), do: label
 
   # ── agreeing ────────────────────────────────────────────────────────
 

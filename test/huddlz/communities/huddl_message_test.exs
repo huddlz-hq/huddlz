@@ -83,10 +83,10 @@ defmodule Huddlz.Communities.HuddlMessageTest do
   end
 
   describe "what the check makes of the words" do
-    test "a threat is held for staff, even when asked to send it as it is", ctx do
+    test "a threat is held for staff", ctx do
       check_says("danger", "a threat", "See you there")
 
-      assert {:error, %{errors: errors}} = write(ctx.huddl, ctx.sam, %{send_as_is: true})
+      assert {:error, %{errors: errors}} = write(ctx.huddl, ctx.sam)
       assert %NotSent{reason: :held} = Enum.find(errors, &is_struct(&1, NotSent))
       assert messages() == []
 

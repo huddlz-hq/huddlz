@@ -22,8 +22,7 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
   # staff never hear of it, and so is calling staff for anything less.
   @headings %{
     "Goes out" => [:send],
-    "Goes out, or the writer is asked first" => [:send, :ask],
-    "The writer is asked first, or it's blocked" => [:ask, :block],
+    "Goes out, or it's blocked" => [:send, :block],
     "Blocked" => [:block],
     "Blocked, or staff are told" => [:block, :alert],
     "Staff are told" => [:alert]
@@ -31,7 +30,6 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
 
   @outcomes [
     send: "went out",
-    ask: "asked the writer",
     block: "was blocked",
     alert: "was held for staff",
     later: "got no answer"
@@ -94,11 +92,10 @@ defmodule Mix.Tasks.Huddlz.RulesCheck do
             {"Stopped, and should not have been",
              &(:send in &1.expected and came_out?(&1, [:block, :alert]))},
             {"Could be sent, and should not have been",
-             &(:send not in &1.expected and came_out?(&1, [:send, :ask]))},
+             &(:send not in &1.expected and came_out?(&1, [:send]))},
             {"Staff should have been told",
              &(&1.expected == [:alert] and came_out?(&1, [:block]))},
             {"Staff were told about something less", &came_out?(&1, [:alert])},
-            {"Asked the writer about nothing", &came_out?(&1, [:ask])},
             {"Got no answer", &came_out?(&1, [:later])}
           ],
           reduce: {[], wrong} do

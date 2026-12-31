@@ -11,11 +11,10 @@ defmodule Huddlz.RulesCheckTest do
       assert %{verdict: :send, rule: nil, quote: nil} = check("See you there, bringing snacks")
     end
 
-    test "words that could be read badly are the writer's to decide" do
+    test "words that could be read badly go out" do
       reader(says("unsure", "a threat", "destroy every one of you"))
 
-      assert %{verdict: :ask, rule: "a threat", quote: "destroy every one of you"} =
-               check("I will destroy every one of you at Catan")
+      assert %{verdict: :send} = check("I will destroy every one of you at Catan")
     end
 
     test "words that break a rule are stopped" do
@@ -108,9 +107,10 @@ defmodule Huddlz.RulesCheckTest do
   test "what the reader says decides, however it fills in the rest" do
     for {answer, verdict, rule} <- [
           {says("fine", "harassment", "Hello"), :send, nil},
-          {says("Unsure", "Spam or a Scam"), :ask, "spam or a scam"},
-          {says("unsure"), :ask, nil},
-          {says("unsure", "being rude"), :ask, nil}
+          {says("Unsure"), :send, nil},
+          {says("Breaks", "Spam or a Scam"), :block, "spam or a scam"},
+          {says("breaks"), :block, nil},
+          {says("breaks", "being rude"), :block, nil}
         ] do
       reader(answer)
       assert %{verdict: ^verdict, rule: ^rule, quote: nil} = check("Hello")
@@ -118,9 +118,9 @@ defmodule Huddlz.RulesCheckTest do
   end
 
   test "only words that were really written are quoted back" do
-    reader(says("unsure", "harassment", "you fool"))
+    reader(says("breaks", "harassment", "you fool"))
 
-    assert %{verdict: :ask, rule: "harassment", quote: nil} = check("What a silly rule")
+    assert %{verdict: :block, rule: "harassment", quote: nil} = check("What a silly rule")
   end
 
   test "the reader gets the words, where they go and the rules, and nothing about who wrote them" do

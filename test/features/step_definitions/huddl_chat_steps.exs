@@ -50,10 +50,6 @@ defmodule HuddlChatSteps do
     context.session |> fill_in("Your message", with: words) |> click_send("Send") |> on(context)
   end
 
-  step "I send the message as it is", context do
-    context.session |> click_send("Send it as it is") |> on(context)
-  end
-
   step "I delete my message {string}", %{args: [words]} = context do
     context.session
     |> click_button("Delete your message: #{words}")

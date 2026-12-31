@@ -95,19 +95,12 @@ defmodule Huddlz.Communities.HuddlUpdate do
       description """
       Send an update to everyone going to a huddl. The words are checked against the
       Code of Conduct first. When nothing is sent, the error's code says why.
-      confirmation_required: they could be read badly, so change them, or say that they
-      should go as they are and send them again. breaks_rules: change them.
-      held_for_staff: they read as a threat or a risk to a child, and huddlz staff will
-      look at them.
+      breaks_rules: change them. held_for_staff: they read as a threat or a risk to a
+      child, and huddlz staff will look at them.
       """
 
       primary? true
       accept [:huddl_id, :body]
-
-      argument :send_as_is, :boolean do
-        description "The writer has seen that the words could be read badly, and wants them sent"
-        default false
-      end
 
       validate HuddlTakesMessages
 

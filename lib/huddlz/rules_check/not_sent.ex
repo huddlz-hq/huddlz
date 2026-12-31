@@ -5,7 +5,6 @@ defmodule Huddlz.RulesCheck.NotSent do
   Reasons:
 
     * `:not_agreed` - they haven't agreed to have their words read
-    * `:ask` - the words could be read badly; the writer can send them as they are
     * `:blocked` - the words break a rule, or Claude won't read them; the writer can
       change them
     * `:held` - a threat or a risk to a child; huddlz staff will look at them
@@ -21,9 +20,6 @@ defmodule Huddlz.RulesCheck.NotSent do
   @doc "What to tell the writer. An error's message also says where in the code it came from."
   def explain(%{reason: :not_agreed}),
     do: "Agree to have your words checked before you send them."
-
-  def explain(%{reason: :ask} = error),
-    do: "#{found(error, "could read as")} Send it as it is, or change the words."
 
   def explain(%{reason: :blocked, rule: nil}),
     do: "This may go against the Code of Conduct. Change the words."
@@ -43,7 +39,6 @@ defmodule Huddlz.RulesCheck.NotSent do
 
   @doc "The name API clients tell the reasons apart by."
   def code(%{reason: :not_agreed}), do: "agreement_required"
-  def code(%{reason: :ask}), do: "confirmation_required"
   def code(%{reason: :blocked}), do: "breaks_rules"
   def code(%{reason: :held}), do: "held_for_staff"
   def code(%{reason: :unavailable}), do: "check_unavailable"

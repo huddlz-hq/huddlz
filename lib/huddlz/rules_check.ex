@@ -8,8 +8,8 @@ defmodule Huddlz.RulesCheck do
 
   Verdicts:
 
-    * `:send` - the words go out
-    * `:ask` - someone could read them badly, so the writer decides
+    * `:send` - the words go out, even if someone could read them badly. People can
+      report what they think breaks a rule
     * `:block` - they break a rule; the writer can change them
     * `:alert` - a threat or a risk to a child; they are held and staff are told
       at once
@@ -22,7 +22,7 @@ defmodule Huddlz.RulesCheck do
 
   alias Huddlz.RulesCheck.{Instructions, Reader}
 
-  @type verdict :: :send | :ask | :block | :alert | :later
+  @type verdict :: :send | :block | :alert | :later
   @type t :: %{
           verdict: verdict(),
           rule: String.t() | nil,
@@ -53,8 +53,7 @@ defmodule Huddlz.RulesCheck do
   @spec configured?() :: boolean()
   defdelegate configured?, to: Reader
 
-  defp verdict(:fine), do: :send
-  defp verdict(:unsure), do: :ask
+  defp verdict(says) when says in [:fine, :unsure], do: :send
   defp verdict(says) when says in [:breaks, :declined], do: :block
   defp verdict(:danger), do: :alert
   defp verdict(:nothing), do: :later

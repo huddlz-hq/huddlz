@@ -108,29 +108,14 @@ Feature: Updates from the organizers
     And nobody has been asked to check anything
     And no update has been sent
 
-  Scenario: Words that could be read badly are the writer's to decide
+  Scenario: Words that only might break a rule go out
     Given "olive@example.com" has agreed to have their words checked
     And the check says "I will destroy you all" could read as "a threat"
     And I am signed in as "olive@example.com"
     When I visit the huddl "Winter supper"
     And I send the update "I will destroy you all at Catan"
-    Then I'm asked whether to send it as it is, because "I will destroy you all" could read as "a threat"
-    And no update has been sent
-    When I send it as it is
     Then the update "I will destroy you all at Catan" is on the page
     And "maya@example.com" gets the update by email, on their phone and in their inbox
-
-  Scenario: Changing the words has them checked again
-    Given "olive@example.com" has agreed to have their words checked
-    And the check says "I will destroy you all" could read as "a threat"
-    And I am signed in as "olive@example.com"
-    When I visit the huddl "Winter supper"
-    And I send the update "I will destroy you all at Catan"
-    And I change the update to "Catan starts at eight"
-    Then I'm no longer asked whether to send it as it is
-    When the check finds nothing wrong
-    And I send the update "Catan starts at eight"
-    Then the update "Catan starts at eight" is on the page
 
   Scenario: Words that break a rule don't go out, and the writer is asked to change them
     Given "olive@example.com" has agreed to have their words checked
@@ -275,16 +260,13 @@ Feature: Updates from the organizers
     And nobody has been asked to check anything
 
   Scenario: An organizer sends an update from the app
-    Given the check says "I will destroy you all" could read as "a threat"
+    Given the check says "I will destroy you all" breaks the rules as "a threat"
     When "olive@example.com" sends "I will destroy you all at Catan" about "Winter supper" from the app
     Then the app says they need to agree first
     When "olive@example.com" agrees to the check from the app
     And "olive@example.com" sends "I will destroy you all at Catan" about "Winter supper" from the app
-    Then the app says "I will destroy you all" could read as "a threat"
-    When the check says "I will destroy you all" breaks the rules as "a threat"
-    And "olive@example.com" tries to send it as it is from the app
     Then the app says it breaks the rules as "a threat"
     When the check says "I will destroy you all" could read as "a threat"
-    And "olive@example.com" sends it as it is from the app
+    And "olive@example.com" sends "I will destroy you all at Catan" about "Winter supper" from the app
     Then "maya@example.com" reads "I will destroy you all at Catan" from "Olive Owner" in the app
     But "quinn@example.com" reads only that there is 1 update in the app

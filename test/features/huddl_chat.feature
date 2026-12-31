@@ -85,15 +85,12 @@ Feature: The chat on a huddl's page
     And I send the message "Theo, bring the dice"
     Then the message "Theo, bring the dice" is in the chat
 
-  Scenario: Words that could be read badly are the writer's to decide
+  Scenario: Words that only might break a rule go out
     Given "sam@example.com" has agreed to have their words checked
     And the check says "I will destroy you all" could read as "a threat"
     And I am signed in as "sam@example.com"
     When I visit the huddl "Winter supper"
     And I send the message "I will destroy you all at Catan"
-    Then I'm asked whether to send it as it is, because "I will destroy you all" could read as "a threat"
-    And nothing has been written in the chat
-    When I send the message as it is
     Then the message "I will destroy you all at Catan" is in the chat
 
   Scenario: People take back what they wrote
