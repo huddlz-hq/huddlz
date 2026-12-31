@@ -620,14 +620,20 @@ defmodule HuddlzWeb.Layouts do
   attr :title, :string, required: true
   slot :inner_block, required: true
 
+  # An open page is marked with the kind of error it has, and only that
+  # message answers.
   defp connection_flash(assigns) do
+    assigns = assign(assigns, :when_mine, ".phx-#{assigns.id} ##{assigns.id}")
+
     ~H"""
     <.flash
       id={@id}
       kind={:error}
       title={@title}
-      phx-disconnected={show(".phx-client-error #client-error") |> JS.remove_attribute("hidden")}
-      phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
+      phx-disconnected={
+        show(%JS{}, @when_mine, "grid") |> JS.remove_attribute("hidden", to: @when_mine)
+      }
+      phx-connected={hide("##{@id}") |> JS.set_attribute({"hidden", ""})}
       hidden
     >
       {render_slot(@inner_block)}

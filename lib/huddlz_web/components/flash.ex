@@ -45,9 +45,10 @@ defmodule HuddlzWeb.Components.Flash do
     """
   end
 
-  def show(js \\ %JS{}, selector) do
+  def show(js \\ %JS{}, selector, display \\ "block") do
     JS.show(js,
       to: selector,
+      display: display,
       time: 300,
       transition:
         {"transition-all ease-out duration-300",
