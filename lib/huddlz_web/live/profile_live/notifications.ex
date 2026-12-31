@@ -189,7 +189,14 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
         />
       </div>
 
-      <form id="notification-preferences" phx-change="toggle" class="settings-stack">
+      <%!-- Switches save as they are flipped, so a reconnecting page must not send
+            what it still shows: that may have been changed elsewhere since. --%>
+      <form
+        id="notification-preferences"
+        phx-change="toggle"
+        phx-auto-recover="ignore"
+        class="settings-stack"
+      >
         <.category_panel
           :for={{title, description, triggers} <- activity_panels()}
           title={title}
