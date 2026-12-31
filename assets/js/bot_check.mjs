@@ -24,20 +24,27 @@ function loadTurnstile() {
 export function createBotCheckHook({load = loadTurnstile} = {}) {
   return {
     mounted() {
-      // An answer counts once, so a sign-up that didn't work needs a new one.
-      this.handleEvent("new-bot-check", () => this.turnstile?.reset(this.widget))
+      const [note, place] = this.el.children
+      const broken = () => { note.hidden = false }
 
-      return load().then(turnstile => this.show(turnstile), () => {
-        this.el.textContent =
-          "The check that you're a person didn't load. Turn off any ad blocker for this page, then reload it."
+      // An answer counts once, so a sign-up that didn't work needs a new one. Without an
+      // answer the check is still going, and starting over would only take longer.
+      this.handleEvent("new-bot-check", () => {
+        if (this.turnstile?.getResponse(this.widget)) this.turnstile.reset(this.widget)
       })
+
+      return load().then(turnstile => this.show(turnstile, place, {
+        callback: () => { note.hidden = true },
+        "error-callback": broken
+      }), broken)
     },
 
-    show(turnstile) {
+    show(turnstile, place, callbacks) {
       if (!this.el.isConnected) return
 
       this.turnstile = turnstile
-      this.widget = turnstile.render(this.el, {
+      this.widget = turnstile.render(place, {
+        ...callbacks,
         sitekey: this.el.dataset.siteKey,
         "response-field-name": this.el.dataset.field,
         appearance: "interaction-only",

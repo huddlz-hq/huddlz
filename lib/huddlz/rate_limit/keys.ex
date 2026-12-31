@@ -2,8 +2,8 @@ defmodule Huddlz.RateLimit.Keys do
   @moduledoc """
   Bucket-key functions for the rate limits on actions.
 
-  The auth actions on `Huddlz.Accounts.User` are keyed by the **email** being acted
-  on, not the caller's IP. Email is an argument/attribute of each action, so it is
+  The auth actions on `Huddlz.Accounts.User` are mostly keyed by the **email** being
+  acted on, not the caller's IP. Email is an argument/attribute of each action, so it is
   available no matter how the action is invoked — the JSON API controller,
   AshAuthentication's generated routes, or the sign-in/register LiveViews over the
   websocket. (A request-level plug can only see the first two, which is why limiting

@@ -138,8 +138,11 @@ defmodule HuddlzWeb.AuthLive.Register do
             phx-update="ignore"
             data-site-key={BotCheck.site_key()}
             data-field={@form[:bot_check].name}
-            class="text-sm"
           >
+            <p hidden role="status" class="text-sm">
+              The check that you're a person isn't working. Turn off any ad blocker for this page, then reload it.
+            </p>
+            <div></div>
           </div>
         </div>
         <div class="form-foot">
@@ -193,7 +196,8 @@ defmodule HuddlzWeb.AuthLive.Register do
 
   defp form_error(_changeset, %LimitExceeded{key: "auth:network_sign_ups:" <> _}) do
     {:bot_check,
-     "Too many sign-ups from your network. Try again tomorrow, or on another network.", []}
+     "Too many sign-ups from your network. Try again tomorrow, or reload this page on another network.",
+     []}
   end
 
   defp form_error(_changeset, %LimitExceeded{}),
