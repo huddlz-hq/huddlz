@@ -79,18 +79,19 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
     end
   end
 
-  # What the edit does to the schedule: sets other `:days`, only another `:time`,
-  # or nothing.
+  # What the edit does to the schedule: sets other `:days`, or on the same days another
+  # `:time` or only another `:duration`, or nothing.
   defp reschedule(changeset, huddl, template, frequency) do
     cond do
       frequency_changed?(template, frequency) or local_date(huddl) != local_date(changeset.data) ->
         :days
 
-      Enum.any?(
-        [:starts_at, :ends_at, :time_zone],
-        &Ash.Changeset.changing_attribute?(changeset, &1)
-      ) ->
+      Ash.Changeset.changing_attribute?(changeset, :starts_at) or
+          Ash.Changeset.changing_attribute?(changeset, :time_zone) ->
         :time
+
+      Ash.Changeset.changing_attribute?(changeset, :ends_at) ->
+        :duration
 
       true ->
         nil
@@ -99,6 +100,11 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
 
   defp new_schedule(nil, _huddl, _template), do: %{}
   defp new_schedule(:days, huddl, _template), do: HuddlTemplate.wall_clock_schedule(huddl)
+
+  defp new_schedule(:duration, huddl, template) do
+    duration = DateTime.diff(huddl.ends_at, huddl.starts_at)
+    %{ends_at_local: NaiveDateTime.add(template.starts_at_local, duration)}
+  end
 
   # The huddl may not be on the usual day of the series: it may have been moved, or
   # be a monthly day clamped to February. Only its time and duration count.

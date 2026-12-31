@@ -300,6 +300,60 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     end
   end
 
+  test "moving to a place where it is already the next day adds no dates" do
+    owner = Generator.generate(Generator.user())
+    zone = "America/Los_Angeles"
+
+    group =
+      Generator.generate(Generator.group(owner_id: owner.id, time_zone: zone, actor: owner))
+
+    source =
+      Oban.Testing.with_testing_mode(:inline, fn ->
+        Generator.generate(
+          Generator.huddl(
+            group_id: group.id,
+            event_type: :virtual,
+            virtual_link: "https://example.com/late",
+            date: ~D[2030-06-02],
+            start_time: ~T[21:00:00],
+            duration_minutes: 60,
+            is_recurring: true,
+            frequency: "weekly",
+            repeat_until: ~D[2030-06-16],
+            actor: owner
+          )
+        )
+      end)
+
+    dates = Enum.map(on(source), & &1.id)
+
+    place =
+      Generator.generate(
+        Generator.group_location(
+          group_id: group.id,
+          time_zone: "America/New_York",
+          actor: owner
+        )
+      )
+
+    source =
+      change!(
+        source,
+        %{
+          event_type: :in_person,
+          group_location_id: place.id,
+          edit_type: "all",
+          repeat_until: ~D[2030-06-16],
+          frequency: "weekly"
+        },
+        owner
+      )
+
+    assert length(dates) == 2
+    assert Enum.map(on(source), & &1.id) == dates
+    assert Enum.all?(on(source), &(local_time(&1) == ~T[21:00:00]))
+  end
+
   test "changing the time of a series that was shortened and extended again cancels nothing" do
     %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
     source = edit_all(source, owner, Date.add(repeat_until, -7))

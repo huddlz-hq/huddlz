@@ -53,6 +53,18 @@ Feature: Editing a whole series
     Then every date from the second is at 7:00 PM, on the day it was on
     And the third date is still cancelled
 
+  Scenario: Changing how long the series lasts
+    When the organizer makes the whole series last 2 hours
+    Then every date lasts 2 hours
+    And the second date is still on Tuesday at 8:30 PM with a limit of 5
+    And the third date is still cancelled
+    And the visitor gets one email, saying the end time changed
+
+  Scenario: Changing how long the series lasts from the date that was moved
+    When the organizer makes the whole series last 2 hours from its second date
+    Then every date from the second lasts 2 hours
+    And the last date is still on Sunday at 6:00 PM
+
   Scenario: Moving the series to another day
     When the organizer moves the whole series to Mondays, until the 30th
     Then every date that is on is on Monday at 6:00 PM

@@ -97,6 +97,14 @@ defmodule SeriesEditsSteps do
     edit_series(context, &fill_in(&1, "Start time", with: "19:00", exact: false), context.second)
   end
 
+  step "the organizer makes the whole series last 2 hours", context do
+    edit_series(context, &select(&1, "Duration", option: "2 hours"))
+  end
+
+  step "the organizer makes the whole series last 2 hours from its second date", context do
+    edit_series(context, &select(&1, "Duration", option: "2 hours"), context.second)
+  end
+
   step "the organizer moves the whole series to Mondays, until the 30th", context do
     edit_series(context, fn session ->
       session
@@ -156,6 +164,21 @@ defmodule SeriesEditsSteps do
     context
   end
 
+  step "every date lasts 2 hours", context do
+    assert Enum.map(on(context), &minutes/1) == [120, 120, 120, 120]
+    context
+  end
+
+  step "every date from the second lasts 2 hours", context do
+    assert Enum.map(on(context), &minutes/1) == [60, 120, 120, 120]
+    context
+  end
+
+  step "the last date is still on Sunday at 6:00 PM", context do
+    assert local(List.last(on(context))) == {~D[2030-09-29], ~T[18:00:00]}
+    context
+  end
+
   step "every date that is on is on Monday at 6:00 PM", context do
     assert Enum.map(on(context), &local/1) ==
              for(day <- [2, 9, 23, 30], do: {Date.new!(2030, 9, day), ~T[18:00:00]})
@@ -183,6 +206,12 @@ defmodule SeriesEditsSteps do
   step "the visitor gets one email, saying the title changed", context do
     assert [email] = to(context.emails, context.visitor)
     assert email.text_body =~ "What changed: the title."
+    context
+  end
+
+  step "the visitor gets one email, saying the end time changed", context do
+    assert [email] = to(context.emails, context.visitor)
+    assert email.text_body =~ "What changed: the end time."
     context
   end
 
@@ -232,6 +261,8 @@ defmodule SeriesEditsSteps do
     starts_at = DateTime.shift_zone!(huddl.starts_at, "America/New_York")
     {DateTime.to_date(starts_at), DateTime.to_time(starts_at)}
   end
+
+  defp minutes(huddl), do: DateTime.diff(huddl.ends_at, huddl.starts_at, :minute)
 
   defp to(emails, person), do: Enum.filter(emails, &(&1.to == [{"", to_string(person.email)}]))
 
