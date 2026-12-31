@@ -275,10 +275,9 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       end
     end
 
-    test "a leave can finish before a private source closes the other dates in place" do
+    test "a leave can finish before the whole series is closed in place" do
       Sandbox.unboxed_run(Repo, fn ->
         ctx = series_with_spots(is_public: true)
-        source = Communities.update_huddl!(ctx.huddl, %{is_private: true}, actor: ctx.owner)
 
         for date <- ctx.dates, do: Communities.rsvp_huddl!(date, actor: ctx.other_member)
 
@@ -290,7 +289,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
                        authorize?: false
                      )
                    end,
-                   fn -> edit_all(%{ctx | huddl: source}) end,
+                   fn -> edit_all(ctx, %{is_private: true}) end,
                    fn -> assert :ok = end_it(:leaving, ctx) end
                  )
 
@@ -1134,15 +1133,14 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     %{ctx | membership: membership}
   end
 
-  defp edit_all(ctx) do
+  defp edit_all(ctx, changes \\ %{title: "Renamed series"}) do
     Communities.update_huddl(
       ctx.huddl,
-      %{
-        title: "Renamed series",
+      Map.merge(changes, %{
         edit_type: "all",
         repeat_until: ctx.repeat_until,
         frequency: "weekly"
-      },
+      }),
       actor: ctx.owner
     )
   end

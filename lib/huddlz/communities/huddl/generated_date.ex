@@ -52,6 +52,12 @@ defmodule Huddlz.Communities.Huddl.GeneratedDate do
     )
   end
 
+  def recorded(template_id) do
+    Repo.all(
+      from d in __MODULE__, where: d.huddl_template_id == ^template_id, select: d.starts_at
+    )
+  end
+
   def all_recorded?(template_id, starts) do
     query =
       from d in __MODULE__, where: d.huddl_template_id == ^template_id and d.starts_at in ^starts
