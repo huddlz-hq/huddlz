@@ -428,8 +428,9 @@ defmodule HuddlzWeb.CalendarLive do
       active={nav_key(@view_mode)}
     >
       <.page_head title={page_title(@view_mode)}>
-        The huddlz you're hosting, going to, or on the waitlist for. Days follow
-        <strong id="calendar-time-zone">{place_of(@time_zone)}</strong> time.
+        {scope_blurb(@scope)} Days follow
+        <strong id="calendar-time-zone">{place_of(@time_zone)}</strong>
+        time, and each huddl shows the time where it happens.
       </.page_head>
 
       <div class="cal-toolbar">
@@ -547,6 +548,11 @@ defmodule HuddlzWeb.CalendarLive do
     </Layouts.app>
     """
   end
+
+  defp scope_blurb(:mine),
+    do: "The huddlz you're hosting, going to, or on the waitlist for."
+
+  defp scope_blurb(:groups), do: "Your huddlz, plus everything coming up in your groups."
 
   # Previous / Today / Next for the month and week views. The labels are
   # visually hidden text rather than aria-labels so a test can click them
@@ -902,6 +908,7 @@ defmodule HuddlzWeb.CalendarLive do
       huddl={@entry.huddl}
       class="cal-agenda-entry"
       data-status={@status.key}
+      data-ended={@entry.huddl.status == :completed}
     >
       <div class="cal-agenda-thumb">
         <%= if @entry.huddl.group && @entry.huddl.display_image_url do %>
@@ -919,6 +926,7 @@ defmodule HuddlzWeb.CalendarLive do
       <div class="cal-agenda-body">
         <time class="cal-agenda-time" datetime={DateTime.to_iso8601(@entry.huddl.starts_at)}>
           {HuddlSchedule.start_time(@entry.huddl)}
+          <span :if={local = local_start(@entry)} class="cal-agenda-local">{local} your time</span>
         </time>
         <span class="cal-agenda-title">{@entry.huddl.title}</span>
         <span :if={@entry.huddl.group} class="cal-agenda-meta">
@@ -928,6 +936,7 @@ defmodule HuddlzWeb.CalendarLive do
         </span>
       </div>
       <div class="cal-agenda-side">
+        <.card_tag :if={@entry.huddl.status == :in_progress} variant={:live}>Happening now</.card_tag>
         <.pill
           :if={@status.variant != :outline}
           variant={@status.variant}
@@ -936,7 +945,10 @@ defmodule HuddlzWeb.CalendarLive do
         >
           {@status.label}
         </.pill>
-        <span :if={countdown?(@status)} class="cal-agenda-relative">
+        <span
+          :if={countdown?(@status) and @entry.huddl.status != :in_progress}
+          class="cal-agenda-relative"
+        >
           {HuddlCardHelpers.relative_time(@entry.huddl,
             time_zone: @entry.calendar_starts_at.time_zone
           )}
@@ -944,6 +956,14 @@ defmodule HuddlzWeb.CalendarLive do
       </div>
     </.calendar_entry>
     """
+  end
+
+  # When a huddl starts on the clock of the person looking, if theirs differs.
+  defp local_start(%{huddl: huddl, calendar_starts_at: mine}) do
+    theirs = HuddlSchedule.local_starts_at(huddl)
+
+    if NaiveDateTime.compare(DateTime.to_naive(mine), DateTime.to_naive(theirs)) != :eq,
+      do: Calendar.strftime(mine, "%-I:%M %p")
   end
 
   # The agenda window: today, then the next @agenda_days days that have

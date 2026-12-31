@@ -218,7 +218,7 @@ defmodule HuddlzWeb.OgImage do
   defp description_line(_group), do: nil
 
   defp place_line(%{event_type: :hybrid, physical_location: place}) when is_binary(place),
-    do: "#{place} · & online"
+    do: "#{place} & online"
 
   defp place_line(%{event_type: :in_person, physical_location: place}) when is_binary(place),
     do: place

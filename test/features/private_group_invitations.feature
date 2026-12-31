@@ -121,6 +121,8 @@ Feature: Private group invitations
     And I submit a member invitation for "new-maker@example.com"
     Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
     When I click "Revoke"
+    Then I should see "Take back this invitation?"
+    When I click "Yes, revoke it"
     Then I should see "Revoked"
     When I follow that invitation email while signed out
     And I click "Join huddlz"

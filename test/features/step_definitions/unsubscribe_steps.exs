@@ -20,6 +20,14 @@ defmodule UnsubscribeSteps do
     {:ok, Map.merge(context, %{session: session, conn: session})}
   end
 
+  step "I visit the unsubscribe URL for trigger {string} on a device where I'm signed out",
+       %{args: [trigger], current_user: user} = context do
+    token = Notifications.unsubscribe_token(user, String.to_existing_atom(trigger))
+    session = Phoenix.ConnTest.build_conn() |> visit("/unsubscribe/#{token}")
+
+    {:ok, Map.merge(context, %{session: session, conn: session})}
+  end
+
   step "I confirm the unsubscribe", context do
     session = context[:session] || context[:conn]
     session = click_button(session, "Unsubscribe")

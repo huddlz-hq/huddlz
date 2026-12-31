@@ -5,7 +5,9 @@ defmodule HuddlzWeb.AuthLive.SignIn do
   """
   use HuddlzWeb, :live_view
 
+  alias AshAuthentication.Errors.AuthenticationFailed
   alias AshPhoenix.Form
+  alias AshRateLimiter.LimitExceeded
   alias Huddlz.Accounts.User
   alias HuddlzWeb.AuthLive.Components
   alias HuddlzWeb.AuthReturnTo
@@ -67,7 +69,8 @@ defmodule HuddlzWeb.AuthLive.SignIn do
       Form.for_action(User, :sign_in_with_password,
         as: "user",
         actor: socket.assigns[:current_user],
-        context: Components.password_context()
+        context: Components.password_context(),
+        transform_errors: &form_error/2
       )
 
     {:ok,
@@ -94,9 +97,17 @@ defmodule HuddlzWeb.AuthLive.SignIn do
         {:noreply, refuse(socket, form)}
 
       {:error, form} ->
-        {:noreply, socket |> put_flash(:error, "Incorrect email or password") |> refuse(form)}
+        {:noreply, refuse(socket, form)}
     end
   end
+
+  defp form_error(_query, %AuthenticationFailed{}),
+    do: {:password, "Incorrect email or password.", []}
+
+  defp form_error(_query, %LimitExceeded{}),
+    do: {:password, "Too many tries. Wait a few minutes, then try again.", []}
+
+  defp form_error(_query, error), do: error
 
   defp refuse(socket, form) do
     form = Form.clear_value(form, :password)

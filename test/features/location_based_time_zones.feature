@@ -23,7 +23,7 @@ Feature: Location-based time zones
     And I fill in "Group name" with "Locationless Neighbors"
     And I fill in "Description" with "A community still choosing its home city"
     And I click "Create group"
-    Then I should see an error on the "Location" field
+    Then I should see "Pick your city from the list."
     And the group "Locationless Neighbors" should not exist
 
   Scenario: A group cannot be created with an unresolved home location
@@ -146,7 +146,7 @@ Feature: Location-based time zones
   Scenario: A huddl that already started today is refused in its own time zone
     Given my group "Tokyo Neighbors" is based in "Asia/Tokyo"
     When I try to schedule a virtual huddl that started earlier today
-    Then the "Start time" field says "This must be in the future"
+    Then the "Start time" field says "This must be in the future."
     And the "Date" field has no error
     And the huddl "Earlier Today Huddl" should not exist
 

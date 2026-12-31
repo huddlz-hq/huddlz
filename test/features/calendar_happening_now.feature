@@ -13,7 +13,7 @@ Feature: Huddlz that are happening now on the agenda and calendar
   Scenario: The agenda says a huddl under way is happening now
     Given I am going to "Elixir office hours", which started 20 minutes ago and runs for another 40 minutes
     When I open the agenda
-    Then the agenda times "Elixir office hours" as "happening now"
+    Then the agenda times "Elixir office hours" as "Happening now"
 
   @calendar_relative_dates
   Scenario: The agenda counts calendar days rather than full 24-hour periods
@@ -24,17 +24,17 @@ Feature: Huddlz that are happening now on the agenda and calendar
   Scenario: A long huddl still reads as happening now hours after it started
     Given I am going to "All-day sprint", which started 3 hours ago and runs for another 5 hours
     When I open the agenda
-    Then the agenda times "All-day sprint" as "happening now"
+    Then the agenda times "All-day sprint" as "Happening now"
 
   Scenario: The week view says a huddl under way is happening now
     Given I am going to "Elixir office hours", which started 20 minutes ago and runs for another 40 minutes
     When I open the week containing "Elixir office hours"
-    Then the week times "Elixir office hours" as "happening now"
+    Then the week times "Elixir office hours" as "Happening now"
 
   Scenario: The day panel says a huddl under way is happening now
     Given I am going to "Elixir office hours", which started 20 minutes ago and runs for another 40 minutes
     When I open the scheduled day for "Elixir office hours" from the month view
-    Then the day panel times "Elixir office hours" as "happening now"
+    Then the day panel times "Elixir office hours" as "Happening now"
 
   Scenario: A huddl still to come keeps counting down
     Given I am going to "Async Rust reading group", which starts in 90 minutes
@@ -44,19 +44,19 @@ Feature: Huddlz that are happening now on the agenda and calendar
   Scenario: The agenda keeps a huddl that started yesterday and is still running
     Given I am going to "Overnight sprint", which started yesterday and is still running
     When I open the agenda
-    Then the agenda times "Overnight sprint" as "happening now"
+    Then the agenda times "Overnight sprint" as "Happening now"
     And the agenda times "Overnight sprint" as "Going"
 
   Scenario: The week keeps a running overnight huddl's RSVP
     Given I am going to "Overnight sprint", which started yesterday and is still running
     When I open the week containing "Overnight sprint"
-    Then the week times "Overnight sprint" as "happening now"
+    Then the week times "Overnight sprint" as "Happening now"
     And the week times "Overnight sprint" as "Going"
 
   Scenario: The month day panel keeps a running overnight huddl's RSVP
     Given I am going to "Overnight sprint", which started yesterday and is still running
     When I open the scheduled day for "Overnight sprint" from the month view
-    Then the day panel times "Overnight sprint" as "happening now"
+    Then the day panel times "Overnight sprint" as "Happening now"
     And the day panel times "Overnight sprint" as "Going"
 
   Scenario: A running group huddl without my RSVP is accessible in the month view

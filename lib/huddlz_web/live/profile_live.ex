@@ -649,7 +649,10 @@ defmodule HuddlzWeb.ProfileLive do
 
     case Accounts.update_home_location(user, text, lat, lng, time_zone, actor: user) do
       {:ok, updated_user} ->
-        socket |> put_flash(:info, saved) |> assign(:current_user, updated_user)
+        socket
+        |> clear_flash(:error)
+        |> put_flash(:info, saved)
+        |> assign(:current_user, updated_user)
 
       {:error, _} ->
         put_flash(socket, :error, failed)

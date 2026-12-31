@@ -270,11 +270,13 @@ defmodule HuddlzWeb.Components.Input do
   end
 
   # Ash words its errors to follow the name of a field ("is required"). Under
-  # the field itself they need a subject of their own.
+  # the field itself they need a subject and a full stop. The API keeps saying
+  # "virtual", which people here know as online.
   defp as_sentence(message) do
-    if String.match?(message, ~r/^(is|must|has|does|should|can|cannot|contains) /),
-      do: "This " <> message,
-      else: message
+    message
+    |> String.replace("virtual huddlz", "online huddlz")
+    |> String.replace(~r/^(is|must|has|does|should|can|cannot|contains) /, "This \\0")
+    |> String.replace(~r/(?<=[[:alnum:]])$/u, ".")
   end
 
   defp from_field(%{field: field} = assigns) do

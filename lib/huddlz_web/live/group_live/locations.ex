@@ -39,7 +39,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
          :ok <- authorize({GroupLocation, :create, %{group_id: group.id}}, user) do
       {:noreply,
        socket
-       |> assign(:page_title, "#{group.name} — Locations")
+       |> assign(:page_title, "#{group.name} — Address book")
        |> assign(:group, group)
        |> assign(:locations, load_group_locations(group.id, user))
        |> assign(:editing_location_id, nil)

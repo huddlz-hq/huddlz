@@ -283,6 +283,12 @@ defmodule HuddlzWeb.AdminLive.Reports do
                   >
                     {report.reported_user.open_report_count} reports
                   </.pill>
+                  <.pill
+                    :if={report.handled and report.reported_user.open_report_count > 0}
+                    variant={:warn}
+                  >
+                    {report.reported_user.open_report_count} still open
+                  </.pill>
                   <.pill :if={report.reported_user.chat_paused} variant={:warn}>Chat paused</.pill>
                   <.pill :if={User.suspended?(report.reported_user)} variant={:violet}>
                     Suspended {format_date(report.reported_user.suspended_at)}

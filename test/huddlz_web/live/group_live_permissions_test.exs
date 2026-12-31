@@ -238,7 +238,7 @@ defmodule HuddlzWeb.GroupLivePermissionsTest do
       |> Enum.each(fn viewer_conn ->
         viewer_conn
         |> visit(~p"/groups/#{group.slug}")
-        |> assert_has(".facts li", text: "Members 4")
+        |> assert_has(".group-hero", text: "4 members")
       end)
 
       conn

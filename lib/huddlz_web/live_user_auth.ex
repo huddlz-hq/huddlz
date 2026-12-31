@@ -124,10 +124,14 @@ defmodule HuddlzWeb.LiveUserAuth do
     Phoenix.LiveView.redirect(socket, to: AuthReturnTo.path(~p"/sign-in", return_to))
   end
 
+  # What a page sends by itself, as someone comes and goes.
+  @unprompted ~w(read_chat leave_chat)
+
   # An error is about the last thing someone did. The next thing they do
   # replaces it, so it never sits beside the news that all went well.
   defp drop_old_errors(socket) do
     Phoenix.LiveView.attach_hook(socket, :drop_old_errors, :handle_event, fn
+      event, _params, socket when event in @unprompted -> {:cont, socket}
       _event, _params, socket -> {:cont, Phoenix.LiveView.clear_flash(socket, :error)}
     end)
   end

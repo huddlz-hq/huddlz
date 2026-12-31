@@ -29,7 +29,7 @@ defmodule HuddlzWeb.ProfileLive.NotificationsTest do
       conn
       |> login(user)
       |> visit("/profile/notifications")
-      |> assert_has(".panel-head h2", text: "Huddlz you go to")
+      |> assert_has(".panel-head h2", text: "When you're going")
       |> assert_has(".panel-head h2", text: "Always sent")
       |> refute_has(".panel-head h2", text: "Digests")
     end

@@ -12,10 +12,10 @@ Feature: Organizer action permissions
     And a public group "Organizer Permissions" exists with owner "owner314@example.com"
     And "helper314@example.com" is an organizer of "Organizer Permissions"
 
-  Scenario: An organizer is not offered owner-only group editing
+  Scenario: An organizer is not offered owner-only group settings
     Given I am signed in as "helper314@example.com"
     When I open the organizer roster for "Organizer Permissions"
-    Then the group edit action should be hidden
+    Then the group settings should not be offered
 
   Scenario Outline: Authorized people can open the group editor
     Given I am signed in as "<email>"
@@ -33,14 +33,14 @@ Feature: Organizer action permissions
     Given I am signed in as "admin314@example.com"
     When I open the organizer roster for "Organizer Permissions"
     Then I should see "That group doesn't exist, or you don't organize it."
-    And the group edit action should be hidden
+    And the group settings should not be offered
 
   Scenario: A member cannot open the workspace directly
     Given "member314@example.com" is a member of "Organizer Permissions"
     And I am signed in as "member314@example.com"
     When I open the organizer roster for "Organizer Permissions"
     Then I should see "That group doesn't exist, or you don't organize it."
-    And the group edit action should be hidden
+    And the group settings should not be offered
 
   Scenario: A signed-out visitor must sign in to open the workspace
     When I open the organizer roster for "Organizer Permissions"
@@ -71,10 +71,11 @@ Feature: Organizer action permissions
     Given "member314@example.com" is a member of "Organizer Permissions"
     And I am signed in as "owner314@example.com"
     When I open the organizer roster for "Organizer Permissions"
-    And I open the promotion confirmation for "Member Maya"
+    Then the group settings should be offered
+    When I open the promotion confirmation for "Member Maya"
     And the owner transfers "Organizer Permissions" to "helper314@example.com" in another session
     Then the membership action confirmation should be closed
-    And the group edit action should be hidden
+    And the group settings should not be offered
 
   Scenario: Ownership loss removes organizer invitation controls from an open roster
     Given a private group "Invitation Transfer" exists with owner "owner314@example.com"

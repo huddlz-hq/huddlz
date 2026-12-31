@@ -183,6 +183,7 @@ defmodule HuddlzWeb.OrganizeLive.Social do
         {:noreply,
          socket
          |> load_connections()
+         |> clear_flash(:info)
          |> put_flash(:error, test_post_error(error))}
     end
   end
@@ -323,7 +324,8 @@ defmodule HuddlzWeb.OrganizeLive.Social do
         <div>
           <h1>Social</h1>
           <p>
-            Post each huddl to the places your people already talk. Only public huddlz in public groups are posted.
+            Post each huddl to the places your people already talk. {if @group.is_public,
+              do: "Only public huddlz are posted."}
           </p>
         </div>
         <.button

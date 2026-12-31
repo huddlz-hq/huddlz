@@ -81,7 +81,7 @@ defmodule HuddlzWeb.OrganizeLive do
      |> assign(:invitation_count, 0)
      |> assign(:member_lookup, %{})
      |> assign(:member_role_counts, %{})
-     |> assign(:pending_member_action, nil)
+     |> assign(pending_member_action: nil, revoking: nil)
      |> assign(:member_action_form, member_action_form())
      |> assign(:transfer_target_form, transfer_target_form())
      |> assign(:transfer_candidates, [])
@@ -98,7 +98,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
     socket =
       socket
-      |> assign(:pending_member_action, nil)
+      |> assign(pending_member_action: nil, revoking: nil)
       |> assign(:huddlz_filter, parse_huddlz_filter(params["filter"]))
       |> assign(:period, GroupStats.parse_period(params["period"]))
       |> load_action(action, params, user)
@@ -181,7 +181,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp load_section(socket, :settings, group, _user) do
     socket
-    |> assign(:pending_member_action, nil)
+    |> assign(pending_member_action: nil, revoking: nil)
     |> push_navigate(to: ~p"/organize/#{group.slug}")
   end
 
@@ -398,6 +398,22 @@ defmodule HuddlzWeb.OrganizeLive do
         group={@group}
         form={@member_action_form}
       />
+      <.confirm_dialog
+        :if={@revoking}
+        id="revoke-invitation-dialog"
+        title="Take back this invitation?"
+        on_cancel="keep_invitation"
+        cancel_label="Keep it"
+        confirm_label="Yes, revoke it"
+        phx-click="revoke_invitation"
+        phx-value-id={@revoking.id}
+        phx-disable-with="Revoking..."
+      >
+        <p>
+          <strong>{invitation_recipient(@revoking)}</strong>
+          won't be able to use it to join {@group.name}.
+        </p>
+      </.confirm_dialog>
       <.report_account_dialog :if={@report} report={@report} />
     </Layouts.app>
     """
@@ -879,7 +895,10 @@ defmodule HuddlzWeb.OrganizeLive do
       <div class="panel">
         <.panel_head title={empty_huddlz_heading(@filter)} />
         <p class="muted">{empty_huddlz_body(@filter)}</p>
-        <div :if={@filter in [:draft, :published]} class="panel-cta">
+        <div
+          :if={@filter in [:draft, :published] and Enum.all?(@counts, fn {_, n} -> n == 0 end)}
+          class="panel-cta"
+        >
           <.link
             :if={is_nil(@group.archived_at)}
             class="btn-primary"
@@ -1382,7 +1401,7 @@ defmodule HuddlzWeb.OrganizeLive do
                 id={"revoke-invitation-#{invitation.id}"}
                 type="button"
                 class="btn-secondary btn-sm"
-                phx-click="revoke_invitation"
+                phx-click={JS.push_focus() |> JS.push("confirm_revoke")}
                 phx-value-id={invitation.id}
               >
                 Revoke
@@ -1564,7 +1583,11 @@ defmodule HuddlzWeb.OrganizeLive do
   def handle_event("skip_turnout", %{"id" => id}, socket) do
     with huddl when not is_nil(huddl) <- turnout_subject(socket, id),
          {:ok, _huddl} <- Communities.skip_turnout(huddl, actor: socket.assigns.current_user) do
-      {:noreply, socket |> assign(:turnout_editor, nil) |> refresh_after_turnout()}
+      {:noreply,
+       socket
+       |> assign(:turnout_editor, nil)
+       |> put_flash(:info, "Skipped. You can still add turnout under Past huddlz.")
+       |> refresh_after_turnout()}
     else
       _ -> {:noreply, put_flash(socket, :error, "Could not skip turnout right now.")}
     end
@@ -1578,7 +1601,21 @@ defmodule HuddlzWeb.OrganizeLive do
     create_invitation(socket, socket.assigns.group, socket.assigns.current_user, params)
   end
 
+  def handle_event("confirm_revoke", %{"id" => id}, socket) do
+    case Communities.get_group_invitation(id,
+           load: [:invitee, :invitee_confirmed?],
+           actor: socket.assigns.current_user
+         ) do
+      {:ok, invitation} -> {:noreply, assign(socket, :revoking, invitation)}
+      {:error, _} -> {:noreply, put_flash(socket, :error, "That invitation is gone.")}
+    end
+  end
+
+  def handle_event("keep_invitation", _params, socket),
+    do: {:noreply, assign(socket, :revoking, nil)}
+
   def handle_event("revoke_invitation", %{"id" => id}, socket) do
+    socket = assign(socket, :revoking, nil)
     user = socket.assigns.current_user
     group = socket.assigns.group
     group_id = group.id

@@ -7,6 +7,7 @@ defmodule GroupManagementSteps do
   import Huddlz.Test.Helpers.LocationSelection, only: [select_location: 2]
 
   alias Huddlz.Accounts.User
+  alias HuddlzWeb.Components.ListingCards
 
   require Ash.Query
 
@@ -168,7 +169,8 @@ defmodule GroupManagementSteps do
 
   step "the group member count should be {int}", %{args: [count]} = context do
     session = context[:session] || context[:conn]
-    assert_has(session, ".facts li", text: "Members #{count}")
+    members = ListingCards.member_count_label(count)
+    assert_has(session, ".group-hero", text: members)
     context
   end
 

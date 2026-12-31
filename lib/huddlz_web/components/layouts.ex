@@ -298,6 +298,11 @@ defmodule HuddlzWeb.Layouts do
       <main id="main-content" class="content-body" tabindex="-1">
         <.flash_group flash={@flash} />
         <.confirmation_reminder current_user={@current_user} />
+        <.workspace_switch
+          :for={group <- @sidebar_owned_groups}
+          :if={@active_organize_section && @active_group_slug == group.slug}
+          group={group}
+        />
         {render_slot(@inner_block)}
       </main>
     </div>
@@ -320,6 +325,25 @@ defmodule HuddlzWeb.Layouts do
       {render_slot(@inner_block)}
       <span class="label">{@label}</span>
     </.link>
+    """
+  end
+
+  attr :group, :map, required: true
+
+  # On a phone the side menu is out of sight, and with it which group this is.
+  defp workspace_switch(assigns) do
+    ~H"""
+    <button
+      type="button"
+      class="workspace-switch"
+      data-mobile-nav-trigger
+      aria-controls="mobile-navigation-drawer"
+    >
+      <span class="group-mark" aria-hidden="true">{group_initials(@group.name)}</span>
+      <span class="name">{@group.name}</span>
+      <span class="hint">Sections</span>
+      <.icon name="hero-chevron-down" class="size-4" />
+    </button>
     """
   end
 
@@ -381,8 +405,8 @@ defmodule HuddlzWeb.Layouts do
   def confirmation_required(assigns) do
     ~H"""
     <p role="status" class="text-sm leading-relaxed">
-      Confirm your email before you {@action}. Check your inbox or junk mail.
-      <.link navigate={~p"/profile"} class="underline">Review confirmation and resend email</.link>
+      Confirm your email before you {@action}.
+      <.link navigate={~p"/profile"} class="underline">Resend the email</.link>
     </p>
     """
   end

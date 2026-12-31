@@ -545,7 +545,9 @@ defmodule HuddlzWeb.HuddlLive do
             phx-change="distance_change"
             style="display:contents"
           >
-            <label for="distance" class="filter-label">within</label>
+            <label for="distance" class={["filter-label", is_nil(@distance_miles) && "sr-only"]}>
+              within
+            </label>
             <input
               id="distance"
               type="range"
@@ -704,7 +706,7 @@ defmodule HuddlzWeb.HuddlLive do
     base =
       if assigns.search_query,
         do: "Showing huddlz that match your search",
-        else: "Find a huddl worth showing up to. Tweak the filters to match what you're after"
+        else: "Find a huddl worth showing up to"
 
     near =
       if assigns.location_text && assigns.distance_miles, do: " near #{assigns.location_text}"

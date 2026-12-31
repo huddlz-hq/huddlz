@@ -191,8 +191,8 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
       end)
 
     [
-      {"Huddlz you go to", "New huddlz, reminders, and changes to your plans.", by_part.going},
-      {"Huddlz you host", "What people do in the groups and huddlz you organize.",
+      {"When you're going", "New huddlz, reminders, and changes to your plans.", by_part.going},
+      {"When you're hosting", "What people do in the groups and huddlz you organize.",
        by_part.hosting},
       {"Your groups and account", "Invitations and changes to your role.", by_part.membership}
     ]

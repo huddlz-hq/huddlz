@@ -269,6 +269,11 @@ defmodule HuddlzWeb.LandingLive do
 
       <main id="main-content" class="plaza-say" tabindex="-1">
         <h1 aria-live="polite">{headline(@query, @found, @location)}</h1>
+        <%!-- The crowd shows what a huddl is; this says it where there's no crowd. --%>
+        <p class="plaza-about">
+          A huddl is people nearby getting together to do something they like.
+          Find one, or start your own.
+        </p>
 
         <div class={["plaza-find", farther?(@found) && "is-roomy"]} role="search">
           <.form

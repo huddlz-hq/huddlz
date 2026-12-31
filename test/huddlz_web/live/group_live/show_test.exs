@@ -94,7 +94,7 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       )
       |> assert_has(".side-actions-row a[href='/groups/#{group.slug}/edit']", text: "Edit group")
       |> assert_has(".side-actions-row a[href='/groups/#{group.slug}/locations']",
-        text: "Locations"
+        text: "Address book"
       )
     end
 
@@ -255,13 +255,13 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       conn
       |> login(member)
       |> visit(~p"/groups/#{group.slug}")
-      |> assert_has(".facts li", text: "Members 2")
+      |> assert_has(".group-hero", text: "2 members")
       |> click_button("Leave group")
       |> within("#leave-group-dialog", fn session ->
         click_button(session, "Yes, leave group")
       end)
       |> assert_has("*", text: "You left the group.")
-      |> assert_has(".facts li", text: "Members 1")
+      |> assert_has(".group-hero", text: "1 member")
       |> refute_has("button", text: "Leave group")
       |> assert_has("button", text: "Join group")
       |> visit(~p"/groups")
@@ -277,10 +277,10 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       conn
       |> login(visitor)
       |> visit(~p"/groups/#{group.slug}")
-      |> assert_has(".facts li", text: "Members 1")
+      |> assert_has(".group-hero", text: "1 member")
       |> click_button("Join group")
       |> assert_has("*", text: "You're in! Welcome to the group.")
-      |> assert_has(".facts li", text: "Members 2")
+      |> assert_has(".group-hero", text: "2 members")
     end
 
     test "owner cannot open the leave dialog", %{conn: conn, owner: owner, group: group} do
@@ -312,7 +312,7 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
 
       conn
       |> visit(~p"/groups/#{group.slug}")
-      |> assert_has("aside.huddl-side h3", text: "Share")
+      |> assert_has(".huddl-side h3", text: "Share")
       |> assert_has("#share-group-modal-email[href^='mailto:?subject=Share%20Test%20Group']")
       |> assert_has("#share-group-modal-open[phx-click*='share-group-modal']")
       |> assert_has("#share-group-modal-url[value='#{group_url}']")

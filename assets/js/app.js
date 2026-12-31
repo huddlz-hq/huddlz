@@ -98,6 +98,7 @@ Hooks.ClipboardCopy = {
     this.button = this.el.closest("button")
     if (!this.button) return
 
+    this.label = this.el.textContent
     this.handleClick = () => this.copy()
     this.button.addEventListener("click", this.handleClick)
   },
@@ -124,7 +125,8 @@ Hooks.ClipboardCopy = {
     if (this.copySelectedLink(value)) {
       this.flashStatus("Copied!")
     } else {
-      this.flashStatus("Copy manually", 2500)
+      this.button.parentElement.querySelector("input[readonly]")?.select()
+      this.flashStatus("Copy the selected text", 4000)
     }
   },
 
@@ -151,7 +153,7 @@ Hooks.ClipboardCopy = {
   flashStatus(message, duration = 1500) {
     clearTimeout(this.resetTimer)
     this.el.textContent = message
-    this.resetTimer = setTimeout(() => { this.el.textContent = "Copy link" }, duration)
+    this.resetTimer = setTimeout(() => { this.el.textContent = this.label }, duration)
   }
 }
 

@@ -221,8 +221,13 @@ defmodule GroupMembershipVisibilitySteps do
     Map.merge(context, %{session: session, conn: session})
   end
 
-  step "the group edit action should be hidden", context do
-    refute_has(context.session, "a", text: "Edit group")
+  step "the group settings should be offered", context do
+    assert_has(context.session, "a", text: "Group settings")
+    context
+  end
+
+  step "the group settings should not be offered", context do
+    refute_has(context.session, "a", text: "Group settings")
     context
   end
 

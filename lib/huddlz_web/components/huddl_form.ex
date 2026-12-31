@@ -104,8 +104,31 @@ defmodule HuddlzWeb.Components.HuddlForm do
         <.input field={@form[:repeat_until]} type="date" label="Repeat until" />
       </div>
     </div>
+    <p :if={summary = repeat_summary(@form)} id="repeat-summary" class="form-help">{summary}</p>
     """
   end
+
+  # The dates in words, so a wrong one stands out before it is published.
+  defp repeat_summary(form) do
+    with {:ok, first} <- Ash.Type.cast_input(:date, form[:date].value),
+         {:ok, last} <- Ash.Type.cast_input(:date, form[:repeat_until].value),
+         %Date{} <- first,
+         %Date{} <- last,
+         false <- Date.before?(last, first) do
+      "Repeats #{how_often(to_string(form[:frequency].value), first)}, from " <>
+        Calendar.strftime(first, "%B %-d, %Y") <>
+        " until " <> Calendar.strftime(last, "%B %-d, %Y") <> "."
+    else
+      _ -> nil
+    end
+  end
+
+  defp how_often("monthly", first), do: "every month on day #{first.day}"
+
+  defp how_often("every_two_weeks", first),
+    do: "every two weeks on " <> Calendar.strftime(first, "%A")
+
+  defp how_often(_weekly, first), do: "every week on " <> Calendar.strftime(first, "%A")
 
   defp duration_options(value) when value in [nil, ""], do: @duration_options
 

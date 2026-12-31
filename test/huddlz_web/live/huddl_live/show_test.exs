@@ -341,7 +341,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       # RSVP
       |> click_button("RSVP to this huddl")
       # After RSVP, virtual link is visible
-      |> assert_has("a.virtual-link-text", text: "Join online")
+      |> assert_has("a", text: "Join online")
     end
 
     test "an open page withdraws the virtual link when the huddl ends", %{
@@ -361,11 +361,11 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
         conn
         |> login(member)
         |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
-        |> assert_has("a.virtual-link-text", text: "Join online")
+        |> assert_has("a", text: "Join online")
 
       # Nothing is written when a huddl ends, so the page has to notice itself.
       session
-      |> refute_has("a.virtual-link-text", timeout: 8_000)
+      |> refute_has("a", text: "Join online", timeout: 8_000)
       |> assert_has(".facts .value .muted", text: "Link expired")
     end
 
@@ -388,17 +388,17 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
           ".facts .value .muted",
           text: "The link appears once you have a spot"
         )
-        |> refute_has("a.virtual-link-text", text: "Join online")
+        |> refute_has("a", text: "Join online")
 
       Communities.cancel_rsvp_huddl!(huddl, actor: owner)
 
       session
       |> assert_has(".rsvp-banner", text: "You're attending")
-      |> assert_has("a.virtual-link-text", text: "Join online")
+      |> assert_has("a", text: "Join online")
       |> click_button("Cancel RSVP")
       |> click_button("Yes, give up my spot")
       |> assert_has(".facts .value .muted", text: "RSVP to see the link")
-      |> refute_has("a.virtual-link-text", text: "Join online")
+      |> refute_has("a", text: "Join online")
     end
 
     test "capacity promotion and huddl cancellation update an open attendee page", %{
@@ -416,20 +416,20 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
         |> login(member)
         |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
         |> assert_has(".rsvp-banner.warn", text: "On waitlist")
-        |> refute_has("a.virtual-link-text")
+        |> refute_has("a", text: "Join online")
 
       Communities.update_huddl!(huddl, %{max_attendees: 2}, actor: owner)
 
       session =
         session
         |> assert_has(".rsvp-banner", text: "You're attending")
-        |> assert_has("a.virtual-link-text")
+        |> assert_has("a", text: "Join online")
 
       Communities.cancel_huddl!(huddl, "Cancelled", actor: owner)
 
       session
       |> assert_has(".hero .eyebrow", text: "Cancelled")
-      |> refute_has("a.virtual-link-text")
+      |> refute_has("a", text: "Join online")
     end
 
     test "prevents duplicate RSVPs", %{conn: conn, member: member, group: group, huddl: huddl} do
@@ -634,7 +634,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> assert_has(".facts .value .muted", text: "RSVP to see the link")
       # RSVP to see virtual link
       |> click_button("RSVP to this huddl")
-      |> assert_has("a.virtual-link-text", text: "Join online")
+      |> assert_has("a", text: "Join online")
     end
 
     test "private huddl is indistinguishable from a missing huddl", %{

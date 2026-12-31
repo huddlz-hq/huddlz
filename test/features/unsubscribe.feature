@@ -14,6 +14,14 @@ Feature: Unsubscribe URL
     And I should see "Choose which emails huddlz sends you"
     And the user "unsub@example.com" should have trigger "rsvp_received" disabled
 
+  Scenario: Someone who isn't signed in hears that the email has stopped
+    Given I am signed in as "unsub@example.com" with password "Password123!"
+    When I visit the unsubscribe URL for trigger "rsvp_received" on a device where I'm signed out
+    And I confirm the unsubscribe
+    Then I should see "You're unsubscribed"
+    And I should see "Someone RSVPd to a huddl I organize"
+    And the user "unsub@example.com" should have trigger "rsvp_received" disabled
+
   Scenario: An invalid unsubscribe token redirects with an error
     When I visit "/unsubscribe/not-a-token"
     Then I should see "This unsubscribe link is invalid or has expired."

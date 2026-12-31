@@ -1,0 +1,12 @@
+<Layouts.auth_shell flash={@flash} current_user={@current_user}>
+  <h1>You're unsubscribed</h1>
+
+  <p class="lede">
+    You won't get the email called <strong>“{@entry.label}”</strong> any more. Your other
+    huddlz emails stay as they are.
+  </p>
+
+  <div class="auth-aside">
+    <.link navigate={~p"/profile/notifications"}>Sign in to choose your emails</.link>
+  </div>
+</Layouts.auth_shell>

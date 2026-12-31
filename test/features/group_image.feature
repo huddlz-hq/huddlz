@@ -203,26 +203,26 @@ Feature: Group Image Management
     And the edit form should show the cover from the other edit
 
   Scenario: Owner can remove existing group image
-    Given a public group "Remove Image Group" exists with owner "group-image-owner@example.com"
-    And the group "Remove Image Group" has an image
-    And a huddl "Group Image Huddl" exists in "Remove Image Group" created by "group-image-owner@example.com"
+    Given a public group "Faded Cover Group" exists with owner "group-image-owner@example.com"
+    And the group "Faded Cover Group" has an image
+    And a huddl "Group Image Huddl" exists in "Faded Cover Group" created by "group-image-owner@example.com"
     And I am signed in as "group-image-owner@example.com"
-    When I visit the edit page for group "Remove Image Group"
+    When I visit the edit page for group "Faded Cover Group"
     Then I should see "Current image"
     When I click the "Remove" button
     Then I should see "Remove this group cover image?"
     And I should see "branded group fallback"
     When I click the "Remove image" button
     Then I should see "Image removed"
-    And the group "Remove Image Group" should not have an image
-    When I visit the group page for "Remove Image Group"
+    And the group "Faded Cover Group" should not have an image
+    When I visit the group page for "Faded Cover Group"
     Then I should not see the group image
-    And I should see the group name "Remove Image Group" in the placeholder
+    And I should see the group name "Faded Cover Group" in the placeholder
     When I visit "/groups"
     Then I should not see the group image
     When I visit the huddl "Group Image Huddl" page
     Then I should not see an image on the huddl page
-    When I visit the edit page for group "Remove Image Group"
+    When I visit the edit page for group "Faded Cover Group"
     Then I should see "Drop a 16:9 image"
 
   Scenario: Canceling group image removal preserves the image

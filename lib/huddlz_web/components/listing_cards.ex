@@ -8,7 +8,7 @@ defmodule HuddlzWeb.Components.ListingCards do
   import HuddlzWeb.Live.Helpers.HuddlCardHelpers
 
   attr :huddl, :map, required: true
-  attr :label, :string, required: true, doc: "the line above the title"
+  attr :label, :string, default: nil, doc: "the line above the title"
   attr :cover_id, :string, required: true
   attr :distance, :float, default: nil, doc: "miles from the place searched for"
   attr :rest, :global
@@ -36,7 +36,7 @@ defmodule HuddlzWeb.Components.ListingCards do
         </div>
       </:cover>
       <:body>
-        <span class="card-group">{@label}</span>
+        <span :if={@label} class="card-group">{@label}</span>
         <h3 class="card-title">{@huddl.title}</h3>
         <div class="card-meta">
           <span>{format_meta_when(@huddl)}</span>

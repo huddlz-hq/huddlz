@@ -227,30 +227,19 @@ defmodule HuddlzWeb.GroupLive.Edit do
                   aria-describedby="group-visibility-description group-visibility-consequence"
                 />
                 <span class="track"></span>
-                <span class="toggle-text">
-                  {visibility_label(@selected_public?)}
-                </span>
               </label>
             </div>
           </div>
           <div
             id="group-visibility-consequence"
-            class={[
-              "visibility-consequence",
-              @visibility_changed? && "visibility-consequence-pending"
-            ]}
+            class={@visibility_changed? && "visibility-consequence visibility-consequence-pending"}
             role="status"
             aria-live="polite"
           >
-            <.icon
-              name={
-                if @visibility_changed?,
-                  do: "hero-arrow-right",
-                  else: "hero-check"
-              }
-              class="visibility-consequence-icon size-4"
-            />
-            <span>{visibility_consequence(@group.is_public, @selected_public?)}</span>
+            <%= if @visibility_changed? do %>
+              <.icon name="hero-arrow-right" class="visibility-consequence-icon size-4" />
+              <span>{visibility_consequence(@group.is_public, @selected_public?)}</span>
+            <% end %>
           </div>
         </div>
 
@@ -507,10 +496,6 @@ defmodule HuddlzWeb.GroupLive.Edit do
 
   defp visibility_description(false),
     do: "Access is limited to current members and platform admins for this group and its huddlz."
-
-  defp visibility_consequence(saved_public?, saved_public?),
-    do:
-      "No visibility change pending. Saving keeps this group #{visibility_value(saved_public?)}."
 
   defp visibility_consequence(true, false),
     do:

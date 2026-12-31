@@ -29,7 +29,7 @@ defmodule HuddlzWeb.GroupLive.New do
         AshPhoenix.Form.for_create(Group, :create_group,
           actor: socket.assigns.current_user,
           forms: [auto?: true],
-          transform_errors: &about_the_name/2
+          transform_errors: &in_their_words/2
         )
 
       {:ok,
@@ -47,10 +47,14 @@ defmodule HuddlzWeb.GroupLive.New do
   end
 
   # The page has no field for the web address, which comes from the name.
-  defp about_the_name(_source, %{field: :slug}),
+  defp in_their_words(_source, %{field: :slug}),
     do: {:name, "This name's web address isn't available. Try a different name.", []}
 
-  defp about_the_name(_source, error), do: error
+  # Typing a city isn't enough: the one picked from the list brings its time zone.
+  defp in_their_words(_source, %Ash.Error.Changes.Required{field: :location}),
+    do: {:location, "Pick your city from the list.", []}
+
+  defp in_their_words(_source, error), do: error
 
   @impl true
   def handle_async(:prepare_cover, result, socket),

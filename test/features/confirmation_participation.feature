@@ -98,7 +98,7 @@ Feature: Confirming before participation
     When I click "RSVP to this huddl"
     Then I should see "Confirm your email before participating"
     And I should not see "You're attending"
-    And I should see "Review confirmation and resend email"
+    And I should see "Resend the email"
 
   Scenario: Availability is checked after confirmation
     Given I am signed in as "member575@example.com"
