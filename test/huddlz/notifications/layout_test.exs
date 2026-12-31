@@ -47,7 +47,7 @@ defmodule Huddlz.Notifications.LayoutTest do
     end
 
     test "wears the chrome: mark, kicker, title, facts, one button and the footer", %{html: html} do
-      assert html =~ ~s(>huddlz</td>)
+      assert html =~ ~s(>huddlz</span>)
       assert html =~ "REMINDER · TOMORROW" or html =~ "Reminder · tomorrow"
       assert html =~ "<h1"
       assert html =~ "Saturday Soccer starts tomorrow</h1>"
@@ -67,10 +67,10 @@ defmodule Huddlz.Notifications.LayoutTest do
     end
 
     test "renders strong and link segments", %{html: html} do
-      assert html =~ "<strong style=\"font-weight:600;color:#0f1a1b;\">Saturday Soccer</strong>"
+      assert html =~ "<strong style=\"font-weight:600;color:#1b1503;\">Saturday Soccer</strong>"
 
       assert html =~
-               ~s(<a href="https://huddlz.test/ics" style="color:#0a6c72;text-decoration:underline;">Open it</a>)
+               ~s(<a href="https://huddlz.test/ics" style="color:#1b1503;text-decoration:underline;">Open it</a>)
     end
 
     test "escapes every string it is given" do

@@ -17,8 +17,8 @@ defmodule Huddlz.Notifications.Senders.LayoutCoverageTest do
   alias Huddlz.Communities.GroupInvitation.EmailWorker
   alias Huddlz.Notifications.Triggers
 
-  @chrome ~s(>huddlz</td>)
-  @button "display:inline-block;padding:13px 22px"
+  @chrome ~s(>huddlz</span>)
+  @button "display:inline-block;padding:14px 26px"
 
   setup do
     owner = generate(user(role: :user, display_name: "Alex Rivera"))
