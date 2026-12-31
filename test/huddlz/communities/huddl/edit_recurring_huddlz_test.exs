@@ -316,6 +316,39 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     assert Enum.map(on(source), & &1.id) == going
   end
 
+  test "an earlier time for the series keeps a replaced date that was moved" do
+    %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
+    source = edit_all(source, owner, Date.add(repeat_until, -7))
+    source = edit_all(source, owner, repeat_until)
+    [second, third] = on(source)
+    change!(third, shifted(third.starts_at, -24), owner)
+
+    second = reschedule!(second, DateTime.add(second.starts_at, -1, :hour), repeat_until, owner)
+
+    assert Enum.map(on(second), & &1.id) == [third.id]
+  end
+
+  test "adding dates from a date moved onto a later day doesn't fill that day twice" do
+    %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
+    last = List.last(on(source))
+    moved = change!(last, shifted(last.starts_at, 7 * 24 - 1), owner)
+
+    edit_all(moved, owner, Date.add(repeat_until, 14))
+
+    assert Enum.map(on(moved), & &1.starts_at) == [weeks_after(source.starts_at, 4)]
+  end
+
+  test "a new time set from a date that was moved earlier adds no date in its old place" do
+    %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
+    [second, third] = on(source)
+    second = change!(second, shifted(second.starts_at, -48), owner)
+
+    second = reschedule!(second, DateTime.add(second.starts_at, 1, :hour), repeat_until, owner)
+
+    assert [%{id: id, starts_at: starts_at}] = on(second)
+    assert {id, starts_at} == {third.id, DateTime.add(third.starts_at, 1, :hour)}
+  end
+
   test "putting the edited date back on schedule puts every date back" do
     %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
     usual = source.starts_at

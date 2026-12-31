@@ -40,7 +40,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
     * existing future instances are **updated in place** with what the edit changed
       (RSVPs untouched; the series change sends one summary per affected person).
-      They keep their own times unless the edit changed the schedule
+      They keep their own day unless the edit changed the day or the frequency
     * dates added by extending the series are **created**, and the group is told
       about them in one message
     * published dates dropped by shortening the series / changing frequency are
@@ -54,7 +54,8 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     * `:actor` - the editor, who gets no update emails about dates they're attending
     * `:context` - passed on to the actions
     * `:previous` - the template before the edit
-    * `:rescheduled?` - whether the edit changed the time, the day or the frequency
+    * `:reschedule` - `:days` if the edit changed the day or the frequency, `:time` if
+      it only changed the time, or else `nil`
     * `:changed` - the details the edit changed
   """
   def reconcile_future_instances(source, template, edit) do
@@ -63,11 +64,9 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     end
   end
 
+  # From the day after the source, which may have been moved to another time.
   defp later_occurrences(template, source) do
-    starting_after =
-      source.starts_at |> DateTime.shift_zone!(template.time_zone) |> DateTime.to_naive()
-
-    desired_occurrences(template, starting_after)
+    desired_occurrences(template, local_date(source, template))
   end
 
   defp reconcile_desired_instances(source, template, desired, edit) do
@@ -80,13 +79,13 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       |> Enum.split_with(&Huddl.cancelled?/1)
 
     {retained, new_desired, obsolete_existing} =
-      if edit.rescheduled? do
+      if edit.reschedule == :days do
         cancelled
         |> empty_places(existing, desired, source, template, edit.previous)
         |> Enum.concat(existing)
         |> match_occurrences(desired, template)
       else
-        keep_occurrences(existing, desired, template, edit.previous)
+        keep_occurrences(existing, desired, template, edit)
       end
 
     details = source |> CopyDefaults.attributes() |> Map.take(edit.changed)
@@ -113,9 +112,9 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     NotifyNewInGroup.announce_more_dates(added, edit.actor)
   end
 
-  # Each date stays when it is, moved or not. Only days the series never had, or
-  # gets from a later end, are new.
-  defp keep_occurrences(existing, desired, template, previous) do
+  # Each date stays on its day, moved or not. Only days the series never had, or gets
+  # from a later end, are new: another empty day had its date cancelled or moved.
+  defp keep_occurrences(existing, desired, template, %{previous: previous} = edit) do
     {until, previous_until} = {repeat_until_date(template), repeat_until_date(previous)}
     taken = local_dates(existing, template)
     recorded = template.id |> GeneratedDate.recorded() |> local_dates(template)
@@ -131,7 +130,25 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
         date not in taken and (Date.after?(date, previous_until) or date not in recorded)
       end)
 
-    {Enum.map(retained, &{&1, %{}}), new_desired, obsolete}
+    times =
+      if edit.reschedule == :time, do: &at_time(&1, template, previous), else: fn _ -> %{} end
+
+    {Enum.map(retained, &{&1, times.(&1)}), new_desired, obsolete}
+  end
+
+  # The template's time of day and duration, on the instance's own day.
+  defp at_time(instance, template, previous) do
+    days =
+      Date.diff(local_date(instance, previous), NaiveDateTime.to_date(template.starts_at_local))
+
+    {:ok, {starts_at, ends_at}} =
+      resolve_occurrence(
+        NaiveDateTime.add(template.starts_at_local, days, :day),
+        NaiveDateTime.add(template.ends_at_local, days, :day),
+        template.time_zone
+      )
+
+    %{starts_at: starts_at, ends_at: ends_at}
   end
 
   # The dates cancelled one by one, so that no other date takes their place. Edits
@@ -286,7 +303,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       Date.after?(NaiveDateTime.to_date(starts_at_local), repeat_until_date(template)) ->
         :done
 
-      starting_after && not NaiveDateTime.after?(starts_at_local, starting_after) ->
+      starting_after && not Date.after?(NaiveDateTime.to_date(starts_at_local), starting_after) ->
         :skip
 
       true ->

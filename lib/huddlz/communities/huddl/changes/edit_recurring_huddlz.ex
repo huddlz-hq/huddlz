@@ -46,23 +46,15 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
 
       previous ->
         changed_fields = schedule_field(previous, repeat_until, frequency) ++ changed_fields
-        rescheduled? = rescheduled?(changeset) or frequency_changed?(previous, frequency)
-
-        # The date being edited may have been moved on its own, so it only sets the
-        # schedule of the series when the edit changes when it is.
-        schedule =
-          if rescheduled?,
-            do: series_schedule(previous, changeset.data, huddl, frequency),
-            else: %{}
+        reschedule = reschedule(changeset, huddl, previous, frequency)
 
         {:ok, huddl_template} =
           previous
           |> Ash.Changeset.for_update(
             :update,
-            Map.merge(schedule, %{
-              repeat_until: repeat_until,
-              frequency: frequency
-            }),
+            reschedule
+            |> new_schedule(huddl, previous)
+            |> Map.merge(%{repeat_until: repeat_until, frequency: frequency}),
             Huddlz.Audit.nested_opts(changeset)
           )
           |> Ash.update(authorize?: false)
@@ -74,7 +66,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
                actor: actor,
                context: %{paper_trail_metadata: changeset.context[:paper_trail_metadata] || %{}},
                previous: previous,
-               rescheduled?: rescheduled?,
+               reschedule: reschedule,
                changed: CopyDefaults.changed(changeset)
              }) do
           :ok ->
@@ -87,46 +79,51 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
     end
   end
 
-  defp series_schedule(%{unit: :month} = template, original, huddl, frequency)
-       when frequency in [nil, :monthly, "monthly"] do
-    previous = HuddlTemplate.wall_clock_schedule(original)
-    schedule = HuddlTemplate.wall_clock_schedule(huddl)
+  # What the edit does to the schedule: sets other `:days`, only another `:time`,
+  # or nothing.
+  defp reschedule(changeset, huddl, template, frequency) do
+    cond do
+      frequency_changed?(template, frequency) or local_date(huddl) != local_date(changeset.data) ->
+        :days
 
-    if NaiveDateTime.to_date(previous.starts_at_local) ==
-         NaiveDateTime.to_date(schedule.starts_at_local) do
-      # A clamped February occurrence does not replace the selected monthly day.
-      # Keep the anchor date while accepting edits to the local time and duration.
-      days =
-        Date.diff(
-          NaiveDateTime.to_date(template.starts_at_local),
-          NaiveDateTime.to_date(schedule.starts_at_local)
-        )
+      Enum.any?(
+        [:starts_at, :ends_at, :time_zone],
+        &Ash.Changeset.changing_attribute?(changeset, &1)
+      ) ->
+        :time
 
-      %{
-        schedule
-        | starts_at_local: NaiveDateTime.add(schedule.starts_at_local, days, :day),
-          ends_at_local: NaiveDateTime.add(schedule.ends_at_local, days, :day)
-      }
-    else
-      schedule
+      true ->
+        nil
     end
   end
 
-  defp series_schedule(_template, _original, huddl, _frequency) do
-    HuddlTemplate.wall_clock_schedule(huddl)
+  defp new_schedule(nil, _huddl, _template), do: %{}
+  defp new_schedule(:days, huddl, _template), do: HuddlTemplate.wall_clock_schedule(huddl)
+
+  # The huddl may not be on the usual day of the series: it may have been moved, or
+  # be a monthly day clamped to February. Only its time and duration count.
+  defp new_schedule(:time, huddl, template) do
+    schedule = HuddlTemplate.wall_clock_schedule(huddl)
+    days = Date.diff(NaiveDateTime.to_date(template.starts_at_local), local_date(huddl))
+
+    %{
+      schedule
+      | starts_at_local: NaiveDateTime.add(schedule.starts_at_local, days, :day),
+        ends_at_local: NaiveDateTime.add(schedule.ends_at_local, days, :day)
+    }
   end
+
+  defp local_date(huddl),
+    do:
+      huddl
+      |> HuddlTemplate.wall_clock_schedule()
+      |> Map.get(:starts_at_local)
+      |> NaiveDateTime.to_date()
 
   defp schedule_field(template, repeat_until, frequency) do
     if ends_sooner?(template, repeat_until) or frequency_changed?(template, frequency),
       do: [:schedule],
       else: []
-  end
-
-  defp rescheduled?(changeset) do
-    Enum.any?(
-      [:starts_at, :ends_at, :time_zone],
-      &Ash.Changeset.changing_attribute?(changeset, &1)
-    )
   end
 
   # Ending later changes nobody's plans: `RecurrenceHelper` tells the group about

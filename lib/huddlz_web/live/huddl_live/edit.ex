@@ -167,7 +167,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
                 <% "all" -> %>
                   <span class="eyebrow eyebrow-warn">Editing every upcoming date</span>
                   <p>
-                    What you change here applies to this date and every later one. Anything you leave alone stays as it is on each date, and cancelled dates stay cancelled.
+                    What you change here applies to this date and every later one. Anything you leave alone stays as it is on each date, and cancelled dates stay cancelled. Dates you moved to another day only move again if you change the day or how often it repeats.
                   </p>
                 <% _ -> %>
                   <span class="eyebrow">Editing one date</span>

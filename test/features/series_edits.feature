@@ -43,10 +43,15 @@ Feature: Editing a whole series
 
   Scenario: Changing the time of the series
     When the organizer moves the whole series to 7:00 PM
-    Then every date that is on is on Sunday at 7:00 PM
+    Then every date is at 7:00 PM, on the day it was on
     And the third date is still cancelled
     And the second date still has a limit of 5
     And the visitor gets one email, saying the start time changed
+
+  Scenario: Changing the time from the date that was moved
+    When the organizer moves the whole series to 7:00 PM from its second date
+    Then every date from the second is at 7:00 PM, on the day it was on
+    And the third date is still cancelled
 
   Scenario: Moving the series to another day
     When the organizer moves the whole series to Mondays, until the 30th
