@@ -157,7 +157,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
             This is a draft. Nobody hears about your changes until you publish it.
           </p>
           <p :if={@huddl.status != :draft} id="attendee-notification-explanation">
-            Updates to the title, time, location, capacity, or privacy will notify affected people who RSVPd.
+            Updates to the title, time, location, or privacy will notify affected people who RSVPd.
           </p>
         </div>
       </div>
@@ -170,7 +170,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
                 <% "all" -> %>
                   <span class="eyebrow eyebrow-warn">Editing every upcoming date</span>
                   <p>
-                    Your changes apply to all upcoming dates in this series. Past instances are unchanged.
+                    What you change here applies to this date and every later one. Anything you leave alone stays as it is on each date, and cancelled dates stay cancelled. Dates you moved to another day only move again if you change the day or how often it repeats.
                   </p>
                 <% _ -> %>
                   <span class="eyebrow">Editing one date</span>

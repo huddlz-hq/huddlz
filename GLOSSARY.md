@@ -127,7 +127,7 @@ The local scheduling context of a huddl. It comes from the huddl location for an
 The huddl's date and wall-clock time in its time zone. A recurring huddl retains its local wall-clock time across daylight-saving changes.
 
 **Recurring series**:
-The huddlz of one group that repeat weekly, every two weeks or monthly until an end date, all generated from the huddl that started the series. A series belongs to that huddl's group: only that group's huddlz are part of it, and its schedule is read, posted and changed for that group alone.
+The huddlz of one group that repeat weekly, every two weeks or monthly until an end date, all generated from the huddl that started the series. A series belongs to that huddl's group: only that group's huddlz are part of it, and its schedule is read, posted and changed for that group alone. Editing the whole series applies what was changed to that date and every later one. The rest of each date stays as it is, and a cancelled date stays cancelled. A new time applies on the day each date is on; only a new day or frequency moves a date that had been moved on its own.
 
 **Search location**:
 The place that anchors a geographic huddl search, including its distance radius and local date boundaries. The radius limits in-person and hybrid huddlz; virtual huddlz are found from every search location. Without a search location, the viewer's browser time zone supplies those boundaries.

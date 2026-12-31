@@ -11,8 +11,18 @@ defmodule Huddlz.Communities.Huddl.CopyDefaults do
     :thumbnail_url,
     :max_attendees
   ]
+  @where [:event_type, :group_location_id, :virtual_link]
 
   def attributes(source), do: Map.take(source, @copied_attributes)
+
+  @doc """
+  The details, out of those a huddl inherits, that the changeset changes. Where a
+  huddl is held counts as one detail, as each part only makes sense with the others.
+  """
+  def changed(changeset) do
+    changed = Enum.filter(@copied_attributes, &Ash.Changeset.changing_attribute?(changeset, &1))
+    if Enum.any?(changed, &(&1 in @where)), do: Enum.uniq(@where ++ changed), else: changed
+  end
 
   def duration_minutes(source), do: DateTime.diff(source.ends_at, source.starts_at, :minute)
 

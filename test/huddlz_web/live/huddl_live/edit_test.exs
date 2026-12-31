@@ -227,7 +227,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
       |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}/edit")
       |> assert_has(
         "#attendee-notification-explanation",
-        text: "title, time, location, capacity, or privacy"
+        text: "title, time, location, or privacy"
       )
     end
 

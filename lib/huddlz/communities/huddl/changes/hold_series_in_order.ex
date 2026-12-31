@@ -27,11 +27,13 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.before_action(changeset, fn changeset ->
+      members_only? = Ash.Changeset.fetch_change(changeset, :is_private) == {:ok, true}
+
       cond do
         Ash.Changeset.get_argument(changeset, :edit_type) == "all" ->
-          hold_series(changeset)
+          hold_series(changeset.data, members_only?)
 
-        Ash.Changeset.fetch_change(changeset, :is_private) == {:ok, true} ->
+        members_only? ->
           ReleaseSpots.hold_attendee_memberships(changeset.data.group_id, [changeset.data.id])
 
         true ->
@@ -42,17 +44,16 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
     end)
   end
 
-  defp hold_series(%{data: %{id: id, group_id: group_id}} = changeset) do
-    {series, private?} = current_series(id)
+  defp hold_series(%{id: id, group_id: group_id}, members_only?) do
+    series = current_series(id)
 
     dates =
       Huddl
       |> Ash.Query.for_read(:read_for_group_lifecycle)
       |> Ash.Query.filter(group_id == ^group_id and (id == ^id or huddl_template_id in ^series))
 
-    # Even when the source is already private, a later date may still be public.
-    # Reserve its attendees' memberships before holding *any* huddl in the series.
-    if Map.get(changeset.attributes, :is_private, private?) do
+    # Reserve the attendees' memberships before holding *any* huddl in the series.
+    if members_only? do
       public_ids =
         dates
         |> Ash.Query.filter(not is_private)
@@ -70,11 +71,8 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(id == ^id and in_series)
-    |> Ash.Query.select([:huddl_template_id, :is_private])
-    |> Ash.read_one!(authorize?: false)
-    |> case do
-      nil -> {[], false}
-      huddl -> {[huddl.huddl_template_id], huddl.is_private}
-    end
+    |> Ash.Query.select([:huddl_template_id])
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.huddl_template_id)
   end
 end

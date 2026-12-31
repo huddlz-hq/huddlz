@@ -54,7 +54,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 | C1 | New huddl published in a group | All group members, except whoever published it and whoever created it | Activity | Default ON. Body links to settings page. A series is announced once, by its first huddl, and says how often it repeats; dates of a drafted series are announced as each is published. Dates added to a series later share one message with the number of them, linked to the first. |
 | C2 | Huddl details meaningfully changed | All current RSVPs | Activity | "Meaningful" = `starts_at`, `ends_at`, `time_zone`, `physical_location`, `virtual_link`, `title`, or `privacy`. A new `capacity` is named beside another change and sends nothing alone: it takes nobody's spot. Includes an updated `.ics` attachment for the people going; the waitlist gets the news without one. Skip cosmetic and no-op edits. |
 | C3 | Huddl cancelled / deleted | All current RSVPs | Transactional | Highest priority. People may have travel plans. |
-| C4 | Recurring series modified | Deduplicated RSVPs across retained upcoming instances | Activity | One summary per person, linked to their next retained RSVP. One calendar attachment per active RSVP on a published future huddl, preserving each instance UID; waitlisted and cancelled huddlz get no attachment. |
+| C4 | Recurring series modified | Deduplicated RSVPs across retained upcoming instances | Activity | Not sent for a new `capacity` alone, nor when dates are only added (C1 tells the group). One summary per person, linked to their next retained RSVP. One calendar attachment per active RSVP on a published future huddl, preserving each instance UID; waitlisted and cancelled huddlz get no attachment. |
 | C5 | An organizer sent an update (`organizer_update`) | Everyone with an RSVP, except its writer | Activity | The payload names the update (`update_id`) and not its words. `UpdateReference` reads the words as the recipient when the inbox is opened and when the email or push goes out, so an update that was removed, or that they may not read any more, is never shown. The waitlist isn't told. |
 | C6 | Someone wrote in a huddl's chat (`chat_messages`) | Group owner + organizers, and everyone who has written in that chat, except the writer | Inbox | One unread row per person per huddl: nothing more until they've looked. Having the page open and in focus reads it. The link goes to the chat. |
 | C7 | A message in a huddl's chat was reported (`message_reported`) | Group owner + organizers, except the message's writer | Activity | Once per message, however many people report it. Says what the reporter said is wrong, but neither who reported it nor what the message says. Threats and scams go to huddlz staff too, and reports about an organizer's message go only to them (G2). |
@@ -119,7 +119,7 @@ Apply to every trigger:
 
 Locked for v1, no re-litigation:
 
-1. C1 audience = every group member. Mitigated by the settings page.
+1. C1 audience = every group member except its publisher and creator. Mitigated by the settings page.
 2. E1/E2 volume = per-RSVP, no cap. Daily digest is a v2 idea.
 3. C4 = one email per affected person about their next retained RSVP, with a separate calendar attachment for every active RSVP on a published future huddl. This retains one summary email instead of sending one update email per instance. Reminders (D1/D2) remain unchanged.
 4. `.ics` attachments ship in v1 on C2, E3, D1, D2.
