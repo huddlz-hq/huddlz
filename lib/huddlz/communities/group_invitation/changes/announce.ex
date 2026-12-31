@@ -18,7 +18,6 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Announce do
     changeset
     |> Ash.Changeset.before_action(&mark_when_bound_at_creation/1)
     |> Ash.Changeset.after_action(&tell/2)
-    |> Ash.Changeset.after_transaction(&refresh_unread_count/2)
   end
 
   @doc "Has this action tell the account, which happens as the action saves."
@@ -67,12 +66,4 @@ defmodule Huddlz.Communities.GroupInvitation.Changes.Announce do
       )
     end
   end
-
-  defp refresh_unread_count(_changeset, {:ok, %{invitee_id: invitee_id}} = result)
-       when not is_nil(invitee_id) do
-    Notifications.unread_count_changed(invitee_id)
-    result
-  end
-
-  defp refresh_unread_count(_changeset, result), do: result
 end

@@ -95,7 +95,7 @@ defmodule HuddlzWeb.NotificationsLive do
     user = socket.assigns.current_user
 
     with {:ok, notification} <- Ash.get(Notification, id, actor: user),
-         {:ok, _} <- Notifications.mark_read_and_notify(notification, user) do
+         {:ok, _} <- Notifications.mark_read(notification, actor: user) do
       {:noreply, refresh(socket, user)}
     else
       {:error, reason} ->

@@ -12,7 +12,8 @@ defmodule Huddlz.Notifications.Notification do
     otp_app: :huddlz,
     domain: Huddlz.Notifications,
     data_layer: AshPostgres.DataLayer,
-    authorizers: [Ash.Policy.Authorizer]
+    authorizers: [Ash.Policy.Authorizer],
+    notifiers: [Ash.Notifier.PubSub]
 
   postgres do
     table "notifications"
@@ -114,6 +115,22 @@ defmodule Huddlz.Notifications.Notification do
       description "Default read; restricted to the row's owner. User-facing reads use :for_user."
       authorize_if relates_to_actor_via(:user)
     end
+  end
+
+  # The person's open pages count again. They're told once the change that raised the
+  # notification is saved, as long as the transaction around it is Ash's.
+  pub_sub do
+    module Phoenix.PubSub
+    name Huddlz.PubSub
+    prefix "notifications:unread"
+
+    transform fn notification ->
+      Huddlz.Notifications.unread_changed(notification.data.user_id)
+    end
+
+    publish :create, [:user_id]
+    publish :mark_read, [:user_id]
+    publish :mark_unread, [:user_id]
   end
 
   attributes do

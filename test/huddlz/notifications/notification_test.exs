@@ -98,6 +98,57 @@ defmodule Huddlz.Notifications.NotificationTest do
     end
   end
 
+  describe "a person's open pages" do
+    setup do
+      user = generate(user())
+      :ok = Notifications.subscribe_to_unread_count(user)
+      %{user: user, changed: {:notification_unread_count_changed, user.id}}
+    end
+
+    test "hear of a notification once the change that raised it is saved", ctx do
+      %{user: user, changed: changed} = ctx
+
+      {:ok, _} =
+        Ash.transact(Notification, fn ->
+          {:ok, _job} = Notifications.deliver(user, :password_changed)
+          refute_received ^changed
+          {:ok, :saved}
+        end)
+
+      assert_received ^changed
+      refute_received ^changed
+    end
+
+    test "hear nothing when that change is undone", %{user: user, changed: changed} do
+      {:error, _} =
+        Ash.transact(Notification, fn ->
+          {:ok, _job} = Notifications.deliver(user, :password_changed)
+          {:error, "undone"}
+        end)
+
+      refute_received ^changed
+    end
+
+    test "hear that one was marked read or unread, or all of them read", ctx do
+      %{user: user, changed: changed} = ctx
+      for _ <- 1..2, do: {:ok, _job} = Notifications.deliver(user, :password_changed)
+      for _ <- 1..2, do: assert_received(^changed)
+
+      [notification, _other] = Notifications.list_for_user!(actor: user, page: false)
+      read = Notifications.mark_read!(notification, actor: user)
+      assert_received ^changed
+      refute_received ^changed
+
+      Notifications.mark_unread!(read, actor: user)
+      assert_received ^changed
+      refute_received ^changed
+
+      :ok = Notifications.mark_all_read(user)
+      assert_received ^changed
+      refute_received ^changed
+    end
+  end
+
   describe "mark_read" do
     test "stamps read_at when the actor owns the notification" do
       user = generate(user(confirmed_at: DateTime.utc_now()))
