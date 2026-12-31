@@ -22,6 +22,7 @@ defmodule HuddlzWeb.CalendarLive do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.HuddlCalendar
+  import HuddlzWeb.GroupUpdates, only: [follow: 2, skip_waiting_huddl_changes: 0]
 
   alias Huddlz.Communities
   alias HuddlzWeb.Layouts
@@ -45,7 +46,8 @@ defmodule HuddlzWeb.CalendarLive do
     {:ok,
      socket
      |> assign(:time_zone, time_zone)
-     |> assign(:today, today)}
+     |> assign(:today, today)
+     |> follow(rsvps: socket.assigns.current_user.id)}
   end
 
   @impl true
@@ -60,27 +62,7 @@ defmodule HuddlzWeb.CalendarLive do
         else: parse_month(params["month"], today)
 
     focus_week = if view_mode == :week, do: focus_week, else: week_for_month(focus_month, today)
-    open_day = parse_date(params["day"])
-    grid = month_grid_window(focus_month)
-    user = socket.assigns.current_user
-
     scope = parse_scope(params["scope"])
-    own = load_entries(user, socket.assigns.time_zone)
-    group_extras = load_group_extras(user, socket.assigns.time_zone, own, today)
-    everything = merge_entries(own, group_extras)
-    all = if scope == :groups, do: everything, else: own
-    entries = Enum.filter(all, &(&1.calendar_date in grid))
-    entries_by_day = Enum.group_by(entries, & &1.calendar_date)
-    {agenda_days, agenda_more} = agenda_window(all, today)
-    week_days = week_days(entries_by_day, focus_week, today)
-    window = %{today: today, week: focus_week, month: focus_month}
-
-    visible =
-      case view_mode do
-        :month -> entries
-        :week -> Enum.flat_map(week_days, & &1.entries)
-        :agenda -> Enum.flat_map(agenda_days, & &1.entries)
-      end
 
     {:noreply,
      socket
@@ -96,20 +78,75 @@ defmodule HuddlzWeb.CalendarLive do
        scope: scope,
        today: today
      })
-     |> assign(:open_day, open_day)
-     |> assign(:day_entries, Enum.filter(all, &(&1.calendar_date == open_day)))
-     # What each scope would show in the current view, so a chip's count
-     # answers "how many here", not "how many ever".
-     |> assign(:counts, %{
-       mine: count_in_view(view_mode, own, window),
-       groups: count_in_view(view_mode, everything, window)
-     })
-     |> assign(:entries, entries)
-     |> assign(:first_run?, all == [])
-     |> assign(:agenda_days, agenda_days)
-     |> assign(:agenda_more, agenda_more)
-     |> assign(:week_days, week_days)
-     |> assign(:legend_items, legend_items(visible, today))}
+     |> assign(:open_day, parse_date(params["day"]))
+     |> assign(:grid, month_grid_window(focus_month))
+     |> load_huddlz()}
+  end
+
+  # A huddl or a group on the calendar changed, or the person has a new one.
+  @impl true
+  def handle_info({news, _id}, socket)
+      when news in [:huddl_changed, :group_changed, :organizer_access_changed] do
+    skip_waiting_huddl_changes()
+    {:noreply, load_huddlz(socket)}
+  end
+
+  defp load_huddlz(socket) do
+    %{
+      current_user: user,
+      time_zone: time_zone,
+      today: today,
+      view_mode: view_mode,
+      scope: scope,
+      focus_month: focus_month,
+      focus_week: focus_week,
+      grid: grid,
+      open_day: open_day
+    } = socket.assigns
+
+    socket = follow_groups(socket, my_group_ids(user))
+    own = load_entries(user, time_zone)
+    group_extras = load_group_extras(user, time_zone, own, today)
+    everything = merge_entries(own, group_extras)
+    all = if scope == :groups, do: everything, else: own
+    entries = Enum.filter(all, &(&1.calendar_date in grid))
+    entries_by_day = Enum.group_by(entries, & &1.calendar_date)
+    {agenda_days, agenda_more} = agenda_window(all, today)
+    week_days = week_days(entries_by_day, focus_week, today)
+    window = %{today: today, week: focus_week, month: focus_month}
+
+    visible =
+      case view_mode do
+        :month -> entries
+        :week -> Enum.flat_map(week_days, & &1.entries)
+        :agenda -> Enum.flat_map(agenda_days, & &1.entries)
+      end
+
+    socket
+    |> follow_groups(Enum.map(own, & &1.huddl.group_id))
+    |> assign(:day_entries, Enum.filter(all, &(&1.calendar_date == open_day)))
+    # What each scope would show in the current view, so a chip's count
+    # answers "how many here", not "how many ever".
+    |> assign(:counts, %{
+      mine: count_in_view(view_mode, own, window),
+      groups: count_in_view(view_mode, everything, window)
+    })
+    |> assign(:entries, entries)
+    |> assign(:first_run?, all == [])
+    |> assign(:agenda_days, agenda_days)
+    |> assign(:agenda_more, agenda_more)
+    |> assign(:week_days, week_days)
+    |> assign(:legend_items, legend_items(visible, today))
+  end
+
+  # Their groups, and the ones they only dropped in on.
+  defp follow_groups(socket, ids),
+    do: follow(socket, for(id <- ids, news <- [:details, :huddlz], do: {news, id}))
+
+  defp my_group_ids(user) do
+    :all
+    |> Communities.groups_for_actor!(actor: user, query: [select: [:id]])
+    |> Enum.map(& &1.id)
   end
 
   # Any date in the week names it; the week runs Sunday to Saturday, like
