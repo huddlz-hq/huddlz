@@ -6,7 +6,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
   to answer everything at once, the account as far as the administrator can
   ordinarily see it, and the reports. The answers are to suspend the account, with
   the same dialog Users has, or to mark the reports handled. A report never
-  suspends anyone on its own.
+  suspends anyone on its own; reports from several people pause a chat until then.
   """
   use HuddlzWeb, :live_view
 
@@ -15,6 +15,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
   alias Huddlz.Accounts
   alias Huddlz.Accounts.AccountReport.Reason
   alias Huddlz.Accounts.User
+  alias Huddlz.Communities.ChatEvents
   alias HuddlzWeb.Layouts
 
   require Ash.Query
@@ -74,6 +75,8 @@ defmodule HuddlzWeb.AdminLive.Reports do
     |> Accounts.query_to_list_account_reports(%{reported_user_id: id}, actor: actor)
     |> Ash.Query.filter(inserted_at <= ^loaded_at)
     |> Accounts.mark_report_handled!(actor: actor)
+
+    ChatEvents.reload_chats(id)
 
     {:noreply,
      socket
@@ -154,7 +157,12 @@ defmodule HuddlzWeb.AdminLive.Reports do
     :handled,
     reporter: [],
     handled_by: [],
-    reported_user: [:current_profile_picture_url, :open_report_count, :suspended_by]
+    reported_user: [
+      :current_profile_picture_url,
+      :chat_paused,
+      :open_report_count,
+      :suspended_by
+    ]
   ]
 
   defp load(socket) do
@@ -275,6 +283,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
                   >
                     {report.reported_user.open_report_count} reports
                   </.pill>
+                  <.pill :if={report.reported_user.chat_paused} variant={:warn}>Chat paused</.pill>
                   <.pill :if={User.suspended?(report.reported_user)} variant={:magenta}>
                     Suspended {format_date(report.reported_user.suspended_at)}
                   </.pill>
@@ -390,7 +399,9 @@ defmodule HuddlzWeb.AdminLive.Reports do
     <div class="review-card" id={@id} phx-hook="KeepInView">
       <div :if={@can_suspend or not @report.handled} class="review-foot">
         <p :if={not @report.handled} class="muted">
-          {if @can_suspend, do: "Suspending closes every report about them. "}Mark handled closes them and leaves the account as it is.
+          {if @can_suspend, do: "Suspending closes every report about them. "}Mark handled closes them and {if @user.chat_paused,
+            do: "brings their chat messages back.",
+            else: "leaves the account as it is."}
         </p>
         <div class="review-actions">
           <.button

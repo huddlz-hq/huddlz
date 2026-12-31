@@ -37,6 +37,10 @@ The record of who joined, left, RSVPed, was promoted from a waitlist or removed,
 **Administrator**:
 A member of the huddlz staff responsible for platform and account administration. This role is distinct from a group's owner, organizer, or member roles.
 
+**Paused chat**:
+What reports from three different people do to an account until huddlz staff decide. Nobody sees the person's chat messages, in any huddl, and they can't write new ones; they're told so, and keep everything else. It ends when the reports are handled: the messages come back, or the account is suspended.
+_Avoid_: Locked account, mute, ban
+
 **Account suspension**:
 An administrator decision that indefinitely removes an account's authenticated access and hides its personal profile and identity from ordinary member surfaces. While it lasts, the account can be neither deleted nor moved to another address, and the person's inbox cannot confirm another account, however the address is written. Restoration requires a finding that suspension was mistaken; suspension is separate from moderation of the groups and huddlz the person owns.
 
@@ -56,7 +60,7 @@ An AI assistant a person lets act as them on huddlz, today through an API key. W
 _Avoid_: Bot, integration, app
 
 **Account report**:
-A confirmed member's request for administrators to review an account they can already see, including the organizer of a public huddl without joining its group or RSVPing. It says what's wrong: a threat, harassment, spam or a scam, or something else. A report of a message in a chat is one too when it's a threat or a scam, or when an organizer wrote it. A report does not itself suspend the account. huddlz staff decide once for each person: they suspend the account, which closes every report about it, or mark the reports handled. If the person deletes their account while one is open, their inbox cannot confirm a new account until every report is handled. A report's details and the reporter's identity are available only to huddlz staff for review. Words the rules check held come to the same queue, with the words and no reporter.
+A confirmed member's request for administrators to review an account they can already see, including the organizer of a public huddl without joining its group or RSVPing. It says what's wrong: a threat, harassment, spam or a scam, or something else. A report of a message in a chat is one too when it's a threat or a scam, or when an organizer wrote it. A report does not itself suspend the account, but reports from three people pause its chat. huddlz staff decide once for each person: they suspend the account, which closes every report about it, or mark the reports handled. If the person deletes their account while one is open, their inbox cannot confirm a new account until every report is handled. A report's details and the reporter's identity are available only to huddlz staff for review. Words the rules check held come to the same queue, with the words and no reporter.
 
 **Rules check**:
 The reading of someone's words against the Code of Conduct and the Terms before anyone else sees them. The words go out, go back to the writer to change, or are held for staff. It judges words, never accounts: it suspends nobody. Held words are an open account report, and sending them again gets nowhere until staff handle it. A person agrees to it before anything they write is read, and can take that back; without it they can't send what gets checked.
@@ -162,7 +166,7 @@ The people with an RSVP to a huddl, shown on the huddl page and on the API only 
 _Avoid_: Attendee list, attendees (for the people; "attendee" stays the API resource name), who attended
 
 **Chat**:
-The one conversation on a huddl's page. Anyone signed in who can open the huddl reads and writes in it, going or not; visitors see how many messages there are. The rules check reads every message before it goes out. A person removes their own messages, the group's organizers remove any, and anyone else can report one to them, saying what's wrong. Threats and scams go to huddlz staff too, and reports about an organizer's message go only to staff. A suspended person's messages are hidden until their account is restored. It closes a week after the huddl ends, and what was written stays.
+The one conversation on a huddl's page. Anyone signed in who can open the huddl reads and writes in it, going or not; visitors see how many messages there are. The rules check reads every message before it goes out. A person removes their own messages, the group's organizers remove any, and anyone else can report one to them, saying what's wrong. Threats and scams go to huddlz staff too, and reports about an organizer's message go only to staff. A person's messages are hidden while their account is suspended or their chat is paused. It closes a week after the huddl ends, and what was written stays.
 _Avoid_: Comments, discussion, questions, thread, direct messages
 
 **Activity**:

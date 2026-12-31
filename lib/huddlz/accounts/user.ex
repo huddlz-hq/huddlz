@@ -12,6 +12,7 @@ defmodule Huddlz.Accounts.User do
   alias Huddlz.RateLimit.Keys
 
   @email_pattern ~r/^[^\s]+@[^\s]+$/
+  @reporters_to_pause 3
 
   use Ash.Resource,
     otp_app: :huddlz,
@@ -1198,6 +1199,14 @@ defmodule Huddlz.Accounts.User do
       description "True while an administrator's suspension is in force"
     end
 
+    calculate :chat_paused, :boolean, expr(open_reporter_count >= ^@reporters_to_pause) do
+      description """
+      True while reports from several people wait for huddlz staff. The person's
+      chat messages are hidden and they can't write new ones; the rest of the
+      account is left alone.
+      """
+    end
+
     calculate :is_admin, :boolean, expr(role == :admin) do
       description """
       Single expression for "this user is an admin". Use this — instead of
@@ -1210,6 +1219,14 @@ defmodule Huddlz.Accounts.User do
   aggregates do
     count :open_report_count, :reports_received do
       description "Reports about this account that administrators have not yet handled"
+      filter expr(is_nil(handled_at) and expires_at > now())
+    end
+
+    count :open_reporter_count, :reports_received do
+      description "How many different people those reports come from"
+      field :reporter_id
+      uniq? true
+      authorize? false
       filter expr(is_nil(handled_at) and expires_at > now())
     end
 
@@ -1241,6 +1258,9 @@ defmodule Huddlz.Accounts.User do
   def admin?(%{is_admin: false}), do: false
   def admin?(%{role: :admin}), do: true
   def admin?(_), do: false
+
+  @doc "How many people have to report someone to pause their chat until staff decide."
+  def reporters_to_pause, do: @reporters_to_pause
 
   @doc "True once the person has deleted their account. Nil-safe."
   def deleted?(%{deleted_at: %DateTime{}}), do: true

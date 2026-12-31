@@ -20,6 +20,22 @@ defmodule AccountReportsSteps do
     context
   end
 
+  step "{int} people have reported {string} for {string}",
+       %{args: [count, reported, reason]} = context do
+    reported_id = find_user(reported).id
+
+    for _ <- 1..count,
+        do:
+          Ash.Seed.seed!(AccountReport, %{
+            reported_user_id: reported_id,
+            reporter_id: Huddlz.Generator.generate(Huddlz.Generator.user()).id,
+            reason: String.to_existing_atom(reason),
+            expires_at: DateTime.shift(DateTime.utc_now(), year: 2)
+          })
+
+    context
+  end
+
   step "{string} has reported {string} for {string} saying {string}",
        %{args: [reporter, reported, reason, details]} = context do
     report!(reporter, reported, reason, details, nil)

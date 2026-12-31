@@ -3,13 +3,13 @@ defmodule Huddlz.Accounts.AccountReport do
   A confirmed member's request for administrators to review an account
   they can already see: what's wrong, with optional details.
 
-  A report never suspends anyone by itself. Administrators read the queue,
-  look at the account within their ordinary access, and either suspend it,
-  which closes every report about it, or mark the reports handled. The
-  reporter gets one thanks
-  and nothing else. Report details and reporter identities are available
-  only to huddlz staff through account administration; no report
-  notification is sent to the reported person.
+  A report never suspends anyone by itself. Once a few people have reported
+  someone, their chat is paused until administrators decide: they read the
+  queue, look at the account within their ordinary access, and either suspend
+  it, which closes every report about it, or mark the reports handled. The
+  reporter gets one thanks and nothing else. Report details and reporter
+  identities are available only to huddlz staff through account
+  administration; no report notification is sent to the reported person.
 
   A report of a message in a chat comes here too when an organizer wrote it, or
   when it's reported as a threat or a scam. See `Huddlz.Communities.HuddlMessageReport`.
@@ -27,6 +27,7 @@ defmodule Huddlz.Accounts.AccountReport do
     domain: Huddlz.Accounts,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
+    notifiers: [Huddlz.Communities.ChatEvents],
     extensions: [AshGraphql.Resource, AshJsonApi.Resource]
 
   alias Huddlz.Accounts.User
@@ -58,6 +59,11 @@ defmodule Huddlz.Accounts.AccountReport do
       reference :reported_user, on_delete: :delete
       reference :reporter, on_delete: :delete
       reference :handled_by, on_delete: :nilify
+    end
+
+    custom_indexes do
+      # Reading a chat counts the reports about everyone who wrote in it.
+      index [:reported_user_id]
     end
 
     identity_wheres_to_sql open_report: "handled_at IS NULL AND reason != 'threat'"

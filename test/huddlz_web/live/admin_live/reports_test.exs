@@ -5,6 +5,7 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
 
   alias Huddlz.Accounts
   alias Huddlz.Accounts.{AccountReport, User}
+  alias Huddlz.Communities.HuddlMessage
 
   test "from a report an account can only be suspended", %{conn: conn} do
     admin = generate(user(role: :admin))
@@ -103,6 +104,27 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
       {:ok, _view, html} = live(ctx.conn, ~p"/admin/reports?review=#{ctx.oldest.id}")
       assert html =~ "Sells coins"
     end
+  end
+
+  test "handling the reports that paused a chat brings the messages back at once", %{conn: conn} do
+    owner = generate(user())
+    group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
+    huddl = generate(huddl(group_id: group.id, creator_id: owner.id, actor: owner))
+    sam = generate(user())
+    Ash.Seed.seed!(HuddlMessage, %{huddl_id: huddl.id, author_id: sam.id, body: "Soup's on"})
+    for n <- 1..3, do: reported(sam, :other, "Number #{n}")
+
+    {:ok, chat, html} =
+      conn |> login(owner) |> live(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
+
+    refute html =~ "Soup&#39;s on"
+
+    {:ok, view, _html} =
+      conn |> login(generate(user(role: :admin))) |> live(~p"/admin/reports")
+
+    assert render_click(view, "review", %{"id" => sam.id}) =~ "brings their chat messages back"
+    render_click(view, "mark_handled", %{"id" => sam.id})
+    assert render(chat) =~ "Soup&#39;s on"
   end
 
   defp reported(person, reason, details) do

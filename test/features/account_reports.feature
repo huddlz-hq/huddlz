@@ -94,6 +94,14 @@ Feature: Confirmed members report accounts to an administrator queue
     When "member589@example.com" has reported "spam589@example.com" for "threat"
     Then "admin589@example.com" has been told 2 times that an account was reported
 
+  Scenario: huddlz staff hear once more when a third person's report pauses the chat
+    Given "outsider589@example.com" is a member of "Moderation Portland Elixir"
+    And "member589@example.com" has reported "spam589@example.com" for "spam"
+    And "owner589@example.com" has reported "spam589@example.com" for "spam"
+    When "outsider589@example.com" has reported "spam589@example.com" for "spam"
+    Then "admin589@example.com" has been told 2 times that an account was reported
+    And "admin589@example.com" is told by email and in their inbox that 3 people's reports paused a chat
+
   Scenario: Every threat is a report of its own
     Given "member589@example.com" has reported "spam589@example.com" for "spam" saying "Coin listings"
     When "member589@example.com" has reported "spam589@example.com" for "threat" saying "Says they know where I park"

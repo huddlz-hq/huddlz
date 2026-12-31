@@ -468,7 +468,8 @@ body:has(.impersonation-bar) .flash-group { top: calc(var(--impersonation-h) + 1
 /* ─────────────────────────────────────────  EMAIL CONFIRMATION REMINDER  ───
    An unconfirmed account's reminder at the top of the content column: the
    address, where to look, what waits on it, and the two things to do. */
-body .confirmation-reminder {
+body .page-reminder {
+  scroll-margin-top: 80px;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -482,18 +483,18 @@ body .confirmation-reminder {
   line-height: 1.45;
 }
 
-body .confirmation-reminder .reminder-icon { flex: 0 0 auto; color: var(--warn); }
-body .confirmation-reminder .reminder-copy { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--soft); }
-body .confirmation-reminder .reminder-copy strong { color: var(--text); font-weight: 600; }
-body .confirmation-reminder .reminder-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+body .page-reminder .reminder-icon { flex: 0 0 auto; color: var(--warn); }
+body .page-reminder .reminder-copy { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--soft); }
+body .page-reminder .reminder-copy strong { color: var(--text); font-weight: 600; }
+body .page-reminder .reminder-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
 
-body .confirmation-reminder .reminder-resend {
+body .page-reminder .reminder-resend {
   height: 32px;
   background: var(--panel);
   border-color: color-mix(in srgb, var(--warn) 50%, transparent);
 }
 
-body .confirmation-reminder .reminder-hide {
+body .page-reminder .reminder-hide {
   width: 32px;
   height: 32px;
   display: grid;
@@ -505,15 +506,15 @@ body .confirmation-reminder .reminder-hide {
   cursor: pointer;
 }
 
-body .confirmation-reminder .reminder-hide:hover {
+body .page-reminder .reminder-hide:hover {
   color: var(--text);
   background: color-mix(in srgb, var(--warn) 18%, transparent);
 }
 
 @media (max-width: 640px) {
-  body .confirmation-reminder { flex-wrap: wrap; align-items: flex-start; padding: 12px 14px; }
-  body .confirmation-reminder .reminder-copy { flex-basis: calc(100% - 34px); }
-  body .confirmation-reminder .reminder-actions { flex-basis: 100%; }
+  body .page-reminder { flex-wrap: wrap; align-items: flex-start; padding: 12px 14px; }
+  body .page-reminder .reminder-copy { flex-basis: calc(100% - 34px); }
+  body .page-reminder .reminder-actions { flex-basis: 100%; }
 }
 
 /* The profile's email row: the read-only address beside its resend button. */
@@ -7549,7 +7550,7 @@ body .huddl-updates, body .huddl-chat { margin-top: 32px; padding-top: 32px; bor
 body .updates-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin-bottom: 12px; }
 body .updates-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 body .updates-quiet { color: var(--muted); font-size: 13px; line-height: 1.5; }
-body .updates-quiet a, body .updates-locked { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+body .updates-locked { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 body .updates-locked strong { font-weight: 600; }
 body .updates-locked .updates-quiet { margin-top: 4px; }
 body .updates-list { display: grid; gap: 12px; margin-top: 16px; list-style: none; }
