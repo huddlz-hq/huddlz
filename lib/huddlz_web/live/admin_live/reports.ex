@@ -177,12 +177,10 @@ defmodule HuddlzWeb.AdminLive.Reports do
   defp load_reviewed(%{assigns: %{scope: scope, reviewing: id, shown: shown}} = socket) do
     about = %{reported_user_id: id}
     followed = reports(socket, about, filter: [id: [in: List.wrap(socket.assigns.report_id)]])
-    reports = reports(socket, about, sort: order(scope), limit: shown + 1)
+    others = reports(socket, about, sort: order(scope), limit: shown + 1)
+    reports = Enum.uniq_by(followed ++ others, & &1.id)
 
-    assign(socket,
-      reports: Enum.uniq_by(followed ++ Enum.take(reports, shown), & &1.id),
-      more?: length(reports) > shown
-    )
+    assign(socket, reports: Enum.take(reports, shown), more?: length(reports) > shown)
   end
 
   defp reports(%{assigns: %{scope: scope, current_user: actor}}, about, query),
@@ -389,7 +387,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
     assigns = assign(assigns, user: user, can_suspend: can_suspend)
 
     ~H"""
-    <div class="review-card" id={@id}>
+    <div class="review-card" id={@id} phx-hook="KeepInView">
       <div :if={@can_suspend or not @report.handled} class="review-foot">
         <p :if={not @report.handled} class="muted">
           {if @can_suspend, do: "Suspending closes every report about them. "}Mark handled closes them and leaves the account as it is.

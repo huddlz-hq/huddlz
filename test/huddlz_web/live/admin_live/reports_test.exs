@@ -29,9 +29,9 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
     setup %{conn: conn} do
       [riley, sam] = for name <- ["Riley", "Sam"], do: generate(user(display_name: name))
       reported(riley, :threat, "Knows where I park")
-      reported(sam, :spam, "Sells coins")
+      oldest = reported(sam, :spam, "Sells coins")
       reported(riley, :spam, "Sells sofas")
-      %{conn: login(conn, generate(user(role: :admin))), riley: riley, sam: sam}
+      %{conn: login(conn, generate(user(role: :admin))), riley: riley, sam: sam, oldest: oldest}
     end
 
     test "threats come first, and the badge counts people", ctx do
@@ -90,16 +90,18 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
     end
 
     test "the news of a report shows that report, however many there are", ctx do
-      old = reported(ctx.sam, :other, "The one in the news")
-      for n <- 1..6, do: reported(ctx.sam, :other, "Number #{n}")
+      for n <- 1..5, do: reported(ctx.sam, :other, "Number #{n}")
+      {:ok, view, html} = live(ctx.conn, ~p"/admin/reports?review=#{ctx.oldest.id}")
 
-      {:ok, _view, html} = live(ctx.conn, ~p"/admin/reports?review=#{old.id}")
-      assert html =~ "The one in the news"
-      assert html =~ "Number 6"
+      assert html =~ "Sells coins"
+      refute html =~ "Number 1"
+      html = view |> element("button", "Show more") |> render_click()
+      assert html =~ "Number 1"
+      refute html =~ "Show more"
 
       Accounts.suspend_user!(ctx.sam, "Spam", actor: generate(user(role: :admin)))
-      {:ok, _view, html} = live(ctx.conn, ~p"/admin/reports?review=#{old.id}")
-      assert html =~ "The one in the news"
+      {:ok, _view, html} = live(ctx.conn, ~p"/admin/reports?review=#{ctx.oldest.id}")
+      assert html =~ "Sells coins"
     end
   end
 

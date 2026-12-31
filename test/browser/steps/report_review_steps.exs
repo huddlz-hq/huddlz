@@ -91,6 +91,33 @@ defmodule BrowserReportReviewSteps do
     context
   end
 
+  step "I review the first account and then the next one in my browser", context do
+    conn =
+      context.conn
+      |> visit("/admin/reports")
+      |> assert_has("body .phx-connected")
+      |> click(".report-row:first-child button[phx-click='review']")
+      |> assert_has(".report-row:first-child .review-card")
+      |> click(".report-row:nth-child(2) button[phx-click='review']")
+      |> assert_has(".report-row:nth-child(2) .review-card")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "the next one's name and what to do about it are in view", context do
+    assert_browser(context.conn, """
+    (() => {
+      const row = document.querySelector(".report-row:nth-child(2)")
+      return [".row-title", ".review-actions"].every((part) => {
+        const {x, y, height} = row.querySelector(part).getBoundingClientRect()
+        return document.elementFromPoint(x + 5, y + height / 2)?.closest(part)
+      })
+    })()
+    """)
+
+    context
+  end
+
   step "I review the suspended account in Users", context do
     Accounts.suspend_user!(context.reported, "Repeated advertisements", actor: context.admin)
 
