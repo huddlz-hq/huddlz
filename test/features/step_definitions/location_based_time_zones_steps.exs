@@ -480,6 +480,24 @@ defmodule LocationBasedTimeZonesSteps do
     Map.merge(context, %{session: session, conn: session})
   end
 
+  step "I try to schedule a weekly virtual huddl without a date or start time", context do
+    session = context[:session] || context[:conn]
+
+    session =
+      session
+      |> visit("/groups/#{List.first(context.groups).slug}/huddlz/new")
+      |> choose("Online")
+      |> check("Recurring huddl")
+      |> fill_in("Title", with: "Undated Huddl", exact: false)
+      |> fill_in("Date", with: "", exact: false)
+      |> fill_in("Start time", with: "", exact: false)
+      |> fill_in("Repeat until", with: Date.to_iso8601(Date.add(Date.utc_today(), 30)))
+      |> fill_in("Online link", with: "https://example.com/undated", exact: false)
+      |> click_button("Schedule huddl")
+
+    Map.merge(context, %{session: session, conn: session})
+  end
+
   # East of UTC, the start read as UTC lands hours after now, which is how a
   # huddl that already started used to be accepted. An hour ago, but never
   # before midnight, so the date stays today in the group's time zone.

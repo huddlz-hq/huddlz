@@ -146,6 +146,13 @@ Feature: Location-based time zones
     And I should not see "Ends at:"
     And the huddl "Spring Forward Huddl" should not exist
 
+  Scenario: A repeating huddl without a date or start time asks for them
+    Given my group "Saint Augustine Neighbors" is based in "America/New_York"
+    When I try to schedule a weekly virtual huddl without a date or start time
+    Then the "Date" field says "Date is required."
+    And the "Start time" field says "Start time is required."
+    And the huddl "Undated Huddl" should not exist
+
   Scenario: A huddl that already started today is refused in its own time zone
     Given my group "Tokyo Neighbors" is based in "Asia/Tokyo"
     When I try to schedule a virtual huddl that started earlier today

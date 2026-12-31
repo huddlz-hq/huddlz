@@ -1,7 +1,8 @@
 defmodule Huddlz.Communities.Huddl.Changes.CalculateDateTimeFromInputs do
   @moduledoc """
   Calculates starts_at and ends_at from separate date, time, and duration inputs.
-  Only applies when the virtual arguments are provided.
+  Only applies when the virtual arguments are provided. One sent blank is
+  reported as missing, since nothing on a form is named `starts_at`.
   """
 
   use Ash.Resource.Change
@@ -21,7 +22,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CalculateDateTimeFromInputs do
         |> Ash.Changeset.change_attribute(:ends_at, ends_at)
 
       :incomplete ->
-        changeset
+        require_inputs(changeset)
 
       {:error, :daylight_saving_gap} ->
         Ash.Changeset.add_error(changeset,
@@ -34,6 +35,19 @@ defmodule Huddlz.Communities.Huddl.Changes.CalculateDateTimeFromInputs do
           field: :start_time,
           message: "could not be scheduled: #{inspect(reason)}"
         )
+    end
+  end
+
+  defp require_inputs(changeset) do
+    if Ash.Changeset.changing_attribute?(changeset, :starts_at) do
+      changeset
+    else
+      for input <- [:date, :start_time, :duration_minutes],
+          Ash.Changeset.fetch_argument(changeset, input) == {:ok, nil},
+          reduce: changeset do
+        changeset ->
+          Ash.Changeset.add_error(changeset, field: input, message: "is required")
+      end
     end
   end
 end
