@@ -187,6 +187,13 @@ Hooks.ChatReading = {
   }
 }
 
+// Opening one card closes the one above it, which can carry the new one up behind the header.
+Hooks.KeepInView = {
+  mounted() {
+    if (this.el.parentElement.getBoundingClientRect().top < 50) this.el.scrollIntoView()
+  }
+}
+
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,

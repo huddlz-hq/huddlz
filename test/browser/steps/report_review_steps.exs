@@ -20,12 +20,10 @@ defmodule BrowserReportReviewSteps do
       actor: reporter
     )
 
-    Accounts.suspend_user!(owner, "Repeated advertisements", actor: admin)
-
     conn =
       context.conn |> sign_in(admin) |> visit("/admin/reports") |> assert_has(".phx-connected")
 
-    Map.merge(context, %{conn: conn, reported: owner})
+    Map.merge(context, %{conn: conn, admin: admin, reported: owner})
   end
 
   step "the report review controls stay together", context do
@@ -51,26 +49,18 @@ defmodule BrowserReportReviewSteps do
       context.conn
       |> assert_has(".review-card", text: "Repeated advertisements")
       |> assert_has(".review-card button", text: "Mark handled")
-      |> refute_has("button", text: "Suspend account")
+      |> assert_has(".review-card button", text: "Suspend account")
       |> assert_browser("!new URL(window.location.href).searchParams.has('account_id')")
 
     Map.put(context, :conn, conn)
   end
 
-  step "members have reported six accounts", context do
+  step "members have reported six accounts, and the first one six more times", context do
     admin = generate(user(role: :admin, display_name: "Alex Admin"))
-    reporter = generate(user(display_name: "Ada Park"))
-
-    [first | _] =
-      for n <- 1..6 do
-        owner = generate(user())
-        generate_group_with_members(owner: owner, members: [%{user: reporter, role: :member}])
-
-        Accounts.report_account!(
-          %{reported_user_id: owner.id, reason: :spam, details: "Report number #{n}"},
-          actor: reporter
-        )
-      end
+    person = generate(user())
+    first = reported(person, "The first report")
+    for _ <- 1..5, do: reported(generate(user()), "Another account")
+    for _ <- 1..6, do: reported(person, "Another report")
 
     Map.merge(context, %{conn: sign_in(context.conn, admin), report: first})
   end
@@ -81,7 +71,7 @@ defmodule BrowserReportReviewSteps do
       |> visit("/notifications")
       |> assert_has("body .phx-connected")
       |> click("[id='notification-#{notice_of(context.report)}-open']")
-      |> assert_has(".review-card", text: "Report number 1")
+      |> assert_has(".review-card", text: "The first report")
 
     Map.put(context, :conn, conn)
   end
@@ -89,8 +79,39 @@ defmodule BrowserReportReviewSteps do
   step "that report is open in front of me", context do
     assert_browser(context.conn, """
     (() => {
-      const top = document.getElementById("report-#{context.report.id}").getBoundingClientRect().top
-      return top >= 0 && top < innerHeight / 3
+      const row = document.getElementById("report-#{context.report.id}").closest(".report-row")
+      const name = row.querySelector(".row-title").getBoundingClientRect()
+      const report = row.querySelector(".review-report")
+      return document.elementFromPoint(name.x + 5, name.y + name.height / 2).closest(".row-title") &&
+        report.textContent.includes("The first report") &&
+        report.getBoundingClientRect().bottom <= innerHeight
+    })()
+    """)
+
+    context
+  end
+
+  step "I review the first account and then the next one in my browser", context do
+    conn =
+      context.conn
+      |> visit("/admin/reports")
+      |> assert_has("body .phx-connected")
+      |> click(".report-row:first-child button[phx-click='review']")
+      |> assert_has(".report-row:first-child .review-card")
+      |> click(".report-row:nth-child(2) button[phx-click='review']")
+      |> assert_has(".report-row:nth-child(2) .review-card")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "the next one's name and what to do about it are in view", context do
+    assert_browser(context.conn, """
+    (() => {
+      const row = document.querySelector(".report-row:nth-child(2)")
+      return [".row-title", ".review-actions"].every((part) => {
+        const {x, y, height} = row.querySelector(part).getBoundingClientRect()
+        return document.elementFromPoint(x + 5, y + height / 2)?.closest(part)
+      })
     })()
     """)
 
@@ -98,12 +119,14 @@ defmodule BrowserReportReviewSteps do
   end
 
   step "I review the suspended account in Users", context do
+    Accounts.suspend_user!(context.reported, "Repeated advertisements", actor: context.admin)
+
     conn =
       context.conn
       |> visit("/admin/users?scope=suspended")
       |> assert_has(".phx-connected")
       |> click_button("Review")
-      |> assert_has(".review-card a", text: "1 open report")
+      |> assert_has(".review-card a", text: "Reports about them")
 
     Map.put(context, :conn, conn)
   end
@@ -112,6 +135,16 @@ defmodule BrowserReportReviewSteps do
     check_controls(context.conn)
     Playwright.screenshot(context.conn, "users-review-#{size(context)}.png")
     context
+  end
+
+  defp reported(person, details) do
+    reporter = generate(user())
+    generate_group_with_members(owner: person, members: [%{user: reporter, role: :member}])
+
+    Accounts.report_account!(
+      %{reported_user_id: person.id, reason: :spam, details: details},
+      actor: reporter
+    )
   end
 
   defp notice_of(report) do

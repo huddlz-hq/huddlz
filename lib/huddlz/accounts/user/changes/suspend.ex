@@ -4,9 +4,9 @@ defmodule Huddlz.Accounts.User.Changes.Suspend do
 
   Inside the transaction: every stored token is revoked, so existing
   sessions and bearer tokens die with the row; API keys are destroyed, so
-  a later restoration cannot revive them; and upcoming RSVP and waitlist
+  a later restoration cannot revive them; upcoming RSVP and waitlist
   spots are released, with the ordinary waitlist rules filling any seat
-  that opens. After the transaction commits: one plain notice goes to the
+  that opens; and every open report about the account is handled. After the transaction commits: one plain notice goes to the
   person; `Huddlz.Accounts.SuspensionEvents` tells open pages to sign out.
 
   Everything a nested write records is attributed to the administrator
@@ -15,6 +15,7 @@ defmodule Huddlz.Accounts.User.Changes.Suspend do
 
   use Ash.Resource.Change
 
+  alias Huddlz.Accounts
   alias Huddlz.Accounts.{Credentials, User}
   alias Huddlz.Communities.ReleaseSpots
   alias Huddlz.Notifications
@@ -34,6 +35,11 @@ defmodule Huddlz.Accounts.User.Changes.Suspend do
     Credentials.revoke_tokens(user)
     Credentials.destroy_api_keys(user, opts)
     ReleaseSpots.release_upcoming(user, opts)
+
+    false
+    |> Accounts.query_to_list_account_reports(%{reported_user_id: user.id})
+    |> Accounts.mark_report_handled!(opts)
+
     {:ok, user}
   end
 

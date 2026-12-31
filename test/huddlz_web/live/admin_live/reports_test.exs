@@ -3,7 +3,8 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
 
   import Phoenix.LiveViewTest
 
-  alias Huddlz.Accounts.User
+  alias Huddlz.Accounts
+  alias Huddlz.Accounts.{AccountReport, User}
 
   test "from a report an account can only be suspended", %{conn: conn} do
     admin = generate(user(role: :admin))
@@ -22,5 +23,95 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
     person = Ash.get!(User, person.id, authorize?: false)
     assert person.role == :user
     assert person.suspended_at
+  end
+
+  describe "with several people reported" do
+    setup %{conn: conn} do
+      [riley, sam] = for name <- ["Riley", "Sam"], do: generate(user(display_name: name))
+      reported(riley, :threat, "Knows where I park")
+      oldest = reported(sam, :spam, "Sells coins")
+      reported(riley, :spam, "Sells sofas")
+      %{conn: login(conn, generate(user(role: :admin))), riley: riley, sam: sam, oldest: oldest}
+    end
+
+    test "threats come first, and the badge counts people", ctx do
+      {:ok, _view, html} = live(ctx.conn, ~p"/admin/reports")
+
+      assert [riley, sam] =
+               html
+               |> LazyHTML.from_document()
+               |> LazyHTML.query(".member-row")
+               |> Enum.map(&LazyHTML.text/1)
+
+      assert riley =~ "Knows where I park"
+      assert sam =~ "Sells coins"
+
+      assert html
+             |> LazyHTML.from_document()
+             |> LazyHTML.query(".sb-sub-count")
+             |> LazyHTML.text() =~ "2"
+    end
+
+    test "the reason for a suspension starts as what was reported", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/admin/reports")
+      render_click(view, "open_action", %{"id" => ctx.riley.id})
+      view |> form("#account-action-form") |> render_submit()
+
+      assert %{suspension_reason: "Threat or safety"} =
+               Ash.get!(User, ctx.riley.id, authorize?: false)
+    end
+
+    test "what comes in while the page is open isn't marked handled unseen", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/admin/reports")
+      reported(ctx.riley, :threat, "Is outside my house")
+      html = render_click(view, "mark_handled", %{"id" => ctx.riley.id})
+
+      assert html =~ "Is outside my house"
+      refute html =~ "Knows where I park"
+    end
+
+    test "a card starts with a few of many, and shows the rest when asked", ctx do
+      for n <- 1..60, do: reported(ctx.sam, :other, "Number #{n}")
+      {:ok, view, _html} = live(ctx.conn, ~p"/admin/reports")
+      refute render_click(view, "review", %{"id" => ctx.sam.id}) =~ "Sells coins"
+
+      view |> element("button", "Show more") |> render_click()
+      html = view |> element("button", "Show more") |> render_click()
+      assert html =~ "Sells coins"
+      refute html =~ "Show more"
+
+      render_click(view, "mark_handled", %{"id" => ctx.sam.id})
+
+      assert [_only_rileys] =
+               Accounts.list_account_reports!(false,
+                 authorize?: false,
+                 query: [distinct: :reported_user_id]
+               )
+    end
+
+    test "the news of a report shows that report, however many there are", ctx do
+      for n <- 1..5, do: reported(ctx.sam, :other, "Number #{n}")
+      {:ok, view, html} = live(ctx.conn, ~p"/admin/reports?review=#{ctx.oldest.id}")
+
+      assert html =~ "Sells coins"
+      refute html =~ "Number 1"
+      html = view |> element("button", "Show more") |> render_click()
+      assert html =~ "Number 1"
+      refute html =~ "Show more"
+
+      Accounts.suspend_user!(ctx.sam, "Spam", actor: generate(user(role: :admin)))
+      {:ok, _view, html} = live(ctx.conn, ~p"/admin/reports?review=#{ctx.oldest.id}")
+      assert html =~ "Sells coins"
+    end
+  end
+
+  defp reported(person, reason, details) do
+    Ash.Seed.seed!(AccountReport, %{
+      reported_user_id: person.id,
+      reporter_id: generate(user()).id,
+      reason: reason,
+      details: details,
+      expires_at: DateTime.add(DateTime.utc_now(), 1, :day)
+    })
   end
 end

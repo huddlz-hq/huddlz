@@ -84,21 +84,23 @@ Feature: Confirmed members report accounts to an administrator queue
     Then the report is accepted
     And there is exactly 1 report about "spam589@example.com"
 
-  Scenario: huddlz staff hear about an account once until it's handled, and about every threat
+  Scenario: huddlz staff hear about an account once until it's handled, and once more if it's a threat
     Given "member589@example.com" has reported "spam589@example.com" for "spam"
     When "owner589@example.com" has reported "spam589@example.com" for "harassment"
     Then "admin589@example.com" has been told 1 time that an account was reported
     When "outsider589@example.com" is a member of "Moderation Portland Elixir"
     And "outsider589@example.com" has reported "spam589@example.com" for "threat"
     Then "admin589@example.com" has been told 2 times that an account was reported
+    When "member589@example.com" has reported "spam589@example.com" for "threat"
+    Then "admin589@example.com" has been told 2 times that an account was reported
 
   Scenario: Every threat is a report of its own
     Given "member589@example.com" has reported "spam589@example.com" for "spam" saying "Coin listings"
     When "member589@example.com" has reported "spam589@example.com" for "threat" saying "Says they know where I park"
     And "member589@example.com" has reported "spam589@example.com" for "threat" saying "Says they'll wait for me"
-    Then "admin589@example.com" has been told 3 times that an account was reported
     When I am signed in as "admin589@example.com"
     And I visit "/admin/reports"
+    And I click "Review"
     Then I should see "Coin listings"
     And I should see "Says they know where I park"
     And I should see "Says they'll wait for me"
@@ -155,29 +157,37 @@ Feature: Confirmed members report accounts to an administrator queue
     When I visit "/admin/reports"
     Then I should not see "Posts coin listings in every thread"
 
-  Scenario: An administrator reviews a report, suspends the account and marks the report handled
+  Scenario: An administrator suspends someone once, however many reports there are
     Given "member589@example.com" has reported "spam589@example.com" for "spam" saying "Posts coin listings in every thread" from the huddl "Elixir Hack Night"
+    And "owner589@example.com" has reported "spam589@example.com" for "harassment" saying "Calls people names"
     And I am signed in as "admin589@example.com"
     When I visit "/admin/reports"
-    Then "Crypto Kings Promo" is listed under "Open"
-    And I should see "Spam or scam"
-    And I should see "Member Maya"
+    Then "Crypto Kings Promo" is listed once with "2 reports"
     When I click "Review"
     Then I should see "Posts coin listings in every thread"
+    And I should see "Spam or scam"
+    And I should see "Member Maya"
     And I should see "Elixir Hack Night"
+    And I should see "Calls people names"
     When I click "Suspend account" in the review card
-    And I fill in "Reason" with "Two member reports"
     And I confirm with "Suspend account"
-    Then I should see "Crypto Kings Promo is suspended"
+    Then I should see "Crypto Kings Promo is suspended, and the reports about them are handled."
     And "spam589@example.com" is suspended
-    And "Crypto Kings Promo" is listed under "Open"
-    And I should see "Suspended"
-    And I should not see "Suspend account"
-    When I choose "Mark handled" from the menu for "Crypto Kings Promo"
-    Then I should see "Report handled"
-    And the report about "spam589@example.com" is handled by "admin589@example.com"
+    And I should see "Nothing to review."
+    And the reports about "spam589@example.com" are handled by "admin589@example.com"
     When I click "Handled"
     Then "Crypto Kings Promo" is listed under "Handled"
+
+  Scenario: An administrator closes the reports about someone who did nothing wrong
+    Given "member589@example.com" has reported "spam589@example.com" for "spam"
+    And "owner589@example.com" has reported "spam589@example.com" for "other"
+    And I am signed in as "admin589@example.com"
+    When I visit "/admin/reports"
+    And I choose "Mark handled" from the menu for "Crypto Kings Promo"
+    Then I should see "The reports about Crypto Kings Promo are handled."
+    And I should see "Nothing to review."
+    And the reports about "spam589@example.com" are handled by "admin589@example.com"
+    But "spam589@example.com" is not suspended
 
   Scenario: Deleting a reported account keeps its inbox closed until the report is handled
     Given "member589@example.com" has reported "spam589@example.com" for "spam"
@@ -194,12 +204,11 @@ Feature: Confirmed members report accounts to an administrator queue
     And I click "Review"
     Then I should see "Their inbox cannot join again while a report is open"
     When I click "Mark handled" in the review card
-    Then I should see "Report handled"
-    When I open that confirmation link again
+    And I open that confirmation link again
     And I click "Confirm my email"
     Then "spam589+again@example.com" is confirmed
 
-  Scenario: Suspending a deleted account keeps the person out once its report is handled
+  Scenario: Suspending a deleted account keeps the person out
     Given "member589@example.com" has reported "spam589@example.com" for "spam"
     And the user "spam589@example.com" has password "Password123!"
     And "spam589@example.com" is signed in to the app with password "Password123!"
@@ -210,8 +219,7 @@ Feature: Confirmed members report accounts to an administrator queue
     And I click "Suspend account" in the review card
     And I fill in "Reason" with "Coin listings"
     And I confirm with "Suspend account"
-    And I choose "Mark handled" from the menu for "Deleted member"
-    Then I should see "Report handled"
+    Then I should see "Nothing to review."
     When I sign up as "spam589@example.com"
     And I open the confirmation link sent to "spam589@example.com"
     And I click "Confirm my email"
@@ -286,27 +294,21 @@ Feature: Confirmed members report accounts to an administrator queue
     And I click "Reopen" in the review card
     Then I should see "Report reopened"
     And "Crypto Kings Promo" is listed under "Open"
-    And I should see "Also open on this account"
 
   @account_report_navigation
-  Scenario: Account review links to only that account's reports
+  Scenario: Account review leads to only that account's reports
     Given "member589@example.com" has reported "spam589@example.com" for "spam" saying "Repeated coin advertisements"
     And "member589@example.com" has reported "owner589@example.com" for "other" saying "An unrelated concern"
     And "admin589@example.com" suspends "spam589@example.com" for "Spam"
+    And "admin589@example.com" suspends "owner589@example.com" for "Something else"
     And I am signed in as "admin589@example.com"
-    When I visit "/admin/users?scope=suspended"
+    When I visit "/admin/users?scope=suspended&q=spam589@example.com"
     And I click "Review"
-    And I click "1 open report"
+    And I click "Reports about them"
     Then I should see "Repeated coin advertisements"
-    And I should not see "An unrelated concern"
-    When I click "Review"
-    And I click "Mark handled" in the review card
-    And I click "Handled"
-    And I click "Review"
-    And I click "Reopen" in the review card
-    Then I should see "Report reopened"
-    And I should not see "An unrelated concern"
+    But I should not see "An unrelated concern"
     When I click "All reports"
+    And I click "Handled"
     Then I should see "An unrelated concern"
 
   @suspended_report_controls
@@ -315,7 +317,9 @@ Feature: Confirmed members report accounts to an administrator queue
     And "admin589@example.com" suspends "spam589@example.com" for "Spam"
     And I am signed in as "admin589@example.com"
     When I visit "/admin/reports"
-    Then I should not see "Suspend account"
-    When I click "Review"
-    Then I should not see "Suspend account"
-    And I should see "Mark handled"
+    And I click "Handled"
+    And I click "Review"
+    And I click "Reopen" in the review card
+    Then "Crypto Kings Promo" is listed under "Open"
+    And I should not see "Suspend account"
+    But I should see "Mark handled"

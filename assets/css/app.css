@@ -7146,6 +7146,9 @@ body .review-foot {
   border-top: 1px solid var(--line);
 }
 
+/* What to do comes first on a card about someone's reports, however many there are. */
+body .review-foot:first-child { padding-top: 0; border-top: 0; }
+
 body .review-foot p { margin: 0; font-size: 12px; line-height: 1.5; max-width: 620px; }
 body .review-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
 
@@ -7286,7 +7289,7 @@ body .sb-sub-count {
   place-items: center;
 }
 
-body .report-row { align-items: start; scroll-margin-top: 72px; }
+body .report-row { align-items: start; }
 body .report-row .member-mark { margin-top: 2px; }
 body .report-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 body .report-meta strong { font-weight: 600; color: var(--soft); }
@@ -7295,11 +7298,13 @@ body .report-meta a:hover { color: var(--accent-ink); }
 body .report-quote { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--text); }
 body .report-quote.muted { font-style: italic; }
 body .review-words { overflow-wrap: anywhere; white-space: pre-line; }
-body .review-facts.review-facts-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-body .review-flagged-row .row-title { display: flex; align-items: center; gap: 8px; }
+/* Far enough down that the news of a report also shows whom it's about. */
+body .report-row .review-card { scroll-margin-top: 170px; }
+body .review-report { padding: 12px 14px; border-top: 1px solid var(--line); }
+body .review-report:first-child { border-top: 0; }
+body .review-report .link-btn { margin-top: 8px; }
 
 @media (max-width: 720px) {
-  body .review-facts.review-facts-3 { grid-template-columns: 1fr; }
   body .report-row { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
 

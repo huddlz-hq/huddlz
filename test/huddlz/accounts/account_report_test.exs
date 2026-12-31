@@ -209,16 +209,16 @@ defmodule Huddlz.Accounts.AccountReportTest do
   end
 
   describe "queue" do
-    test "account filtering and counts share the queue's handling and expiry rules", ctx do
+    test "account filtering shares the queue's rules, and counts are of people", ctx do
       {:ok, first} = report(ctx.reporter, ctx.reported, reason: :spam)
       {:ok, second} = report(ctx.owner, ctx.reported, reason: :other)
       {:ok, unrelated} = report(ctx.reporter, ctx.owner, reason: :spam)
 
-      assert Accounts.count_account_reports!(false, actor: ctx.admin) == 3
+      assert Accounts.count_account_reports!(false, actor: ctx.admin) == 2
 
       assert Accounts.count_account_reports!(false, %{reported_user_id: ctx.reported.id},
                actor: ctx.admin
-             ) == 2
+             ) == 1
 
       assert Accounts.count_account_reports!(true, %{reported_user_id: ctx.reported.id},
                actor: ctx.admin
@@ -358,17 +358,17 @@ defmodule Huddlz.Accounts.AccountReportTest do
                Accounts.mark_report_handled(handled, actor: ctx.admin)
     end
 
-    test "suspending the account leaves its reports open", ctx do
-      {:ok, report} = report(ctx.reporter, ctx.reported, reason: :spam)
-      {:ok, _suspended} = Accounts.suspend_user(ctx.reported, "Spam", actor: ctx.admin)
+    test "suspending the account handles every report about it, and no others", ctx do
+      {:ok, _report} = report(ctx.reporter, ctx.reported, reason: :spam)
+      {:ok, _report} = report(ctx.owner, ctx.reported, reason: :threat)
+      {:ok, unrelated} = report(ctx.reporter, ctx.owner, reason: :spam)
+      Accounts.suspend_user!(ctx.reported, "Spam", actor: ctx.admin)
 
-      assert [%{id: id, reported_user: %{open_report_count: 1}}] =
-               Accounts.list_account_reports!(false,
-                 actor: ctx.admin,
-                 load: [reported_user: [:open_report_count]]
-               )
-
-      assert id == report.id
+      assert [%{id: id}] = Accounts.list_account_reports!(false, actor: ctx.admin)
+      assert id == unrelated.id
+      assert [first, second] = Accounts.list_account_reports!(true, actor: ctx.admin)
+      assert first.handled_by_id == ctx.admin.id
+      assert second.handled_by_id == ctx.admin.id
     end
   end
 

@@ -190,7 +190,7 @@ defmodule HuddlzWeb.AdminLive.UsersTest do
 
       Ash.Seed.update!(admin, %{role: :user})
 
-      assert @refusal = render_click(view, "collapse_review", %{})
+      assert @refusal = render_click(view, "review", %{})
     end
   end
 end
