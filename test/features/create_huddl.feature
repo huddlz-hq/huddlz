@@ -1,5 +1,5 @@
 @async @database @conn
-Feature: Create Huddl
+Feature: Schedule a huddl
   As a group owner or organizer
   I want to create huddlz for my groups
   So that members know when and where to meet
@@ -23,8 +23,8 @@ Feature: Create Huddl
   Scenario: Owner creates an in-person huddl
     Given I am signed in as "owner+create-huddl@example.com"
     When I visit the "Scheduling Tech Meetup" group page
-    Then I should see a "Create Huddl" button
-    When I click "Create Huddl"
+    Then I should see a "Schedule a huddl" button
+    When I click "Schedule a huddl"
     Then I should be on the new huddl page for "Scheduling Tech Meetup"
     When I fill in the huddl form with:
       | Field             | Value                     |
@@ -33,17 +33,17 @@ Feature: Create Huddl
       | Start Date & Time | tomorrow at 6:00 PM       |
       | End Date & Time   | tomorrow at 8:00 PM       |
       | Huddl Type        | In-Person                 |
-      | Physical Location | 123 Main St, Tech City    |
+      | Address | 123 Main St, Tech City    |
     And I submit the form
     Then I should be redirected to the "Scheduling Tech Meetup" group page
-    And I should see "Huddl created successfully!"
+    And I should see "Your huddl is live."
     And the huddl "Monthly Tech Talk" should have coordinates 30.27, -97.74
 
   Scenario: Organizer creates a virtual huddl
     Given I am signed in as "organizer+create-huddl@example.com"
     When I visit the "Scheduling Tech Meetup" group page
-    Then I should see a "Create Huddl" button
-    When I click "Create Huddl"
+    Then I should see a "Schedule a huddl" button
+    When I click "Schedule a huddl"
     Then I should be on the new huddl page for "Scheduling Tech Meetup"
     When I fill in the huddl form with:
       | Field             | Value                      |
@@ -51,11 +51,11 @@ Feature: Create Huddl
       | Description       | Remote code review session |
       | Start Date & Time | tomorrow at 3:00 PM        |
       | End Date & Time   | tomorrow at 4:00 PM        |
-      | Huddl Type        | Virtual                    |
-      | Virtual Link      | https://zoom.us/j/123456   |
+      | Huddl Type        | Online                     |
+      | Online Link       | https://zoom.us/j/123456   |
     And I submit the form
     Then I should be redirected to the "Scheduling Tech Meetup" group page
-    And I should see "Huddl created successfully!"
+    And I should see "Your huddl is live."
 
   @creator_attendance
   Scenario: Creator automatically attends and can later cancel their RSVP
@@ -67,8 +67,8 @@ Feature: Create Huddl
       | Description       | The creator initially hosts |
       | Start Date & Time | tomorrow at 6:00 PM         |
       | End Date & Time   | tomorrow at 8:00 PM         |
-      | Huddl Type        | Virtual                     |
-      | Virtual Link      | https://example.com/creator |
+      | Huddl Type        | Online                      |
+      | Online Link       | https://example.com/creator |
     And I submit the form
     And I visit "/agenda"
     Then I should see "Creator Attendance"
@@ -79,14 +79,14 @@ Feature: Create Huddl
     And I should see "1 person attending"
 
     When I click "Cancel RSVP"
-    Then I should see "RSVP cancelled successfully"
+    Then I should see "RSVP cancelled."
     And I should not see "You're attending"
 
   Scenario: Owner creates a monthly recurring huddl
     Given I am signed in as "owner+create-huddl@example.com"
     When I visit the "Scheduling Tech Meetup" group page
-    Then I should see a "Create Huddl" button
-    When I click "Create Huddl"
+    Then I should see a "Schedule a huddl" button
+    When I click "Schedule a huddl"
     Then I should be on the new huddl page for "Scheduling Tech Meetup"
     When I check "Recurring huddl"
     When I fill in the huddl form with:
@@ -96,7 +96,7 @@ Feature: Create Huddl
       | Start Date & Time | tomorrow at 6:00 PM       |
       | End Date & Time   | tomorrow at 8:00 PM       |
       | Huddl Type        | In-Person                 |
-      | Physical Location | 123 Main St, Tech City    |
+      | Address | 123 Main St, Tech City    |
       | Frequency         | Monthly                   |
       | Repeat Until      | six weeks                 |
     And I submit the form
@@ -105,8 +105,8 @@ Feature: Create Huddl
   Scenario: Owner creates a weekly recurring huddl
     Given I am signed in as "owner+create-huddl@example.com"
     When I visit the "Scheduling Tech Meetup" group page
-    Then I should see a "Create Huddl" button
-    When I click "Create Huddl"
+    Then I should see a "Schedule a huddl" button
+    When I click "Schedule a huddl"
     Then I should be on the new huddl page for "Scheduling Tech Meetup"
     When I check "Recurring huddl"
     When I fill in the huddl form with:
@@ -116,7 +116,7 @@ Feature: Create Huddl
       | Start Date & Time | tomorrow at 6:00 PM       |
       | End Date & Time   | tomorrow at 8:00 PM       |
       | Huddl Type        | In-Person                 |
-      | Physical Location | 123 Main St, Tech City    |
+      | Address | 123 Main St, Tech City    |
       | Frequency         | Weekly                    |
       | Repeat Until      | two months                |
     And I submit the form
@@ -125,10 +125,10 @@ Feature: Create Huddl
   Scenario: Creating a hybrid huddl shows both location fields
     Given I am signed in as "owner+create-huddl@example.com"
     When I visit the new huddl page for "Scheduling Tech Meetup"
-    Then I should see "Physical Location" field
+    Then I should see "Location" field
     And I should not see "Online link" field
     When I choose "Hybrid"
-    Then I should see "Physical Location" field
+    Then I should see "Location" field
     And I should see "Online link" field
 
   Scenario: Private groups create private huddls only
@@ -143,14 +143,14 @@ Feature: Create Huddl
       | Start Date & Time | tomorrow at 2:00 PM |
       | End Date & Time   | tomorrow at 3:00 PM |
       | Huddl Type        | In-Person           |
-      | Physical Location | Secret Location     |
+      | Address | Secret Location     |
     And I submit the form
     Then the huddl should be created as private
 
   Scenario: Regular member cannot create huddl
     Given I am signed in as "member+create-huddl@example.com"
     When I visit the "Scheduling Tech Meetup" group page
-    Then I should not see a "Create Huddl" button
+    Then I should not see a "Schedule a huddl" button
     When I try to visit the new huddl page for "Scheduling Tech Meetup"
     Then I should be redirected to the "Scheduling Tech Meetup" group page
     And I should see "You don't have permission to create huddlz for this group"

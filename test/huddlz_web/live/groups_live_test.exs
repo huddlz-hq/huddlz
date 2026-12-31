@@ -41,11 +41,11 @@ defmodule HuddlzWeb.GroupsLiveTest do
       |> assert_has(".filters .chip.is-active", text: "All")
     end
 
-    test "Start a group CTA links to /groups/new", %{conn: conn, member: member} do
+    test "Create a group CTA links to /groups/new", %{conn: conn, member: member} do
       conn
       |> login(member)
       |> visit("/groups")
-      |> assert_has(".page-head a[href='/groups/new']", text: "Start a group")
+      |> assert_has(".page-head a[href='/groups/new']", text: "Create a group")
     end
   end
 
@@ -82,7 +82,7 @@ defmodule HuddlzWeb.GroupsLiveTest do
         text: "Browse groups"
       )
       |> assert_has(".empty-state a.btn-secondary[href='/groups/new']", text: "Start your own")
-      |> assert_has(".page-head a.btn-secondary", text: "Start a group")
+      |> assert_has(".page-head a.btn-secondary", text: "Create a group")
     end
   end
 
@@ -112,7 +112,7 @@ defmodule HuddlzWeb.GroupsLiveTest do
       conn
       |> login(member)
       |> visit("/groups?filter=hosting")
-      |> assert_has(".empty-state p", text: "Start a group and its huddlz will show up here.")
+      |> assert_has(".empty-state p", text: "Create a group and its huddlz will show up here.")
       |> refute_has(".empty-state a")
     end
   end

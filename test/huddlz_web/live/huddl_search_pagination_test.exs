@@ -133,7 +133,7 @@ defmodule HuddlzWeb.HuddlSearchPaginationTest do
       conn
       |> visit("/discover")
       # Filter to reduce results
-      |> click_link(".chip-group a.chip", "Virtual")
+      |> click_link(".chip-group a.chip", "Online")
       # Should have fewer than 20 results
       |> refute_has("a.page-num")
     end
@@ -162,12 +162,12 @@ defmodule HuddlzWeb.HuddlSearchPaginationTest do
 
       conn
       |> visit("/discover")
-      |> click_link(".chip-group a.chip", "Virtual")
+      |> click_link(".chip-group a.chip", "Online")
       # Should still have pagination
       |> assert_has(".page-num", text: "2")
       |> click_link(".page-num", "2")
       # Filter chip should persist as active on page 2
-      |> assert_has(".chip-group a.chip.is-active", text: "Virtual")
+      |> assert_has(".chip-group a.chip.is-active", text: "Online")
     end
 
     test "pagination resets when applying new filter", %{conn: conn} do

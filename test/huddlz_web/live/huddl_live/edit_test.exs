@@ -500,7 +500,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
 
       conn
       |> open_whole_series_edit(owner, group, hybrid_huddl)
-      |> choose("Virtual")
+      |> choose("Online")
       |> save_whole_series()
 
       assert Enum.all?(load_series_huddlz(hybrid_huddl, owner), fn huddl ->
@@ -557,7 +557,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
         |> fill_in("Title", with: "Updated Title")
         |> click_button("Save changes")
 
-      assert_has(session, "*", text: "Huddl updated successfully!")
+      assert_has(session, "*", text: "Huddl updated.")
 
       updated_huddl =
         Huddl
@@ -584,7 +584,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
         |> select("Duration", option: "1.5 hours")
         |> click_button("Save changes")
 
-      assert_has(session, "*", text: "Huddl updated successfully!")
+      assert_has(session, "*", text: "Huddl updated.")
 
       updated_huddl =
         Huddl
@@ -668,7 +668,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
         |> refute_has("#form_max_attendees-error-0")
         |> click_button("Save changes")
 
-      assert_has(session, "*", text: "Huddl updated successfully!")
+      assert_has(session, "*", text: "Huddl updated.")
 
       reloaded =
         Huddl
@@ -865,7 +865,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
   defp save_whole_series(session) do
     session
     |> click_button("Save changes")
-    |> assert_has("*", text: "Huddl updated successfully!")
+    |> assert_has("*", text: "Huddl updated.")
   end
 
   defp load_series_huddlz(huddl, owner) do

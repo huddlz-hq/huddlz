@@ -7,10 +7,10 @@ Feature: Unsubscribe URL
   Scenario: A signed-in user confirms a valid unsubscribe URL and the preference flips
     Given I am signed in as "unsub@example.com" with password "Password123!"
     When I visit the unsubscribe URL for trigger "rsvp_received"
-    Then I should see "Confirm unsubscribe"
+    Then I should see "Stop this email?"
     And the user "unsub@example.com" should not have trigger "rsvp_received" disabled
     When I confirm the unsubscribe
-    Then I should see "Unsubscribed from"
+    Then I should see "You won't get"
     And I should see "Choose which emails huddlz sends you"
     And the user "unsub@example.com" should have trigger "rsvp_received" disabled
 

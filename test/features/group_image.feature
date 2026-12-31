@@ -28,7 +28,7 @@ Feature: Group Image Management
     And I select "Saint Augustine, FL, USA" as the group city in "America/New_York"
     And I check "Public group"
     And I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
     And I should see "Feature No Image Group"
 
   Scenario: Creating a group with an image upload
@@ -41,7 +41,7 @@ Feature: Group Image Management
     Then the cover slot shows the picture as it will appear on the group
     And I should see "Image uploaded"
     When I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
     And I should see "Image Test Group"
     And the group "Image Test Group" should have an image
 
@@ -56,10 +56,10 @@ Feature: Group Image Management
     And the pending group image predates upload ownership tracking
     And I click "Create group"
     Then I should see "The cover could not be saved. Choose the image again."
-    And I should not see "Group created successfully"
+    And I should not see "Your group is ready."
     When I upload "test/fixtures/test_image.jpg" to "Cover image"
     And I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
     And the group "Recovered Cover Group" should have an image
 
   Scenario Outline: A group cover that cannot be kept is refused with the reason
@@ -85,7 +85,7 @@ Feature: Group Image Management
     And I fill in "Description" with "The form survived a bad file"
     And I select "Saint Augustine, FL, USA" as the group city in "America/New_York"
     And I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
     And the group "Still Usable Group" should not have an image
 
   Scenario: Canceling a pending image before saving group
@@ -99,7 +99,7 @@ Feature: Group Image Management
     When I cancel the pending image
     Then I should not see "Image uploaded"
     When I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
     And the group "Cancel Image Group" should not have an image
 
   Scenario: Re-uploading replaces the pending image
@@ -126,8 +126,8 @@ Feature: Group Image Management
     When I visit the edit page for group "Add Image Group"
     And I upload "test/fixtures/test_image.jpg" to "Cover image"
     Then I should see "New image uploaded. Save to apply."
-    When I click "Save Changes"
-    Then I should see "Group updated successfully"
+    When I click "Save changes"
+    Then I should see "Group updated."
     And the group "Add Image Group" should have an image
 
   Scenario: Owner can replace existing group image
@@ -138,8 +138,8 @@ Feature: Group Image Management
     Then I should see "Current image"
     When I upload "test/fixtures/test_image.jpg" to "Cover image"
     Then I preview the replacement cover
-    When I click "Save Changes"
-    Then I should see "Group updated successfully"
+    When I click "Save changes"
+    Then I should see "Group updated."
     And I should see the cover I previewed
 
   Scenario: An owner can discard an unreadable replacement and save with the original cover
@@ -148,12 +148,12 @@ Feature: Group Image Management
     And I am signed in as "group-image-owner@example.com"
     When I visit the edit page for group "Unreadable Cover Group"
     And I upload "test/fixtures/corrupt_image.jpg" to "Cover image"
-    And I click "Save Changes"
+    And I click "Save changes"
     Then I should see "That file could not be read as an image."
-    And I should not see "Group updated successfully"
+    And I should not see "Group updated."
     When I click "Discard replacement"
-    And I click "Save Changes"
-    Then I should see "Group updated successfully"
+    And I click "Save changes"
+    Then I should see "Group updated."
     And I should see the original group cover
 
   Scenario: A replacement that expired before saving leaves the original group cover visible
@@ -164,10 +164,10 @@ Feature: Group Image Management
     And I upload "test/fixtures/test_image.jpg" to "Cover image"
     And my pending group image expires
     And I fill in "Description" with "Changes submitted with the replacement"
-    And I click "Save Changes"
+    And I click "Save changes"
     Then I should see "The cover could not be saved. Choose the image again."
     And the edit form should show my saved group cover
-    And I should not see "Group updated successfully"
+    And I should not see "Group updated."
     When I visit the group page for "Original Cover Group"
     Then I should see the original group cover
     And I should not see "Changes submitted with the replacement"
@@ -180,13 +180,13 @@ Feature: Group Image Management
     When I visit the edit page for group "Corrected Cover Group"
     And I upload "test/fixtures/test_image.jpg" to "Cover image"
     Then I preview the replacement cover
-    When I fill in "Group Name" with "X"
-    And I click "Save Changes"
+    When I fill in "Group name" with "X"
+    And I click "Save changes"
     Then the edit form should show my saved group cover
-    And I should not see "Group updated successfully"
-    When I fill in "Group Name" with "Corrected Cover Group"
-    And I click "Save Changes"
-    Then I should see "Group updated successfully"
+    And I should not see "Group updated."
+    When I fill in "Group name" with "Corrected Cover Group"
+    And I click "Save changes"
+    Then I should see "Group updated."
     And I should see the cover I previewed
 
   @concurrent_saved_cover
@@ -198,7 +198,7 @@ Feature: Group Image Management
     And I upload "test/fixtures/test_image.jpg" to "Cover image"
     And my pending group image expires
     And the owner saves a different cover in another edit
-    And I click "Save Changes"
+    And I click "Save changes"
     Then I should see "The cover could not be saved. Choose the image again."
     And the edit form should show the cover from the other edit
 

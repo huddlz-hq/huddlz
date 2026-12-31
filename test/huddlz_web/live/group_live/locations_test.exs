@@ -306,14 +306,14 @@ defmodule HuddlzWeb.GroupLive.LocationsTest do
         |> login(owner)
         |> live(~p"/groups/#{group.slug}/locations")
 
-      # Click the "Add Address" link — it's a live_patch
+      # Click the "Add address" link — it's a live_patch
       view
-      |> element("a", "Add Address")
+      |> element("a", "Add address")
       |> render_click()
 
       # Modal should now be visible
       assert has_element?(view, "#new-location-modal")
-      assert has_element?(view, "h2", "Add New Address")
+      assert has_element?(view, "h2", "Add an address")
     end
 
     test "add address modal renders autocomplete inside a form", %{

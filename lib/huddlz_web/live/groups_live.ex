@@ -217,7 +217,7 @@ defmodule HuddlzWeb.GroupsLive do
           variant={if @counts.all == 0, do: :secondary, else: :primary}
           navigate={~p"/groups/new"}
         >
-          <.icon name="hero-plus" class="size-4" /> Start a group
+          <.icon name="hero-plus" class="size-4" /> Create a group
         </.button>
       </div>
 
@@ -387,6 +387,6 @@ defmodule HuddlzWeb.GroupsLive do
   defp empty_message(:all),
     do: "Groups are where huddlz come from. Join one to follow its huddlz, or start your own."
 
-  defp empty_message(:hosting), do: "Start a group and its huddlz will show up here."
+  defp empty_message(:hosting), do: "Create a group and its huddlz will show up here."
   defp empty_message(:joined), do: "Join a group to follow its huddlz here."
 end

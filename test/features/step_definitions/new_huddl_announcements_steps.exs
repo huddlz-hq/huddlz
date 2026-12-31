@@ -40,7 +40,7 @@ defmodule NewHuddlAnnouncementsSteps do
     |> click_button("Whole series")
     |> fill_in("Repeat until", with: "2030-10-14", exact: false)
     |> click_button("Save changes")
-    |> assert_has("#flash-info", text: "Huddl updated successfully!")
+    |> assert_has("#flash-info", text: "Huddl updated.")
 
     Map.put(context, :emails, emails_since())
   end
@@ -109,7 +109,7 @@ defmodule NewHuddlAnnouncementsSteps do
     |> login(context.owner)
     |> visit("/groups/#{context.group.slug}/huddlz/new")
     |> fill_in("Title", with: "Catan")
-    |> choose("Virtual")
+    |> choose("Online")
     |> fill_in("Online link", with: "https://example.com/catan")
     |> fill_in("Date", with: "2030-09-08")
     |> fill_in("Start time", with: "18:00")

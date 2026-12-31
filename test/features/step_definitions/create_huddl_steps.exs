@@ -229,17 +229,17 @@ defmodule CreateHuddlSteps do
             event_type =
               case value do
                 "In-Person" -> "in_person"
-                "Virtual" -> "virtual"
+                "Online" -> "virtual"
                 "Hybrid" -> "hybrid"
                 _ -> "in_person"
               end
 
             Map.put(acc, "event_type", event_type)
 
-          "Physical Location" ->
+          "Address" ->
             Map.put(acc, "physical_location", value)
 
-          "Virtual Link" ->
+          "Online Link" ->
             Map.put(acc, "virtual_link", value)
 
           "Frequency" ->
@@ -264,7 +264,7 @@ defmodule CreateHuddlSteps do
         event_type_label =
           case form_data["event_type"] do
             "in_person" -> "In person"
-            "virtual" -> "Virtual"
+            "virtual" -> "Online"
             "hybrid" -> "Hybrid"
             _ -> "In person"
           end
@@ -285,7 +285,7 @@ defmodule CreateHuddlSteps do
             fill_in(session, "Description", with: value, exact: false)
 
           "physical_location" ->
-            # Physical Location now uses the SavedLocationPicker.
+            # Address now uses the SavedLocationPicker.
             # Create a saved location and simulate its selection via handle_info.
             group = context[:current_group]
             current_user = context[:current_user]

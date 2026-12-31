@@ -16,7 +16,7 @@ defmodule HuddlzWeb.AuthLive.SignIn do
     ~H"""
     <Layouts.auth_shell flash={@flash}>
       <h1>Sign in</h1>
-      <p class="lede">Welcome back. Sign in to RSVP, organize, and follow your groups.</p>
+      <p class="lede">Good to see you again.</p>
 
       <.form
         for={@password_form}
@@ -55,8 +55,7 @@ defmodule HuddlzWeb.AuthLive.SignIn do
         <.link navigate={AuthReturnTo.path(~p"/reset", @return_to)}>Forgot your password?</.link>
       </div>
       <div class="auth-aside">
-        Don't have an account?
-        <.link navigate={AuthReturnTo.path(~p"/register", @return_to)}>Sign up</.link>
+        New here? <.link navigate={AuthReturnTo.path(~p"/register", @return_to)}>Join huddlz</.link>
       </div>
     </Layouts.auth_shell>
     """

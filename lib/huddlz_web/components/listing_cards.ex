@@ -27,9 +27,13 @@ defmodule HuddlzWeb.Components.ListingCards do
           <.cover_fallback name={@huddl.group.name} />
         <% end %>
         <.date_stamp month={huddl_month(@huddl)} day={huddl_day(@huddl)} />
-        <.card_tag variant={tag_variant(@huddl.event_type)}>
-          {tag_label(@huddl.event_type)}
-        </.card_tag>
+        <div class="card-tags">
+          <.card_tag :if={@huddl.status == :in_progress} variant={:live}>Live now</.card_tag>
+          <.card_tag :if={full?(@huddl)} variant={:full}>Full</.card_tag>
+          <.card_tag variant={tag_variant(@huddl.event_type)}>
+            {tag_label(@huddl.event_type)}
+          </.card_tag>
+        </div>
       </:cover>
       <:body>
         <span class="card-group">{@label}</span>
@@ -82,9 +86,11 @@ defmodule HuddlzWeb.Components.ListingCards do
     <.card navigate={~p"/groups/#{@group.slug}"}>
       <:cover>
         <.group_cover id={@cover_id} group={@group} />
-        <span :if={@role} class={["card-tag", @role != :member && to_string(@role)]}>
-          {HuddlzWeb.GroupRole.label(@role)}
-        </span>
+        <div :if={@role} class="card-tags">
+          <span class={["card-tag", @role != :member && to_string(@role)]}>
+            {HuddlzWeb.GroupRole.label(@role)}
+          </span>
+        </div>
       </:cover>
       <:body>
         <span :if={@group.location} class="card-group">{@group.location}</span>

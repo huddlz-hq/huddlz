@@ -464,7 +464,7 @@ defmodule HuddlzWeb.OrganizeLive.Social do
                 {Occasion.label(post.occasion)} · {post.social_connection.channel_name}
               </span>
             </span>
-            <.pill :if={post.state == :not_sent} variant={:magenta}>Didn't send</.pill>
+            <.pill :if={post.state == :not_sent} variant={:violet}>Didn't send</.pill>
           </div>
         </div>
       </section>
@@ -513,7 +513,7 @@ defmodule HuddlzWeb.OrganizeLive.Social do
   defp state_label(:paused), do: "Paused"
   defp state_label(:needs_reconnecting), do: "Needs reconnecting"
 
-  defp state_variant(:posting), do: :cyan
+  defp state_variant(:posting), do: :sun
   defp state_variant(:paused), do: :muted
   defp state_variant(:needs_reconnecting), do: :warn
 

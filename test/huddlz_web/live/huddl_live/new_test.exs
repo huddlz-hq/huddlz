@@ -245,7 +245,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/huddlz/new")
       # Change to virtual
-      |> choose("Virtual")
+      |> choose("Online")
       |> refute_has("#saved-location-picker")
       |> assert_has("input[name='form[virtual_link]'][type='text'][inputmode='url']")
     end
@@ -426,7 +426,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> login(owner)
         |> visit(~p"/groups/#{private_group.slug}/huddlz/new")
         # First change to virtual to show the virtual_link field
-        |> choose("Virtual")
+        |> choose("Online")
         |> fill_in("Title", with: "Private Group Huddl")
         |> fill_in("Description", with: "A huddl in a private group")
         |> fill_in("Date", with: date)
@@ -473,7 +473,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       conn
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/huddlz/new")
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Title", with: "Virtual Huddl")
       |> fill_in("Date", with: tomorrow)
       |> fill_in("Start time", with: "14:00")
@@ -880,9 +880,9 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> login(owner)
         |> visit(~p"/groups/#{group.slug}")
 
-      assert session.conn.resp_body =~ "Create Huddl"
-      # Verify the Create Huddl link exists
-      assert_has(session, "a", text: "Create Huddl")
+      assert session.conn.resp_body =~ "Schedule a huddl"
+      # Verify the Schedule a huddl link exists
+      assert_has(session, "a", text: "Schedule a huddl")
     end
 
     test "shows create button for organizer", %{conn: conn, organizer: organizer, group: group} do
@@ -891,9 +891,9 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> login(organizer)
         |> visit(~p"/groups/#{group.slug}")
 
-      assert session.conn.resp_body =~ "Create Huddl"
-      # Verify the Create Huddl link exists
-      assert_has(session, "a", text: "Create Huddl")
+      assert session.conn.resp_body =~ "Schedule a huddl"
+      # Verify the Schedule a huddl link exists
+      assert_has(session, "a", text: "Schedule a huddl")
     end
 
     test "does not show create button for regular member", %{
@@ -906,7 +906,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> login(member)
         |> visit(~p"/groups/#{group.slug}")
 
-      refute session.conn.resp_body =~ "Create Huddl"
+      refute session.conn.resp_body =~ "Schedule a huddl"
       refute_has(session, "a[href='/groups/#{group.slug}/huddlz/new']")
     end
   end

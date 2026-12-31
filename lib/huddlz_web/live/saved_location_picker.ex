@@ -69,7 +69,7 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
       phx-click-away="dismiss"
       phx-target={@myself}
     >
-      <label class="form-label" for={"#{@id}-input"}>Physical Location</label>
+      <label class="form-label" for={"#{@id}-input"}>Location</label>
 
       <%= if @selected_location do %>
         <div class="location-display" data-testid="saved-location-selected">

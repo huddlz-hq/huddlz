@@ -221,7 +221,7 @@ defmodule NextHuddlPanelSteps do
   step "the panel invites me to create a huddl", %{session: session} = context do
     session
     |> assert_has("#next-huddl", text: "Nothing on the calendar yet")
-    |> assert_has("#next-huddl a", text: "Create a huddl")
+    |> assert_has("#next-huddl a", text: "Schedule a huddl")
 
     context
   end

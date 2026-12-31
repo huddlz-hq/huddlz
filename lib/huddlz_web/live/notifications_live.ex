@@ -275,15 +275,6 @@ defmodule HuddlzWeb.NotificationsLive do
         class="notif-actions"
         id={"notification-actions-#{@notification.id}"}
       >
-        <.link
-          :if={match?({:available, _}, @target)}
-          id={"notification-#{@notification.id}-open"}
-          class="pill"
-          navigate={~p"/notifications/#{@notification.id}/open"}
-          aria-label={"Open #{@notification.title}"}
-        >
-          Open
-        </.link>
         <span
           :if={@target == :resolved}
           id={"notification-#{@notification.id}-resolved"}
@@ -294,7 +285,7 @@ defmodule HuddlzWeb.NotificationsLive do
         <button
           :if={@unread}
           type="button"
-          class="pill is-primary"
+          class="notif-read"
           id={"mark-notification-read-#{@notification.id}"}
           phx-click="mark_read"
           phx-value-id={@notification.id}
@@ -303,6 +294,16 @@ defmodule HuddlzWeb.NotificationsLive do
         >
           Mark read
         </button>
+        <.link
+          :if={match?({:available, _}, @target)}
+          id={"notification-#{@notification.id}-open"}
+          class="row-link"
+          navigate={~p"/notifications/#{@notification.id}/open"}
+          aria-label={"Open #{@notification.title}"}
+        >
+          <span class="sr-only">Open</span>
+          <.icon name="hero-chevron-right" class="size-5" />
+        </.link>
       </div>
     </div>
     """
@@ -325,7 +326,7 @@ defmodule HuddlzWeb.NotificationsLive do
   defp invitation_row(assigns) do
     ~H"""
     <div id={@id} class="row notif-row invitation-row">
-      <span class="notif-mark cyan" aria-hidden="true"></span>
+      <span class="notif-mark sun" aria-hidden="true"></span>
       <div class="notif-body">
         <div class="row-title">Invitation to {@invitation.group.name}</div>
         <div class="meta">{invitation_meta_line(@invitation)}</div>
@@ -333,11 +334,12 @@ defmodule HuddlzWeb.NotificationsLive do
       <div class="notif-actions" id={"invitation-actions-#{@invitation.id}"}>
         <.link
           id={"open-invitation-#{@invitation.id}"}
-          class="pill invitation-open-action"
+          class="row-link"
           navigate={~p"/invitations/#{@invitation.id}"}
           aria-label={"Open invitation to #{@invitation.group.name}"}
         >
-          Open
+          <span class="sr-only">Open</span>
+          <.icon name="hero-chevron-right" class="size-5" />
         </.link>
       </div>
     </div>
@@ -375,7 +377,7 @@ defmodule HuddlzWeb.NotificationsLive do
   defp mark_color(%{read_at: %DateTime{}}), do: "muted"
 
   defp mark_color(%{trigger: trigger}),
-    do: if(trigger in @transactional_triggers, do: "warn", else: "cyan")
+    do: if(trigger in @transactional_triggers, do: "warn", else: "sun")
 
   defp meta_line(%{description: desc, inserted_at: %DateTime{} = at})
        when is_binary(desc) and desc != "" do

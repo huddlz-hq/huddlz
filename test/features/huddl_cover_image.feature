@@ -30,11 +30,11 @@ Feature: Huddl Image Management
       | Title             | Code Review Session  |
       | Description       | Weekly code review   |
       | Huddl Type        | In-Person            |
-      | Physical Location | Conference Room A    |
+      | Address | Conference Room A    |
       | Start Date & Time | tomorrow at 10:00 AM |
       | End Date & Time   | tomorrow at 11:00 AM |
     And I submit the form
-    Then I should see "Huddl created successfully"
+    Then I should see "Your huddl is live."
     And the huddl "Code Review Session" should be 60 minutes long
     And the huddl "Code Review Session" should use the group image
 
@@ -63,11 +63,11 @@ Feature: Huddl Image Management
       | Title             | Workshop            |
       | Description       | Hands-on workshop   |
       | Huddl Type        | In-Person           |
-      | Physical Location | Lab                 |
+      | Address | Lab                 |
       | Start Date & Time | tomorrow at 2:00 PM |
       | End Date & Time   | tomorrow at 4:00 PM |
     And I submit the form
-    Then I should see "Huddl created successfully"
+    Then I should see "Your huddl is live."
     And the huddl "Workshop" should have its own image
 
   Scenario: An expired cover can be reselected while creating a huddl
@@ -78,8 +78,8 @@ Feature: Huddl Image Management
     And I fill in the huddl form with:
       | Field             | Value                    |
       | Title             | Cover Retry              |
-      | Huddl Type        | Virtual                  |
-      | Virtual Link      | https://meet.example.com |
+      | Huddl Type        | Online                   |
+      | Online Link       | https://meet.example.com |
       | Start Date & Time | tomorrow at 2:00 PM      |
       | End Date & Time   | tomorrow at 4:00 PM      |
     And my pending huddl cover expires
@@ -88,7 +88,7 @@ Feature: Huddl Image Management
     When I click the "Remove" button
     And I upload "test/fixtures/test_image.jpg" to "Cover image"
     And I submit the form
-    Then I should see "Huddl created successfully"
+    Then I should see "Your huddl is live."
     And the huddl "Cover Retry" should have its own image
 
   # ===== Huddl Editing with Image =====
@@ -114,7 +114,7 @@ Feature: Huddl Image Management
     And I upload "test/fixtures/test_image.jpg" to "Cover image"
     Then I preview the replacement cover
     When I click "Save changes"
-    Then I should see "Huddl updated successfully"
+    Then I should see "Huddl updated."
     And I should see the cover I previewed
 
   Scenario: A huddl keeps its cover when the replacement expires before saving
@@ -128,7 +128,7 @@ Feature: Huddl Image Management
     And I click "Save changes"
     Then I should see "The cover could not be saved. Choose the image again."
     And the edit form should show my saved huddl cover
-    And I should not see "Huddl updated successfully"
+    And I should not see "Huddl updated."
     When I visit the huddl page for "Original Cover Huddl"
     Then I should see the original huddl cover
 
@@ -159,12 +159,12 @@ Feature: Huddl Image Management
       | Field             | Value                    |
       | Title             | Organizer Huddl          |
       | Description       | Created by organizer     |
-      | Huddl Type        | Virtual                  |
-      | Virtual Link      | https://meet.example.com |
+      | Huddl Type        | Online                   |
+      | Online Link       | https://meet.example.com |
       | Start Date & Time | tomorrow at 3:00 PM      |
       | End Date & Time   | tomorrow at 4:00 PM      |
     And I submit the form
-    Then I should see "Huddl created successfully"
+    Then I should see "Your huddl is live."
     And the huddl "Organizer Huddl" should have its own image
 
   # ===== Image Display Fallback =====

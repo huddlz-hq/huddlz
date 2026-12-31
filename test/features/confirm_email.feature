@@ -17,7 +17,7 @@ Feature: Confirming an email address
     When I open the confirmation link sent to "new+confirm-email@example.com"
     And I click "Confirm my email"
     Then "new+confirm-email@example.com" is confirmed
-    And I should see "Your email address has now been confirmed"
+    And I should see "Your email address is confirmed."
 
   Scenario: A used link explains itself
     Given I start registration without an invitation link

@@ -127,7 +127,7 @@ defmodule HuddlzWeb.AdminLive.UsersTest do
         click_button(session, "Make an administrator")
       end)
       |> within("[role='dialog']", &click_button(&1, "Make an administrator"))
-      |> assert_has("*", text: "User role updated successfully")
+      |> assert_has("*", text: "Role updated.")
       |> assert_has("section[aria-labelledby='role-admins-heading']", text: "Regular User")
 
       assert Ash.get!(User, regular_user.id, authorize?: false).role == :admin

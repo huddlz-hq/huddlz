@@ -20,7 +20,7 @@ defmodule RecurrenceBoundariesSteps do
       |> login(owner)
       |> visit("/groups/#{group.slug}/huddlz/new")
       |> fill_in("Title", with: "Boundary validation")
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Online link", with: "https://example.com/recurrence")
       |> fill_in("Date", with: "2030-09-08")
       |> fill_in("Start time", with: "23:30")

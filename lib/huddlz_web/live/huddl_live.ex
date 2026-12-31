@@ -31,11 +31,12 @@ defmodule HuddlzWeb.HuddlLive do
 
   @chips [
     {"Type", :event_type_filter,
-     [{"in_person", "In person"}, {"virtual", "Virtual"}, {"hybrid", "Hybrid"}]},
+     [{"in_person", "In person"}, {"virtual", "Online"}, {"hybrid", "Hybrid"}]},
     {"When", :date_filter,
-     [{"upcoming", "All upcoming"}, {"this_week", "This week"}, {"this_month", "This month"}]},
-    {"Sort", :sort, [{:soonest, "Soonest"}, {:newest, "Newest"}, {:nearest, "Nearest"}]}
+     [{"upcoming", "All upcoming"}, {"this_week", "This week"}, {"this_month", "This month"}]}
   ]
+
+  @orders [{:soonest, "Soonest"}, {:newest, "Newest"}, {:nearest, "Nearest"}]
 
   # What the address leaves unsaid.
   @defaults %{
@@ -303,10 +304,15 @@ defmodule HuddlzWeb.HuddlLive do
 
   def handle_info({:location_cleared, "location-autocomplete"}, socket) do
     if socket.assigns.location_active,
-      do:
-        {:noreply, push_patch(socket, to: discover_path(socket.assigns, location_cleared?: true))},
+      do: {:noreply, push_patch(socket, to: anywhere_path(socket.assigns))},
       else: {:noreply, socket}
   end
+
+  # Without a place there is nothing to be nearest to.
+  defp anywhere_path(%{sort: :nearest} = assigns),
+    do: discover_path(assigns, location_cleared?: true, sort: @defaults.sort)
+
+  defp anywhere_path(assigns), do: discover_path(assigns, location_cleared?: true)
 
   # This page's address with `changes` made to the filters it shows. The page
   # number starts over unless it is one of them.
@@ -501,26 +507,25 @@ defmodule HuddlzWeb.HuddlLive do
         </.link>
       </div>
 
-      <div class="scope-tabs">
-        <.link
-          patch={same_filters_path(assigns, scope: :huddlz)}
-          class={["scope-tab", @scope == :huddlz && "is-active"]}
-          aria-current={@scope == :huddlz && "page"}
-        >
-          Huddlz
-        </.link>
-        <.link
-          patch={same_filters_path(assigns, scope: :groups, yours: :all)}
-          class={["scope-tab", @scope == :groups && "is-active"]}
-          aria-current={@scope == :groups && "page"}
-        >
-          Groups
-        </.link>
-      </div>
+      <div class="discover-bar">
+        <div class="scope-tabs">
+          <.link
+            patch={same_filters_path(assigns, scope: :huddlz)}
+            class={["scope-tab", @scope == :huddlz && "is-active"]}
+            aria-current={@scope == :huddlz && "page"}
+          >
+            Huddlz
+          </.link>
+          <.link
+            patch={same_filters_path(assigns, scope: :groups, yours: :all)}
+            class={["scope-tab", @scope == :groups && "is-active"]}
+            aria-current={@scope == :groups && "page"}
+          >
+            Groups
+          </.link>
+        </div>
 
-      <div class="filter-bar">
-        <div class="filter-group">
-          <span class="filter-label">Within</span>
+        <div class="filter-group" role="group" aria-label="Where">
           <.live_component
             module={HuddlzWeb.Live.LocationAutocomplete}
             id="location-autocomplete"
@@ -540,6 +545,7 @@ defmodule HuddlzWeb.HuddlLive do
             phx-change="distance_change"
             style="display:contents"
           >
+            <label for="distance" class="filter-label">within</label>
             <input
               id="distance"
               type="range"
@@ -556,22 +562,23 @@ defmodule HuddlzWeb.HuddlLive do
             </output>
           </form>
         </div>
+      </div>
 
-        <%= if @scope == :huddlz do %>
-          <div :for={{label, filter, options} <- chips()} class="filter-group">
-            <span class="filter-label">{label}</span>
-            <div class="chip-group">
-              <.chip
-                :for={{value, text} <- options}
-                :if={value != :nearest or @location_active}
-                patch={toggle_path(assigns, filter, value)}
-                active={assigns[filter] == value}
-              >
-                {text}
-              </.chip>
-            </div>
-          </div>
-        <% end %>
+      <div :if={@scope == :huddlz} class="filter-bar">
+        <div
+          :for={{label, filter, options} <- chips()}
+          class="filter-group chip-group"
+          role="group"
+          aria-label={label}
+        >
+          <.chip
+            :for={{value, text} <- options}
+            patch={toggle_path(assigns, filter, value)}
+            active={assigns[filter] == value}
+          >
+            {text}
+          </.chip>
+        </div>
       </div>
 
       <div
@@ -594,6 +601,21 @@ defmodule HuddlzWeb.HuddlLive do
                 Clear filters
               </button>
             <% end %>
+            <div
+              :if={@scope == :huddlz and @results != []}
+              class="chip-group sort-group"
+              role="group"
+              aria-label="Sort"
+            >
+              <.chip
+                :for={{value, text} <- orders()}
+                :if={value != :nearest or @location_active}
+                patch={toggle_path(assigns, :sort, value)}
+                active={@sort == value}
+              >
+                {text}
+              </.chip>
+            </div>
           </div>
 
           <%= cond do %>
@@ -669,6 +691,7 @@ defmodule HuddlzWeb.HuddlLive do
   end
 
   defp chips, do: @chips
+  defp orders, do: @orders
 
   defp discover_h1(scope, yours, _) when yours != :all, do: page_title(scope, yours)
   defp discover_h1(scope, _, nil), do: "Browse #{scope}"

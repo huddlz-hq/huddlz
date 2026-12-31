@@ -53,10 +53,10 @@ defmodule HuddlzWeb.AuthController do
     message =
       case activity do
         {:confirm_new_user, :confirm} ->
-          "Your email address has now been confirmed"
+          "Your email address is confirmed."
 
         {:password, :reset} ->
-          "Your password has successfully been reset"
+          "Your new password is set."
 
         {:magic_link, :sign_in} ->
           "You are now signed in"

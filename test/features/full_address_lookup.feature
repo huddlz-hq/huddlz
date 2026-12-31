@@ -13,9 +13,9 @@ Feature: Full addresses for looked-up places
 
   Scenario: Searching by street saves the full address
     When I visit the locations page for "Riverside Runners"
-    And I click "Add Address"
+    And I click "Add address"
     And I choose the place "Old Saint Augustine Road, Jacksonville, FL, USA" with full address "9801 Old St Augustine Rd, Jacksonville, FL 32257, USA"
-    And I click "Save Address"
+    And I click "Save address"
     And I visit the locations page for "Riverside Runners"
     Then I should see "9801 Old St Augustine Rd, Jacksonville, FL 32257, USA"
     And I should not see "Old Saint Augustine Road, Jacksonville, FL, USA"

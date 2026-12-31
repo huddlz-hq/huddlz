@@ -31,24 +31,30 @@ defmodule HuddlzWeb.EmailChangeLive do
       unread_notification_count={@unread_notification_count}
       sidebar_owned_groups={@sidebar_owned_groups}
     >
-      <div class="mx-auto w-full max-w-xl space-y-6 break-words p-6">
-        <h1 class="text-2xl font-semibold">Approve email change</h1>
+      <div class="auth-state">
+        <h1>Approve email change</h1>
         <%= cond do %>
           <% @result -> %>
             <p role="status">{@result}</p>
-            <.link navigate={~p"/profile"}>Go to profile settings</.link>
-            <.link navigate={~p"/reset"}>Reset your password</.link>
+            <div class="auth-state-actions">
+              <.link navigate={~p"/profile"} class="btn-primary">Go to profile settings</.link>
+              <.link navigate={~p"/reset"} class="btn-secondary">Reset your password</.link>
+            </div>
           <% @impersonation -> %>
             <p>Only the account holder can change sign-in settings.</p>
           <% @pending -> %>
-            <p>Change from {@pending["old_email"]} to {@pending["new_email"]}.</p>
+            <p>
+              Change from <strong>{@pending["old_email"]}</strong>
+              to <strong>{@pending["new_email"]}</strong>.
+            </p>
             <p>Both inboxes must approve before your sign-in and recovery address changes.</p>
-            <div class="flex flex-wrap gap-3">
+            <div class="auth-state-actions">
               <.button variant={:primary} phx-click="approve" phx-disable-with="Approving…">Approve email change</.button>
               <.button phx-click="report" phx-disable-with="Cancelling…">Report and cancel this request</.button>
             </div>
           <% true -> %>
             <p>This approval link is invalid, expired, or already used.</p>
+            <.link navigate={~p"/profile"} class="btn-secondary">Go to profile settings</.link>
         <% end %>
       </div>
     </Layouts.app>

@@ -20,10 +20,10 @@ Feature: Organizer pages highlight the group's section
     When I visit the edit page for huddl "Ash workshop"
     Then navigation should identify "Huddlz" under group "Navigation Portland Elixir" as the current destination
 
-  Scenario: Editing a group highlights its overview
+  Scenario: Editing a group highlights its settings
     When I visit the edit page for group "Navigation Portland Elixir"
-    Then navigation should identify "Overview" under group "Navigation Portland Elixir" as the current destination
+    Then navigation should identify "Group settings" under group "Navigation Portland Elixir" as the current destination
 
-  Scenario: Managing locations highlights the group's overview
+  Scenario: Managing locations highlights the group's settings
     When I visit the locations page for "Navigation Portland Elixir"
-    Then navigation should identify "Overview" under group "Navigation Portland Elixir" as the current destination
+    Then navigation should identify "Group settings" under group "Navigation Portland Elixir" as the current destination

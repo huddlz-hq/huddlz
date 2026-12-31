@@ -1,9 +1,9 @@
 <Layouts.auth_shell flash={@flash} current_user={@current_user}>
-  <h1>Confirm unsubscribe</h1>
+  <h1>Stop this email?</h1>
 
   <p class="lede">
-    You're about to turn off the <strong>{@entry.label}</strong>
-    email. You can re-enable it any time from <.link navigate={~p"/profile/notifications"}>your notification preferences</.link>.
+    We'll stop emailing you about: <strong>{@entry.label}</strong>. You can turn it back on
+    any time in your <.link navigate={~p"/profile/notifications"}>email settings</.link>.
   </p>
 
   <div class="auth-card">

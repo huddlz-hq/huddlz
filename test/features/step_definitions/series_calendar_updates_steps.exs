@@ -112,7 +112,7 @@ defmodule SeriesCalendarUpdatesSteps do
       |> click_button("Whole series")
       |> fill_in("Start time", with: "19:00", exact: false)
       |> click_button("Save changes")
-      |> assert_has("#flash-info", text: "Huddl updated successfully!")
+      |> assert_has("#flash-info", text: "Huddl updated.")
 
     Oban.drain_queue(queue: :notifications)
     Map.merge(context, %{session: session, updated_emails: emails()})
@@ -190,7 +190,7 @@ defmodule SeriesCalendarUpdatesSteps do
     |> click_button("Whole series")
     |> fill_in("Repeat until", with: "2030-11-04", exact: false)
     |> click_button("Save changes")
-    |> assert_has("#flash-info", text: "Huddl updated successfully!")
+    |> assert_has("#flash-info", text: "Huddl updated.")
 
     Oban.drain_queue(queue: :notifications)
     Map.put(context, :updated_emails, emails())

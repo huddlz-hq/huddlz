@@ -23,7 +23,7 @@
     <meta name="twitter:title" content={meta_title} />
     <meta name="twitter:description" content={meta_description} />
     <meta name="twitter:image" content={meta_image} />
-    <.live_title default="huddlz" suffix=" · huddlz">
+    <.live_title default="huddlz" suffix={if assigns[:page_title] != "huddlz", do: " · huddlz"}>
       {assigns[:page_title]}
     </.live_title>
     <link rel="icon" href={~p"/favicon.svg"} type="image/svg+xml" />
@@ -34,7 +34,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@300;400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap"
       rel="stylesheet"
     />
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />

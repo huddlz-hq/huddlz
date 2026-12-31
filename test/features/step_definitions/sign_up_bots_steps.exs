@@ -106,9 +106,9 @@ defmodule SignUpBotsSteps do
       conn
       |> visit("/register")
       |> fill_in("Email", with: email)
-      |> fill_in("Display Name", with: "New Person")
+      |> fill_in("Display name", with: "New Person")
       |> fill_in("Password", with: @password)
-      |> fill_in("Confirm Password", with: @password)
+      |> fill_in("Confirm password", with: @password)
       |> check(Huddlz.Legal.acceptance_text())
       |> click_button("Create account")
 

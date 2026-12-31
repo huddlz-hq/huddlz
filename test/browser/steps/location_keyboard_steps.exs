@@ -59,7 +59,7 @@ defmodule BrowserLocationKeyboardSteps do
   step "my home location is {string}", %{args: [location]} = context do
     context.conn
     |> assert_has("[data-testid='location-selected']", text: location)
-    |> assert_has("[role='alert']", text: "Home location updated")
+    |> assert_has("[role='alert']", text: "Home location saved.")
 
     context
   end

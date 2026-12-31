@@ -76,9 +76,9 @@ defmodule BrowserKeyboardFocusSteps do
     conn =
       context.conn
       |> fill_in("Email", with: "focus-#{System.unique_integer([:positive])}@example.com")
-      |> fill_in("Display Name", with: "Keyboard Person")
+      |> fill_in("Display name", with: "Keyboard Person")
       |> fill_in("Password", with: "ValidPassword123!")
-      |> fill_in("Confirm Password", with: "ValidPassword123!")
+      |> fill_in("Confirm password", with: "ValidPassword123!")
       |> press("#registration-form button[type=submit]", "Enter")
 
     Map.put(context, :conn, conn)

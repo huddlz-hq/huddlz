@@ -18,7 +18,7 @@ Feature: Attendance when a group becomes private
     And I am signed in as "host@example.com"
     When I visit the edit page for "Board Games"
     And I uncheck "Public group"
-    And I click "Save Changes"
+    And I click "Save changes"
     Then I should see "Visibility is now private"
     And "next@example.com" is confirmed for "Game Night"
     And the agent for "next@example.com" shows a confirmed spot for "Game Night"

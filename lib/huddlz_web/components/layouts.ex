@@ -59,7 +59,7 @@ defmodule HuddlzWeb.Layouts do
 
   attr :return_to, :string,
     default: nil,
-    doc: "page to come back to after the signed-out Sign in / Sign up links"
+    doc: "page to come back to after the signed-out Sign in / Join huddlz links"
 
   slot :inner_block, required: true
 
@@ -83,8 +83,7 @@ defmodule HuddlzWeb.Layouts do
       >
         <div class="sidebar-brand">
           <.link navigate={~p"/"} aria-label="huddlz home">
-            <div class="brand-glyph">h</div>
-            <div class="brand-text">huddlz</div>
+            <span class="brand-text">huddlz</span>
           </.link>
           <button
             type="button"
@@ -104,15 +103,16 @@ defmodule HuddlzWeb.Layouts do
           <.sb_item to={~p"/agenda"} label="Agenda" on={@active == "agenda"}>
             <.icon name="hero-list-bullet" class="sb-icon" />
           </.sb_item>
-          <.sb_item to={~p"/groups"} label="Groups" on={@active == "groups"}>
-            <.stroke_icon name="users" />
-          </.sb_item>
           <.sb_item to={~p"/calendar/week"} label="Calendar" on={@active == "calendar"}>
             <.stroke_icon name="calendar" />
           </.sb_item>
+          <.sb_item to={~p"/groups"} label="Groups" on={@active == "groups"}>
+            <.stroke_icon name="users" />
+          </.sb_item>
 
           <div class="sb-orgs">
-            <%= for {group, idx} <- Enum.with_index(@sidebar_owned_groups) do %>
+            <p :if={@sidebar_owned_groups != []} class="sb-heading">Groups you run</p>
+            <%= for group <- @sidebar_owned_groups do %>
               <.link
                 class={[
                   "sb-org-row",
@@ -123,17 +123,10 @@ defmodule HuddlzWeb.Layouts do
                   @active_group_slug == group.slug && is_nil(@active_organize_section) && "page"
                 }
               >
-                <div class={["group-mark", group_mark_variant(idx)]}>
-                  {group_initials(group.name)}
-                </div>
+                <span class="group-mark" aria-hidden="true">{group_initials(group.name)}</span>
                 <span class="name">
-                  <span class="block truncate">{group.name}</span>
-                  <span
-                    :if={role = HuddlzWeb.GroupRole.label(group.viewer_role)}
-                    class="block text-xs font-normal text-base-content/70"
-                  >
-                    {role}
-                  </span>
+                  {group.name}
+                  <span :if={role = HuddlzWeb.GroupRole.label(group.viewer_role)} class="role">{role}</span>
                 </span>
               </.link>
               <div :if={@active_group_slug == group.slug} class="sb-sub">
@@ -172,7 +165,7 @@ defmodule HuddlzWeb.Layouts do
             <% end %>
             <.link class="sb-org-row create" navigate={~p"/groups/new"}>
               <div class="plus-mark">+</div>
-              <span class="name">New group</span>
+              <span class="name">Create a group</span>
             </.link>
           </div>
         </nav>
@@ -183,10 +176,10 @@ defmodule HuddlzWeb.Layouts do
           </.sb_item>
           <.sb_item
             to={~p"/profile/notifications"}
-            label="Notifications"
+            label="Email settings"
             on={@active == "preferences"}
           >
-            <.stroke_icon name="bell" size="16" />
+            <.icon name="hero-envelope" class="sb-icon" />
           </.sb_item>
           <.sb_item
             :if={match?(%{confirmed_at: %DateTime{}}, @current_user)}
@@ -261,8 +254,7 @@ defmodule HuddlzWeb.Layouts do
           </button>
         <% else %>
           <.link class="topbar-brand" navigate={~p"/"} aria-label="huddlz home">
-            <div class="brand-glyph">h</div>
-            <div class="brand-text">huddlz</div>
+            <span class="brand-text">huddlz</span>
           </.link>
         <% end %>
         <form class="topbar-search" action="/discover" method="get" role="search">
@@ -298,7 +290,7 @@ defmodule HuddlzWeb.Layouts do
             </.link>
           <% else %>
             <.link class="btn-secondary" navigate={AuthReturnTo.path(~p"/sign-in", @return_to)}>Sign in</.link>
-            <.link class="btn-primary" navigate={AuthReturnTo.path(~p"/register", @return_to)}>Sign up</.link>
+            <.link class="btn-primary" navigate={AuthReturnTo.path(~p"/register", @return_to)}>Join huddlz</.link>
           <% end %>
         </div>
       </header>
@@ -530,8 +522,7 @@ defmodule HuddlzWeb.Layouts do
     <div class="auth-shell">
       <header class="auth-topbar">
         <.link navigate={~p"/"}>
-          <div class="brand-glyph">h</div>
-          <div class="brand-text">huddlz</div>
+          <span class="brand-text">huddlz</span>
         </.link>
       </header>
 
@@ -543,7 +534,7 @@ defmodule HuddlzWeb.Layouts do
   end
 
   @doc """
-  Cyan check or warn circle inside `.icon-mark` — used by auth-state success
+  Check or warn circle inside `.icon-mark` — used by auth-state success
   and expired/invalid blocks.
   """
   attr :name, :string, required: true, values: ~w(check warn)

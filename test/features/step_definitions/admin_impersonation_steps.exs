@@ -307,8 +307,8 @@ defmodule AdminImpersonationSteps do
     session =
       session
       |> visit("/groups/#{group.slug}/edit")
-      |> fill_in("Group Name", with: new_name)
-      |> click_button("Save Changes")
+      |> fill_in("Group name", with: new_name)
+      |> click_button("Save changes")
 
     Map.merge(context, %{session: session, conn: session})
   end

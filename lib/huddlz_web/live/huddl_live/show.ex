@@ -25,6 +25,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.Avatar
   alias HuddlzWeb.Components.Modal
+  alias HuddlzWeb.GroupRole
   alias HuddlzWeb.HuddlLive.{Chat, CheckedWriting, Updates}
   alias HuddlzWeb.HuddlStatus
   alias HuddlzWeb.Layouts
@@ -397,8 +398,16 @@ defmodule HuddlzWeb.HuddlLive.Show do
                 Join group
               </.button>
             </div>
-            <div :if={@group_membership == :member} class="group-row-actions">
-              <.pill variant={:cyan} id="huddl-group-member">Member</.pill>
+            <div
+              :if={@group_membership in [:owner, :organizer, :member]}
+              class="group-row-actions"
+            >
+              <.pill
+                id="huddl-group-member"
+                variant={if @group_membership == :member, do: :default, else: :sun}
+              >
+                {GroupRole.label(@group_membership)}
+              </.pill>
               <span
                 :if={@just_joined_group? && @join_suggestion == :none}
                 id="huddl-group-joined"
@@ -483,7 +492,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
             <li :if={@huddl.event_type in [:virtual, :hybrid]}>
               <.stroke_icon name="video" aria-hidden="true" />
               <div>
-                <div class="label">Virtual access</div>
+                <div class="label">Online</div>
                 <div class="value">
                   <%= cond do %>
                     <% @huddl.status == :completed -> %>
@@ -495,22 +504,22 @@ defmodule HuddlzWeb.HuddlLive.Show do
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        Join virtually
+                        Join online
                       </a>
                     <% @attendance == :waitlisted -> %>
                       <span class="muted">
-                        Virtual link available when your RSVP is confirmed
+                        The link appears once you have a spot
                       </span>
                     <% @current_user -> %>
-                      <span class="muted">Virtual link available after RSVP</span>
+                      <span class="muted">RSVP to see the link</span>
                     <% true -> %>
-                      <span class="muted">Sign in and RSVP to get virtual link</span>
+                      <span class="muted">Sign in and RSVP to see the link</span>
                   <% end %>
                 </div>
               </div>
             </li>
 
-            <li>
+            <li :if={@huddl.status != :cancelled}>
               <.stroke_icon name="people" aria-hidden="true" />
               <div>
                 <div class="label">{capacity_fact_label(@huddl)}</div>
@@ -519,7 +528,10 @@ defmodule HuddlzWeb.HuddlLive.Show do
             </li>
           </ul>
 
-          <div :if={@huddl.max_attendees} class={["bar", capacity_bar_class(@huddl)]}>
+          <div
+            :if={@huddl.max_attendees && @huddl.status != :cancelled}
+            class={["bar", capacity_bar_class(@huddl)]}
+          >
             <span style={"width:#{capacity_percent(@huddl)}%"}></span>
           </div>
 
@@ -535,6 +547,58 @@ defmodule HuddlzWeb.HuddlLive.Show do
             >
               <.icon name="hero-share" class="size-5" />
             </button>
+          </div>
+
+          <div
+            :if={
+              @can_edit_huddl || @can_copy_huddl || @can_publish_huddl || @can_cancel_huddl ||
+                @can_delete_huddl
+            }
+            class="huddl-side-section"
+          >
+            <h3>Organize</h3>
+            <div class="side-actions">
+              <.button
+                :if={@can_publish_huddl}
+                id="publish-huddl"
+                variant={:primary}
+                phx-click="publish_huddl"
+                phx-disable-with="Publishing…"
+              >
+                Publish huddl
+              </.button>
+              <.button
+                :if={@can_edit_huddl}
+                variant={:secondary}
+                navigate={~p"/groups/#{@huddl.group.slug}/huddlz/#{@huddl.id}/edit"}
+              >
+                Edit huddl
+              </.button>
+              <.button
+                :if={@can_copy_huddl}
+                id="copy-huddl"
+                variant={:secondary}
+                navigate={~p"/groups/#{@huddl.group.slug}/huddlz/new?#{[copy: @huddl.id]}"}
+              >
+                <.icon name="hero-document-duplicate" class="size-4" /> Copy huddl
+              </.button>
+              <.button
+                :if={@can_cancel_huddl}
+                variant={:destructive}
+                id="open-cancel-huddl-modal"
+                phx-click={JS.push_focus() |> JS.push("confirm_cancel_huddl")}
+              >
+                Cancel huddl
+              </.button>
+              <.button
+                :if={@can_delete_huddl}
+                variant={:destructive}
+                id="open-delete-huddl-modal"
+                phx-click={JS.push_focus() |> JS.push("confirm_delete_huddl")}
+              >
+                Delete huddl
+              </.button>
+            </div>
           </div>
 
           <div
@@ -573,7 +637,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
             class="join-suggestion"
           >
             <div class="join-suggestion-actions">
-              <.pill variant={:cyan}>Member</.pill>
+              <.pill variant={:sun}>Member</.pill>
               <span id="huddl-suggestion-joined-note" class="pref-saved" role="status">Joined</span>
             </div>
           </div>
@@ -630,58 +694,6 @@ defmodule HuddlzWeb.HuddlLive.Show do
               public?={not is_nil(@canonical_url)}
             />
           </div>
-
-          <div
-            :if={
-              @can_edit_huddl || @can_copy_huddl || @can_publish_huddl || @can_cancel_huddl ||
-                @can_delete_huddl
-            }
-            class="huddl-side-section"
-          >
-            <h3>Organize</h3>
-            <div class="side-actions">
-              <.button
-                :if={@can_edit_huddl}
-                variant={:secondary}
-                navigate={~p"/groups/#{@huddl.group.slug}/huddlz/#{@huddl.id}/edit"}
-              >
-                Edit huddl
-              </.button>
-              <.button
-                :if={@can_copy_huddl}
-                id="copy-huddl"
-                variant={:secondary}
-                navigate={~p"/groups/#{@huddl.group.slug}/huddlz/new?#{[copy: @huddl.id]}"}
-              >
-                <.icon name="hero-document-duplicate" class="size-4" /> Copy huddl
-              </.button>
-              <.button
-                :if={@can_publish_huddl}
-                id="publish-huddl"
-                variant={:primary}
-                phx-click="publish_huddl"
-                phx-disable-with="Publishing…"
-              >
-                Publish huddl
-              </.button>
-              <.button
-                :if={@can_cancel_huddl}
-                variant={:destructive}
-                id="open-cancel-huddl-modal"
-                phx-click={JS.push_focus() |> JS.push("confirm_cancel_huddl")}
-              >
-                Cancel huddl
-              </.button>
-              <.button
-                :if={@can_delete_huddl}
-                variant={:destructive}
-                id="open-delete-huddl-modal"
-                phx-click={JS.push_focus() |> JS.push("confirm_delete_huddl")}
-              >
-                Delete huddl
-              </.button>
-            </div>
-          </div>
         </aside>
       </div>
 
@@ -706,7 +718,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       >
         <p>
           <strong>{@huddl.title}</strong> will be permanently deleted. All RSVPs will be
-          canceled, and everyone who RSVP'd will be notified.
+          cancelled, and everyone who RSVPd will be notified.
         </p>
         <p :if={@huddl.in_series} class="delete-confirm-series-note">
           This deletes only the selected occurrence. Other occurrences in the recurring
@@ -722,8 +734,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
         on_cancel="cancel_cancel_huddl"
       >
         <p>
-          <strong>{@huddl.title}</strong> will remain in calendars and RSVP history with a
-          clear cancelled state.
+          <strong>{@huddl.title}</strong> stays on people's calendars, marked as cancelled.
         </p>
         <:details>
           <.form for={@cancel_form} id="cancel-huddl-form" phx-submit="cancel_huddl">
@@ -860,7 +871,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   defp render_rsvp_state(%{attendance: :attending} = assigns) do
     ~H"""
-    <div class="rsvp-banner cyan">
+    <div class="rsvp-banner sun">
       <.stroke_icon name="check" size="16" stroke="2" aria-hidden="true" />
       <span>You're attending</span>
     </div>
@@ -1010,8 +1021,8 @@ defmodule HuddlzWeb.HuddlLive.Show do
     change_rsvp(
       socket,
       &Communities.rsvp_huddl/3,
-      "Successfully RSVPed to this huddl!",
-      "Failed to RSVP. Please try again."
+      "You're going! See you there.",
+      "We couldn't save your RSVP. Please try again."
     )
   end
 
@@ -1028,13 +1039,13 @@ defmodule HuddlzWeb.HuddlLive.Show do
     done =
       if socket.assigns.attendance == :waitlisted,
         do: "Removed from the waitlist.",
-        else: "RSVP cancelled successfully"
+        else: "RSVP cancelled."
 
     change_rsvp(
       socket,
       &Communities.cancel_rsvp_huddl/3,
       done,
-      "Failed to cancel RSVP. Please try again.",
+      "We couldn't cancel your RSVP. Please try again.",
       "You can only cancel your own RSVP."
     )
   end
@@ -1149,7 +1160,8 @@ defmodule HuddlzWeb.HuddlLive.Show do
          :ok <- Communities.destroy_huddl_photo(photo, actor: user) do
       {:noreply, load_photos(socket, huddl, user, socket.assigns.can_view_photos)}
     else
-      _ -> {:noreply, put_flash(socket, :error, "Failed to delete photo.")}
+      _ ->
+        {:noreply, put_flash(socket, :error, "We couldn't delete that photo. Please try again.")}
     end
   end
 
@@ -1233,14 +1245,14 @@ defmodule HuddlzWeb.HuddlLive.Show do
       :ok ->
         {:noreply,
          socket
-         |> put_flash(:info, "Huddl deleted successfully!")
+         |> put_flash(:info, "Huddl deleted.")
          |> redirect(to: ~p"/groups/#{huddl.group.slug}")}
 
       {:error, _} ->
         {:noreply,
          socket
          |> assign(:confirming, nil)
-         |> put_flash(:error, "Failed to delete huddl.")}
+         |> put_flash(:error, "We couldn't delete the huddl. Please try again.")}
     end
   end
 
@@ -1351,7 +1363,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   defp assign_group_membership(socket, group, user) do
     membership =
       case Communities.get_membership_in_group(group.id, actor: user) do
-        {:ok, %GroupMember{}} -> :member
+        {:ok, %GroupMember{role: role}} -> role
         _ -> if joinable?(group, user), do: :joinable, else: :none
       end
 
@@ -1669,7 +1681,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   defp capacity_status(huddl) do
     cond do
-      huddl.at_capacity -> "Huddl Full"
+      huddl.at_capacity -> "Huddl full"
       capacity_percent(huddl) >= 80 -> "Almost full"
       capacity_percent(huddl) >= 50 -> "Filling up"
       true -> "Plenty of space"

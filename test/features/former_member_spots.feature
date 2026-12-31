@@ -32,7 +32,7 @@ Feature: Spots are released when a membership ends
     And "fran-spots@example.com" is on the waitlist for "Chapter Night"
     And I am signed in as "fran-spots@example.com"
     When I visit the group page for "Quiet Readers"
-    And I click "Leave Group"
+    And I click "Leave group"
     And I click "Yes, leave group"
     Then "fran-spots@example.com" is no longer attending "Chapter Night"
 

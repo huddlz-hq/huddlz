@@ -72,7 +72,7 @@ defmodule HuddlzWeb.PageRefreshTest do
 
     fail_reads(view, GroupLocation)
     html = view |> element("#open-delete-location-#{location.id}") |> render_click()
-    assert html =~ "Failed to check whether the location is in use."
+    assert html =~ "We couldn&#39;t check if that location is in use. Please try again."
     assert html =~ "Clubhouse"
   end
 

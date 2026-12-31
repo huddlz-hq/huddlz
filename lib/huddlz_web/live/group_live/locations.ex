@@ -63,7 +63,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
       unread_notification_count={@unread_notification_count}
       sidebar_owned_groups={@sidebar_owned_groups}
       active_group_slug={@group.slug}
-      active_organize_section={:overview}
+      active_organize_section={:settings}
     >
       <p class="locations-back">
         <.link navigate={~p"/groups/#{@group.slug}"}>← Back to {@group.name}</.link>
@@ -75,7 +75,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
         Pick one when you schedule a huddl.
         <:actions>
           <.button variant={:primary} patch={~p"/groups/#{@group.slug}/locations/new"}>
-            Add Address
+            Add address
           </.button>
         </:actions>
       </.page_head>
@@ -183,7 +183,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
         show
         on_cancel={JS.patch(~p"/groups/#{@group.slug}/locations")}
       >
-        <h2 class="modal-title">Add New Address</h2>
+        <h2 class="modal-title">Add an address</h2>
         <p class="modal-sub">
           Addresses show up for everyone in your group when they schedule a huddl.
         </p>
@@ -194,7 +194,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
           group={@group}
           actor={@current_user}
           cancel_path={~p"/groups/#{@group.slug}/locations"}
-          save_label="Save Address"
+          save_label="Save address"
         />
       </.modal>
     </Layouts.app>
@@ -253,7 +253,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
         message =
           if unavailable?(error),
             do: "That location is no longer available.",
-            else: "Failed to check whether the location is in use."
+            else: "We couldn't check if that location is in use. Please try again."
 
         {:noreply, put_flash(socket, :error, message)}
     end
@@ -296,7 +296,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
   end
 
   def handle_info(:address_book_location_failed, socket) do
-    {:noreply, put_flash(socket, :error, "Failed to save location")}
+    {:noreply, put_flash(socket, :error, "We couldn't save that location. Please try again.")}
   end
 
   defp handle_failed_deletion(socket, location) do
@@ -327,7 +327,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
   end
 
   defp deletion_failed(socket),
-    do: close_delete(socket, :error, "Failed to delete location. Please try again.")
+    do: close_delete(socket, :error, "We couldn't delete that location. Please try again.")
 
   defp list_locations(socket) do
     Communities.list_group_locations(socket.assigns.group.id, actor: socket.assigns.current_user)

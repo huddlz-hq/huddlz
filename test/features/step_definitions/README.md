@@ -81,7 +81,7 @@ When I select "Public" from "Visibility"
 
 **Button Visibility:**
 ```gherkin
-Then the "Create Huddl" button should be visible
+Then the "Schedule a huddl" button should be visible
 Then the "Delete" button should not be visible
 ```
 
@@ -95,7 +95,7 @@ Feature: User Registration
     Given the user is on the home page
     When I click "Sign Up"
     And I fill in "Email" with "newuser@example.com"
-    And I fill in "Display Name" with "New User"
+    And I fill in "Display name" with "New User"
     And I click the "Register" button
     Then I should see "Welcome to Huddlz" in the flash
 ```

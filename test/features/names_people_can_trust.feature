@@ -21,17 +21,17 @@ Feature: Names people can trust
     Then I should see "Leave links and web addresses out of the name."
     When I fill in "Group name" with "Bay Area ASP.NET"
     And I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
 
   Scenario: A group can't be renamed to look like huddlz staff
     When I visit the group page for "Harbor Makers"
-    And I click "Edit Group"
-    And I fill in "Group Name" with "huddlz Billing Team"
-    And I click "Save Changes"
+    And I click "Edit group"
+    And I fill in "Group name" with "huddlz Billing Team"
+    And I click "Save changes"
     Then I should see "Choose a name that doesn't look like it comes from huddlz or its staff."
-    When I fill in "Group Name" with "Harbor Grief Support"
-    And I click "Save Changes"
-    Then I should see "Group updated successfully"
+    When I fill in "Group name" with "Harbor Grief Support"
+    And I click "Save changes"
+    Then I should see "Group updated."
 
   Scenario: A person can't call themselves huddlz staff
     Given I am on my profile page
@@ -40,11 +40,11 @@ Feature: Names people can trust
     Then I should see "Choose a name that doesn't look like it comes from huddlz or its staff."
     When I fill in "Display name" with "Olive from Harbor"
     And I click the "Save changes" button
-    Then I should see "Display name updated successfully"
+    Then I should see "Display name saved."
 
   Scenario: A huddl needs a title without a web address
     When I visit the "Harbor Makers" group page
-    And I click "Create Huddl"
+    And I click "Schedule a huddl"
     And I fill in the huddl form with:
       | Field             | Value                     |
       | Title             | Claim it at www.prize.com |
@@ -52,7 +52,7 @@ Feature: Names people can trust
       | Start Date & Time | tomorrow at 6:00 PM       |
       | End Date & Time   | tomorrow at 8:00 PM       |
       | Huddl Type        | In-Person                 |
-      | Physical Location | 123 Main St, Tech City    |
+      | Address | 123 Main St, Tech City    |
     And I submit the form
     Then I should see "Leave links and web addresses out of the title."
-    And I should not see "Huddl created successfully!"
+    And I should not see "Your huddl is live."

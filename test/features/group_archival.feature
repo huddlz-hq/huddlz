@@ -38,8 +38,8 @@ Feature: Group archival
     When I visit the edit page for "History Club"
     And I click "Archive group"
     And I click "Yes, archive group"
-    Then I should not see "Edit Group"
-    And I should not see "Create Huddl"
+    Then I should not see "Edit group"
+    And I should not see "Schedule a huddl"
     Given I am signed in as "member+group-archival@example.com"
     When I visit the group page for "History Club"
     Then I should see "This group is archived"
@@ -159,7 +159,7 @@ Feature: Group archival
     And the owner archives "Stale Club" in another session
     And I fill in the following:
       | Description | This should not save |
-    And I click "Save Changes"
+    And I click "Save changes"
     Then I should see "archived"
     When I visit the group page for "Stale Club"
     Then I should not see "This should not save"
@@ -274,7 +274,7 @@ Feature: Group archival
     When I close and restore "Restore API Club" through "<api>"
     And I visit the group page for "Restore API Club"
     Then I should not see "This group is archived"
-    And I should see "Edit Group"
+    And I should see "Edit group"
 
     Examples:
       | api      |

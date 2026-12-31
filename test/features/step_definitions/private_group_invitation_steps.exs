@@ -112,9 +112,9 @@ defmodule PrivateGroupInvitationSteps do
     session =
       context.session
       |> fill_in("Email", with: email)
-      |> fill_in("Display Name", with: "New Maker")
+      |> fill_in("Display name", with: "New Maker")
       |> fill_in("Password", with: "secure-password-123")
-      |> fill_in("Confirm Password", with: "secure-password-123")
+      |> fill_in("Confirm password", with: "secure-password-123")
       |> check(Huddlz.Legal.acceptance_text())
       |> click_button("Create account")
 

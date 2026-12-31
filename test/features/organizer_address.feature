@@ -13,22 +13,22 @@ Feature: Organizers write the address for an address book location
 
   Scenario: A venue's address starts with its name
     When I visit the locations page for "Address Riverside Runners"
-    And I click "Add Address"
+    And I click "Add address"
     And I choose the venue "Starbucks Coffee Company" at "9801 Old St Augustine Rd, Jacksonville, FL 32257, USA"
     Then the address reads "Starbucks Coffee Company" then "9801 Old St Augustine Rd, Jacksonville, FL 32257, USA"
 
   Scenario: A street's address is its full address
     When I visit the locations page for "Address Riverside Runners"
-    And I click "Add Address"
+    And I click "Add address"
     And I choose the street "Old Saint Augustine Road" at "9801 Old St Augustine Rd, Jacksonville, FL 32257, USA"
     Then the address reads "9801 Old St Augustine Rd, Jacksonville, FL 32257, USA"
 
   Scenario: The organizer edits the address
     When I visit the locations page for "Address Riverside Runners"
-    And I click "Add Address"
+    And I click "Add address"
     And I choose the venue "Alfred's" at "222 W King St, St. Augustine, FL 32084, USA"
     And I fill in "Address" with "Back room, 222 West King Street, St. Augustine, FL"
-    And I click "Save Address"
+    And I click "Save address"
     And I visit the locations page for "Address Riverside Runners"
     Then I should see "Back room, 222 West King Street, St. Augustine, FL"
 
@@ -41,7 +41,7 @@ Feature: Organizers write the address for an address book location
       | Start Time        | 19:00              |
       | Duration          | 1 hour             |
       | Huddl Type        | In-Person          |
-      | Physical Location | Alfred's           |
+      | Address | Alfred's           |
     And I submit the form
     And I visit the "Back Room Social" huddl page
     Then I should see "Back room, 222 West King Street, St. Augustine, FL"
@@ -54,7 +54,7 @@ Feature: Organizers write the address for an address book location
 
   Scenario: Choosing another place after editing the address
     When I visit the locations page for "Address Riverside Runners"
-    And I click "Add Address"
+    And I click "Add address"
     And I choose the venue "Alfred's" at "222 W King St, St. Augustine, FL 32084, USA"
     And I fill in "Address" with "Back room, 222 West King Street, St. Augustine, FL"
     And I change the place to the venue "Odd Birds" at "10 Anastasia Blvd, St. Augustine, FL 32080, USA"
@@ -65,7 +65,7 @@ Feature: Organizers write the address for an address book location
 
   Scenario: Keeping an edited address after choosing another place
     When I visit the locations page for "Address Riverside Runners"
-    And I click "Add Address"
+    And I click "Add address"
     And I choose the venue "Alfred's" at "222 W King St, St. Augustine, FL 32084, USA"
     And I fill in "Address" with "Back room, 222 West King Street, St. Augustine, FL"
     And I change the place to the venue "Odd Birds" at "10 Anastasia Blvd, St. Augustine, FL 32080, USA"
@@ -74,16 +74,16 @@ Feature: Organizers write the address for an address book location
 
   Scenario: Two entries at the same place
     When I visit the locations page for "Address Riverside Runners"
-    And I click "Add Address"
+    And I click "Add address"
     And I choose the venue "Hashrocket" at "320 1st St N, Jacksonville Beach, FL 32250, USA"
     And I fill in "Location name (optional)" with "Hashrocket"
     And I fill in "Address" with "Suite 711, 320 1st St N, Jacksonville Beach, FL"
-    And I click "Save Address"
-    And I click "Add Address"
+    And I click "Save address"
+    And I click "Add address"
     And I choose the venue "Hashrocket" at "320 1st St N, Jacksonville Beach, FL 32250, USA"
     And I fill in "Location name (optional)" with "Hashrocket"
     And I fill in "Address" with "Rooftop, 320 1st St N, Jacksonville Beach, FL"
-    And I click "Save Address"
+    And I click "Save address"
     And I visit the locations page for "Address Riverside Runners"
     Then I should see "Suite 711, 320 1st St N, Jacksonville Beach, FL"
     And I should see "Rooftop, 320 1st St N, Jacksonville Beach, FL"

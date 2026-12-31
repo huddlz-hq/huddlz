@@ -29,20 +29,20 @@ Feature: A join records where it came from
   Scenario: Joining from the group page
     Given I am signed in as "maya610@example.com"
     When I visit the group page for "Join Source Tuesday Runners"
-    And I click the "Join Group" button
+    And I click the "Join group" button
     Then the join of "maya610@example.com" to "Join Source Tuesday Runners" is recorded as coming from "the group page"
 
   Scenario: An unknown tag counts as the group page
     Given I am signed in as "maya610@example.com"
     When I visit the "Join Source Tuesday Runners" group page tagged "somewhere_else"
-    And I click the "Join Group" button
+    And I click the "Join group" button
     Then the join of "maya610@example.com" to "Join Source Tuesday Runners" is recorded as coming from "the group page"
 
   Scenario: An unknown tag replaces a previously recognised source
     Given I am signed in as "maya610@example.com"
     When I visit the "Join Source Tuesday Runners" group page tagged "join_suggestion_email"
     And I visit the "Join Source Tuesday Runners" group page tagged "somewhere_else"
-    And I click the "Join Group" button
+    And I click the "Join group" button
     Then the join of "maya610@example.com" to "Join Source Tuesday Runners" is recorded as coming from "the group page"
 
   Scenario: Joining after following the join suggestion email
@@ -52,7 +52,7 @@ Feature: A join records where it came from
     And "maya610@example.com" receives an email suggesting they join "Join Source Tuesday Runners"
     And I am signed in as "maya610@example.com"
     When I follow the email's link to the group page
-    And I click the "Join Group" button
+    And I click the "Join group" button
     Then the join of "maya610@example.com" to "Join Source Tuesday Runners" is recorded as coming from "the join suggestion email"
 
   Scenario: The tag does not stay in the group page's address
@@ -72,7 +72,7 @@ Feature: A join records where it came from
     And I am signed in as "maya610@example.com"
     When I follow the email's link to the group page
     And I load the "Join Source Tuesday Runners" group page again
-    And I click the "Join Group" button
+    And I click the "Join group" button
     Then the join of "maya610@example.com" to "Join Source Tuesday Runners" is recorded as coming from "the join suggestion email"
 
   Scenario: Joining after following the suggestion in my notifications
@@ -82,14 +82,14 @@ Feature: A join records where it came from
     And I am signed in as "maya610@example.com"
     When I visit "/notifications"
     And the suggestion leads to the "Join Source Tuesday Runners" group page
-    And I click the "Join Group" button
+    And I click the "Join group" button
     Then the join of "maya610@example.com" to "Join Source Tuesday Runners" is recorded as coming from "the join suggestion notification"
 
   Scenario: Joining after following the RSVP confirmation email
     Given "maya610@example.com" has RSVPd to "Long Run"
     And I am signed in as "maya610@example.com"
     When I follow the RSVP confirmation email's link to the group page
-    And I click the "Join Group" button
+    And I click the "Join group" button
     Then the join of "maya610@example.com" to "Join Source Tuesday Runners" is recorded as coming from "the RSVP confirmation email"
 
   Scenario: Signing in on the way keeps the source
@@ -100,7 +100,7 @@ Feature: A join records where it came from
     And "maya610@example.com" receives an email suggesting they join "Join Source Tuesday Runners"
     When I follow the email's link to the group page
     And I sign in to join as "maya610@example.com" with password "Password123!"
-    And I click the "Join Group" button
+    And I click the "Join group" button
     Then the join of "maya610@example.com" to "Join Source Tuesday Runners" is recorded as coming from "the join suggestion email"
 
   Scenario Outline: Joining through the API naming a source

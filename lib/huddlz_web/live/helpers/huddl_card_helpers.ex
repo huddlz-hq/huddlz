@@ -19,6 +19,13 @@ defmodule HuddlzWeb.Live.Helpers.HuddlCardHelpers do
   def place_label(%{physical_location: place}) when is_binary(place) and place != "", do: place
   def place_label(%{event_type: type}), do: tag_label(type)
 
+  @doc "Whether a huddl still to come has no spots left."
+  def full?(%{status: status, max_attendees: max, rsvp_count: count})
+      when status in [:upcoming, :in_progress] and is_integer(max),
+      do: count >= max
+
+  def full?(_huddl), do: false
+
   def huddl_month(%{starts_at: %DateTime{}} = huddl),
     do: huddl |> local_starts_at() |> Calendar.strftime("%b") |> String.upcase()
 

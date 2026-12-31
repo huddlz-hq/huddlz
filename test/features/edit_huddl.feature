@@ -17,7 +17,7 @@ Feature: Edit Huddl Location
     When I visit the edit page for huddl "Existing"
     Then the saved location "Convention Center" should be preselected
     When I click the "Save changes" button
-    Then I should see "Huddl updated successfully"
+    Then I should see "Huddl updated."
     And the huddl "Existing" should have coordinates 30.27, -97.74
 
   Scenario: Switching to a different saved location persists the new coordinates
@@ -28,7 +28,7 @@ Feature: Edit Huddl Location
     When I visit the edit page for huddl "Movable"
     And I switch the saved location to "Houston Hub"
     And I click the "Save changes" button
-    Then I should see "Huddl updated successfully"
+    Then I should see "Huddl updated."
     And the huddl "Movable" should have coordinates 29.76, -95.37
 
   Scenario: Adding a brand-new address via the modal updates the huddl coordinates
@@ -37,7 +37,7 @@ Feature: Edit Huddl Location
     When I visit the edit page for huddl "Relocating"
     And I add a new saved address "Saint Augustine, FL, USA" with coordinates 29.89, -81.31 via the modal
     And I click the "Save changes" button
-    Then I should see "Huddl updated successfully"
+    Then I should see "Huddl updated."
     And the huddl "Relocating" should have coordinates 29.89, -81.31
 
   Scenario: Adding another address while a saved location is preselected persists the modal coordinates
@@ -48,5 +48,5 @@ Feature: Edit Huddl Location
     Then the saved location "Convention Center" should be preselected
     When I add a new saved address "Saint Augustine, FL, USA" with coordinates 29.89, -81.31 via the modal
     And I click the "Save changes" button
-    Then I should see "Huddl updated successfully"
+    Then I should see "Huddl updated."
     And the huddl "Movable Pre" should have coordinates 29.89, -81.31

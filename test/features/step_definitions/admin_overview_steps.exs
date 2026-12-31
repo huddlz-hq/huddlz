@@ -239,7 +239,7 @@ defmodule AdminOverviewSteps do
       session
       |> within(menu, &click_button(&1, "Make an administrator"))
       |> within("[role='dialog']", &click_button(&1, "Make an administrator"))
-      |> assert_has("*", text: "User role updated successfully")
+      |> assert_has("*", text: "Role updated.")
       |> visit("/admin/users")
       |> assert_has("section[aria-labelledby='role-admins-heading']", text: user.display_name)
 

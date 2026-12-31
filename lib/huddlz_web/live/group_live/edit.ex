@@ -49,7 +49,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
       |> to_form()
 
     socket
-    |> assign(:page_title, "Edit Group")
+    |> assign(:page_title, "Edit group")
     |> assign(:group, group)
     |> assign(:form, form)
     |> assign(:original_slug, group.slug)
@@ -83,10 +83,10 @@ defmodule HuddlzWeb.GroupLive.Edit do
       unread_notification_count={@unread_notification_count}
       sidebar_owned_groups={@sidebar_owned_groups}
       active_group_slug={@group.slug}
-      active_organize_section={:overview}
+      active_organize_section={:settings}
     >
-      <.page_head title="Edit Group">
-        Update group details, photo, and visibility. Changes save when you hit save.
+      <.page_head title="Edit group">
+        Change what people see, and who can find this group.
       </.page_head>
 
       <.form
@@ -96,6 +96,51 @@ defmodule HuddlzWeb.GroupLive.Edit do
         phx-change="validate"
         phx-submit="update_group"
       >
+        <div class="panel">
+          <.panel_head title="The basics" />
+          <div class="form-grid">
+            <.input
+              field={@form[:name]}
+              label="Group name"
+              autocomplete="off"
+            />
+
+            <.input
+              field={@form[:slug]}
+              label="Web address"
+              control_class="slug-control"
+              help={
+                !@slug_changed &&
+                  "Your group is available at: #{url(~p"/groups/#{@form[:slug].value || "..."}")}"
+              }
+            >
+              <:prefix>
+                <span class="slug-prefix">huddlz.com/groups/</span>
+              </:prefix>
+              <:details :if={@slug_changed}>
+                <div class="slug-warn">
+                  <h3>Old links will stop working</h3>
+                  <p>Anyone who saved the old address will need the new one.</p>
+                  <p>Old: <span class="mono">{url(~p"/groups/#{@original_slug}")}</span></p>
+                  <p>New: <span class="mono">{url(~p"/groups/#{@form[:slug].value}")}</span></p>
+                </div>
+              </:details>
+            </.input>
+
+            <.textarea
+              field={@form[:description]}
+              label="Description"
+              rows="4"
+            />
+
+            <.group_location_field
+              form={@form}
+              selected={@selected_location_data}
+              placeholder="Search for a city or region..."
+            />
+          </div>
+        </div>
+
         <div class="panel">
           <.panel_head title="Cover image" />
 
@@ -136,51 +181,6 @@ defmodule HuddlzWeb.GroupLive.Edit do
           <.button :if={@image_error} variant={:muted} type="button" phx-click="cancel_pending_image">
             Discard replacement
           </.button>
-        </div>
-
-        <div class="panel">
-          <.panel_head title="The basics" />
-          <div class="form-grid">
-            <.input
-              field={@form[:name]}
-              label="Group Name"
-              autocomplete="off"
-            />
-
-            <.input
-              field={@form[:slug]}
-              label="URL Slug"
-              control_class="slug-control"
-              help={
-                !@slug_changed &&
-                  "Your group is available at: #{url(~p"/groups/#{@form[:slug].value || "..."}")}"
-              }
-            >
-              <:prefix>
-                <span class="slug-prefix">huddlz.com/groups/</span>
-              </:prefix>
-              <:details :if={@slug_changed}>
-                <div class="slug-warn">
-                  <h3>Warning: URL Change</h3>
-                  <p>Changing the slug will break existing links to this group.</p>
-                  <p>Old URL: <span class="mono">{url(~p"/groups/#{@original_slug}")}</span></p>
-                  <p>New URL: <span class="mono">{url(~p"/groups/#{@form[:slug].value}")}</span></p>
-                </div>
-              </:details>
-            </.input>
-
-            <.textarea
-              field={@form[:description]}
-              label="Description"
-              rows="4"
-            />
-
-            <.group_location_field
-              form={@form}
-              selected={@selected_location_data}
-              placeholder="Search for a city or region..."
-            />
-          </div>
         </div>
 
         <div class="panel">
@@ -256,7 +256,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
 
         <div class="form-foot">
           <.button variant={:primary} type="submit" phx-disable-with="Saving...">
-            Save Changes
+            Save changes
           </.button>
           <.button variant={:secondary} navigate={~p"/groups/#{@original_slug}"}>
             Cancel
@@ -428,7 +428,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
         {:noreply,
          socket
          |> assign(:remove_image_dialog_open, false)
-         |> put_flash(:error, "Failed to remove image")}
+         |> put_flash(:error, "We couldn't remove that picture. Please try again.")}
     end
   end
 
@@ -444,7 +444,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
          socket
          |> put_flash(
            :info,
-           "Group updated successfully. Visibility is now #{visibility_value(updated_group.is_public)}."
+           "Group updated. Visibility is now #{visibility_value(updated_group.is_public)}."
          )
          |> redirect(to: ~p"/groups/#{updated_group.slug}")}
 

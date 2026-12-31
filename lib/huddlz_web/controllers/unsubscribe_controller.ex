@@ -39,7 +39,7 @@ defmodule HuddlzWeb.UnsubscribeController do
       conn
       |> put_flash(
         :info,
-        "Unsubscribed from \"#{entry.label}\". You can re-enable it any time below."
+        "You won't get \"#{entry.label}\" emails any more. You can turn them back on in your email settings."
       )
       |> redirect(to: ~p"/profile/notifications")
     else

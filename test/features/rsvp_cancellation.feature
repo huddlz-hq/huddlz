@@ -28,13 +28,13 @@ Feature: RSVP Cancellation
     And I should see "RSVP to this huddl"
     
     When I click "RSVP to this huddl"
-    Then I should see "Successfully RSVPed to this huddl!"
+    Then I should see "You're going! See you there."
     And I should see "You're attending"
     And I should see "Cancel RSVP"
     And I should see "2 people attending"
     
     When I click "Cancel RSVP"
-    Then I should see "RSVP cancelled successfully"
+    Then I should see "RSVP cancelled."
     And I should see "RSVP to this huddl"
     And I should not see "You're attending"
     And I should see "1 person attending"
@@ -44,10 +44,10 @@ Feature: RSVP Cancellation
     And I have RSVPed to "Virtual Code Review"
     When I visit the "Virtual Code Review" huddl page
     And I click "Cancel RSVP"
-    Then I should see "RSVP cancelled successfully"
+    Then I should see "RSVP cancelled."
     
     When I click "RSVP to this huddl"
-    Then I should see "Successfully RSVPed to this huddl!"
+    Then I should see "You're going! See you there."
     And I should see "You're attending"
     And I should see "2 people attending"
 
@@ -59,7 +59,7 @@ Feature: RSVP Cancellation
     Then I should see "2 people attending"
     
     When I click "Cancel RSVP"
-    Then I should see "RSVP cancelled successfully"
+    Then I should see "RSVP cancelled."
     And I should see "1 person attending"
     
     When I log out

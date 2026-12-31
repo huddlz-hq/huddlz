@@ -15,7 +15,7 @@ defmodule HuddlzWeb.UnsubscribeControllerTest do
 
       session = visit(conn, "/unsubscribe/#{token}")
 
-      assert_has(session, "h1", text: "Confirm unsubscribe")
+      assert_has(session, "h1", text: "Stop this email?")
       assert_has(session, "form#unsubscribe-confirmation-form")
       refute reloaded_user(user).notification_preferences["rsvp_received"] == false
     end
@@ -28,7 +28,7 @@ defmodule HuddlzWeb.UnsubscribeControllerTest do
 
       # v3 chromeless wrapper — brand topbar + auth-frame container.
       assert_has(session, ".auth-topbar a[href='/']")
-      assert_has(session, ".auth-frame h1", text: "Confirm unsubscribe")
+      assert_has(session, ".auth-frame h1", text: "Stop this email?")
     end
 
     test "rejects unknown triggers without changing preferences", %{conn: conn} do
@@ -65,7 +65,7 @@ defmodule HuddlzWeb.UnsubscribeControllerTest do
       conn
       |> visit("/unsubscribe/#{token}")
       |> click_button("Unsubscribe")
-      |> assert_has("*", text: "Unsubscribed from")
+      |> assert_has("*", text: "You won't get")
 
       assert reloaded_user(user).notification_preferences["rsvp_received"] == false
     end

@@ -143,7 +143,7 @@ defmodule SocialConnectionsSteps do
     |> Authentication.login(context.current_user)
     |> visit("/groups/#{context.group.slug}/edit")
     |> uncheck("Public group")
-    |> click_button("Save Changes")
+    |> click_button("Save changes")
     |> assert_path("/groups/#{context.group.slug}")
 
     context
@@ -171,8 +171,8 @@ defmodule SocialConnectionsSteps do
     build_conn()
     |> Authentication.login(context.current_user)
     |> visit("/groups/#{context.group.slug}/edit")
-    |> fill_in("URL Slug", with: slug)
-    |> click_button("Save Changes")
+    |> fill_in("Web address", with: slug)
+    |> click_button("Save changes")
     |> assert_path("/groups/#{slug}")
 
     context

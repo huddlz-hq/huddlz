@@ -37,22 +37,22 @@ defmodule HuddlzWeb.CalendarLive do
   # What an entry says about the person's part in it, and in what order the
   # legend lists it.
   @statuses %{
-    hosting_going: %{key: "hosting-going", label: "Hosting + Going", variant: :magenta, rank: 0},
-    hosting: %{key: "hosting", label: "Hosting", variant: :magenta, rank: 1},
-    going: %{key: "going", label: "Going", variant: :cyan, rank: 2},
+    hosting_going: %{key: "hosting-going", label: "Hosting & going", variant: :violet, rank: 0},
+    hosting: %{key: "hosting", label: "Hosting", variant: :violet, rank: 1},
+    going: %{key: "going", label: "Going", variant: :sun, rank: 2},
     waitlisted: %{key: "waitlist", label: "Waitlist", variant: :warn, rank: 3},
     open: %{key: "open", label: "No RSVP", variant: :outline, rank: 9}
   }
   @past_statuses %{
     hosting_going: %{
       key: "past-hosting-attended",
-      label: "Hosting + Attended · Past",
+      label: "Hosted & attended",
       variant: :muted,
       rank: 4
     },
-    hosting: %{key: "past-hosting", label: "Hosting · Past", variant: :muted, rank: 5},
-    going: %{key: "past-attended", label: "Attended · Past", variant: :muted, rank: 6},
-    waitlisted: %{key: "past-waitlisted", label: "Waitlisted · Past", variant: :muted, rank: 7}
+    hosting: %{key: "past-hosting", label: "Hosted", variant: :muted, rank: 5},
+    going: %{key: "past-attended", label: "Attended", variant: :muted, rank: 6},
+    waitlisted: %{key: "past-waitlisted", label: "Waitlisted", variant: :muted, rank: 7}
   }
 
   # How many days with huddlz the agenda shows after today before pointing
@@ -165,12 +165,9 @@ defmodule HuddlzWeb.CalendarLive do
   defp page_title(:agenda), do: "Agenda"
   defp page_title(_view), do: "Calendar"
 
-  defp lead(:agenda),
-    do:
-      "What's next across the huddlz you're hosting, attending, or watching from the waitlist. Times use"
-
-  defp lead(_view),
-    do: "huddlz you're hosting, attending, or watching from the waitlist. Calendar dates use"
+  # "America/New_York" as people say it: "New York".
+  defp place_of(time_zone),
+    do: time_zone |> String.split("/") |> List.last() |> String.replace("_", " ")
 
   defp nav_key(:agenda), do: "agenda"
   defp nav_key(_view), do: "calendar"
@@ -337,8 +334,9 @@ defmodule HuddlzWeb.CalendarLive do
     case entry_status(entry, today).variant do
       :muted -> "cal-pill past"
       :warn -> "cal-pill tentative waitlisted"
-      :magenta -> "cal-pill hosting"
-      :cyan -> "cal-pill going"
+      :danger -> "cal-pill cancelled"
+      :violet -> "cal-pill hosting"
+      :sun -> "cal-pill going"
       :outline -> "cal-pill open"
     end
   end
@@ -430,7 +428,8 @@ defmodule HuddlzWeb.CalendarLive do
       active={nav_key(@view_mode)}
     >
       <.page_head title={page_title(@view_mode)}>
-        {lead(@view_mode)} <strong id="calendar-time-zone">{@time_zone}</strong>.
+        The huddlz you're hosting, going to, or on the waitlist for. Days follow
+        <strong id="calendar-time-zone">{place_of(@time_zone)}</strong> time.
       </.page_head>
 
       <div class="cal-toolbar">

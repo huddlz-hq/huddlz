@@ -19,7 +19,7 @@ Feature: Help page
   Scenario: Anonymous visitor sees signed-out chrome
     When I visit "/help"
     Then I should see "Sign in"
-    And I should see "Sign up"
+    And I should see "Join huddlz"
 
   Scenario: Signed-in user sees the v3 sidebar with Help highlighted
     Given I am signed in as "helpuser@example.com"

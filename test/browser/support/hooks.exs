@@ -43,24 +43,25 @@ defmodule BrowserHooks do
     context
   end
 
-  @inter_url "https://fonts.gstatic.com/s/inter/v20/inter-latin.woff2"
+  @archivo_url "https://fonts.gstatic.com/s/archivo/v25/archivo-latin.woff2"
 
-  # Inter's Latin subset as Google Fonts serves it: one variable font for every
-  # weight the layout links.
-  @inter_css """
+  # Archivo's Latin subset as Google Fonts serves it: one variable font for every
+  # weight and width the layout links.
+  @archivo_css """
   @font-face {
-    font-family: 'Inter';
+    font-family: 'Archivo';
     font-style: normal;
-    font-weight: 300 700;
+    font-weight: 400 900;
+    font-stretch: 62% 125%;
     font-display: swap;
-    src: url(#{@inter_url}) format('woff2');
+    src: url(#{@archivo_url}) format('woff2');
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
   }
   """
 
   # Pages link Google Fonts and embed Google Maps. A slow reply from Google
   # holds the load event that visit waits for, so every external request is
-  # answered locally: Inter from a fixture, so layouts measure as they do in
+  # answered locally: Archivo from a fixture, so layouts measure as they do in
   # production, and anything else with an empty response.
   defp answer_external_requests_locally(conn) do
     {:ok, _} =
@@ -77,10 +78,10 @@ defmodule BrowserHooks do
   end
 
   defp response("https://fonts.googleapis.com/" <> _),
-    do: [content_type: "text/css", body: @inter_css]
+    do: [content_type: "text/css", body: @archivo_css]
 
-  defp response(@inter_url),
-    do: [content_type: "font/woff2", path: "test/fixtures/fonts/inter-latin.woff2"]
+  defp response(@archivo_url),
+    do: [content_type: "font/woff2", path: "test/fixtures/fonts/archivo-latin.woff2"]
 
   defp response(_url), do: [content_type: "text/plain"]
 end

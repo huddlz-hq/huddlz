@@ -100,7 +100,7 @@ Feature: Administrators troubleshoot as a user instead of editing as one
     When I visit "/profile"
     And I fill in "Display name" with "Maya Updated"
     And I click "Save changes"
-    Then I should see "Display name updated successfully"
+    Then I should see "Display name saved."
     And every page says I am viewing as "Maya Updated"
     When I stop viewing as "Maya Updated"
     Then I am on the users page

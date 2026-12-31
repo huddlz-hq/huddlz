@@ -38,7 +38,7 @@ Feature: Returning after sign-in
     Given I am signed out looking at a public huddl for a return visit
     When I choose Sign in from the page header
     And I sign in with the wrong password for the return visit
-    And I click link "Sign up"
+    And I click link "Join huddlz"
     And I click link "Sign in"
     And I click link "Forgot your password?"
     And I click link "Back to sign in"

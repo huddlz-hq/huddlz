@@ -234,8 +234,7 @@ defmodule HuddlzWeb.HuddlLive.New do
       active_organize_section={:huddlz}
     >
       <.page_head title="Schedule a huddl">
-        Creating a huddl for <strong>{@group.name}</strong>. Save privately while you prepare,
-        or publish when it is ready for members.
+        For <strong>{@group.name}</strong>. Save a draft while you prepare, or publish when it's ready.
       </.page_head>
 
       <.copy_notice :if={@copy_source} source={@copy_source} />
@@ -254,20 +253,6 @@ defmodule HuddlzWeb.HuddlLive.New do
           value={cover_choice(@uploads.huddl_cover_image.entries, @pending_image_id, @copy_cover?)}
         />
         <input type="hidden" name="location" value={@selected_location && @selected_location.id} />
-
-        <.cover_image_panel
-          id="huddl-cover-upload"
-          upload={@uploads.huddl_cover_image}
-          image_url={cover_url(assigns)}
-          caption={cover_caption(assigns)}
-          processing?={@upload_processing}
-          image_error={@image_error}
-          optional
-        >
-          <:actions>
-            <.cover_slot_button phx-click="cancel_pending_image">Remove</.cover_slot_button>
-          </:actions>
-        </.cover_image_panel>
 
         <.basics_panel form={@form} />
 
@@ -300,6 +285,20 @@ defmodule HuddlzWeb.HuddlLive.New do
           selected_location={@selected_location}
           new_location_path={new_location_path(assigns)}
         />
+
+        <.cover_image_panel
+          id="huddl-cover-upload"
+          upload={@uploads.huddl_cover_image}
+          image_url={cover_url(assigns)}
+          caption={cover_caption(assigns)}
+          processing?={@upload_processing}
+          image_error={@image_error}
+          optional
+        >
+          <:actions>
+            <.cover_slot_button phx-click="cancel_pending_image">Remove</.cover_slot_button>
+          </:actions>
+        </.cover_image_panel>
 
         <.capacity_panel form={@form} is_public={@group.is_public} />
 
@@ -409,7 +408,7 @@ defmodule HuddlzWeb.HuddlLive.New do
             {"Draft saved. Publish it when you are ready.",
              ~p"/groups/#{socket.assigns.group.slug}/huddlz/#{huddl.id}"}
           else
-            {"Huddl created successfully!", ~p"/groups/#{socket.assigns.group.slug}"}
+            {"Your huddl is live.", ~p"/groups/#{socket.assigns.group.slug}"}
           end
 
         {:noreply,
@@ -472,7 +471,7 @@ defmodule HuddlzWeb.HuddlLive.New do
   end
 
   def handle_info(:address_book_location_failed, socket) do
-    {:noreply, put_flash(socket, :error, "Failed to save location")}
+    {:noreply, put_flash(socket, :error, "We couldn't save that location. Please try again.")}
   end
 
   @impl true

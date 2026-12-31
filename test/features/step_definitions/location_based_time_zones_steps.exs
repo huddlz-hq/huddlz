@@ -457,7 +457,7 @@ defmodule LocationBasedTimeZonesSteps do
 
     session =
       session
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Date", with: "2030-11-03", exact: false)
       |> fill_in("Start time", with: "01:30", exact: false)
 
@@ -470,7 +470,7 @@ defmodule LocationBasedTimeZonesSteps do
     session =
       session
       |> visit("/groups/#{List.first(context.groups).slug}/huddlz/new")
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Title", with: "Spring Forward Huddl", exact: false)
       |> fill_in("Date", with: "2030-03-10", exact: false)
       |> fill_in("Start time", with: "02:30", exact: false)
@@ -496,7 +496,7 @@ defmodule LocationBasedTimeZonesSteps do
     session =
       (context[:session] || context[:conn])
       |> visit("/groups/#{group.slug}/huddlz/new")
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Title", with: "Earlier Today Huddl", exact: false)
       |> fill_in("Date", with: Date.to_iso8601(DateTime.to_date(now)), exact: false)
       |> fill_in("Start time", with: start_time, exact: false)

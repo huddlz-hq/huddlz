@@ -20,7 +20,7 @@ Feature: User Profile Management
     Given I am on my profile page
     When I fill in "Display name" with "Alice Cooper"
     And I click the "Save changes" button
-    Then I should see "Display name updated successfully"
+    Then I should see "Display name saved."
     And the display name field should contain "Alice Cooper"
 
   @display_name_profile
@@ -29,13 +29,13 @@ Feature: User Profile Management
     When I fill in "Display name" with "Find me at example.com"
     And I click the "Save changes" button
     Then I should see "Choose a display name without links or email addresses."
-    And I should not see "Display name updated successfully"
+    And I should not see "Display name saved."
     And the display name field should contain "Find me at example.com"
     When I visit "/profile"
     Then the display name field should contain "BraveEagle726"
     When I fill in "Display name" with "J.R. Smith"
     And I click the "Save changes" button
-    Then I should see "Display name updated successfully"
+    Then I should see "Display name saved."
     When I visit "/profile"
     Then the display name field should contain "J.R. Smith"
 
@@ -47,7 +47,7 @@ Feature: User Profile Management
     Then I should see "Choose a display name without links or email addresses."
     When I fill in "Display name" with "🔥 Alex"
     And I click the "Save changes" button
-    Then I should see "Display name updated successfully"
+    Then I should see "Display name saved."
     When I visit "/profile"
     Then the display name field should contain "🔥 Alex"
 
@@ -101,8 +101,8 @@ Feature: User Profile Management
     Given I am on my profile page
     When I fill in "Display name" with ""
     And I click the "Save changes" button
-    Then I should see "Failed to update display name. Please check the errors below."
-    And I should not see "Display name updated successfully"
+    Then I should see "That name can't be saved yet. See what to fix below."
+    And I should not see "Display name saved."
 
   Scenario: Clearing an invalid display name leaves it empty
     Given I am on my profile page
@@ -115,8 +115,8 @@ Feature: User Profile Management
     Given I am on my profile page
     When I fill in "Display name" with "This is a very long display name that definitely exceeds the seventy character maximum length allowed"
     And I click the "Save changes" button
-    Then I should see "Failed to update display name. Please check the errors below."
-    And I should not see "Display name updated successfully"
+    Then I should see "That name can't be saved yet. See what to fix below."
+    And I should not see "Display name saved."
 
   Scenario: Accessing profile from navbar
     When I visit "/"
@@ -130,25 +130,25 @@ Feature: User Profile Management
     When I type "saint" in the location field
     Then I should see location suggestions
     When I select "Saint Augustine" from the location suggestions
-    Then I should see "Home location updated"
+    Then I should see "Home location saved."
 
   Scenario: Editing an already-set home location
     Given I am on my profile page
     When I type "saint" in the location field
     And I select "Saint Augustine" from the location suggestions
-    Then I should see "Home location updated"
+    Then I should see "Home location saved."
     When I click on the selected location to edit it
     And I type "aus" in the location field
     And I select "Austin" from the location suggestions
-    Then I should see "Home location updated"
+    Then I should see "Home location saved."
 
   Scenario: Clearing home location
     Given I am on my profile page
     When I type "saint" in the location field
     And I select "Saint Augustine" from the location suggestions
-    Then I should see "Home location updated"
+    Then I should see "Home location saved."
     When I clear the selected location
-    Then I should see "Home location cleared"
+    Then I should see "Home location cleared."
 
   Scenario: Selecting a location suggestion with keyboard
     Given I am on my profile page
@@ -156,7 +156,7 @@ Feature: User Profile Management
     Then I should see location suggestions
     When I press the down arrow to highlight a suggestion
     And I press enter to select the highlighted suggestion
-    Then I should see "Home location updated"
+    Then I should see "Home location saved."
 
   Scenario: No location suggestions for unrecognized input
     Given I am on my profile page

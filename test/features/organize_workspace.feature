@@ -112,7 +112,7 @@ Feature: Organizer workspace
     And I should see "Members"
     And I should see "RSVPs"
     And I should see "Waitlisted now"
-    And I should see "Nothing on the calendar yet. Create a huddl and its signups will show here."
+    And I should see "Nothing on the calendar yet. Schedule a huddl and its signups will show here."
 
   Scenario: Group overview names the group's next huddl
     Given a public group "Cyberpunk Builders" exists with owner "host+organize-workspace@example.com"
@@ -144,7 +144,7 @@ Feature: Organizer workspace
     And I am signed in as "host+organize-workspace@example.com"
     When I visit "/organize/cyberpunk-builders/huddlz"
     Then I should see "No huddlz scheduled"
-    And I should see "Create your first huddl"
+    And I should see "Schedule your first huddl"
 
   Scenario: Huddlz tab lists live huddlz for the active group
     Given a public group "Cyberpunk Builders" exists with owner "host+organize-workspace@example.com"
@@ -160,7 +160,7 @@ Feature: Organizer workspace
     When I visit "/organize/cyberpunk-builders/huddlz"
     And I click "Past"
     Then I should see "Last Year's Demoday"
-    And I should not see "Create your first huddl"
+    And I should not see "Schedule your first huddl"
 
   Scenario: Huddlz tab does not list huddlz from other groups
     Given a public group "Cyberpunk Builders" exists with owner "host+organize-workspace@example.com"

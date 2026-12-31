@@ -158,14 +158,12 @@ defmodule HuddlzWeb.AdminLive do
             </thead>
             <tbody>
               <tr
-                :for={{group, idx} <- Enum.with_index(@stats.active_groups.groups)}
+                :for={group <- @stats.active_groups.groups}
                 id={"active-group-#{group.id}"}
               >
                 <td data-label="Group">
                   <.link navigate={~p"/groups/#{group.slug}"} class="group-name">
-                    <span class={["group-mark", group_mark_variant(idx)]}>
-                      {group_initials(group.name)}
-                    </span>
+                    <span class="group-mark" aria-hidden="true">{group_initials(group.name)}</span>
                     {group.name}
                   </.link>
                 </td>

@@ -69,7 +69,7 @@ defmodule GroupManagementSteps do
 
   step "I change the group address to one of {int} characters", %{args: [length]} = context do
     session = context[:session] || context[:conn]
-    session = fill_in(session, "URL Slug", with: String.duplicate("a", length))
+    session = fill_in(session, "Web address", with: String.duplicate("a", length))
     Map.merge(context, %{session: session, conn: session})
   end
 

@@ -43,7 +43,7 @@ defmodule BrowserEmailConfirmationSteps do
       |> assert_has("body .phx-connected")
       |> fill_in("Display name", with: "Confirmation Reviewer")
       |> click_button("Save changes")
-      |> assert_has("[role=alert]", text: "Display name updated successfully")
+      |> assert_has("[role=alert]", text: "Display name saved.")
       |> visit("/profile")
       |> assert_has("input", label: "Display name", value: "Confirmation Reviewer")
 

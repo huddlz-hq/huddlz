@@ -43,9 +43,9 @@ defmodule HuddlzWeb.Components.HuddlForm do
   ]
 
   @event_types [
-    {"in_person", "In person", "Single physical location.", "place"},
-    {"virtual", "Virtual", "Online only — no physical address.", "video"},
-    {"hybrid", "Hybrid", "In-person plus an online stream.", "place-and-more"}
+    {"in_person", "In person", "Everyone meets at one place.", "place"},
+    {"virtual", "Online", "Everyone joins with a link.", "video"},
+    {"hybrid", "Hybrid", "A place, plus a link for people elsewhere.", "place-and-more"}
   ]
 
   attr :field, Phoenix.HTML.FormField, required: true
@@ -342,7 +342,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
       on_cancel={JS.patch(@cancel_path)}
     >
       <h2 id="new-location-modal-title" class="text-xl font-bold tracking-tight mb-6">
-        Add New Address
+        Add an address
       </h2>
 
       <.live_component

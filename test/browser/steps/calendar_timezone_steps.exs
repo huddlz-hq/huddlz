@@ -53,7 +53,7 @@ defmodule BrowserCalendarSteps do
 
   step "the huddl appears on July 16 with its Denver local time", context do
     context.conn
-    |> assert_has("#calendar-time-zone", text: "America/New_York")
+    |> assert_has("#calendar-time-zone", text: "New York")
     |> assert_has(
       "td[aria-label^='Tuesday, July 16, 2030'] #calendar-entry-#{context.huddl.id} .cal-pill-time",
       text: "11:30 PM MDT"

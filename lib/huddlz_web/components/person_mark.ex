@@ -1,8 +1,8 @@
 defmodule HuddlzWeb.Components.PersonMark do
   @moduledoc """
-  The app's mark for a person: their picture, or initials on a gradient
-  that stays the same for them wherever they appear. Square, unlike the
-  round `<.avatar>` the huddl page still uses for its creator line.
+  The app's mark for a person: their picture, or initials on a color that
+  stays the same for them wherever they appear. People are round; groups are
+  rounded squares.
   """
   use Phoenix.Component
 
@@ -25,6 +25,6 @@ defmodule HuddlzWeb.Components.PersonMark do
     """
   end
 
-  @doc "The gradient a person keeps wherever they appear."
+  @doc "The color a person keeps wherever they appear."
   def mark_variant(user_id), do: "m#{:erlang.phash2(user_id, 5) + 1}"
 end

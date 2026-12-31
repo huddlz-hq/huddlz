@@ -15,7 +15,7 @@ Feature: Location-based time zones
     And I fill in "Description" with "A community for Saint Augustine neighbors"
     And I select "Saint Augustine, FL, USA" as the group city in "America/New_York"
     And I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
     And the group "Saint Augustine Neighbors" should use "America/New_York"
 
   Scenario: A group cannot be created without a city
@@ -41,8 +41,8 @@ Feature: Location-based time zones
       | Date         | 2030-07-15               |
       | Start Time   | 09:00                    |
       | Duration     | 1 hour                   |
-      | Huddl Type   | Virtual                  |
-      | Virtual Link | https://example.com/room |
+      | Huddl Type   | Online                   |
+      | Online Link  | https://example.com/room |
     And I submit the form
     Then the huddl "Morning Video Check-in" should be at 9:00 AM in "America/New_York"
 
@@ -58,7 +58,7 @@ Feature: Location-based time zones
       | Start Time        | 19:00             |
       | Duration          | 1 hour            |
       | Huddl Type        | In-Person         |
-      | Physical Location | Denver Library    |
+      | Address | Denver Library    |
     And I submit the form
     Then the huddl "Denver Book Night" should be at 7:00 PM in "America/Denver"
 
@@ -122,7 +122,7 @@ Feature: Location-based time zones
   Scenario: An hour-long huddl spans the spring clock change
     Given my group "Saint Augustine Neighbors" is based in "America/New_York"
     When I visit the new huddl page for "Saint Augustine Neighbors"
-    And I choose "Virtual"
+    And I choose "Online"
     And I fill in "Title" with "Early morning check-in"
     And I fill in "Online link" with "https://example.com/check-in"
     And I fill in "Date" with "2030-03-10"
@@ -146,14 +146,14 @@ Feature: Location-based time zones
   Scenario: A huddl that already started today is refused in its own time zone
     Given my group "Tokyo Neighbors" is based in "Asia/Tokyo"
     When I try to schedule a virtual huddl that started earlier today
-    Then the "Start time" field says "must be in the future"
+    Then the "Start time" field says "This must be in the future"
     And the "Date" field has no error
     And the huddl "Earlier Today Huddl" should not exist
 
   Scenario: Calendar groups by the browser zone while showing the huddl zone
     Given I am attending a Denver huddl at 11:30 PM on July 15, 2030
     When I view Calendar from a browser in "America/New_York"
-    Then Calendar should show "America/New_York" as the zone in use
+    Then Calendar should show "New York" as the zone in use
     And the Denver huddl should appear on July 16
     And its calendar time should be "11:30 PM MDT"
 

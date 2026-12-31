@@ -357,7 +357,7 @@ defmodule BrowserCopyHuddlSteps do
   step "I must choose a physical location again", context do
     context.conn
     |> refute_has("[data-testid='saved-location-display']")
-    |> assert_has("input", label: "Physical Location")
+    |> assert_has("input", label: "Location")
 
     context
   end

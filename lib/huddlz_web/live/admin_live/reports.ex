@@ -279,12 +279,12 @@ defmodule HuddlzWeb.AdminLive.Reports do
                   {report.reported_user.display_name}
                   <.pill
                     :if={not report.handled and report.reported_user.open_report_count > 1}
-                    variant={:cyan}
+                    variant={:sun}
                   >
                     {report.reported_user.open_report_count} reports
                   </.pill>
                   <.pill :if={report.reported_user.chat_paused} variant={:warn}>Chat paused</.pill>
-                  <.pill :if={User.suspended?(report.reported_user)} variant={:magenta}>
+                  <.pill :if={User.suspended?(report.reported_user)} variant={:violet}>
                     Suspended {format_date(report.reported_user.suspended_at)}
                   </.pill>
                 </div>
@@ -457,8 +457,8 @@ defmodule HuddlzWeb.AdminLive.Reports do
     """
   end
 
-  defp reason_variant(%{held_words: words}) when is_binary(words), do: :magenta
-  defp reason_variant(%{reason: :threat}), do: :magenta
+  defp reason_variant(%{held_words: words}) when is_binary(words), do: :violet
+  defp reason_variant(%{reason: :threat}), do: :violet
   defp reason_variant(%{reason: :spam}), do: :warn
   defp reason_variant(_report), do: :muted
 

@@ -28,13 +28,14 @@ defmodule HuddlzWeb.GroupLive.New do
       form =
         AshPhoenix.Form.for_create(Group, :create_group,
           actor: socket.assigns.current_user,
-          forms: [auto?: true]
+          forms: [auto?: true],
+          transform_errors: &about_the_name/2
         )
 
       {:ok,
        socket
        |> assign(:form, to_form(form))
-       |> assign(:page_title, "New Group")
+       |> assign(:page_title, "Create a group")
        |> assign(:selected_location_data, nil)
        |> ImageUploadPipeline.allow_cover(:group_image)}
     else
@@ -44,6 +45,12 @@ defmodule HuddlzWeb.GroupLive.New do
        |> redirect(to: ~p"/discover?#{[scope: "groups"]}")}
     end
   end
+
+  # The page has no field for the web address, which comes from the name.
+  defp about_the_name(_source, %{field: :slug}),
+    do: {:name, "This name's web address isn't available. Try a different name.", []}
+
+  defp about_the_name(_source, error), do: error
 
   @impl true
   def handle_async(:prepare_cover, result, socket),
@@ -86,7 +93,7 @@ defmodule HuddlzWeb.GroupLive.New do
       {:ok, group} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Group created successfully")
+         |> put_flash(:info, "Your group is ready.")
          |> redirect(to: ~p"/groups/#{group.slug}")}
 
       refused ->
@@ -112,7 +119,7 @@ defmodule HuddlzWeb.GroupLive.New do
       active="groups"
     >
       <.page_head title="Create a group">
-        Groups are where huddlz live. Set the name, decide who can see it, and you can invite members or schedule your first huddl in a minute.
+        A group is where your huddlz live. Name it, say where it meets, and you're ready for your first huddl.
       </.page_head>
 
       <.form for={@form} id="group-form" phx-change="validate" phx-submit="save">
@@ -128,7 +135,7 @@ defmodule HuddlzWeb.GroupLive.New do
             />
             <div id="group-slug-preview" class="form-row">
               <div class="form-help">
-                URL: {url(~p"/groups/#{@form[:slug].value || "..."}")}
+                Web address: {url(~p"/groups/#{@form[:slug].value || "..."}")}
               </div>
             </div>
             <.textarea
@@ -183,7 +190,7 @@ defmodule HuddlzWeb.GroupLive.New do
               <div>
                 <label class="row-title" for={@form[:is_public].id}>Public group</label>
                 <div class="row-desc">
-                  Anyone can find and join this group. huddlz are visible without signing in.
+                  Anyone can find and join this group, and see its huddlz without signing in.
                 </div>
               </div>
               <.toggle
@@ -196,7 +203,7 @@ defmodule HuddlzWeb.GroupLive.New do
           </div>
         </div>
 
-        <div class="form-foot" style="border:0; margin:0">
+        <div class="form-foot is-flush">
           <.button variant={:primary} type="submit" phx-disable-with="Creating…">
             Create group
           </.button>

@@ -49,9 +49,9 @@ defmodule HuddlzWeb.RegisterLegalAcceptanceTest do
   defp fill_registration_form(session, email) do
     session
     |> fill_in("Email", with: email)
-    |> fill_in("Display Name", with: "Legal Test User")
+    |> fill_in("Display name", with: "Legal Test User")
     |> fill_in("Password", with: "Password123!")
-    |> fill_in("Confirm Password", with: "Password123!")
+    |> fill_in("Confirm password", with: "Password123!")
   end
 
   defp registered_user(email) do

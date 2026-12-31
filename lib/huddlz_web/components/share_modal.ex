@@ -83,17 +83,18 @@ defmodule HuddlzWeb.Components.ShareModal do
       >
         <Icon.icon name="hero-qr-code" class="size-4" /> QR code
       </Button.button>
-      <a
-        :for={{name, href} <- @platforms}
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="btn-secondary"
-      >
-        {name}
-      </a>
+      <div :if={@platforms != []} class="share-links">
+        <a
+          :for={{name, href} <- @platforms}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {name}
+        </a>
+      </div>
       <p :if={@platforms != []} class="share-platforms-note">
-        Instagram and Mastodon: copy the link and paste it there.
+        For Instagram and Mastodon, copy the link and paste it there.
       </p>
     </div>
     """

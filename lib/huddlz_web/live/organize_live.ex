@@ -229,7 +229,7 @@ defmodule HuddlzWeb.OrganizeLive do
   defp list_group_members(group, user) do
     Communities.get_by_group!(group.id,
       actor: user,
-      load: :user,
+      load: [user: [:current_profile_picture_url]],
       query: [sort: [created_at: :asc]]
     )
   end
@@ -369,7 +369,6 @@ defmodule HuddlzWeb.OrganizeLive do
         <% :members -> %>
           <.members_view
             group={@group}
-            can_edit_group={@can_edit_group}
             owner_members={@streams.owner_members}
             organizer_members={@streams.organizer_members}
             regular_members={@streams.regular_members}
@@ -415,7 +414,9 @@ defmodule HuddlzWeb.OrganizeLive do
     <.page_head title="Organizer workspace">
       Pick a group to manage, or start a new one.
       <:actions :if={@groups != []}>
-        <.link class="btn-primary" navigate={~p"/groups/new"}>+ Create group</.link>
+        <.link class="btn-primary" navigate={~p"/groups/new"}>
+          <.icon name="hero-plus" class="size-4" /> Create a group
+        </.link>
       </:actions>
     </.page_head>
 
@@ -452,7 +453,7 @@ defmodule HuddlzWeb.OrganizeLive do
                 {member_label(group.member_count)} · {visibility_label(group.is_public)}
               </div>
             </div>
-            <span class="pill">Open →</span>
+            <.icon name="hero-chevron-right" class="size-5 row-arrow" />
           </.link>
         </div>
       </div>
@@ -475,20 +476,15 @@ defmodule HuddlzWeb.OrganizeLive do
 
     ~H"""
     <.page_head title={@group.name}>
-      A scannable summary of this group's huddlz and members.
+      How the group is doing, and what's next.
       <:actions>
-        <.period_tabs
-          periods={GroupStats.periods()}
-          period={@period}
-          path={&~p"/organize/#{@group.slug}?period=#{&1}"}
-        />
         <.link :if={@can_edit_group} class="btn-secondary" navigate={~p"/groups/#{@group.slug}/edit"}>Edit group</.link>
         <.link
           :if={is_nil(@group.archived_at)}
           class="btn-primary"
           navigate={~p"/groups/#{@group.slug}/huddlz/new"}
         >
-          + Create huddl
+          <.icon name="hero-plus" class="size-4" /> Schedule a huddl
         </.link>
       </:actions>
     </.page_head>
@@ -518,9 +514,16 @@ defmodule HuddlzWeb.OrganizeLive do
       />
     </div>
 
-    <p id="overview-summary-scope" class="mb-3 text-sm text-[var(--muted)]">
-      RSVPs and show rate cover the selected period. Members and waitlisted counts are current totals.
-    </p>
+    <div class="overview-scope">
+      <p id="overview-summary-scope">
+        RSVPs and show rate cover the time you pick. Members and waitlisted are how things stand now.
+      </p>
+      <.period_tabs
+        periods={GroupStats.periods()}
+        period={@period}
+        path={&~p"/organize/#{@group.slug}?period=#{&1}"}
+      />
+    </div>
     <div class="kpis" aria-describedby="overview-summary-scope">
       <div id="kpi-members" class="kpi">
         <div class="label">Members</div>
@@ -604,7 +607,9 @@ defmodule HuddlzWeb.OrganizeLive do
             </div>
             <div :if={is_nil(@next)} class="panel-sub">Next on the calendar</div>
           </div>
-          <.link :if={@next} navigate={huddl_show_path(@group, @next)} class="pill">Open</.link>
+          <.link :if={@next} navigate={huddl_show_path(@group, @next)} class="btn-secondary btn-sm">
+            Open
+          </.link>
         </div>
 
         <%= if @next do %>
@@ -649,10 +654,10 @@ defmodule HuddlzWeb.OrganizeLive do
           </div>
         <% else %>
           <p class="muted">
-            Nothing on the calendar yet. Create a huddl and its signups will show here.
+            Nothing on the calendar yet. Schedule a huddl and its signups will show here.
           </p>
           <div :if={is_nil(@group.archived_at)} class="panel-cta">
-            <.link class="btn-primary" navigate={~p"/groups/#{@group.slug}/huddlz/new"}>Create a huddl</.link>
+            <.link class="btn-primary" navigate={~p"/groups/#{@group.slug}/huddlz/new"}>Schedule a huddl</.link>
           </div>
         <% end %>
       </div>
@@ -661,7 +666,7 @@ defmodule HuddlzWeb.OrganizeLive do
     <div class="overview-row">
       <div id="turnout-panel" class="panel">
         <.panel_head title="Turnout per huddl" sub={turnout_sub(@stats.turnout_chart)}>
-          <.link navigate={~p"/organize/#{@group.slug}/huddlz?filter=past"} class="pill">
+          <.link navigate={~p"/organize/#{@group.slug}/huddlz?filter=past"} class="text-link">
             All past huddlz
           </.link>
         </.panel_head>
@@ -688,7 +693,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
       <div id="recent-activity" class="panel">
         <.panel_head title="Recent activity" sub="Joins, RSVPs and cancellations">
-          <.link navigate={~p"/organize/#{@group.slug}/members"} class="pill">All members</.link>
+          <.link navigate={~p"/organize/#{@group.slug}/members"} class="text-link">All members</.link>
         </.panel_head>
         <p :if={@activity == []} class="muted">
           Nothing yet. Joins, RSVPs and cancellations will show here as they happen.
@@ -847,14 +852,14 @@ defmodule HuddlzWeb.OrganizeLive do
       Every huddl in {@group.name}, in date order. A repeat mark means it is part of a series.
       <:actions>
         <.link class="btn-secondary" navigate={~p"/calendar/month"}>
-          <.icon name="hero-calendar" class="size-4" /> Month view
+          <.icon name="hero-calendar" class="size-4" /> My calendar
         </.link>
         <.link
           :if={is_nil(@group.archived_at)}
           class="btn-primary"
           navigate={~p"/groups/#{@group.slug}/huddlz/new"}
         >
-          + Schedule huddl
+          <.icon name="hero-plus" class="size-4" /> Schedule a huddl
         </.link>
       </:actions>
     </.page_head>
@@ -880,7 +885,7 @@ defmodule HuddlzWeb.OrganizeLive do
             class="btn-primary"
             navigate={~p"/groups/#{@group.slug}/huddlz/new"}
           >
-            Create your first huddl
+            Schedule your first huddl
           </.link>
         </div>
       </div>
@@ -937,13 +942,10 @@ defmodule HuddlzWeb.OrganizeLive do
           <span>{HuddlSchedule.start_time(@huddl)}</span>
           <span class="dot" aria-hidden="true"></span>
           <span>{HuddlCardHelpers.place_label(@huddl)}</span>
-          <%= if @huddl.huddl_template do %>
-            <span class="dot" aria-hidden="true"></span>
-            <span class="org-huddl-series">
-              <.icon name="hero-arrow-path" class="size-3.5" />
-              {series_cadence(@huddl)} · until {series_until(@huddl)}
-            </span>
-          <% end %>
+          <span :if={@huddl.huddl_template} class="org-huddl-series">
+            <.icon name="hero-arrow-path" class="size-3.5" />
+            {series_cadence(@huddl)} · until {series_until(@huddl)}
+          </span>
         </div>
       </div>
       <.organizer_rsvps huddl={@huddl} />
@@ -1042,7 +1044,7 @@ defmodule HuddlzWeb.OrganizeLive do
   defp organizer_turnout_action(assigns) do
     ~H"""
     <%= if @huddl.status == :completed do %>
-      <.pill :if={@huddl.show_rate} variant={:cyan} class="org-huddl-show-rate">
+      <.pill :if={@huddl.show_rate} variant={:sun} class="org-huddl-show-rate">
         {@huddl.show_rate}% showed
       </.pill>
       <.button
@@ -1199,8 +1201,6 @@ defmodule HuddlzWeb.OrganizeLive do
   attr :role_counts, :map, required: true
   attr :current_user, :map, required: true
 
-  attr :can_edit_group, :boolean, required: true
-
   defp members_view(assigns) do
     assigns =
       assign(assigns, :grouped,
@@ -1214,9 +1214,6 @@ defmodule HuddlzWeb.OrganizeLive do
       {ngettext("1 person", "%{count} people", @group.member_count)} · {visibility_label(
         @group.is_public
       )} group
-      <:actions>
-        <.link :if={@can_edit_group} class="btn-secondary" navigate={~p"/groups/#{@group.slug}/edit"}>Edit group</.link>
-      </:actions>
     </.page_head>
 
     <div class="panel roster">
@@ -1269,7 +1266,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
     ~H"""
     <.page_head title="Group settings">
-      Owner-only administration for {@group.name}.
+      What only the owner of {@group.name} can change.
     </.page_head>
     <section id="group-details-settings" class="panel">
       <.panel_head title="Group details" />
@@ -1384,7 +1381,7 @@ defmodule HuddlzWeb.OrganizeLive do
                 :if={invitation.status == :pending && Ash.can?({invitation, :revoke}, @current_user)}
                 id={"revoke-invitation-#{invitation.id}"}
                 type="button"
-                class="pill"
+                class="btn-secondary btn-sm"
                 phx-click="revoke_invitation"
                 phx-value-id={invitation.id}
               >
@@ -1608,12 +1605,13 @@ defmodule HuddlzWeb.OrganizeLive do
         "open_transfer_action",
         %{"transfer_target" => %{"member_id" => id}},
         %{assigns: %{live_action: :settings}} = socket
-      ) do
+      )
+      when id != "" do
     open_member_action(socket, id, :transfer)
   end
 
   def handle_event("open_transfer_action", _params, socket) do
-    {:noreply, put_flash(socket, :error, "Choose a member to receive ownership.")}
+    {:noreply, put_flash(socket, :error, "Choose who to hand the group to first.")}
   end
 
   def handle_event("cancel_member_action", _params, socket) do

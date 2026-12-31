@@ -14,5 +14,5 @@ Feature: Attributable change history
     When I visit the edit page for huddl "Original title"
     And I fill in "Title" with "Corrected title"
     And I click the "Save changes" button
-    Then I should see "Huddl updated successfully"
+    Then I should see "Huddl updated."
     And the history remembers the title change by "audit-owner@example.com"

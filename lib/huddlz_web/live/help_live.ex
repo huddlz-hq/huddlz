@@ -34,7 +34,7 @@ defmodule HuddlzWeb.HelpLive do
           title="Support"
           sub="Talk to a person or report something that needs fixing."
         >
-          <.help_link href="mailto:support@huddlz.com" title="Email support" action="Email">
+          <.help_link href="mailto:support@huddlz.com" title="Email support">
             support@huddlz.com
           </.help_link>
           <.help_link
@@ -42,7 +42,6 @@ defmodule HuddlzWeb.HelpLive do
             target="_blank"
             rel="noopener noreferrer"
             title="Report a bug on GitHub"
-            action="GitHub ↗"
           >
             Open an issue in the public huddlz repository.
           </.help_link>
@@ -51,16 +50,15 @@ defmodule HuddlzWeb.HelpLive do
         <.directory
           id="help-developers"
           title="Developers"
-          sub="Use the interfaces that are available today."
+          sub="Build on huddlz, or let an agent use it for you."
         >
-          <.help_link navigate={~p"/help/agents"} title="Connect an agent" action="Set up →">
+          <.help_link navigate={~p"/help/agents"} title="Connect an agent">
             Set up Claude Code, Codex or another MCP client with an API key.
           </.help_link>
           <.help_link
             :if={match?(%{confirmed_at: %DateTime{}}, @current_user)}
             navigate={~p"/profile/api-keys"}
             title="API keys"
-            action="Manage →"
           >
             Create and revoke the keys scripts and agents use.
           </.help_link>
@@ -69,7 +67,6 @@ defmodule HuddlzWeb.HelpLive do
             target="_blank"
             rel="noopener"
             title="JSON:API explorer"
-            action="Explore ↗"
           >
             Browse the OpenAPI schema and available JSON endpoints.
           </.help_link>
@@ -78,7 +75,6 @@ defmodule HuddlzWeb.HelpLive do
             target="_blank"
             rel="noopener"
             title="GraphQL playground"
-            action="Open ↗"
           >
             Inspect the schema and run GraphQL operations.
           </.help_link>
@@ -87,7 +83,6 @@ defmodule HuddlzWeb.HelpLive do
             target="_blank"
             rel="noopener noreferrer"
             title="Source code"
-            action="GitHub ↗"
           >
             Read the code, follow development, or contribute on GitHub.
           </.help_link>
@@ -96,15 +91,15 @@ defmodule HuddlzWeb.HelpLive do
         <.directory
           id="help-legal"
           title="Legal and community"
-          sub="The rules, responsibilities, and privacy commitments."
+          sub="How we treat each other, and what we do with your data."
         >
-          <.help_link navigate={~p"/terms"} title="Terms of Service" action="Read →">
+          <.help_link navigate={~p"/terms"} title="Terms of Service">
             The agreement governing use of huddlz.
           </.help_link>
-          <.help_link navigate={~p"/code-of-conduct"} title="Code of Conduct" action="Read →">
+          <.help_link navigate={~p"/code-of-conduct"} title="Code of Conduct">
             How people are expected to treat each other.
           </.help_link>
-          <.help_link navigate={~p"/privacy"} title="Privacy Policy" action="Read →">
+          <.help_link navigate={~p"/privacy"} title="Privacy Policy">
             What huddlz collects, uses, shares, and retains.
           </.help_link>
         </.directory>
@@ -144,7 +139,6 @@ defmodule HuddlzWeb.HelpLive do
   end
 
   attr :title, :string, required: true
-  attr :action, :string, required: true, doc: "what following the link does"
   attr :rest, :global, include: ~w(href navigate target rel)
   slot :inner_block, required: true
 
@@ -155,7 +149,10 @@ defmodule HuddlzWeb.HelpLive do
         <div class="row-title">{@title}</div>
         <div class="row-desc">{render_slot(@inner_block)}</div>
       </div>
-      <.pill>{@action}</.pill>
+      <.icon
+        name={if @rest[:target], do: "hero-arrow-top-right-on-square", else: "hero-chevron-right"}
+        class="size-5 row-arrow"
+      />
     </.link>
     """
   end

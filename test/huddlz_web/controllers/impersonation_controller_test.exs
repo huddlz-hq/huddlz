@@ -517,7 +517,7 @@ defmodule HuddlzWeb.ImpersonationControllerTest do
     |> assert_has("h1", text: "Help")
     |> refute_has("[role='region'][aria-label='Impersonation']")
     |> visit("/unsubscribe/#{token}")
-    |> assert_has("h1", text: "Confirm unsubscribe")
+    |> assert_has("h1", text: "Stop this email?")
     |> refute_has("[role='region'][aria-label='Impersonation']")
   end
 end

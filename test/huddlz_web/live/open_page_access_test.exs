@@ -111,7 +111,7 @@ defmodule HuddlzWeb.OpenPageAccessTest do
         })
         |> render_submit()
 
-      assert html =~ "Password updated successfully"
+      assert html =~ "Password changed."
       refute_redirected(view)
     end
   end
@@ -269,7 +269,7 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       render_click(view, "open_leave_dialog", %{})
       html = render_click(view, "leave_group", %{})
 
-      assert html =~ "Successfully left the group"
+      assert html =~ "You left the group."
       refute_redirected(view)
     end
 

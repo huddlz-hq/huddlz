@@ -262,9 +262,19 @@ defmodule HuddlzWeb.Components.Input do
   end
 
   defp translate_error({msg, opts}) do
-    Enum.reduce(opts, msg, fn {key, value}, acc ->
+    opts
+    |> Enum.reduce(msg, fn {key, value}, acc ->
       String.replace(acc, "%{#{key}}", fn _ -> to_string(value) end)
     end)
+    |> as_sentence()
+  end
+
+  # Ash words its errors to follow the name of a field ("is required"). Under
+  # the field itself they need a subject of their own.
+  defp as_sentence(message) do
+    if String.match?(message, ~r/^(is|must|has|does|should|can|cannot|contains) /),
+      do: "This " <> message,
+      else: message
   end
 
   defp from_field(%{field: field} = assigns) do

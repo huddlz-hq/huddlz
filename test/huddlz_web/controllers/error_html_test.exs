@@ -15,7 +15,7 @@ defmodule HuddlzWeb.ErrorHTMLTest do
       assert html =~ "<title>404 · huddlz</title>"
       assert html =~ "This path doesn’t lead to a huddl."
       assert html =~ "Private and missing pages look the same here."
-      assert html =~ ~s(aria-label="Recovery options")
+      assert html =~ ~s(aria-label="Where to go next")
       assert html =~ ~s(href="/">)
       assert html =~ "huddlz home"
       assert html =~ "Discover huddlz"

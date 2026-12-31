@@ -160,14 +160,23 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
         errors ->
           cover_error = errors[:pending_image_id]
 
-          {cover_error,
-           cover_error || Enum.join(AshPhoenix.Form.errors(form, format: :plaintext), ". ")}
+          {cover_error, cover_error || refusal(errors)}
       end
 
     socket
     |> assign(form: to_form(form), image_error: cover_error)
     |> put_flash(:error, message)
     |> FormFocus.first_error(form_id)
+  end
+
+  # The fields show their own errors. A refusal in full sentences, such as the
+  # group closing meanwhile, may have no field to show it.
+  defp refusal(errors) do
+    Enum.find_value(
+      errors,
+      "Something needs fixing. Check the highlighted fields.",
+      fn {_field, message} -> message =~ ~r/^[A-Z].*\.$/s && message end
+    )
   end
 
   @doc "Show the published cover when a form error leaves a replacement pending for retry."

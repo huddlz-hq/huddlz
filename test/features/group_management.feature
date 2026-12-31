@@ -21,7 +21,7 @@ Feature: Group Management
     And I select "San Francisco, CA, USA" as the group city in "America/Los_Angeles"
     And I check "Public group"
     And I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
     And I should see "Tech Enthusiasts"
     And I should see "A group for tech lovers"
 
@@ -34,7 +34,7 @@ Feature: Group Management
     And I select "Saint Augustine, FL, USA" as the group city in "America/New_York"
     And I uncheck "Public group"
     And I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
     And I should see "Secret Society"
     And I should see "Private"
 
@@ -59,14 +59,14 @@ Feature: Group Management
     Given a public group "Management Book Club" exists with owner "verified@example.com"
     And I am signed in as "verified@example.com"
     When I visit the group page for "Management Book Club"
-    And I click "Edit Group"
-    Then I should see "Edit Group"
+    And I click "Edit group"
+    Then I should see "Edit group"
     When I fill in the following:
-      | Group Name  | Updated Management Book Club |
+      | Group name  | Updated Management Book Club |
       | Description | Updated description                |
     And I select "Austin, TX, USA" as the group city in "America/Chicago"
-    And I click "Save Changes"
-    Then I should see "Group updated successfully"
+    And I click "Save changes"
+    Then I should see "Group updated."
     And I should see "Updated Management Book Club"
 
   Scenario: Owner understands making a public group private
@@ -80,7 +80,7 @@ Feature: Group Management
     And I should see "Access is limited to current members and platform admins"
     And I should see "all existing huddlz will leave public discovery"
     And I should see "Current members keep their memberships"
-    When I click "Save Changes"
+    When I click "Save changes"
     Then I should see "Visibility is now private"
 
   Scenario: Owner understands making a private group public
@@ -93,7 +93,7 @@ Feature: Group Management
     Then I should see "Public group"
     And I should see "Anyone can find and join this group"
     And I should see "otherwise-public huddlz will become discoverable again"
-    When I click "Save Changes"
+    When I click "Save changes"
     Then I should see "Visibility is now public"
 
   Scenario: Non-owner cannot edit group
@@ -108,14 +108,14 @@ Feature: Group Management
     And I am signed in as "regular+group-management@example.com"
     When I visit the group page for "Management Book Club"
     Then the group member count should be 2
-    When I click "Leave Group"
+    When I click "Leave group"
     Then I should see the leave dialog for "Management Book Club"
     When I click "Cancel"
-    Then the "Leave Group" button should be visible
-    When I click "Leave Group"
+    Then the "Leave group" button should be visible
+    When I click "Leave group"
     And I click "Yes, leave group"
-    Then the "Leave Group" button should not be visible
-    And the "Join Group" button should be visible
+    Then the "Leave group" button should not be visible
+    And the "Join group" button should be visible
     And the group member count should be 1
     When I visit "/groups"
     Then I should not see "Management Book Club"
@@ -134,7 +134,7 @@ Feature: Group Management
       | Description | A community for campers |
     And I select "San Francisco, CA, USA" as the group city in "America/Los_Angeles"
     And I click "Create group"
-    Then I should not see "Group created successfully"
+    Then I should not see "Your group is ready."
     And I should see "Must include a letter or number"
 
   Scenario: An owner cannot give a group an overlong address
@@ -142,8 +142,8 @@ Feature: Group Management
     And I am signed in as "verified@example.com"
     When I visit the edit page for "Management Book Club"
     And I change the group address to one of 256 characters
-    And I click "Save Changes"
-    Then I should not see "Group updated successfully"
+    And I click "Save changes"
+    Then I should not see "Group updated."
     And I should see "Must be at most 255 characters"
 
   Scenario: Creating a group requires a description
@@ -153,7 +153,7 @@ Feature: Group Management
       | Group name | Description Required Club |
     And I select "San Francisco, CA, USA" as the group city in "America/Los_Angeles"
     And I click "Create group"
-    Then I should not see "Group created successfully"
+    Then I should not see "Your group is ready."
     And the group description should show a required error
 
   Scenario: Whitespace does not count as a group description
@@ -168,7 +168,7 @@ Feature: Group Management
     When I fill in the following:
       | Description | A community for local readers |
     And I click "Create group"
-    Then I should see "Group created successfully"
+    Then I should see "Your group is ready."
     And I should see "A community for local readers"
 
   Scenario Outline: An owner cannot clear the group description
@@ -176,7 +176,7 @@ Feature: Group Management
     And I am signed in as "verified@example.com"
     When I visit the edit page for "Management Book Club"
     And I fill the group description with "<description>" text
-    And I click "Save Changes"
+    And I click "Save changes"
     Then the group description should show a required error
     When I visit the group page for "Management Book Club"
     Then I should see "Management Book Club description"

@@ -43,7 +43,7 @@ defmodule HuddlzWeb.AuthLive.Register do
     ~H"""
     <Layouts.auth_shell flash={@flash}>
       <h1>Create your account</h1>
-      <p class="lede">Names aren't unique on huddlz — pick anything you like.</p>
+      <p class="lede">Join a group, RSVP to a huddl, meet some people.</p>
 
       <.form
         for={@form}
@@ -65,8 +65,8 @@ defmodule HuddlzWeb.AuthLive.Register do
           <.input
             field={@form[:display_name]}
             type="text"
-            label="Display Name"
-            placeholder="First and Last Name"
+            label="Display name"
+            placeholder="How people will know you"
             autocomplete="name"
           />
 
@@ -82,7 +82,6 @@ defmodule HuddlzWeb.AuthLive.Register do
             field={@form[:password]}
             type="password"
             label="Password"
-            placeholder="At least 8 characters"
             autocomplete="new-password"
             help="At least 8 characters."
             phx-debounce="blur"
@@ -91,7 +90,7 @@ defmodule HuddlzWeb.AuthLive.Register do
           <.input
             field={@form[:password_confirmation]}
             type="password"
-            label="Confirm Password"
+            label="Confirm password"
             placeholder="Type your password again"
             autocomplete="new-password"
             phx-debounce="blur"

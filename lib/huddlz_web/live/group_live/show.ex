@@ -194,7 +194,7 @@ defmodule HuddlzWeb.GroupLive.Show do
               />
             </div>
             <div class="hero-content">
-              <.pill variant={if @group.is_public, do: :cyan, else: :warn}>
+              <.pill variant={if @group.is_public, do: :sun, else: :warn}>
                 {if @group.is_public, do: "Public group", else: "Private group"}
               </.pill>
               <h1>{@group.name}</h1>
@@ -275,7 +275,7 @@ defmodule HuddlzWeb.GroupLive.Show do
             <div class="side-actions">
               <Layouts.confirmation_required :if={is_nil(@current_user.confirmed_at)} action="join" />
               <div :if={role_pill(assigns)} class="role-pill">
-                <.pill variant={:cyan}>{role_pill(assigns)}</.pill>
+                <.pill variant={:sun}>{role_pill(assigns)}</.pill>
               </div>
               <.button
                 :if={@can_create_huddl}
@@ -283,7 +283,7 @@ defmodule HuddlzWeb.GroupLive.Show do
                 class="side-actions-primary"
                 navigate={~p"/groups/#{@group.slug}/huddlz/new"}
               >
-                <.icon name="hero-plus" class="size-4" /> Create Huddl
+                <.icon name="hero-plus" class="size-4" /> Schedule a huddl
               </.button>
               <div :if={@can_edit_group or @can_manage_locations} class="side-actions-row">
                 <.button
@@ -291,7 +291,7 @@ defmodule HuddlzWeb.GroupLive.Show do
                   variant={:secondary}
                   navigate={~p"/groups/#{@group.slug}/edit"}
                 >
-                  Edit Group
+                  Edit group
                 </.button>
                 <.button
                   :if={@can_manage_locations}
@@ -308,14 +308,14 @@ defmodule HuddlzWeb.GroupLive.Show do
                 phx-click="join_group"
                 phx-disable-with="Joining..."
               >
-                Join Group
+                Join group
               </.button>
               <.button
                 :if={@can_leave_group}
                 variant={:muted}
                 phx-click="open_leave_dialog"
               >
-                Leave Group
+                Leave group
               </.button>
             </div>
           <% end %>
@@ -418,11 +418,6 @@ defmodule HuddlzWeb.GroupLive.Show do
             title={if @active_tab == "upcoming", do: "Nothing scheduled", else: "No past huddlz"}
           >
             {empty_huddlz_message(@active_tab, @can_create_huddl)}
-            <:action :if={@active_tab == "upcoming" && @can_create_huddl}>
-              <.button variant={:secondary} navigate={~p"/groups/#{@group.slug}/huddlz/new"}>
-                <.icon name="hero-plus" class="size-4" /> Schedule a huddl
-              </.button>
-            </:action>
           </.empty_state>
           <.pagination
             :if={@active_tab == "past" && @past_total_pages > 1}
@@ -534,11 +529,12 @@ defmodule HuddlzWeb.GroupLive.Show do
       {:ok, _} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Successfully joined the group!")
+         |> put_flash(:info, "You're in! Welcome to the group.")
          |> refresh_membership_state()}
 
       {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Failed to join group")}
+        {:noreply,
+         put_flash(socket, :error, "We couldn't add you to the group. Please try again.")}
     end
   end
 
@@ -559,11 +555,12 @@ defmodule HuddlzWeb.GroupLive.Show do
       :ok ->
         {:noreply,
          socket
-         |> put_flash(:info, "Successfully left the group")
+         |> put_flash(:info, "You left the group.")
          |> refresh_membership_state()}
 
       {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Failed to leave group")}
+        {:noreply,
+         put_flash(socket, :error, "We couldn't take you out of the group. Please try again.")}
     end
   end
 

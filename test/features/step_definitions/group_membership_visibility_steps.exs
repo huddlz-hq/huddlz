@@ -117,7 +117,7 @@ defmodule GroupMembershipVisibilitySteps do
     Phoenix.ConnTest.build_conn()
     |> login(context.current_user)
     |> visit("/groups/#{group.slug}")
-    |> click_button("Leave Group")
+    |> click_button("Leave group")
     |> click_button("Yes, leave group")
 
     follow_open_page(context)

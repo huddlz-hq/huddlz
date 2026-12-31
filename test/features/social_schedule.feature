@@ -173,7 +173,7 @@ Feature: Huddlz are posted on each connection's social schedule
     When I return to the other edit tab
     And I fill in "Date" with "2030-07-21"
     And I click the "Save changes" button
-    Then I should see "Huddl updated successfully"
+    Then I should see "Huddl updated."
     And "#general" receives nothing
 
   Scenario: A moved huddl still gets a follow-up after its new start

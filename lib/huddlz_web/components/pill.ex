@@ -5,7 +5,7 @@ defmodule HuddlzWeb.Components.Pill do
   use Phoenix.Component
 
   attr :variant, :atom,
-    values: [:default, :cyan, :warn, :magenta, :muted],
+    values: [:default, :sun, :success, :warn, :danger, :violet, :muted],
     default: :default
 
   attr :class, :any, default: nil
@@ -21,8 +21,10 @@ defmodule HuddlzWeb.Components.Pill do
   end
 
   defp variant_class(:default), do: nil
-  defp variant_class(:cyan), do: "cyan"
+  defp variant_class(:sun), do: "sun"
+  defp variant_class(:success), do: "success"
   defp variant_class(:warn), do: "warn"
-  defp variant_class(:magenta), do: "magenta"
+  defp variant_class(:danger), do: "danger"
+  defp variant_class(:violet), do: "violet"
   defp variant_class(:muted), do: "muted"
 end

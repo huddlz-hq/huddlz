@@ -144,12 +144,7 @@ defmodule HuddlzWeb.ProfileLive do
                     >
                       {confirmation(@current_user).label}
                     </span>
-                    <span class={[
-                      "pill",
-                      if(@current_user.role == :admin, do: "magenta", else: "cyan")
-                    ]}>
-                      {String.capitalize("#{@current_user.role}")}
-                    </span>
+                    <span :if={@current_user.role == :admin} class="pill violet">Admin</span>
                   </div>
                   <button
                     :if={is_nil(@current_user.confirmed_at) and is_nil(@impersonation)}
@@ -423,7 +418,7 @@ defmodule HuddlzWeb.ProfileLive do
   end
 
   defp confirmation(_user),
-    do: %{pill: "cyan", label: "Confirmed", help: "This is the email you use to sign in."}
+    do: %{pill: "success", label: "Confirmed", help: "This is the email you use to sign in."}
 
   defp check_form(user),
     do: to_form(%{"agreed" => User.agreed_to_rules_check?(user)}, as: :rules_check)
@@ -491,14 +486,14 @@ defmodule HuddlzWeb.ProfileLive do
       {:ok, updated_user} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Display name updated successfully")
+         |> put_flash(:info, "Display name saved.")
          |> assign(:current_user, updated_user)
          |> assign(:form, form(updated_user, :update_display_name))}
 
       {:error, form} ->
         {:noreply,
          socket
-         |> put_flash(:error, "Failed to update display name. Please check the errors below.")
+         |> put_flash(:error, "That name can't be saved yet. See what to fix below.")
          |> assign(:form, form)
          |> FormFocus.first_error("profile-form")}
     end
@@ -570,14 +565,14 @@ defmodule HuddlzWeb.ProfileLive do
       {:ok, updated_user} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Password updated successfully")
+         |> put_flash(:info, "Password changed.")
          |> assign(:current_user, updated_user)
          |> assign(:password_form, password_form(updated_user))}
 
       {:error, form} ->
         {:noreply,
          socket
-         |> put_flash(:error, "Failed to update password. Please check the errors below.")
+         |> put_flash(:error, "Your password wasn't changed. See what to fix below.")
          |> assign(:password_form, form)
          |> FormFocus.first_error("password-form")}
     end
@@ -618,7 +613,8 @@ defmodule HuddlzWeb.ProfileLive do
          socket |> put_flash(:info, "Profile picture removed") |> assign_with_picture(user)}
 
       {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Failed to remove profile picture")}
+        {:noreply,
+         put_flash(socket, :error, "We couldn't remove your picture. Please try again.")}
     end
   end
 
@@ -628,11 +624,24 @@ defmodule HuddlzWeb.ProfileLive do
 
   @impl true
   def handle_info({:location_selected, "profile-location", place}, socket),
-    do: {:noreply, save_home(socket, place, "Home location updated", "Failed to update location")}
+    do:
+      {:noreply,
+       save_home(
+         socket,
+         place,
+         "Home location saved.",
+         "We couldn't save that location. Please try again."
+       )}
 
   def handle_info({:location_cleared, "profile-location"}, socket),
     do:
-      {:noreply, save_home(socket, @nowhere, "Home location cleared", "Failed to clear location")}
+      {:noreply,
+       save_home(
+         socket,
+         @nowhere,
+         "Home location cleared.",
+         "We couldn't clear your location. Please try again."
+       )}
 
   defp save_home(socket, place, saved, failed) do
     %{display_text: text, latitude: lat, longitude: lng, time_zone: time_zone} = place
@@ -708,7 +717,7 @@ defmodule HuddlzWeb.ProfileLive do
          :ok <- replace_picture(user, entry, metadata) do
       {:noreply,
        socket
-       |> put_flash(:info, "Profile picture updated successfully")
+       |> put_flash(:info, "Profile picture saved.")
        |> assign(:avatar_error, nil)
        |> assign_with_picture(user)}
     else
@@ -733,7 +742,7 @@ defmodule HuddlzWeb.ProfileLive do
 
       {:error, reason} ->
         cleanup_stored_profile_picture(metadata, reason)
-        {:error, "Failed to save profile picture. Please try again."}
+        {:error, "We couldn't save that picture. Please try again."}
     end
   end
 
