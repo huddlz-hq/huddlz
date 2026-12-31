@@ -687,19 +687,7 @@ defmodule Huddlz.Accounts.User do
 
       change {AshAuthentication.Strategy.Password.HashPasswordChange, strategy_name: :password}
 
-      change after_action(fn _changeset, user, _ctx ->
-               case Huddlz.Notifications.deliver(user, :password_changed) do
-                 {:ok, _job} ->
-                   :ok
-
-                 {:error, reason} ->
-                   Logger.error(
-                     "Failed to enqueue password-changed notification: #{inspect(reason)}"
-                   )
-               end
-
-               {:ok, user}
-             end)
+      change Huddlz.Accounts.User.Changes.NotifyPasswordChanged
     end
 
     update :set_password do
@@ -888,6 +876,7 @@ defmodule Huddlz.Accounts.User do
       # A reset link proves the inbox and confirms the account, like a
       # confirmation link, so waiting email invitations become available.
       change Huddlz.Accounts.User.Changes.QueueConfirmedInvitations
+      change Huddlz.Accounts.User.Changes.NotifyPasswordChanged
     end
 
     read :sign_in_with_api_key do
