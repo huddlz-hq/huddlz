@@ -268,6 +268,10 @@ defmodule HuddlzWeb.HuddlLive.Chat do
       <p :if={@form} class="updates-quiet">
         Anyone signed in who can open this huddl can read and write here.
       </p>
+      <%!-- News of the chat leads here, past the notice at the top of the page. --%>
+      <p :if={@paused?} class="updates-quiet">
+        You can't write here while <a href="#chat-paused" class="underline">your chat is paused</a>.
+      </p>
 
       <.button :if={@earlier?} id="show-earlier-messages" phx-click="show_earlier_messages">
         Show earlier messages
@@ -286,7 +290,6 @@ defmodule HuddlzWeb.HuddlLive.Chat do
         </li>
       </ol>
 
-      <p :if={@paused?} class="updates-quiet">You can't write here while your chat is paused.</p>
       <.words_form
         :if={@form && @agreed?}
         name="message"

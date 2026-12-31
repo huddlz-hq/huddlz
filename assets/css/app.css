@@ -469,6 +469,7 @@ body:has(.impersonation-bar) .flash-group { top: calc(var(--impersonation-h) + 1
    An unconfirmed account's reminder at the top of the content column: the
    address, where to look, what waits on it, and the two things to do. */
 body .page-reminder {
+  scroll-margin-top: 80px;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -7549,7 +7550,7 @@ body .huddl-updates, body .huddl-chat { margin-top: 32px; padding-top: 32px; bor
 body .updates-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin-bottom: 12px; }
 body .updates-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 body .updates-quiet { color: var(--muted); font-size: 13px; line-height: 1.5; }
-body .updates-quiet a, body .updates-locked { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+body .updates-locked { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 body .updates-locked strong { font-weight: 600; }
 body .updates-locked .updates-quiet { margin-top: 4px; }
 body .updates-list { display: grid; gap: 12px; margin-top: 16px; list-style: none; }
