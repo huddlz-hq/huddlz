@@ -13,6 +13,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   import Phoenix.LiveView
 
   alias AshPhoenix.Form
+  alias Huddlz.Accounts.AccountReport.Reason
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
   alias Huddlz.Communities.{Group, HuddlMessage}
@@ -30,7 +31,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
 
   @loads [
     :by_organizer,
-    :reported,
+    :reported_as,
     :reported_by_me,
     author: [:current_profile_picture_url]
   ]
@@ -130,16 +131,20 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   defp handle_event("close_message_dialog", _params, socket),
     do: {:halt, assign(socket, :message_dialog, nil)}
 
-  defp handle_event(action, _params, socket)
+  defp handle_event(action, params, socket)
        when action in ["remove_message", "report_message"] do
     %{message_dialog: dialog, current_user: user, huddl: huddl} = socket.assigns
 
     socket =
       with {^action, message} <- dialog,
-           {:error, _error} <- act_on(action, message, user) do
+           {:error, _error} <- act_on(action, message, params, user) do
         put_flash(socket, :error, "That didn't work. Please try again.")
       else
-        _done -> load_messages(socket, huddl)
+        {:ok, _report} ->
+          socket |> put_flash(:info, ReportAccount.thanks()) |> load_messages(huddl)
+
+        _done ->
+          load_messages(socket, huddl)
       end
 
     {:halt, assign(socket, :message_dialog, nil)}
@@ -147,11 +152,11 @@ defmodule HuddlzWeb.HuddlLive.Chat do
 
   defp handle_event(_event, _params, socket), do: {:cont, socket}
 
-  defp act_on("remove_message", message, user),
+  defp act_on("remove_message", message, _params, user),
     do: Communities.remove_huddl_message(message, actor: user)
 
-  defp act_on("report_message", message, user),
-    do: Communities.report_huddl_message(message.id, actor: user)
+  defp act_on("report_message", message, %{"reason" => reason}, user),
+    do: Communities.report_huddl_message(message.id, reason, actor: user)
 
   defp handle_async(:send_message, result, socket),
     do: {:halt, socket |> assign(:sending_message?, false) |> answer(result)}
@@ -277,7 +282,9 @@ defmodule HuddlzWeb.HuddlLive.Chat do
       <header>
         <strong>{@message.author.display_name}</strong>
         <.pill :if={@message.by_organizer} variant={:cyan}>Organizer</.pill>
-        <.pill :if={@message.reported} variant={:warn}>Reported</.pill>
+        <.pill :for={reason <- Reason.values()} :if={reason in @message.reported_as} variant={:warn}>
+          Reported: {Reason.label(reason)}
+        </.pill>
         <time datetime={DateTime.to_iso8601(@message.sent_at)}>{sent_at(@message, @huddl)}</time>
       </header>
       <p class="update-words">{@message.body}</p>
@@ -291,8 +298,8 @@ defmodule HuddlzWeb.HuddlLive.Chat do
     """
   end
 
-  # Writers take back their own, organizers remove any, and anyone else reports: to
-  # the organizers, or to huddlz staff when an organizer wrote it.
+  # Writers take back their own, organizers remove any or report whoever wrote it to
+  # huddlz staff, and anyone else reports the message.
   defp message_action(%{message: %{author_id: id}, current_user: %{id: id}} = assigns) do
     ~H"""
     <button
@@ -308,40 +315,27 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   end
 
   defp message_action(%{huddl: %{viewer_organizes_group: true}} = assigns) do
-    ~H"""
-    <button
-      type="button"
-      class="message-action"
-      phx-click={JS.push_focus() |> JS.push("confirm_remove_message")}
-      phx-value-id={@message.id}
-      aria-label={"Remove #{@message.author.display_name}'s message: #{@message.body}"}
-    >
-      Remove
-    </button>
-    """
-  end
+    assigns = assign(assigns, :menu, "message-menu-#{assigns.message.id}")
 
-  defp message_action(%{message: %{by_organizer: true}} = assigns) do
     ~H"""
-    <button
-      :if={
-        ReportAccount.offer?(
-          @current_user,
-          @message.author_id,
-          User.suspended?(@message.author)
-        )
-      }
-      type="button"
-      class="message-action"
-      phx-click="open_report"
-      phx-value-user-id={@message.author_id}
-      phx-value-source-type="huddl"
-      phx-value-source-id={@huddl.id}
-      phx-value-details={@message.body}
-      aria-label={"Report #{@message.author.display_name}'s message: #{@message.body}"}
-    >
-      Report
-    </button>
+    <.row_menu id={@menu} name={"#{@message.author.display_name}'s message: #{@message.body}"}>
+      <.row_menu_item
+        menu={@menu}
+        icon="hero-trash"
+        phx-click={JS.push_focus(to: "##{@menu}-trigger") |> JS.push("confirm_remove_message")}
+        phx-value-id={@message.id}
+      >
+        Remove message
+      </.row_menu_item>
+      <ReportAccount.report_menu_item
+        :if={ReportAccount.offer?(@current_user, @message.author_id, false)}
+        menu={@menu}
+        user_id={@message.author_id}
+        source={{:huddl, @huddl.id}}
+        label="Report to huddlz"
+        details={HuddlMessage.quote_for_staff(@message)}
+      />
+    </.row_menu>
     """
   end
 
@@ -364,11 +358,44 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   attr :dialog, :any, required: true
   attr :current_user, :map, required: true
 
-  def chat_dialog(%{dialog: {action, message}, current_user: user} = assigns) do
-    assigns =
-      assigns
-      |> assign(action: action, message: message)
-      |> assign(copy(action, message.author_id == user.id))
+  def chat_dialog(%{dialog: {"report_message", message}} = assigns) do
+    assigns = assign(assigns, :message, message)
+
+    ~H"""
+    <.modal id="message-dialog" show on_cancel={JS.push("close_message_dialog")}>
+      <ReportAccount.report_head dialog="message-dialog" title="What's wrong with this message?">
+        “{@message.body}”
+      </ReportAccount.report_head>
+      <div class="mt-6">
+        <fieldset class="report-reasons">
+          <legend class="form-label">Pick one to send your report</legend>
+          <button
+            :for={reason <- Reason.values()}
+            type="button"
+            class="report-option"
+            phx-click="report_message"
+            phx-value-reason={reason}
+          >
+            <span class="report-option-copy">
+              <span class="report-option-title">{Reason.label(reason)}</span>
+              <span class="report-option-desc">{Reason.description(reason)}</span>
+            </span>
+            <.icon name="hero-chevron-right" class="size-4 report-option-go" />
+          </button>
+        </fieldset>
+      </div>
+      <p class="updates-quiet">{who_looks(@message)}</p>
+    </.modal>
+    """
+  end
+
+  def chat_dialog(%{dialog: {"remove_message", message}, current_user: user} = assigns) do
+    {title, confirm} =
+      if message.author_id == user.id,
+        do: {"Delete your message?", "Delete message"},
+        else: {"Remove this message?", "Remove message"}
+
+    assigns = assign(assigns, message: message, title: title, confirm: confirm)
 
     ~H"""
     <.confirm_dialog
@@ -379,37 +406,20 @@ defmodule HuddlzWeb.HuddlLive.Chat do
       cancel_label="Cancel"
       confirm_id="confirm-message-dialog"
       confirm_label={@confirm}
-      phx-click={@action}
+      phx-click="remove_message"
       phx-disable-with="One moment…"
     >
       <p class="mb-2 line-clamp-2">“{@message.body}”</p>
-      <p>{@explains}</p>
+      <p>It's gone for everyone, and can't be brought back.</p>
     </.confirm_dialog>
     """
   end
 
-  defp copy("remove_message", true) do
-    [
-      title: "Delete your message?",
-      confirm: "Delete message",
-      explains: "It's gone for everyone, and can't be brought back."
-    ]
-  end
+  defp who_looks(%{by_organizer: true}),
+    do:
+      "An organizer wrote this, so only huddlz staff will look at it. They can see that you reported it."
 
-  defp copy("remove_message", false) do
-    [
-      title: "Remove this message?",
-      confirm: "Remove message",
-      explains: "It's gone for everyone, and can't be brought back."
-    ]
-  end
-
-  defp copy("report_message", _mine?) do
-    [
-      title: "Report this message?",
-      confirm: "Report message",
-      explains:
-        "The group's organizers will look at it. We don't tell them who reported it, and it's hidden for you from now on."
-    ]
-  end
+  defp who_looks(_message),
+    do:
+      "The group's organizers will look at it. We don't tell them who reported it. Threats and scams go to huddlz staff too, who can see that it was you."
 end

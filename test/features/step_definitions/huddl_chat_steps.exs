@@ -57,26 +57,10 @@ defmodule HuddlChatSteps do
     |> on(context)
   end
 
-  step "I remove the message {string}", %{args: [words]} = context do
+  step "I report {string} as {string}", %{args: [whose, reason]} = context do
     context.session
-    |> click_button("Remove Sam Rivera's message: #{words}")
-    |> click_button("Remove message")
-    |> on(context)
-  end
-
-  step "I report the message {string}", %{args: [words]} = context do
-    context.session
-    |> click_button("Report Sam Rivera's message: #{words}")
-    |> click_button("Report message")
-    |> on(context)
-  end
-
-  step "I report the organizer's message {string}", %{args: [words]} = context do
-    context.session
-    |> click_button("Report Olive Owner's message: #{words}")
-    |> assert_has("[role=dialog]", text: "Only huddlz staff can review your report")
-    |> choose("Other")
-    |> click_button("#report-account-confirm", "Report account")
+    |> click_button("Report #{whose}")
+    |> within("[role='dialog']", &click_button(&1, reason))
     |> on(context)
   end
 
@@ -124,13 +108,14 @@ defmodule HuddlChatSteps do
     context
   end
 
-  step "the message {string} is marked as reported", %{args: [words]} = context do
-    within(context.session, message(words), &assert_has(&1, "*", text: "Reported", exact: true))
+  step "the message {string} is marked as reported for {string}",
+       %{args: [words, reason]} = context do
+    within(context.session, message(words), &assert_has(&1, "*", text: "Reported: #{reason}"))
     context
   end
 
   step "the message {string} is not marked as reported", %{args: [words]} = context do
-    within(context.session, message(words), &refute_has(&1, "*", text: "Reported", exact: true))
+    within(context.session, message(words), &refute_has(&1, "*", text: "Reported"))
     context
   end
 
@@ -163,13 +148,22 @@ defmodule HuddlChatSteps do
     context
   end
 
-  step "{string} is told by email and in their inbox that a message was reported",
-       %{args: [email]} = context do
-    Oban.drain_queue(queue: :notifications, with_recursion: true)
-    assert [mail] = Enum.filter(mailbox(), &(&1.subject =~ "reported"))
-    assert [{_name, ^email}] = mail.to
-    refute mail.text_body =~ "sofa"
+  step "{string} is told by email and in their inbox that a message was reported as {string}",
+       %{args: [email, reason]} = context do
+    context = collect_mail(context)
+    assert [mail] = mail_to(context, email, "A message was reported")
+    assert mail.text_body =~ reason
+    refute mail.text_body =~ "Sam Rivera"
     assert [_told] = unread(email, "message_reported")
+    context
+  end
+
+  step "{string} is told by email and in their inbox that an account was reported",
+       %{args: [email]} = context do
+    context = collect_mail(context)
+    assert [mail] = mail_to(context, email, "An account was reported")
+    refute mail.text_body =~ "They wrote in the chat"
+    assert [_told] = unread(email, "account_reported")
     context
   end
 
@@ -201,6 +195,18 @@ defmodule HuddlChatSteps do
       actor: find_user(email),
       query: [filter: [trigger: trigger, read_at: [is_nil: true]]]
     )
+  end
+
+  # Mail is only here to be read once, and a scenario may ask about it twice.
+  defp collect_mail(context) do
+    Oban.drain_queue(queue: :notifications, with_recursion: true)
+    Map.update(context, :mail, mailbox(), &(&1 ++ mailbox()))
+  end
+
+  defp mail_to(context, email, about) do
+    Enum.filter(context.mail, fn mail ->
+      match?([{_name, ^email}], mail.to) and mail.subject =~ about
+    end)
   end
 
   defp mailbox do

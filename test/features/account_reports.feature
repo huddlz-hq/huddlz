@@ -31,14 +31,14 @@ Feature: Confirmed members report accounts to an administrator queue
     Then the menu for "Crypto Kings Promo" offers "Report account"
     When I choose "Report account" from the menu for "Crypto Kings Promo"
     And I confirm with "Report account"
-    Then I should see "Say what's wrong: spam or advertising, or other."
+    Then I should see "Say what's wrong."
     And there are no reports about "spam589@example.com"
-    When I choose "Spam or advertising"
+    When I choose "Spam or scam"
     And I fill in "Details" with "Posts coin listings in every thread"
     And I confirm with "Report account"
     Then I should see "Thanks—we've received your report."
     And "member589@example.com" has an open report about "spam589@example.com" for "spam" saying "Posts coin listings in every thread"
-    And no email is sent about the report
+    And only huddlz staff are emailed about the report
 
   @json_account_reports
   Scenario: A member submits a report through JSON:API and retries through either API
@@ -53,7 +53,7 @@ Feature: Confirmed members report accounts to an administrator queue
     Then the report is accepted
     And there is exactly 1 report about "spam589@example.com"
     And "member589@example.com" has an open report about "spam589@example.com" for "other" saying "Repeated advertising"
-    And no email is sent about the report
+    And only huddlz staff are emailed about the report
 
   @json_account_reports
   Scenario: JSON:API requires a reason but details are optional
@@ -76,13 +76,30 @@ Feature: Confirmed members report accounts to an administrator queue
     And I am signed in as "member589@example.com"
     When I visit the group page for "Moderation Portland Elixir"
     And I choose "Report account" from the menu for "Crypto Kings Promo"
-    And I choose "Other"
+    And I choose "Something else"
     And I confirm with "Report account"
     Then I should see "Thanks—we've received your report."
     And there is exactly 1 report about "spam589@example.com"
     When I report "spam589@example.com" through the API
     Then the report is accepted
     And there is exactly 1 report about "spam589@example.com"
+
+  Scenario: huddlz staff hear about an account once until it's handled, and about every threat
+    Given "member589@example.com" has reported "spam589@example.com" for "spam"
+    When "owner589@example.com" has reported "spam589@example.com" for "harassment"
+    Then "admin589@example.com" has been told 1 time that an account was reported
+    When "outsider589@example.com" is a member of "Moderation Portland Elixir"
+    And "outsider589@example.com" has reported "spam589@example.com" for "threat"
+    Then "admin589@example.com" has been told 2 times that an account was reported
+
+  Scenario: Reporting a threat takes the place of a lesser report
+    Given "member589@example.com" has reported "spam589@example.com" for "spam" saying "Coin listings"
+    When "member589@example.com" has reported "spam589@example.com" for "threat" saying "Says they know where I park"
+    Then "member589@example.com" has an open report about "spam589@example.com" for "threat" saying "Says they know where I park"
+    And "admin589@example.com" has been told 2 times that an account was reported
+    When "member589@example.com" has reported "spam589@example.com" for "spam" saying "Coin listings"
+    Then "member589@example.com" has an open report about "spam589@example.com" for "threat" saying "Says they know where I park"
+    And "admin589@example.com" has been told 2 times that an account was reported
 
   Scenario: The organizer roster offers reporting alongside membership actions
     Given I am signed in as "owner589@example.com"
@@ -141,7 +158,7 @@ Feature: Confirmed members report accounts to an administrator queue
     And I am signed in as "admin589@example.com"
     When I visit "/admin/reports"
     Then "Crypto Kings Promo" is listed under "Open"
-    And I should see "Spam or advertising"
+    And I should see "Spam or scam"
     And I should see "Member Maya"
     When I click "Review"
     Then I should see "Posts coin listings in every thread"
@@ -227,7 +244,7 @@ Feature: Confirmed members report accounts to an administrator queue
     And I am signed in as "admin589@example.com"
     When I visit "/admin/reports"
     Then "Crypto Kings Promo" is listed under "Open"
-    And I should see "Other"
+    And I should see "Something else"
     And I should see "a group you cannot open"
     And I should not see "Moderation Quiet Circle"
 
@@ -247,7 +264,7 @@ Feature: Confirmed members report accounts to an administrator queue
     When I visit the huddl page for "Elixir Hack Night"
     Then I should see "RSVP to see who's going."
     When I choose "Report account" from the menu for "Owner Olive"
-    And I choose "Spam or advertising"
+    And I choose "Spam or scam"
     And I confirm with "Report account"
     Then I should see "Thanks—we've received your report."
     And there is exactly 1 report about "owner589@example.com"

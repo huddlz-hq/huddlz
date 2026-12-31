@@ -1525,6 +1525,7 @@ defmodule Huddlz.Communities.Huddl do
     count :message_count, :messages do
       description "How many messages are in the chat. Visitors see how many; people sign in to read them."
       authorize? false
+      filter expr(is_nil(author.suspended_at))
     end
 
     first :current_image_url, :huddl_cover_images, :thumbnail_path do

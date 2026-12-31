@@ -3,8 +3,9 @@ defmodule Huddlz.Notifications.Senders.MessageReported do
   Sender for C7: someone reported a message in the chat of a huddl the recipient
   organizes. Activity category.
 
-  Payload keys: `"huddl_id"`, `"huddl_title"`, `"group_name"`, `"group_slug"` and
-  `"message_id"`. The words, and who wrote or reported them, are left out.
+  Payload keys: `"huddl_id"`, `"huddl_title"`, `"group_name"`, `"group_slug"`,
+  `"message_id"` and `"reason"`, what the reporter said is wrong. The words, and who
+  wrote or reported them, are left out.
   """
 
   @behaviour Huddlz.Notifications.Sender
@@ -27,6 +28,7 @@ defmodule Huddlz.Notifications.Senders.MessageReported do
           {:strong, huddl},
           ". It's marked as reported on the huddl's page."
         ],
+        ["What's wrong: ", {:strong, text(payload, "reason", "Something else")}, "."],
         "Remove it if it doesn't belong there. If it's fine, leave it."
       ],
       action: {"Open the chat", Urls.huddl_url(payload) <> "#huddl-chat"}

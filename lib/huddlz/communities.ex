@@ -139,7 +139,7 @@ defmodule Huddlz.Communities do
     end
 
     resource Huddlz.Communities.HuddlMessageReport do
-      define :report_huddl_message, action: :report, args: [:message_id]
+      define :report_huddl_message, action: :report, args: [:message_id, :reason]
     end
 
     resource Huddlz.Communities.GroupMember do

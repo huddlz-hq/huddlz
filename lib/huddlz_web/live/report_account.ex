@@ -22,6 +22,7 @@ defmodule HuddlzWeb.ReportAccount do
 
   alias Huddlz.Accounts
   alias Huddlz.Accounts.{AccountReport, User}
+  alias Huddlz.Accounts.AccountReport.Reason
   alias Phoenix.LiveView.JS
 
   @thanks "Thanks—we've received your report."
@@ -158,6 +159,8 @@ defmodule HuddlzWeb.ReportAccount do
   attr :user_id, :string, required: true
   attr :source, :any, required: true
   attr :divider, :boolean, default: false
+  attr :label, :string, default: "Report account"
+  attr :details, :string, default: nil, doc: "what to start the details with"
 
   @doc "The \"Report account\" item, for a menu that already has others."
   def report_menu_item(assigns) do
@@ -170,12 +173,13 @@ defmodule HuddlzWeb.ReportAccount do
       menu={@menu}
       icon="hero-flag"
       id={"#{@menu}-report"}
-      phx-click="open_report"
+      phx-click={JS.push_focus(to: "##{@menu}-trigger") |> JS.push("open_report")}
       phx-value-user-id={@user_id}
       phx-value-source-type={@source_type}
       phx-value-source-id={@source_id}
+      phx-value-details={@details}
     >
-      Report account
+      {@label}
     </.row_menu_item>
     """
   end
@@ -191,17 +195,9 @@ defmodule HuddlzWeb.ReportAccount do
 
     ~H"""
     <.modal id="report-account-dialog" show on_cancel={JS.push("cancel_report")}>
-      <div class="report-head">
-        <span class="report-flag" aria-hidden="true"><.icon name="hero-flag" class="size-5" /></span>
-        <div class="pr-8">
-          <h2 id="report-account-dialog-title" class="text-xl font-bold text-base-content">
-            Report {@name}?
-          </h2>
-          <p class="mt-3 text-sm leading-6 text-base-content/70">
-            Only huddlz staff can review your report and see who sent it. We won't notify {@name} or send you updates about the outcome.
-          </p>
-        </div>
-      </div>
+      <.report_head dialog="report-account-dialog" title={"Report #{@name}?"}>
+        Only huddlz staff can review your report and see who sent it. We won't notify {@name} or send you updates about the outcome.
+      </.report_head>
 
       <.form
         for={@form}
@@ -216,17 +212,9 @@ defmodule HuddlzWeb.ReportAccount do
         >
           <legend class="form-label">What's wrong</legend>
           <.reason_option
+            :for={reason <- Reason.values()}
             field={@form[:reason]}
-            value="spam"
-            title="Spam or advertising"
-            desc="Promotions, coin listings, affiliate links, fake huddlz."
-            invalid={@reason_errors != []}
-          />
-          <.reason_option
-            field={@form[:reason]}
-            value="other"
-            title="Other"
-            desc="Anything else an administrator should look at."
+            reason={reason}
             invalid={@reason_errors != []}
           />
           <p
@@ -248,7 +236,7 @@ defmodule HuddlzWeb.ReportAccount do
           help="Optional. Shared with huddlz staff along with your name."
         />
 
-        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <div class="delete-confirm-actions">
           <.button id="report-account-cancel" phx-click="cancel_report">Cancel</.button>
           <.button
             id="report-account-confirm"
@@ -264,17 +252,34 @@ defmodule HuddlzWeb.ReportAccount do
     """
   end
 
-  attr :field, Phoenix.HTML.FormField, required: true
-  attr :value, :string, required: true
+  attr :dialog, :string, required: true, doc: "the id of the dialog it names"
   attr :title, :string, required: true
-  attr :desc, :string, required: true
+  slot :inner_block, required: true
+
+  @doc "The top of a dialog that reports something."
+  def report_head(assigns) do
+    ~H"""
+    <div class="report-head">
+      <span class="report-flag" aria-hidden="true"><.icon name="hero-flag" class="size-5" /></span>
+      <div class="pr-8">
+        <h2 id={"#{@dialog}-title"} class="text-xl font-bold text-base-content">{@title}</h2>
+        <p class="mt-3 line-clamp-4 text-sm leading-6 text-base-content/70">
+          {render_slot(@inner_block)}
+        </p>
+      </div>
+    </div>
+    """
+  end
+
+  attr :field, Phoenix.HTML.FormField, required: true
+  attr :reason, :atom, required: true
   attr :invalid, :boolean, default: false
 
   defp reason_option(assigns) do
     assigns =
       assigns
-      |> assign(:radio_id, "report-reason-#{assigns.value}")
-      |> assign(:checked, to_string(assigns.field.value) == assigns.value)
+      |> assign(:radio_id, "report-reason-#{assigns.reason}")
+      |> assign(:checked, to_string(assigns.field.value) == to_string(assigns.reason))
 
     ~H"""
     <div class={["report-option", @checked && "is-active", @invalid && "is-invalid"]}>
@@ -282,15 +287,15 @@ defmodule HuddlzWeb.ReportAccount do
         id={@radio_id}
         type="radio"
         name={@field.name}
-        value={@value}
+        value={@reason}
         checked={@checked}
         class="choice-control-input"
         aria-invalid={@invalid && "true"}
       />
       <span class="report-option-radio" aria-hidden="true"></span>
       <span class="report-option-copy">
-        <label for={@radio_id} class="report-option-title">{@title}</label>
-        <span class="report-option-desc">{@desc}</span>
+        <label for={@radio_id} class="report-option-title">{Reason.label(@reason)}</label>
+        <span class="report-option-desc">{Reason.description(@reason)}</span>
       </span>
     </div>
     """

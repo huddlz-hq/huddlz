@@ -82,11 +82,13 @@ defmodule Huddlz.Notifications.Triggers do
       {:digest, Senders.ReactivationNudge, "Re-engagement email after long absence"},
 
     # G — huddlz staff
-    words_held: {:transactional, Senders.WordsHeld, "Someone's words were held for me to look at"}
+    words_held:
+      {:transactional, Senders.WordsHeld, "Someone's words were held for me to look at"},
+    account_reported: {:transactional, Senders.AccountReported, "Someone reported an account"}
   ]
 
   # Only administrators ever get these, so only they are told about them.
-  @staff [:words_held]
+  @staff [:words_held, :account_reported]
 
   @triggers Map.new(@registry, fn {trigger, {category, sender, label}} ->
               {trigger,

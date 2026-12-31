@@ -13,6 +13,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
   import HuddlzWeb.AdminLive.AccountActionDialog
 
   alias Huddlz.Accounts
+  alias Huddlz.Accounts.AccountReport.Reason
   alias Huddlz.Accounts.User
   alias HuddlzWeb.Layouts
 
@@ -497,6 +498,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
   end
 
   defp reason_variant(%{held_words: words}) when is_binary(words), do: :magenta
+  defp reason_variant(%{reason: :threat}), do: :magenta
   defp reason_variant(%{reason: :spam}), do: :warn
   defp reason_variant(_report), do: :muted
 
@@ -535,8 +537,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
   end
 
   defp reason_label(%{held_words: words}) when is_binary(words), do: "Held by the rules check"
-  defp reason_label(%{reason: :spam}), do: "Spam or advertising"
-  defp reason_label(%{reason: :other}), do: "Other"
+  defp reason_label(%{reason: reason}), do: Reason.label(reason)
 
   defp held?(report), do: is_binary(report.held_words)
 

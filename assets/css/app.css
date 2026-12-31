@@ -7164,6 +7164,8 @@ body .link-btn {
   body .review-card { margin-left: 0; padding: 16px; }
   body .review-facts { grid-template-columns: 1fr; }
   body .review-foot { flex-direction: column; align-items: stretch; }
+  body .review-actions { flex-wrap: wrap; }
+  body .review-actions :is(.btn-primary, .btn-secondary) { flex: 1 0 auto; justify-content: center; white-space: nowrap; }
 }
 
 /* ───────────────────────────────────────  ACCOUNT REPORTS  ──────── */
@@ -7241,6 +7243,9 @@ body .report-option {
   transition: border-color 120ms ease, background 120ms ease;
 }
 
+body button.report-option { width: 100%; text-align: left; cursor: pointer; }
+body .report-option-go { flex: 0 0 auto; align-self: center; margin-left: auto; color: var(--muted); }
+body button.report-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 body .report-option:hover { border-color: var(--line-strong); }
 body .report-option.is-active { border-color: var(--accent); background: var(--accent-soft); }
 body .report-option.is-invalid { border-color: var(--danger); }
@@ -7571,6 +7576,8 @@ body .message-copy header strong { font-weight: 600; overflow-wrap: anywhere; }
 body .message-copy time { color: var(--muted); font-size: 12px; }
 body .message-copy .update-words { margin-top: 2px; }
 body .message-action { align-self: start; min-width: 44px; min-height: 44px; margin: -10px -8px 0 0; padding: 0 8px; border-radius: var(--radius-sm); color: var(--muted); font-size: 13px; cursor: pointer; }
+body .message .member-menu-trigger { width: 44px; height: 44px; margin: -10px -12px 0 0; border-color: transparent; background: transparent; }
+body .message .member-menu-trigger:hover { color: var(--text); }
 body .message-action:hover { color: var(--text); text-decoration: underline; }
 body .message-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
 body #show-earlier-messages { margin-top: 12px; }

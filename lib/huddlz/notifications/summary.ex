@@ -122,6 +122,7 @@ defmodule Huddlz.Notifications.Summary do
 
   # huddlz staff
   defp title(:words_held, _), do: "Someone's words were held"
+  defp title(:account_reported, %{"reason" => reason}), do: "An account was reported: #{reason}"
 
   # Fallback to the registry label for any trigger missing a clause above
   defp title(trigger, _) do
@@ -152,9 +153,8 @@ defmodule Huddlz.Notifications.Summary do
   # The words are filled in as the notification is read or pushed, never stored.
   defp description(:organizer_update, %{"update_body" => body}), do: body
 
-  defp description(:message_reported, _),
-    do:
-      "Someone asked you to look at a message in the chat. Remove it if it doesn't belong there."
+  defp description(:message_reported, %{"reason" => reason}),
+    do: "What's wrong: #{reason}. Remove it if it doesn't belong there."
 
   defp description(:words_held, %{"held_as" => held_as}) when is_binary(held_as),
     do: "They read as #{held_as}, and weren't sent."
@@ -203,7 +203,8 @@ defmodule Huddlz.Notifications.Summary do
 
   defp source_url(_trigger, %{"target_path" => "/notifications"}), do: "/notifications"
 
-  defp source_url(:words_held, %{"report_id" => id}), do: "/admin/reports?review=#{id}"
+  defp source_url(trigger, %{"report_id" => id}) when trigger in [:words_held, :account_reported],
+    do: "/admin/reports?review=#{id}"
 
   # The suggestion is about the group; the huddl is only why it was raised.
   defp source_url(:social_connection_stopped, %{"group_slug" => slug}) when is_binary(slug),

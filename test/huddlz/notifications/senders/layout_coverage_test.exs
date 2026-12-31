@@ -112,8 +112,13 @@ defmodule Huddlz.Notifications.Senders.LayoutCoverageTest do
           "update_body" => "The side door is open.\n\nBring a warm layer.",
           "author_name" => "Alex Rivera"
         }),
-      message_reported: Map.put(huddl_payload, "message_id", Ecto.UUID.generate()),
-      words_held: %{"report_id" => Ecto.UUID.generate(), "held_as" => "a threat"}
+      message_reported:
+        Map.merge(huddl_payload, %{
+          "message_id" => Ecto.UUID.generate(),
+          "reason" => "Spam or scam"
+        }),
+      words_held: %{"report_id" => Ecto.UUID.generate(), "held_as" => "a threat"},
+      account_reported: %{"report_id" => Ecto.UUID.generate(), "reason" => "Spam or scam"}
     }
 
     %{owner: owner, recipient: recipient, group: group, payloads: payloads}

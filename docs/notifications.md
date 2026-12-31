@@ -57,7 +57,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 | C4 | Recurring series modified | Deduplicated RSVPs across retained upcoming instances | Activity | One summary per person, linked to their next retained RSVP. One calendar attachment per active RSVP on a published future huddl, preserving each instance UID; waitlisted and cancelled huddlz get no attachment. |
 | C5 | An organizer sent an update (`organizer_update`) | Everyone with an RSVP, except its writer | Activity | The payload names the update (`update_id`) and not its words. `UpdateReference` reads the words as the recipient when the inbox is opened and when the email or push goes out, so an update that was removed, or that they may not read any more, is never shown. The waitlist isn't told. |
 | C6 | Someone wrote in a huddl's chat (`chat_messages`) | Group owner + organizers, and everyone who has written in that chat, except the writer | Inbox | One unread row per person per huddl: nothing more until they've looked. Having the page open and in focus reads it. The link goes to the chat. |
-| C7 | A message in a huddl's chat was reported (`message_reported`) | Group owner + organizers, except the message's writer | Activity | Once per message, however many people report it. Says neither who reported it nor what the message says. Reports about an organizer's message go to huddlz staff instead. |
+| C7 | A message in a huddl's chat was reported (`message_reported`) | Group owner + organizers, except the message's writer | Activity | Once per message, however many people report it. Says what the reporter said is wrong, but neither who reported it nor what the message says. Threats and scams go to huddlz staff too, and reports about an organizer's message go only to them (G2). |
 
 ### D. Huddl reminders (time-based, Oban cron)
 
@@ -90,6 +90,7 @@ Reminder jobs must be (a) scheduled when a huddl is created or rescheduled, (b) 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
 | G1 | The rules check held someone's words (`words_held`) | Every administrator | Transactional | Sent right away. Says what the words were taken for and opens the report; the words themselves are only there. Settings list it only for administrators. |
+| G2 | Someone reported an account, or a chat message that goes to huddlz staff (`account_reported`) | Every administrator | Transactional | Once per account until its reports are handled, and always about a threat. Says what's wrong and opens the report; who reported whom is only there. |
 
 ## Not notifications
 

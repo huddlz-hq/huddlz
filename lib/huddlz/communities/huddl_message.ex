@@ -4,7 +4,8 @@ defmodule Huddlz.Communities.HuddlMessage do
 
   Each huddl has one chat, on its page. Anyone signed in who can open the huddl reads
   and writes there, whether they're going or not. A writer can remove their own
-  messages and the group's organizers can remove any.
+  messages and the group's organizers can remove any. A suspended writer's messages
+  are hidden until the account is restored.
   """
 
   use Ash.Resource,
@@ -16,6 +17,7 @@ defmodule Huddlz.Communities.HuddlMessage do
     extensions: [AshRateLimiter],
     fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
+  alias Huddlz.Accounts.AccountReport.Reason
   alias Huddlz.Communities.Changes.{Reauthorize, RequireActiveGroup}
   alias Huddlz.Communities.HuddlMessage.Changes.NotifyChat
   alias Huddlz.Communities.HuddlMessage.Checks.ChatOpenToActor
@@ -62,7 +64,7 @@ defmodule Huddlz.Communities.HuddlMessage do
         allow_nil? false
       end
 
-      filter expr(huddl_id == ^arg(:huddl_id))
+      filter expr(huddl_id == ^arg(:huddl_id) and is_nil(author.suspended_at))
       prepare build(sort: [sent_at: :desc, id: :desc])
     end
 
@@ -175,9 +177,14 @@ defmodule Huddlz.Communities.HuddlMessage do
                   )
     end
 
-    calculate :reported, :boolean do
-      description "Whether someone reported it. Only the group's organizers are told."
-      calculation expr(huddl.viewer_organizes_group and exists(reports, true))
+    calculate :reported_as, {:array, Reason} do
+      description "What people reported it as. Only the group's organizers are told, and not about their own."
+
+      calculation expr(
+                    if huddl.viewer_organizes_group and not by_organizer,
+                      do: report_reasons,
+                      else: []
+                  )
     end
 
     calculate :reported_by_me, :boolean do
@@ -185,4 +192,15 @@ defmodule Huddlz.Communities.HuddlMessage do
       calculation expr(exists(reports, reporter_id == ^actor(:id)))
     end
   end
+
+  aggregates do
+    list :report_reasons, :reports, :reason do
+      uniq? true
+      authorize? false
+    end
+  end
+
+  @doc "The words as they go into a report to huddlz staff, cut to what its details hold."
+  def quote_for_staff(message),
+    do: String.slice("They wrote in the chat: #{message.body}", 0, 1000)
 end

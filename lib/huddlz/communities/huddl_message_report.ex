@@ -1,10 +1,11 @@
 defmodule Huddlz.Communities.HuddlMessageReport do
   @moduledoc """
-  Someone asking a group's organizers to look at a message in a huddl's chat.
+  Someone saying what's wrong with a message in a huddl's chat.
 
-  The message is hidden from whoever reported it, and the organizers decide whether
-  to remove it. They aren't told who reported it. An organizer's own messages are
-  reported to huddlz staff instead, as an `Huddlz.Accounts.AccountReport`.
+  The message is hidden from whoever reported it, and the group's organizers decide
+  whether to remove it. They're told what's wrong, but not who reported it. Threats
+  and scams go to huddlz staff too, as an `Huddlz.Accounts.AccountReport` of the
+  writer. Reports of an organizer's own messages go only to staff.
   """
 
   use Ash.Resource,
@@ -14,8 +15,9 @@ defmodule Huddlz.Communities.HuddlMessageReport do
     authorizers: [Ash.Policy.Authorizer],
     fragments: [Huddlz.Accounts.ConfirmedWrites]
 
-  alias Huddlz.Communities.HuddlMessageReport.Changes.TellOrganizers
-  alias Huddlz.Communities.HuddlMessageReport.Checks.ForOrganizers
+  alias Huddlz.Accounts.AccountReport.Reason
+  alias Huddlz.Communities.HuddlMessageReport.Changes.{TellOrganizers, TellStaff}
+  alias Huddlz.Communities.HuddlMessageReport.Checks.SomeoneElsesMessage
 
   postgres do
     table "huddl_message_reports"
@@ -31,21 +33,22 @@ defmodule Huddlz.Communities.HuddlMessageReport do
     defaults [:read]
 
     create :report do
-      description "Ask the group's organizers to look at a message"
+      description "Say what's wrong with a message, for whoever decides about it"
       primary? true
-      accept [:message_id]
+      accept [:message_id, :reason]
 
       # The policy refuses callers who aren't signed in.
       change relate_actor(:reporter, allow_nil?: true)
       change TellOrganizers
+      change TellStaff
     end
   end
 
   policies do
     policy action(:report) do
-      description "Anyone who can read the message, unless they or an organizer wrote it"
+      description "Anyone who can read the message, unless they wrote it"
       forbid_if Huddlz.Accounts.Checks.ImpersonatedActor
-      authorize_if ForOrganizers
+      authorize_if SomeoneElsesMessage
     end
 
     policy action_type(:read) do
@@ -55,6 +58,13 @@ defmodule Huddlz.Communities.HuddlMessageReport do
 
   attributes do
     uuid_primary_key :id
+
+    attribute :reason, Reason do
+      description "What's wrong with the message"
+      allow_nil? false
+      public? true
+    end
+
     create_timestamp :inserted_at
   end
 

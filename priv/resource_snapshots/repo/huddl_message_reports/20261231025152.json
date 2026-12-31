@@ -14,6 +14,18 @@
     },
     {
       "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "reason",
+      "type": "text"
+    },
+    {
+      "allow_nil?": false,
       "default": "fragment(\"(now() AT TIME ZONE 'utc')\")",
       "generated?": false,
       "precision": null,
@@ -97,7 +109,7 @@
   "custom_indexes": [],
   "custom_statements": [],
   "has_create_action": true,
-  "hash": "48CC6810860239A0D92882476576E73D79503B57F918C96D6510D7EB805A4D02",
+  "hash": "422D0B10AC50E1654FF080BACD6D24561181F84D1F94CA97AA12F48A2F941273",
   "identities": [
     {
       "all_tenants?": false,

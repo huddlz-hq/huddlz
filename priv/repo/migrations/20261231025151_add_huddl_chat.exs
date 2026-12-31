@@ -6,6 +6,7 @@ defmodule Huddlz.Repo.Migrations.AddHuddlChat do
   def up do
     create table(:huddl_message_reports, primary_key: false) do
       add :id, :uuid, null: false, default: fragment("gen_random_uuid()"), primary_key: true
+      add :reason, :text, null: false
 
       add :inserted_at, :utc_datetime_usec,
         null: false,
@@ -115,8 +116,10 @@ defmodule Huddlz.Repo.Migrations.AddHuddlChat do
   end
 
   def down do
-    # The releases before this one can't open an inbox that holds these.
-    execute "DELETE FROM notifications WHERE trigger IN ('chat_messages', 'message_reported')"
+    # The releases before this one can't open an inbox or a report that holds these.
+    execute "DELETE FROM notifications WHERE trigger IN ('chat_messages', 'message_reported', 'account_reported')"
+
+    execute "UPDATE account_reports SET reason = 'other' WHERE reason IN ('threat', 'harassment')"
 
     drop_if_exists index(:huddl_messages, [:huddl_id, :sent_at])
 

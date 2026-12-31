@@ -133,23 +133,24 @@ defmodule Huddlz.Communities.HuddlMessageTest do
   end
 
   describe "reporting" do
-    test "organizers hear about a message once, however many people report it", ctx do
+    test "organizers hear about a message once, and see everything it was reported as", ctx do
       {:ok, message} = write(ctx.huddl, ctx.sam)
-      [first, second] = [generate(user()), generate(user())]
+      [first, second, third] = for _ <- 1..3, do: generate(user())
 
       assert {:ok, _report} = report(message, first)
-      assert {:ok, _report} = report(message, second)
-      assert {:error, _already} = report(message, first)
+      assert {:ok, _report} = report(message, second, :harassment)
+      assert {:ok, _report} = report(message, third, :harassment)
+      assert {:error, _already} = report(message, first, :threat)
       assert [_told] = told(ctx.owner, "message_reported")
+      assert [%{reported_as: reasons}] = read(ctx.huddl, ctx.owner)
+      assert Enum.sort(reasons) == [:harassment, :other]
     end
 
-    test "is for people who can read it, not its writer, and not about organizers", ctx do
+    test "is for people who can read it, and not its writer", ctx do
       {:ok, message} = write(ctx.huddl, ctx.sam)
-      {:ok, from_organizer} = write(ctx.huddl, ctx.owner)
       reader = generate(user())
 
       assert refused?(report(message, ctx.sam))
-      assert refused?(report(from_organizer, reader))
       Ash.Seed.update!(ctx.huddl, %{is_private: true})
       for person <- [reader, nil], do: assert(refused?(report(message, person)))
       assert Ash.read!(HuddlMessageReport, authorize?: false) == []
@@ -160,8 +161,33 @@ defmodule Huddlz.Communities.HuddlMessageTest do
       {:ok, _report} = report(message, generate(user()))
 
       assert Ash.read!(HuddlMessageReport, actor: ctx.owner) == []
-      assert [%{reported: true}] = read(ctx.huddl, ctx.owner)
-      assert [%{reported: false, reported_by_me: false}] = read(ctx.huddl, ctx.sam)
+      assert [%{reported_as: [:other]}] = read(ctx.huddl, ctx.owner)
+      assert [%{reported_as: [], reported_by_me: false}] = read(ctx.huddl, ctx.sam)
+    end
+
+    test "gives staff as many of the words as a report holds", ctx do
+      long = String.duplicate("a", 1000)
+
+      message =
+        Ash.Seed.seed!(HuddlMessage, %{huddl_id: ctx.huddl.id, author_id: ctx.sam.id, body: long})
+
+      assert {:ok, _report} = report(message, generate(user()), :spam)
+
+      assert [%{details: "They wrote in the chat: aaa" <> _} = report] =
+               Ash.read!(AccountReport, authorize?: false)
+
+      assert String.length(report.details) == 1000
+    end
+
+    test "to staff counts even when they already have a report from the same person", ctx do
+      reader = generate(user())
+      {:ok, first} = write(ctx.huddl, ctx.sam)
+      {:ok, second} = write(ctx.huddl, ctx.sam)
+
+      assert {:ok, _report} = report(first, reader, :spam)
+      assert {:ok, _report} = report(second, reader, :spam)
+      assert [_one] = Ash.read!(AccountReport, authorize?: false)
+      assert [%{reported_by_me: true}, %{reported_by_me: true}] = read(ctx.huddl, reader)
     end
 
     test "an organizer met in a chat can be reported to staff",
@@ -198,22 +224,16 @@ defmodule Huddlz.Communities.HuddlMessageTest do
     end
   end
 
-  test "a suspended writer's messages stay, under a neutral name", ctx do
-    {:ok, _message} = write(ctx.huddl, ctx.sam)
-    Ash.Seed.update!(ctx.sam, %{suspended_at: DateTime.utc_now()})
-
-    assert [%{author: %{display_name: "Suspended account"}}] = read(ctx.huddl, ctx.owner)
-  end
-
   defp write(huddl, person, opts \\ %{}),
     do: Communities.send_huddl_message(huddl.id, "See you there", opts, actor: person)
 
-  defp report(message, person), do: Communities.report_huddl_message(message.id, actor: person)
+  defp report(message, person, reason \\ :other),
+    do: Communities.report_huddl_message(message.id, reason, actor: person)
 
   defp read(huddl, person) do
     Communities.list_huddl_messages!(huddl.id,
       actor: person,
-      load: [:author, :reported, :reported_by_me]
+      load: [:author, :reported_as, :reported_by_me]
     )
   end
 

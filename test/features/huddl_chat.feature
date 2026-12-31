@@ -104,32 +104,88 @@ Feature: The chat on a huddl's page
     Given "sam@example.com" has written "Buy my old sofa" in the chat of "Winter supper"
     And I am signed in as "olive@example.com"
     When I visit the huddl "Winter supper"
-    And I remove the message "Buy my old sofa"
+    And I choose "Remove message" from the menu for "Sam Rivera's message: Buy my old sofa"
+    And I confirm with "Remove message"
     Then the message "Buy my old sofa" is not in the chat
 
-  Scenario: Someone reports a message, and the organizers look at it
-    Given "sam@example.com" has written "Buy my old sofa" in the chat of "Winter supper"
-    And I am signed in as "maya@example.com"
+  Scenario Outline: Someone reports a message, and the organizers look at it
+    Given "sam@example.com" has written "Maya can't cook" in the chat of "Winter supper"
+    And I am signed in as "quinn@example.com"
     When I visit the huddl "Winter supper"
-    And I report the message "Buy my old sofa"
-    Then the message "Buy my old sofa" is not in the chat
+    And I report "Sam Rivera's message: Maya can't cook" as "<reason>"
+    Then I should see "Thanks—we've received your report."
     And I should see "You reported this message, so it's hidden for you."
-    And "olive@example.com" is told by email and in their inbox that a message was reported
+    And the message "Maya can't cook" is not in the chat
+    And "olive@example.com" is told by email and in their inbox that a message was reported as "<reason>"
     But "sam@example.com" isn't told that a message was reported
+    And there are no reports about "sam@example.com"
     When I am signed in as "olive@example.com"
     And I visit the huddl "Winter supper"
-    Then the message "Buy my old sofa" is marked as reported
-    When I am signed in as "quinn@example.com"
+    Then the message "Maya can't cook" is marked as reported for "<reason>"
+    When I am signed in as "maya@example.com"
     And I visit the huddl "Winter supper"
-    Then the message "Buy my old sofa" is not marked as reported
+    Then the message "Maya can't cook" is not marked as reported
 
-  Scenario: A report about an organizer goes to huddlz staff, with their words
+    Examples:
+      | reason             |
+      | Harassment or hate |
+      | Something else     |
+
+  Scenario Outline: Threats and scams go to huddlz staff too, with the words
+    Given "sam@example.com" has written "<words>" in the chat of "Winter supper"
+    And I am signed in as "maya@example.com"
+    When I visit the huddl "Winter supper"
+    And I report "Sam Rivera's message: <words>" as "<reason>"
+    Then "olive@example.com" is told by email and in their inbox that a message was reported as "<reason>"
+    And "maya@example.com" has an open report about "sam@example.com" for "<kind>" saying "They wrote in the chat: <words>"
+    And "staff@example.com" is told by email and in their inbox that an account was reported
+    When I am signed in as "staff@example.com"
+    And I visit "/admin/reports"
+    Then I should see "<reason>"
+    And I should see "They wrote in the chat: <words>"
+    And I should see "Winter supper"
+
+    Examples:
+      | reason           | kind   | words                     |
+      | Threat or safety | threat | I know where you park     |
+      | Spam or scam     | spam   | Pay me now to hold a seat |
+
+  Scenario: A report about an organizer goes to huddlz staff, and not to the group's organizers
     Given "olive@example.com" has written "Maya can't cook" in the chat of "Winter supper"
     And I am signed in as "sam@example.com"
     When I visit the huddl "Winter supper"
-    And I report the organizer's message "Maya can't cook"
-    Then "sam@example.com" has an open report about "olive@example.com" for "other" saying "Maya can't cook"
-    And "olive@example.com" isn't told that a message was reported
+    And I report "Olive Owner's message: Maya can't cook" as "Harassment or hate"
+    Then I should see "You reported this message, so it's hidden for you."
+    And "sam@example.com" has an open report about "olive@example.com" for "harassment" saying "They wrote in the chat: Maya can't cook"
+    And "staff@example.com" is told by email and in their inbox that an account was reported
+    But "olive@example.com" isn't told that a message was reported
+    When I am signed in as "olive@example.com"
+    And I visit the huddl "Winter supper"
+    Then the message "Maya can't cook" is not marked as reported
+
+  Scenario: An organizer reports whoever wrote a message to huddlz staff
+    Given "sam@example.com" has written "Pay me now to hold a seat" in the chat of "Winter supper"
+    And I am signed in as "olive@example.com"
+    When I visit the huddl "Winter supper"
+    And I choose "Report to huddlz" from the menu for "Sam Rivera's message: Pay me now to hold a seat"
+    And I choose "Spam or scam"
+    And I confirm with "Report account"
+    Then "olive@example.com" has an open report about "sam@example.com" for "spam" saying "They wrote in the chat: Pay me now to hold a seat"
+    And the message "Pay me now to hold a seat" is in the chat
+
+  Scenario: A suspended person's messages are hidden until they're let back in
+    Given "sam@example.com" has written "Pay me now to hold a seat" in the chat of "Winter supper"
+    And "maya@example.com" has written "Bringing soup!" in the chat of "Winter supper"
+    When "staff@example.com" suspends "sam@example.com" for "Scams"
+    And I visit the huddl "Winter supper"
+    Then I should see "1 message about this huddl"
+    When I am signed in as "olive@example.com"
+    And I visit the huddl "Winter supper"
+    Then the message "Bringing soup!" is in the chat
+    But the message "Pay me now to hold a seat" is not in the chat
+    When "staff@example.com" restores "sam@example.com"
+    And I visit the huddl "Winter supper"
+    Then the message "Pay me now to hold a seat" is in the chat
 
   Scenario: Organizers and people who've written hear about new messages once, until they look
     Given "sam@example.com" has written "Is there parking?" in the chat of "Winter supper"

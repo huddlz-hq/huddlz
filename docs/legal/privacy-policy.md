@@ -98,8 +98,9 @@ made by you or a group organizer:
   image, by anyone signed in who can open the huddl. For a public huddl, that is
   anyone with an account;
 - if you report a message in a chat, the group's organizers are told that it was
-  reported, but not by whom. If an organizer wrote it, huddlz staff review your
-  report instead, and can see that it came from you; and
+  reported and why, but not by whom. If you report it as a threat or a scam,
+  huddlz staff get your report too. If an organizer wrote it, only huddlz staff
+  get it. Staff can see the message and that the report came from you; and
 - virtual links and precise meeting details may be limited to eligible members
   or attendees.
 
