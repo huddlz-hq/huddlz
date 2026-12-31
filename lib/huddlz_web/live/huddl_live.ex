@@ -64,6 +64,7 @@ defmodule HuddlzWeb.HuddlLive do
        home: home(user),
        live_navigation?: live_navigation?(socket),
        new_count: 0,
+       read_at: DateTime.utc_now(),
        results_loading?: false,
        search_ref: nil
      )}
@@ -386,59 +387,61 @@ defmodule HuddlzWeb.HuddlLive do
     do: show_results(socket, search_results(search_input(socket.assigns), page))
 
   # Whatever a search still running in the background finds is out of date.
-  defp show_results(socket, results) do
+  defp show_results(socket, found) do
     socket
-    |> assign(results)
-    |> assign(results_loading?: false, search_ref: nil, new_count: 0, read_at: DateTime.utc_now())
-    |> follow_results()
+    |> assign(found)
+    |> assign(results_loading?: false, search_ref: nil, new_count: 0)
+    |> follow_results(found.results)
   end
 
-  # The cards change or go where they stand. Huddlz published since are only
-  # counted, and join them once the reader asks.
+  # The cards change or go where they stand, whatever page they would be on by
+  # now. Huddlz published since are only counted, until the reader asks for them.
   defp refresh(%{assigns: %{results_loading?: true}} = socket), do: socket
 
   defp refresh(%{assigns: %{page_info: %{current_page: page}} = assigns} = socket) do
-    found = search_results(search_input(assigns), page)
+    ids = Enum.map(assigns.results, & &1.id)
+    input = search_input(assigns)
 
-    kept =
-      for shown <- assigns.results, result <- found.results, result.id == shown.id, do: result
+    with {:ok, %{results: listed}} <- search(input, only: ids, page: [limit: @page_size]),
+         %{failed?: false} = found <- search_results(input, page) do
+      kept = for id <- ids, result <- listed, result.id == id, do: result
+      new = Enum.filter(found.results, &(&1.id not in ids and new?(&1, assigns.read_at)))
 
-    cond do
-      # The list stays as it is while the database can't answer.
-      found.failed? ->
-        socket
-
-      kept == [] ->
+      if kept == [] do
         socket |> show_results(found) |> patch_page_overflow(page)
-
-      true ->
+      else
         socket
-        |> assign(%{found | results: kept})
-        |> assign(:new_count, Enum.count(found.results -- kept, &new?(&1, assigns.read_at)))
-        |> follow_results()
+        |> assign(%{found | results: kept, read_at: assigns.read_at})
+        |> assign(:new_count, length(new))
+        |> follow_results(kept ++ new)
+      end
+    else
+      # The list stays as it is while the database can't answer.
+      _failed -> socket
     end
   end
 
   defp new?(%{published_at: published_at}, read_at), do: DateTime.after?(published_at, read_at)
   defp new?(_group, _read_at), do: false
 
-  defp follow_results(%{assigns: %{scope: :huddlz, results: huddlz}} = socket) do
+  defp follow_results(%{assigns: %{scope: :huddlz}} = socket, huddlz) do
     socket
     |> follow(Enum.flat_map(huddlz, &[huddl: &1.id, details: &1.group_id]))
     |> wake_at(starts_and_ends(huddlz))
   end
 
-  defp follow_results(%{assigns: %{scope: :groups, results: groups}} = socket) do
+  defp follow_results(%{assigns: %{scope: :groups}} = socket, groups) do
     socket
     |> follow(Enum.flat_map(groups, &[details: &1.id, members: &1.id]))
     |> wake_at([])
   end
 
   defp search_results(assigns, page) do
+    read_at = DateTime.utc_now()
     paging = [limit: @page_size, offset: (page - 1) * @page_size, count: true]
 
     {results, count} =
-      case search(assigns, actor: assigns.current_user, page: paging) do
+      case search(assigns, page: paging) do
         {:ok, %{results: results, count: count}} ->
           {results, count}
 
@@ -452,6 +455,7 @@ defmodule HuddlzWeb.HuddlLive do
     %{
       results: results,
       failed?: is_nil(count),
+      read_at: read_at,
       page_info: page_info,
       farther_count: farther_count(assigns, page_info),
       nothing_near?: nothing_near?(assigns, page_info),
@@ -482,10 +486,7 @@ defmodule HuddlzWeb.HuddlLive do
   defp nothing_near?(_assigns, _page_info), do: false
 
   defp count_within(assigns, distance_miles) do
-    case search(%{assigns | distance_miles: distance_miles},
-           actor: assigns.current_user,
-           page: [limit: 1, count: true]
-         ) do
+    case search(%{assigns | distance_miles: distance_miles}, page: [limit: 1, count: true]) do
       {:ok, %{count: count}} -> count
       {:error, _reason} -> 0
     end
@@ -511,10 +512,10 @@ defmodule HuddlzWeb.HuddlLive do
       assigns.distance_miles,
       if(assigns.yours != :all, do: assigns.yours),
       %{search_time_zone: time_zone},
-      [
-        query: [filter: [has_readable_group: true], sort: sort_fields(assigns.sort)],
-        load: @huddl_card_loads
-      ] ++ opts
+      actor: assigns.current_user,
+      query: [filter: [has_readable_group: true] ++ only(opts), sort: sort_fields(assigns.sort)],
+      load: @huddl_card_loads,
+      page: opts[:page]
     )
   end
 
@@ -531,9 +532,14 @@ defmodule HuddlzWeb.HuddlLive do
     Communities.search_groups(
       assigns.search_query,
       filters,
-      [query: [filter: [is_public: true]], load: [:current_image_url, :member_count]] ++ opts
+      actor: assigns.current_user,
+      query: [filter: [is_public: true] ++ only(opts)],
+      load: [:current_image_url, :member_count],
+      page: opts[:page]
     )
   end
+
+  defp only(opts), do: if(ids = opts[:only], do: [id: [in: ids]], else: [])
 
   defp sort_fields(:newest), do: [inserted_at: :desc]
   defp sort_fields(:nearest), do: [distance_miles: :asc_nils_last, starts_at: :asc]

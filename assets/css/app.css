@@ -7054,9 +7054,9 @@ body .discover-new {
 body .content-body:has(.discover-new) { overflow: clip; }
 body .discover-new .btn-primary {
   flex: none;
-  box-shadow: var(--shadow);
   animation: discover-new-in 240ms ease-out;
 }
+body .discover-new .btn-primary:not(:focus-visible) { box-shadow: var(--shadow); }
 @keyframes discover-new-in { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) {
   body .discover-new .btn-primary { animation: none; }
@@ -7465,6 +7465,7 @@ body .page-nav:disabled {
   body .filter-bar .chip { padding: 0 14px; }
   body .chip-group .chip { white-space: nowrap; }
   body .discover-meta { margin-bottom: 14px; }
+  body .discover-new { justify-content: flex-end; }
   body .grid { gap: 16px; }
   body .insight-strip { gap: 8px; }
   /* Listings on org pages: collapse multi-column rows */

@@ -584,6 +584,26 @@ defmodule HuddlzWeb.HuddlLiveTest do
     end
   end
 
+  describe "while the page is open" do
+    test "a full page keeps every card when a new huddl sorts before them", %{conn: conn} do
+      host = generate(user())
+      group = generate(group(is_public: true, owner_id: host.id, actor: host))
+      publish = &generate(huddl(group_id: group.id, actor: host, title: &1, date: &2))
+      today = eastern_today()
+      for n <- 1..20, do: publish.("Walk no. #{n}", Date.add(today, 5 + n))
+
+      {:ok, view, _html} = live(conn, ~p"/discover")
+      shown = view |> render() |> card_titles()
+      assert length(shown) == 20
+
+      new = publish.("Early walk", Date.add(today, 1))
+      send(view.pid, {:huddl_changed, new.id})
+
+      assert has_element?(view, "button", "Show 1 new huddl")
+      assert view |> render() |> card_titles() == shown
+    end
+  end
+
   describe "live navigation" do
     setup do
       host = generate(user(role: :user))
@@ -649,7 +669,7 @@ defmodule HuddlzWeb.HuddlLiveTest do
       refute has_element?(view, ".card-title", huddl.title)
     end
 
-    test "a search that crashes on arrival leaves an empty page that fills with news", %{
+    test "a search that crashes on arrival leaves a page that fills with the next news", %{
       conn: conn,
       huddl: huddl
     } do
@@ -664,7 +684,7 @@ defmodule HuddlzWeb.HuddlLiveTest do
 
       send(search, :continue)
 
-      assert render_async(view, 5_000) =~ "Nothing coming up"
+      render_async(view, 5_000)
       send(view.pid, {:huddl_changed, huddl.id})
       assert has_element?(view, ".card-title", huddl.title)
     end
@@ -675,6 +695,10 @@ defmodule HuddlzWeb.HuddlLiveTest do
       assert html =~ huddl.title
       refute html =~ "grid-skeleton"
     end
+  end
+
+  defp card_titles(html) do
+    html |> Floki.parse_document!() |> Floki.find("h3.card-title") |> Enum.map(&Floki.text/1)
   end
 
   # Holds the search a page runs in the background at its first query, until

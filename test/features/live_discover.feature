@@ -35,6 +35,18 @@ Feature: Discover keeps up while it is open
     And I should see "Kite day"
     And the page I have open no longer lists "Show 2 new huddlz"
 
+  Scenario: The offer goes when the new huddl does
+    Given a public group "Hill Club" exists with owner "owner-discover@example.com"
+    And the owner publishes "Sunrise hike" in "Open Air Club"
+    And I visit "/discover"
+    When the owner publishes "Moonlight walk" in "Hill Club"
+    And the owner publishes "Kite day" in "Hill Club"
+    Then the page I have open says "Show 2 new huddlz"
+    When the owner cancels "Kite day"
+    Then the page I have open says "Show 1 new huddl"
+    When the owner makes "Hill Club" private
+    Then the page I have open no longer lists "new huddl"
+
   Scenario: The first huddl appears by itself where there was nothing to read
     Given I visit "/discover"
     And I should see "Nothing coming up"

@@ -5,7 +5,7 @@ defmodule BrowserDiscoverNewHuddlzSteps do
   import Huddlz.Test.BrowserHelpers
   import ExUnit.Assertions
   import PhoenixTest
-  import PhoenixTest.Playwright, only: [evaluate: 3]
+  import PhoenixTest.Playwright, only: [evaluate: 3, press: 3]
 
   step "I am reading far down the list on Discover in a browser", context do
     host = generate(user(role: :user))
@@ -47,22 +47,17 @@ defmodule BrowserDiscoverNewHuddlzSteps do
     Map.put(context, :conn, conn)
   end
 
-  # Clicked from a script, because Playwright would scroll to a button out of view.
-  step "I take up the offer", context do
-    evaluate(
-      context.conn,
-      "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('new huddl')).click()",
-      fn _ -> :ok end
-    )
-
-    context
+  step "I take up the offer with the keyboard", context do
+    Map.put(context, :conn, press(context.conn, "button:has-text('new huddl')", "Enter"))
   end
 
-  step "the list with {string} starts from the top", %{args: [title]} = context do
+  step "the list with {string} starts from the top, where the keyboard is too",
+       %{args: [title]} = context do
     conn =
       context.conn
       |> assert_has("h3", text: title)
       |> refute_has("button", text: "new huddl")
+      |> assert_has("main h1:focus")
       |> assert_browser("""
       document.querySelector('main h1').getBoundingClientRect().top >=
         document.querySelector('.content-topbar').getBoundingClientRect().bottom
