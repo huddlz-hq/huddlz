@@ -1,7 +1,7 @@
 # huddlz Terms of Service
 
-**Effective date:** December 30, 2026
-**Version:** 2026-12-30
+**Effective date:** December 31, 2026
+**Version:** 2026-12-31
 
 These Terms of Service ("Terms") govern access to and use of huddlz.com and the
 huddlz services (collectively, the "Service"). The Service is currently operated

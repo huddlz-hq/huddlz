@@ -1,7 +1,7 @@
 # huddlz Code of Conduct
 
-**Effective date:** December 30, 2026
-**Version:** 2026-12-30
+**Effective date:** December 31, 2026
+**Version:** 2026-12-31
 
 huddlz exists to help people build real-life communities. Participation requires
 care for the safety, dignity, privacy, and belonging of other people.
@@ -96,6 +96,9 @@ Report conduct concerns to **support@huddlz.com**. Include, when available:
 - links, screenshots, or other supporting information;
 - whether there is an ongoing safety risk; and
 - what outcome or support you are requesting.
+
+You can also report a message in a huddl's chat where it appears. The group's
+organizers review it, or huddlz staff when an organizer wrote it.
 
 You may report something that happened to you or another person. Anonymous or
 incomplete reports will be reviewed when possible, but limited information may

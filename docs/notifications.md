@@ -4,17 +4,18 @@ Spec for huddlz email notifications, and how the same triggers reach the app. Th
 
 Status: spec only. Implemented today: account confirmation (A1) and password reset (A2) via AshAuthentication. Everything else is unbuilt.
 
-Out of scope: in-app notifications, SMS.
+Out of scope: SMS.
 
 ## Categories
 
-Every email lands in one of three buckets:
+Every email lands in one of the first three buckets:
 
 | Category | Always send? | Examples |
 |---|---|---|
 | Transactional | Yes. No opt-out. | Account confirmation, password reset, security alerts, huddl cancelled, you were removed from a group |
 | Activity | Default ON, per-category opt-out | Huddl reminders, new member joined, RSVP changes, role changes, new huddl in your group |
 | Digest | Default OFF, opt-in | Weekly upcoming-huddlz digest, "what you missed" recaps |
+| Inbox | Never emailed or pushed, so there is nothing to switch off | New messages in a huddl's chat |
 
 Activity and Digest emails need an unsubscribe link in the footer (per-category and full opt-out).
 
@@ -55,6 +56,8 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 | C3 | Huddl cancelled / deleted | All current RSVPs | Transactional | Highest priority. People may have travel plans. |
 | C4 | Recurring series modified | Deduplicated RSVPs across retained upcoming instances | Activity | One summary per person, linked to their next retained RSVP. One calendar attachment per active RSVP on a published future huddl, preserving each instance UID; waitlisted and cancelled huddlz get no attachment. |
 | C5 | An organizer sent an update (`organizer_update`) | Everyone with an RSVP, except its writer | Activity | The payload names the update (`update_id`) and not its words. `UpdateReference` reads the words as the recipient when the inbox is opened and when the email or push goes out, so an update that was removed, or that they may not read any more, is never shown. The waitlist isn't told. |
+| C6 | Someone wrote in a huddl's chat (`chat_messages`) | Group owner + organizers, and everyone who has written in that chat, except the writer | Inbox | One unread row per person per huddl: nothing more until they've looked. Having the page open and in focus reads it. The link goes to the chat. |
+| C7 | A message in a huddl's chat was reported (`message_reported`) | Group owner + organizers, except the message's writer | Activity | Once per message, however many people report it. Says neither who reported it nor what the message says. Reports about an organizer's message go to huddlz staff instead. |
 
 ### D. Huddl reminders (time-based, Oban cron)
 
@@ -95,7 +98,7 @@ These do **not** trigger emails:
 - Group description / image / location updates
 - Huddl description edits (only the C2 fields trigger)
 - Profile updates (display name, avatar, home location)
-- Comments / messages (no comment system exists yet)
+- Messages in a huddl's chat (C6 stays in the inbox)
 - Public huddl/group page views
 - Admin viewing user list
 
@@ -131,6 +134,7 @@ Toggles (and the trigger they map to):
 - New huddl scheduled in a group I'm in (C1)
 - Huddl I'm RSVPd to was updated (C2)
 - An organizer sent an update about a huddl I'm going to (C5)
+- Someone reported a message in the chat of a huddl I organize (C7)
 - Huddl I'm RSVPd to was cancelled (C3 — always on, shown disabled)
 - 24-hour reminder (D1)
 - 1-hour reminder (D2)

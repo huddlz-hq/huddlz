@@ -161,6 +161,10 @@ _Avoid_: Dashboard, analytics, stats page
 The people with an RSVP to a huddl, shown on the huddl page and on the API only to people who are going themselves: anyone with an RSVP or a waitlist spot on that huddl. Everyone else sees the count. A spot grants access to the list on a public huddl in an active public group. On members-only huddlz and in archived groups, its holder also needs a current membership. Group roles and administration grant no exception. After the huddl ends it is still the people who RSVPd, never who came.
 _Avoid_: Attendee list, attendees (for the people; "attendee" stays the API resource name), who attended
 
+**Chat**:
+The one conversation on a huddl's page. Anyone signed in who can open the huddl reads and writes in it, going or not; visitors see how many messages there are. The rules check reads every message before it goes out. A person removes their own messages, the group's organizers remove any, and anyone else can report one to them. A report about an organizer's message is an account report. It closes a week after the huddl ends, and what was written stays.
+_Avoid_: Comments, discussion, questions, thread, direct messages
+
 **Activity**:
 The group's own record of what people did: joined or left, RSVPd or cancelled, joined a waitlist or got a spot from it, accepted an invitation. Appended as those actions run, so it remembers what the membership and RSVP rows forget, and shown newest first on the overview to the group's organizers and owner.
 _Avoid_: Audit log, events, history, feed (in the domain; "feed" is fine for the panel)
