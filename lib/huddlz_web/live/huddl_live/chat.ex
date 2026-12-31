@@ -43,7 +43,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
      socket
      |> assign(messages: [], earlier_messages?: false, message_limit: @page)
      |> assign(message_form: nil, sending_message?: false, message_dialog: nil)
-     |> assign(:reading_chat?, true)
+     |> assign(:reading_chat?, false)
      |> attach_hook(:chat, :handle_event, &handle_event/3)
      |> attach_hook(:chat, :handle_async, &handle_async/3)
      |> attach_hook(:chat, :handle_info, &handle_info/2)}
@@ -79,7 +79,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
 
   # What arrives while someone is looking at the page isn't news to them.
   defp mark_seen(%{assigns: %{reading_chat?: true, current_user: user}} = socket, huddl) do
-    if connected?(socket), do: Notifications.mark_seen(user, :chat_messages, huddl.id)
+    Notifications.mark_seen(user, :chat_messages, huddl.id)
     socket
   end
 
@@ -214,8 +214,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
       id="huddl-chat"
       class="huddl-chat"
       aria-labelledby="huddl-chat-title"
-      phx-window-focus="read_chat"
-      phx-window-blur="leave_chat"
+      phx-hook="ChatReading"
     >
       <div class="updates-head">
         <h2 id="huddl-chat-title">Chat</h2>

@@ -145,6 +145,7 @@ Feature: The chat on a huddl's page
     And nobody gets an email about the chat
     When I am signed in as "olive@example.com"
     And I visit the huddl "Winter supper"
+    And I look at the page
     Then "olive@example.com" has 0 unread notifications about the chat
     When "quinn@example.com" has written "It's free after five." in the chat of "Winter supper"
     Then "sam@example.com" has 1 unread notification about the chat
@@ -152,6 +153,7 @@ Feature: The chat on a huddl's page
   Scenario: What arrives while someone is looking at the chat isn't news to them
     Given I am signed in as "olive@example.com"
     And I visit the huddl "Winter supper"
+    And I look at the page
     When "sam@example.com" has written "Is there parking?" in the chat of "Winter supper"
     Then the message "Is there parking?" is in the chat
     And "olive@example.com" has 0 unread notifications about the chat
@@ -159,7 +161,7 @@ Feature: The chat on a huddl's page
     And "sam@example.com" has written "Found it!" in the chat of "Winter supper"
     Then the message "Found it!" is in the chat
     And "olive@example.com" has 1 unread notification about the chat
-    When I look at the page again
+    When I look at the page
     Then "olive@example.com" has 0 unread notifications about the chat
 
   Scenario: A long chat starts at its latest messages

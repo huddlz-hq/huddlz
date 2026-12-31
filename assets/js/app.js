@@ -153,6 +153,27 @@ Hooks.ClipboardCopy = {
   }
 }
 
+// Says whether someone is looking at the chat, so only what they saw counts as read.
+// LiveView 1.2.18 leaves out focus and blur on the window itself.
+Hooks.ChatReading = {
+  mounted() {
+    this.read = () => this.pushEvent("read_chat", {})
+    this.leave = () => this.pushEvent("leave_chat", {})
+    window.addEventListener("focus", this.read)
+    window.addEventListener("blur", this.leave)
+    this.reconnected()
+  },
+
+  reconnected() {
+    if (document.hasFocus()) this.read()
+  },
+
+  destroyed() {
+    window.removeEventListener("focus", this.read)
+    window.removeEventListener("blur", this.leave)
+  }
+}
+
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,

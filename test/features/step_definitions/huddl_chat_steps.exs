@@ -88,7 +88,7 @@ defmodule HuddlChatSteps do
     context.session |> unwrap(&Phoenix.LiveViewTest.render_hook(&1, "leave_chat")) |> on(context)
   end
 
-  step "I look at the page again", context do
+  step "I look at the page", context do
     context.session |> unwrap(&Phoenix.LiveViewTest.render_hook(&1, "read_chat")) |> on(context)
   end
 

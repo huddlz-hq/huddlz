@@ -194,6 +194,7 @@ defmodule Huddlz.Notifications do
       trigger
       |> unread_about(payload["huddl_id"])
       |> Ash.Query.filter(user_id in ^user_ids)
+      |> Ash.Query.select([:user_id])
       |> Ash.read!(authorize?: false)
       |> Enum.map(& &1.user_id)
 
