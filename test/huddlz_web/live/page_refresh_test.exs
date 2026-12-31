@@ -56,7 +56,8 @@ defmodule HuddlzWeb.PageRefreshTest do
     group = generate(group(actor: ctx.owner, is_public: false))
     invitation = Communities.invite_to_group!(group.id, invitee.id, :member, actor: ctx.owner)
     {:ok, view, _} = build_conn() |> login(invitee) |> live("/invitations/#{invitation.id}")
-    Communities.revoke_group_invitation!(invitation, actor: ctx.owner)
+    # The click lands before the page hears of it.
+    Ash.Seed.update!(invitation, %{status: :revoked})
 
     fail_reads(view, GroupInvitation)
     view |> element("#accept-invitation") |> render_click()

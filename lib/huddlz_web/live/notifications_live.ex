@@ -3,9 +3,9 @@ defmodule HuddlzWeb.NotificationsLive do
   LiveView at `/notifications`. Notification inbox for the signed-in user.
   Two filter chips driven by `?filter=`: default `inbox` is no param;
   `invites` shows pending group invitations (a live view of
-  `Huddlz.Communities.GroupInvitation`, not a notification log — it reflects
-  accept/decline/revoke/expiry immediately). `?page=N` paginates the active
-  filter.
+  `Huddlz.Communities.GroupInvitation`, not a notification log). Both follow
+  what arrives or is settled while the page is open. `?page=N` paginates the
+  active filter.
 
   Replaces the `/me?tab=updates` and `/me?tab=invites` tabs from the legacy
   member dashboard. Redirects from those legacy paths land users on the
@@ -13,6 +13,7 @@ defmodule HuddlzWeb.NotificationsLive do
   """
   use HuddlzWeb, :live_view
 
+  import HuddlzWeb.GroupUpdates, only: [follow: 2]
   import HuddlzWeb.Live.Helpers.ParamHelpers
 
   alias Huddlz.Communities
@@ -39,6 +40,7 @@ defmodule HuddlzWeb.NotificationsLive do
     {:ok,
      socket
      |> assign(:page_title, "Notifications")
+     |> assign(:filter, :inbox)
      |> assign(:items_empty?, true)
      |> assign(:notification_targets, %{})
      |> assign(:counts, %{inbox: 0, invites: 0})
@@ -46,7 +48,8 @@ defmodule HuddlzWeb.NotificationsLive do
      |> stream_configure(:notifications, dom_id: &"notification-#{&1.id}")
      |> stream_configure(:invitations, dom_id: &"invitation-#{&1.id}")
      |> stream(:notifications, [])
-     |> stream(:invitations, [])}
+     |> stream(:invitations, [])
+     |> follow(invites: socket.assigns.current_user.id)}
   end
 
   @impl true
@@ -85,6 +88,11 @@ defmodule HuddlzWeb.NotificationsLive do
       {:noreply, socket}
     end
   end
+
+  @impl true
+  def handle_info({news, _id}, socket)
+      when news in [:notification_unread_count_changed, :invitation_changed],
+      do: {:noreply, refresh(socket, socket.assigns.current_user)}
 
   @impl true
   def handle_event("change_page", %{"page" => page_str}, socket) do

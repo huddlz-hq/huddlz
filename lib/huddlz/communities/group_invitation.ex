@@ -11,7 +11,7 @@ defmodule Huddlz.Communities.GroupInvitation do
     domain: Huddlz.Communities,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    notifiers: [Huddlz.Communities.ActivityLog],
+    notifiers: [Huddlz.Communities.ActivityLog, Ash.Notifier.PubSub],
     extensions: [AshRateLimiter],
     fragments: [Huddlz.Audit.Trail]
 
@@ -330,6 +330,22 @@ defmodule Huddlz.Communities.GroupInvitation do
       authorize_if expr(invitee_id == ^actor(:id) and invitee_confirmed?)
       authorize_if Huddlz.Communities.Checks.OrganizesGroup
     end
+  end
+
+  pub_sub do
+    module Phoenix.PubSub
+    name Huddlz.PubSub
+    prefix "group_invitation"
+
+    # Subscribers reload with their own actor; never broadcast whom it was sent to.
+    transform fn notification -> {:invitation_changed, notification.data.id} end
+
+    # Opening an emailed invitation claims it, so a page that opened it again
+    # on hearing of a claim would never stop.
+    publish_all :create, ["group", :group_id]
+    publish_all :create, ["invitee", :invitee_id]
+    publish_all :update, ["group", :group_id], except: [:claim]
+    publish_all :update, ["invitee", :invitee_id], except: [:claim]
   end
 
   attributes do
