@@ -126,15 +126,19 @@ defmodule Huddlz.Communities.ReleaseSpots do
   @doc """
   Register the release only for a public-to-private write. RequireActiveGroup
   holds the group here, so a stale edit cannot repeat an earlier release.
+  The people losing a spot are told the group's name from before the write.
   """
   def when_group_becomes_private(changeset, _context) do
     case group_visibility(changeset.data.id) do
-      %Group{is_public: true} -> Ash.Changeset.after_action(changeset, &release_group_spots/2)
-      _already_private -> changeset
+      %Group{is_public: true, name: name} ->
+        Ash.Changeset.after_action(changeset, &release_group_spots(&1, &2, name))
+
+      _already_private ->
+        changeset
     end
   end
 
-  defp release_group_spots(changeset, group) do
+  defp release_group_spots(changeset, group, known_name) do
     ids =
       Huddl
       |> Ash.Query.for_read(:read_for_group_lifecycle)
@@ -147,6 +151,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
 
     hold_attendee_memberships(group.id, ids)
     opts = Huddlz.Audit.nested_opts(changeset, %{automatic?: true})
+    known_group = %{group | name: known_name}
 
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
@@ -154,7 +159,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
     |> Ash.Query.sort(id: :asc)
     |> Ash.Query.lock("FOR UPDATE")
     |> Ash.read!(authorize?: false)
-    |> Enum.each(&release_non_members(&1, opts, Payload.closed_huddl(%{&1 | group: group})))
+    |> Enum.each(&release_non_members(&1, opts, Payload.closed_huddl(%{&1 | group: known_group})))
 
     {:ok, group}
   end
@@ -172,18 +177,37 @@ defmodule Huddlz.Communities.ReleaseSpots do
   end
 
   @doc """
-  Release non-members' spots after a huddl's own edit makes it members only.
-  They are told about it as it was before the edit, the last they could read.
-  When one date closes the notice says when it was; when the whole series
-  does it doesn't, so a person's notices are the same and they get one.
-  """
-  @spec release_after_edit(Ash.Changeset.t(), Huddl.t()) :: :ok
-  def release_after_edit(changeset, huddl) do
-    details = if whole_series?(changeset), do: [], else: [:starts_at, :time_zone]
-    before = Ash.load!(changeset.data, :group, authorize?: false)
-    opts = Huddlz.Audit.nested_opts(changeset, %{automatic?: true})
+  Register the release for an edit that makes a huddl members only, ahead of
+  anything else the edit does with its spots. The people losing one are told
+  about the huddl as it is stored here, before the write: the last they could
+  read, even when the edit began from an older copy.
 
-    release_non_members(huddl, opts, Payload.closed_huddl(before, details))
+  When one date closes the notice says when it was. When the whole series
+  does it doesn't, so dates with the same title share one notice.
+  """
+  def when_huddl_becomes_private(changeset, _context) do
+    details = if whole_series?(changeset), do: [], else: [:starts_at, :time_zone]
+
+    notice =
+      Huddl
+      |> Ash.get!(changeset.data.id,
+        action: :read_for_group_lifecycle,
+        load: :group,
+        authorize?: false
+      )
+      |> Payload.closed_huddl(details)
+
+    Ash.Changeset.after_action(changeset, &release_huddl_spots(&1, &2, notice), prepend?: true)
+  end
+
+  defp release_huddl_spots(changeset, huddl, notice) do
+    release_non_members(
+      huddl,
+      Huddlz.Audit.nested_opts(changeset, %{automatic?: true}),
+      notice
+    )
+
+    {:ok, huddl}
   end
 
   defp whole_series?(changeset) do
@@ -225,7 +249,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
     Group
     |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
     |> Ash.Query.filter(id == ^group_id)
-    |> Ash.Query.select([:id, :is_public])
+    |> Ash.Query.select([:id, :name, :is_public])
     |> Ash.read_one!()
   end
 

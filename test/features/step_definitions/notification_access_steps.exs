@@ -4,6 +4,7 @@ defmodule NotificationAccessSteps do
   import Ecto.Query, only: [from: 2]
   import ExUnit.Assertions
   import Huddlz.Generator
+  import PhoenixTest, only: [check: 2, click_button: 2, visit: 2]
 
   require Ash.Query
 
@@ -13,6 +14,7 @@ defmodule NotificationAccessSteps do
   alias Huddlz.Communities.Workers.RegenerateRecurringSeries
   alias Huddlz.Notifications
   alias Huddlz.Notifications.DateTimeFormatter
+  alias Huddlz.Test.Helpers.Authentication
 
   @update_triggers ["huddl_updated", "huddl_series_updated"]
   @reminder_triggers ["huddl_reminder_24h", "huddl_reminder_1h"]
@@ -49,6 +51,35 @@ defmodule NotificationAccessSteps do
     |> Ash.Changeset.for_update(:update_details, %{is_public: false}, actor: group.owner)
     |> Ash.update!()
 
+    context
+  end
+
+  step "the owner makes {string} private and renames it to {string}",
+       %{args: [group_name, new_name]} = context do
+    group = find_group(group_name)
+
+    group
+    |> Ash.Changeset.for_update(:update_details, %{is_public: false, name: new_name},
+      actor: group.owner
+    )
+    |> Ash.update!()
+
+    context
+  end
+
+  step "the owner has the edit page for {string} open", %{args: [title]} = context do
+    huddl = Ash.load!(find_huddl(title), [group: :owner], authorize?: false)
+
+    page =
+      context.conn
+      |> Authentication.login(huddl.group.owner)
+      |> visit("/groups/#{huddl.group.slug}/huddlz/#{huddl.id}/edit")
+
+    Map.put(context, :page_left_open, page)
+  end
+
+  step "the owner makes the huddl members-only from the edit page they left open", context do
+    context.page_left_open |> check("Members only") |> click_button("Save changes")
     context
   end
 
@@ -316,6 +347,15 @@ defmodule NotificationAccessSteps do
                huddl.time_zone
              )
 
+    context
+  end
+
+  step "nothing {string} is told mentions {string}", %{args: [email, words]} = context do
+    context = deliver_queued(context)
+    told = Notifications.list_for_user!(actor: find_user(email), page: false)
+
+    refute inspect(Enum.map(told, &{&1.title, &1.description, &1.payload})) =~ words
+    refute inspect(emails(context, email, [""])) =~ words
     context
   end
 

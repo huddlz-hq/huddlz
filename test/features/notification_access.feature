@@ -34,6 +34,21 @@ Feature: News about a huddl reaches only the people who can open it
     Then "maya730@example.com" is told their spot at "Long Run" was released
     And "maya730@example.com" is not told about any update to a huddl
 
+  Scenario: Someone who loses their spot with the whole group is not told the group's new name
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner makes "Notification Access Runners" private and renames it to "Runners Without Maya"
+    Then "maya730@example.com" is told their spot at "Long Run" was released
+    And nothing "maya730@example.com" is told mentions "Runners Without Maya"
+
+  Scenario: Someone who loses their spot to an edit page left open is told the name they signed up for
+    Given an upcoming huddl "Untitled Draft" exists in "Notification Access Runners"
+    And the owner has the edit page for "Untitled Draft" open
+    And the owner renames "Untitled Draft" to "Long Run"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner makes the huddl members-only from the edit page they left open
+    Then "maya730@example.com" is told their spot at "Long Run" was released
+
   Scenario: Losing a spot on one date of a series says which date
     Given a weekly series "Weekly Run" exists in "Notification Access Runners"
     And "maya730@example.com" RSVPs to the next date of "Weekly Run"
