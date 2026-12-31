@@ -37,11 +37,13 @@ defmodule HuddlzWeb.Components.ListingCards do
       </:cover>
       <:body>
         <span :if={@label} class="card-group">{@label}</span>
-        <h3 class="card-title">{@huddl.title}</h3>
+        <h3 class="card-title"><span data-live-text>{@huddl.title}</span></h3>
         <div class="card-meta">
-          <span>{format_meta_when(@huddl)}</span>
+          <span data-live-text>{format_meta_when(@huddl)}</span>
           <span :if={@distance}>{format_distance(@distance)}</span>
-          <span :if={@huddl.rsvp_count > 0 || @huddl.max_attendees}>{rsvp_label(@huddl)}</span>
+          <span :if={@huddl.rsvp_count > 0 || @huddl.max_attendees}><span data-live-count>{rsvp_label(
+            @huddl
+          )}</span></span>
         </div>
       </:body>
     </.card>

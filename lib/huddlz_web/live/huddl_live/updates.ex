@@ -153,7 +153,7 @@ defmodule HuddlzWeb.HuddlLive.Updates do
         Tell the people who RSVPd something they need to know. Only they and the organizers can read it.
       </p>
 
-      <ul :if={@updates != []} class="updates-list">
+      <ul :if={@updates != []} class="updates-list" data-live-list>
         <li :for={update <- @updates} id={"update-#{update.id}"} class="update">
           <.icon name="hero-megaphone" class="size-5 update-icon" />
           <div class="update-copy">

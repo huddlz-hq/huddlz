@@ -228,7 +228,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
               <span class={["eyebrow", HuddlStatus.eyebrow_class(@huddl.status)]}>
                 {hero_eyebrow(@huddl)}
               </span>
-              <h1>{@huddl.title}</h1>
+              <h1><span data-live-text>{@huddl.title}</span></h1>
               <div class="meta">
                 <span :for={{segment, idx} <- Enum.with_index(hero_meta_segments(@huddl))}>
                   <%= if idx > 0 do %>
@@ -347,7 +347,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
               </.button>
             </form>
 
-            <div id="huddl-photos-grid" phx-update="stream" class="photos-grid">
+            <div id="huddl-photos-grid" phx-update="stream" class="photos-grid" data-live-list>
               <div :for={{dom_id, photo} <- @streams.huddl_photos} id={dom_id} class="photo-tile">
                 <button
                   type="button"
@@ -439,7 +439,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
               <.stroke_icon name="clock" aria-hidden="true" />
               <div>
                 <div class="label">When</div>
-                <div id="huddl-schedule-fact" class="value">
+                <div id="huddl-schedule-fact" class="value" data-live-text>
                   {HuddlzWeb.HuddlSchedule.format_range(@huddl)}
                 </div>
               </div>
@@ -524,7 +524,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
               <.stroke_icon name="people" aria-hidden="true" />
               <div>
                 <div class="label">{capacity_fact_label(@huddl)}</div>
-                <div class="value">{format_fact_capacity(@huddl)}</div>
+                <div class="value" data-live-count>{format_fact_capacity(@huddl)}</div>
               </div>
             </li>
           </ul>
@@ -658,7 +658,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
               <% @huddl.rsvp_count == 0 -> %>
                 <p class="going-locked">No one yet.</p>
               <% @can_view_going -> %>
-                <ul id="going-list" class="going-list" phx-update="stream">
+                <ul id="going-list" class="going-list" phx-update="stream" data-live-list>
                   <li :for={{dom_id, person} <- @streams.going} id={dom_id}>
                     <span class={["member-mark", mark_variant(person.user_id)]} aria-hidden="true">
                       <%= if person.picture_url do %>

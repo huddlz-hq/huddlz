@@ -1800,6 +1800,11 @@ body .grid-skeleton { animation: skeleton-in 120ms ease 250ms both; }
 body [data-stale-on-patch] { transition: opacity 120ms ease; }
 body [data-stale-on-patch].is-stale { opacity: 0.45; transition-delay: 250ms; }
 
+/* A changed count rolls to its new value (live_motion.mjs), which inline text can't. */
+body span[data-live-count] { display: inline-block; }
+/* The marker covers the words, not the whole line. */
+body div:is([data-live-count], [data-live-text]) { width: fit-content; }
+
 @media (prefers-reduced-motion: reduce) {
   body .skel::after { animation: none; }
   body .skel { animation: skel-pulse 1.6s ease-in-out infinite; }
