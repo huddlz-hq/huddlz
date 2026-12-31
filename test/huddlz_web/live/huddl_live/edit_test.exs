@@ -231,6 +231,22 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
       )
     end
 
+    # Someone who drafted it holds a spot, and dates after it may be published.
+    test "says a draft's changes can still notify people", %{
+      conn: conn,
+      owner: owner,
+      group: group
+    } do
+      draft =
+        generate(huddl(group_id: group.id, creator_id: owner.id, actor: owner, draft: true))
+
+      conn
+      |> login(owner)
+      |> visit(~p"/groups/#{group.slug}/huddlz/#{draft.id}/edit")
+      |> assert_has("p", text: "This is a draft, so only organizers can see it.")
+      |> assert_has("p", text: "will notify affected people who RSVPd")
+    end
+
     test "shows calculated end time", %{
       conn: conn,
       owner: owner,
