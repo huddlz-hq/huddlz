@@ -374,6 +374,7 @@ defmodule HuddlzWeb.SitemapControllerTest do
     refute Map.has_key?(entries, old_loc)
     assert Map.has_key?(entries, huddl_url(group, huddl))
     assert entries[huddl_url(group, huddl)] == DateTime.to_iso8601(group.updated_at)
+    Huddlz.Communities.cancel_huddl!(huddl, nil, actor: host)
     Ash.destroy!(group, actor: host)
     assert_error_sent 404, fn -> get(build_conn(), "/groups/#{group.slug}") end
     assert {:ok, :ok} = Sitemaps.refresh()

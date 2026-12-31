@@ -12,6 +12,7 @@ defmodule SeriesMembershipSteps do
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlTemplate
+  alias Huddlz.Notifications
 
   step "a group has a weekly series that people are going to", context do
     owner = generate(user())
@@ -128,13 +129,19 @@ defmodule SeriesMembershipSteps do
     context
   end
 
-  step "the drop-in receives no email about the released spots", context do
+  step "the drop-in is told once that their spots were released", context do
     Oban.drain_queue(queue: :notifications)
     address = to_string(context.series_attendee.email)
 
-    refute Enum.any?(flush_emails(), fn email ->
-             Enum.any?(email.to, &(elem(&1, 1) == address))
-           end)
+    assert ["Your spot was released: Thursday pairing"] ==
+             for(%{to: [{_, ^address}], subject: subject} <- flush_emails(), do: subject)
+
+    assert ["Your spot was released: Thursday pairing"] ==
+             for(
+               %{trigger: "spot_released", title: title} <-
+                 Notifications.list_for_user!(actor: context.series_attendee, page: false),
+               do: title
+             )
 
     context
   end

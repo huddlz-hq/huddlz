@@ -25,12 +25,14 @@ Feature: Attendance when a group becomes private
     And "next@example.com" has one notification about getting a spot at "Game Night"
     And "guest@example.com" is no longer attending "Game Night"
     And "queue@example.com" is no longer attending "Game Night"
+    And "guest@example.com" is told their spot at "Game Night" was released
+    And "queue@example.com" is told their spot at "Game Night" was released
 
   Scenario Outline: A drop-in's RSVPs across a series are released together
     Given a group has a weekly series that people are going to
     When the owner makes the series' group private through "<api>"
     Then the drop-in has no spots on any of the original dates
-    And the drop-in receives no email about the released spots
+    And the drop-in is told once that their spots were released
 
     Examples:
       | api      |

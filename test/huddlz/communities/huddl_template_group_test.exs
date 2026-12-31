@@ -85,6 +85,8 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
     test "a series goes when its group is deleted" do
       %{owner: owner, group: group, template: template} = weekly_series()
 
+      cancel_huddlz(group, owner)
+
       assert :ok = Communities.destroy_group(group, actor: owner)
       assert {:error, _not_found} = Ash.get(HuddlTemplate, template.id, authorize?: false)
     end
@@ -286,6 +288,8 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
       %{owner: series_owner, group: series_group, template: template} = weekly_series()
       %{huddl: huddl} = huddl_naming(template)
 
+      cancel_huddlz(series_group, series_owner)
+
       assert :ok = Communities.destroy_group(series_group, actor: series_owner)
 
       assert Ash.get!(Huddl, huddl.id, authorize?: false).huddl_template_id == nil
@@ -383,6 +387,12 @@ defmodule Huddlz.Communities.HuddlTemplateGroupTest do
     template = Ash.get!(HuddlTemplate, first.huddl_template_id, authorize?: false)
 
     Map.merge(owned, %{first: first, template: template})
+  end
+
+  # A group is deleted only once nothing in it is still on.
+  defp cancel_huddlz(group, owner) do
+    for huddl <- Huddl |> Ash.Query.filter(group_id == ^group.id) |> Ash.read!(actor: owner),
+        do: Communities.cancel_huddl!(huddl, nil, actor: owner)
   end
 
   # A huddl of another group whose row names `template`.

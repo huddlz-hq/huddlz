@@ -122,6 +122,8 @@ defmodule Huddlz.Notifications.Summary do
   defp title(:waitlist_promoted, %{"huddl_title" => huddl}),
     do: "Waitlist promoted: #{huddl}"
 
+  defp title(:spot_released, %{"closed_huddl" => huddl}), do: "Your spot was released: #{huddl}"
+
   # Digests
   defp title(:weekly_digest, _), do: "Weekly digest"
   defp title(:reactivation_nudge, _), do: "We've missed you on huddlz"
@@ -159,6 +161,14 @@ defmodule Huddlz.Notifications.Summary do
   defp description(:huddl_cancelled, %{"cancellation_reason" => reason})
        when is_binary(reason) and reason != "",
        do: reason
+
+  defp description(:spot_released, %{"group_name" => group} = payload) do
+    members_only = "Only members of #{group} can go now."
+
+    if payload["starts_at_iso"],
+      do: "#{members_only} Scheduled for #{formatted_start(payload)}.",
+      else: members_only
+  end
 
   # The words are filled in as the notification is read or pushed, never stored.
   defp description(:organizer_update, %{"update_body" => body}), do: body

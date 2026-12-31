@@ -18,8 +18,27 @@ defmodule Huddlz.Notifications.Payload do
   Its start and end are carried as text, under `starts_at_iso` and `ends_at_iso`.
   """
   @spec huddl(struct(), [atom()]) :: map()
-  def huddl(huddl, details \\ []) do
-    Enum.into(details, base(huddl), fn
+  def huddl(huddl, details \\ []), do: Map.merge(base(huddl), details(huddl, details))
+
+  @doc """
+  A huddl for someone who had a spot and can no longer open it, as it was when
+  they could: its title, its group (which must be loaded) and the attributes in
+  `details`. It has no `"huddl_id"`, which only people who can open the huddl
+  are sent. The group is linked while it is public, since they can join it.
+  """
+  @spec closed_huddl(struct(), [atom()]) :: map()
+  def closed_huddl(huddl, details \\ []) do
+    group = group(huddl.group)
+    group = if huddl.group.is_public, do: group, else: Map.take(group, ["group_name"])
+
+    huddl
+    |> details(details)
+    |> Map.merge(group)
+    |> Map.put("closed_huddl", to_string(huddl.title))
+  end
+
+  defp details(huddl, details) do
+    Map.new(details, fn
       at when at in [:starts_at, :ends_at] ->
         {"#{at}_iso", huddl |> Map.fetch!(at) |> DateTime.to_iso8601()}
 

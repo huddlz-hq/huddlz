@@ -12,6 +12,7 @@ defmodule NotificationAccessSteps do
   alias Huddlz.Communities.{Group, GroupMember, Huddl, HuddlAttendee}
   alias Huddlz.Communities.Workers.RegenerateRecurringSeries
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.DateTimeFormatter
 
   @update_triggers ["huddl_updated", "huddl_series_updated"]
   @reminder_triggers ["huddl_reminder_24h", "huddl_reminder_1h"]
@@ -21,6 +22,17 @@ defmodule NotificationAccessSteps do
   step "the owner makes {string} members-only", %{args: [title]} = context do
     huddl = find_huddl(title)
     Communities.update_huddl!(huddl, %{is_private: true}, actor: owner_of(huddl))
+    context
+  end
+
+  step "the owner makes {string} members-only and renames it to {string}",
+       %{args: [title, new_title]} = context do
+    huddl = find_huddl(title)
+
+    Communities.update_huddl!(huddl, %{is_private: true, title: new_title},
+      actor: owner_of(huddl)
+    )
+
     context
   end
 
@@ -268,13 +280,6 @@ defmodule NotificationAccessSteps do
     context
   end
 
-  step "{string} is not emailed about any cancelled huddl", %{args: [email]} = context do
-    context = deliver_queued(context)
-
-    assert emails(context, email, ["Cancelled: "]) == []
-    context
-  end
-
   step "{string} is told that {string} was cancelled because {string}",
        %{args: [email, title, reason]} = context do
     context = deliver_queued(context)
@@ -285,6 +290,40 @@ defmodule NotificationAccessSteps do
 
     assert [sent] = emails(context, email, ["Cancelled: #{title}"])
     assert sent.text_body =~ reason
+    Map.put(context, :that_email, sent)
+  end
+
+  step "that email sends them to all huddlz and not to the closed group", context do
+    refute context.that_email.text_body =~ "/groups/"
+    assert context.that_email.text_body =~ "/discover"
+    context
+  end
+
+  step "{string} is told their spot at {string} was released",
+       %{args: [email, title]} = context do
+    {context, _sent} = assert_told_of_release(context, email, title)
+    context
+  end
+
+  step "{string} is told their spot on the second date of {string} was released",
+       %{args: [email, title]} = context do
+    huddl = second_date(title)
+    {context, sent} = assert_told_of_release(context, email, title)
+
+    assert sent.text_body =~
+             DateTimeFormatter.format_starts_at_iso(
+               DateTime.to_iso8601(huddl.starts_at),
+               huddl.time_zone
+             )
+
+    context
+  end
+
+  step "{string} is not told that any spot was released", %{args: [email]} = context do
+    context = deliver_queued(context)
+
+    assert notifications(email, ["spot_released"]) == []
+    assert emails(context, email, ["Your spot was released: "]) == []
     context
   end
 
@@ -427,6 +466,15 @@ defmodule NotificationAccessSteps do
   defp send_due_reminders do
     for trigger <- [:send_24h_reminder, :send_1h_reminder],
         do: Huddlz.ObanTriggers.run!(Huddl, trigger)
+  end
+
+  defp assert_told_of_release(context, email, title) do
+    context = deliver_queued(context)
+
+    assert titles(email, ["spot_released"]) == ["Your spot was released: #{title}"]
+    assert [sent] = emails(context, email, ["Your spot was released: "])
+    assert sent.subject == "Your spot was released: #{title}"
+    {context, sent}
   end
 
   # Delivers everything queued and keeps every email sent so far in the scenario.

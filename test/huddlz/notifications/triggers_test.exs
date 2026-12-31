@@ -25,6 +25,7 @@ defmodule Huddlz.Notifications.TriggersTest do
           :group_member_joined,
           :group_member_added,
           :group_member_removed,
+          :spot_released,
           :group_role_changed,
           :group_archived,
           :group_ownership_transferred,

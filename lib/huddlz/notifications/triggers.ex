@@ -75,6 +75,8 @@ defmodule Huddlz.Notifications.Triggers do
     waitlist_promoted:
       {:transactional, Senders.WaitlistPromoted,
        "I was promoted from a huddl waitlist to attending"},
+    spot_released:
+      {:transactional, Senders.SpotReleased, "I lost my spot because a huddl became members only"},
 
     # F — Digests (deferred, default OFF)
     weekly_digest: {:digest, Senders.WeeklyDigest, "Weekly digest of upcoming huddlz"},

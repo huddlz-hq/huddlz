@@ -11,6 +11,12 @@ defmodule Huddlz.Notifications.HuddlAccess do
   A payload that carries anything about a huddl says which one: any
   `"huddl_…"` key, or `"calendar_huddlz"`, comes with `"huddl_id"`. That id is
   what the check reads, so details without it could never be checked.
+
+  Two notifications reach someone who cannot open the huddl, because they had
+  a spot and might turn up. `:spot_released` tells them the huddl closed to
+  them, under the title they last could read and without a huddl's keys
+  (`Huddlz.Notifications.Payload.closed_huddl/2`). `:huddl_cancelled` is
+  checked when it is raised, and is sent whatever has closed since.
   """
 
   import Ecto.Query, only: [from: 2, dynamic: 1, dynamic: 2]

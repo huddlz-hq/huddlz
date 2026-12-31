@@ -44,16 +44,22 @@ defmodule Huddlz.Notifications.Senders.HuddlCancelledTest do
 
     test "names the group and links to it" do
       user = generate(user())
+      owner = generate(user())
+      group = generate(group(name: "Pickup Sports", is_public: true, actor: owner))
+      payload = default_payload(%{"group_slug" => group.slug})
 
-      email =
-        HuddlCancelled.build(
-          user,
-          default_payload(%{"group_name" => "Pickup Sports", "group_slug" => "pickup-sports"})
-        )
+      email = HuddlCancelled.build(user, payload)
 
       assert email.html_body =~ "Pickup Sports"
-      assert email.html_body =~ "/groups/pickup-sports"
-      assert email.text_body =~ "/groups/pickup-sports"
+      assert email.html_body =~ "/groups/#{group.slug}"
+      assert email.text_body =~ "/groups/#{group.slug}"
+    end
+
+    test "links to all huddlz once the group has closed to them" do
+      email = HuddlCancelled.build(generate(user()), default_payload())
+
+      assert email.text_body =~ "/discover"
+      refute email.text_body =~ "/groups/"
     end
 
     test "renders the original start time in a readable form" do

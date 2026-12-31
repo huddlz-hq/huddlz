@@ -111,6 +111,18 @@ defmodule Huddlz.Notifications.Push.MessageTest do
     end
   end
 
+  test "a released spot names the huddl, and opens the group while anyone can join it" do
+    closed = %{"closed_huddl" => "Game Night", "group_name" => "Board Games"}
+    message = Message.build(:spot_released, closed)
+
+    assert message.title == "Your spot was released: Game Night"
+    assert message.body == "Only members of Board Games can go now."
+    assert message.opens == %{}
+
+    public = Map.merge(closed, %{"group_id" => "g1", "group_slug" => "board-games"})
+    assert Message.build(:spot_released, public).opens == %{group_id: "g1"}
+  end
+
   test "a reminder is dropped once the huddl starts; other news waits for the phone" do
     assert Message.build(:huddl_reminder_1h, @huddl).expires_at == ~U[2027-01-15 23:00:00Z]
     assert Message.build(:huddl_cancelled, @huddl).expires_at == nil

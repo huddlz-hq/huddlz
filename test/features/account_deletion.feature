@@ -72,6 +72,16 @@ Feature: People delete their own account
     And the huddl "Spring Planting" is cancelled
     And the group "Deletion Book Club" is not archived
 
+  Scenario: Everyone going is told the huddl is off, whether or not they joined the group
+    Given a public group "Deletion Garden Club" exists with owner "leave801@example.com"
+    And the huddl "Spring Planting" exists in group "Deletion Garden Club" hosted by "leave801@example.com"
+    And "member801@example.com" has RSVPed to "Spring Planting"
+    And "leave801@example.com" is signed in to the app with password "Password123!"
+    When "leave801@example.com" deletes their account in the app with password "Password123!"
+    Then the group "Deletion Garden Club" is archived
+    And "member801@example.com" is told that "Spring Planting" was cancelled because "The organizer closed their huddlz account."
+    And that email sends them to all huddlz and not to the closed group
+
   Scenario: The wrong password keeps the account
     Given "leave801@example.com" is signed in to the app with password "Password123!"
     When "leave801@example.com" deletes their account in the app with password "NotMyPassword1!"

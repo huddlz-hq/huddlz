@@ -15,6 +15,7 @@ defmodule Huddlz.Notifications.Senders.LayoutCoverageTest do
   alias Huddlz.Accounts.User.Senders.SendPasswordResetEmail
   alias Huddlz.Communities
   alias Huddlz.Communities.GroupInvitation.EmailWorker
+  alias Huddlz.Notifications.Payload
   alias Huddlz.Notifications.Triggers
 
   @chrome ~s(>huddlz</td>)
@@ -106,6 +107,7 @@ defmodule Huddlz.Notifications.Senders.LayoutCoverageTest do
       rsvp_cancelled: Map.put(huddl_payload, "rsvper_display_name", "Jordan Lee"),
       rsvp_confirmation: %{"huddl_id" => huddl.id},
       waitlist_promoted: %{"huddl_id" => huddl.id},
+      spot_released: Payload.closed_huddl(huddl, [:starts_at, :time_zone]),
       organizer_update:
         Map.merge(huddl_payload, %{
           "update_id" => Ecto.UUID.generate(),

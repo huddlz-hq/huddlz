@@ -287,6 +287,7 @@ defmodule HuddlzWeb.OpenPageAccessTest do
 
     test "turns an organizer away from an open page when the group is permanently deleted",
          ctx do
+      Communities.cancel_huddl!(ctx.huddl, nil, actor: ctx.owner)
       path = "/groups/#{ctx.group.slug}/locations"
       view = open(ctx.organizer, path)
 
@@ -300,6 +301,7 @@ defmodule HuddlzWeb.OpenPageAccessTest do
     # would move it on with a note about access. Each page visits its own
     # address first, so the note is the one a new visit gets.
     test "lets each open page of a permanently deleted group answer for itself", ctx do
+      Communities.cancel_huddl!(ctx.huddl, nil, actor: ctx.owner)
       workspace = ["/organize/#{ctx.group.slug}/social", "/organize/#{ctx.group.slug}"]
       group_page = "/groups/#{ctx.group.slug}"
 
@@ -326,6 +328,7 @@ defmodule HuddlzWeb.OpenPageAccessTest do
     end
 
     test "leaves open pages alone when the change is rolled back", ctx do
+      Communities.cancel_huddl!(ctx.huddl, nil, actor: ctx.owner)
       member = generate(user())
       generate(group_member(group_id: ctx.group.id, user_id: member.id, actor: ctx.owner))
       member_view = open(member, "/groups/#{ctx.group.slug}")

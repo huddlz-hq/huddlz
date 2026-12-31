@@ -83,8 +83,9 @@ defmodule Huddlz.Notifications do
   # 30 days — long enough for an email to sit in an inbox over a vacation.
   @unsubscribe_max_age 60 * 60 * 24 * 30
   # Update notifications describe current state, so identical rapid retries
-  # should share both the email job and the canonical in-app row.
-  @deduplicated_in_app_triggers [:huddl_updated, :huddl_series_updated]
+  # should share both the email job and the canonical in-app row. So do the
+  # spots someone loses across a series that closes to them all at once.
+  @deduplicated_in_app_triggers [:huddl_updated, :huddl_series_updated, :spot_released]
 
   @type deliver_result :: :sent | :skipped | {:error, term()} | {:cancel, term()}
 
@@ -355,9 +356,11 @@ defmodule Huddlz.Notifications do
   # should still get it.
   defp current_message(user, trigger, payload, wanted?) do
     # Check every huddl named when the message was queued, including dates that
-    # series resolution may remove from its calendar.
+    # series resolution may remove from its calendar. A cancellation goes out
+    # even if the huddl has closed to them since: they had a spot, and it says
+    # nothing they couldn't read then.
     with true <- reachable?(user, trigger),
-         true <- HuddlAccess.readable?(payload, user),
+         true <- trigger == :huddl_cancelled or HuddlAccess.readable?(payload, user),
          [{_, _} = message] <- SeriesReference.resolve_many([{trigger, payload}], user),
          [{actual, payload}] <- UpdateReference.resolve_many([message], user),
          true <- wanted?.(actual),

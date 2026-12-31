@@ -87,6 +87,46 @@ defmodule GroupArchivalSteps do
     Map.merge(context, %{session: session, conn: session})
   end
 
+  step "the owner asks to delete {string} through {string}", %{args: [name, api]} = context do
+    group = Enum.find(context.groups, &(to_string(&1.name) == name))
+    owner = Enum.find(context.users, &(&1.id == group.owner_id))
+    conn = HuddlzWeb.ApiCase.authenticated_conn(Phoenix.ConnTest.build_conn(), owner)
+
+    response =
+      case api do
+        "JSON:API" ->
+          conn
+          |> Plug.Conn.put_req_header("accept", "application/vnd.api+json")
+          |> dispatch(HuddlzWeb.Endpoint, :delete, "/api/json/groups/#{group.id}")
+
+        "GraphQL" ->
+          HuddlzWeb.ApiCase.gql_post(
+            conn,
+            "mutation { deleteGroup(id: \"#{group.id}\") { result { id } errors { message } } }",
+            %{}
+          )
+      end
+
+    Map.put(context, :delete_group_response, response)
+  end
+
+  step "they are told to finish or cancel {string} before deleting",
+       %{args: [title]} = context do
+    assert context.delete_group_response.resp_body =~
+             "Finish or cancel these huddlz before deleting: #{title}"
+
+    context
+  end
+
+  step "{string} is deleted", %{args: [name]} = context do
+    group = Enum.find(context.groups, &(to_string(&1.name) == name))
+
+    assert {:error, %Ash.Error.Invalid{}} =
+             Huddlz.Communities.get_visible_group_by_slug(group.slug, authorize?: false)
+
+    context
+  end
+
   step "I try to promote {string} in {string} through the API",
        %{args: [email, name]} = context do
     group = Enum.find(context.groups, &(to_string(&1.name) == name))
