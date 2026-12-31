@@ -83,10 +83,16 @@ defmodule FormerMemberSpotsSteps do
     {path, _flash} = Phoenix.LiveViewTest.assert_redirect(session.view, 5_000)
     assert path == session.current_path
 
-    {404, _headers, body} =
-      Phoenix.ConnTest.assert_error_sent(404, fn ->
-        Phoenix.ConnTest.dispatch(session.conn, HuddlzWeb.Endpoint, :get, path)
+    # The agenda opened at sign-in visits itself again too, and what it sends
+    # here could be taken for the response. A process of its own hears only that.
+    fresh_visit =
+      Task.async(fn ->
+        Phoenix.ConnTest.assert_error_sent(404, fn ->
+          Phoenix.ConnTest.dispatch(session.conn, HuddlzWeb.Endpoint, :get, path)
+        end)
       end)
+
+    {404, _headers, body} = Task.await(fresh_visit)
 
     assert body =~ "This path doesn’t lead to a huddl."
 
