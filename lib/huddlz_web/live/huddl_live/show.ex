@@ -5,6 +5,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.ListingCards, only: [member_count_label: 1]
+  import HuddlzWeb.GroupUpdates, only: [follow_group: 2]
   import HuddlzWeb.HuddlLive.Chat, only: [assign_chat: 2, chat: 1, chat_dialog: 1, chat_paused: 1]
   import HuddlzWeb.HuddlLive.CheckedWriting, only: [agreement_dialog: 1]
 
@@ -96,7 +97,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
           ~p"/groups/#{group_slug}/huddlz/#{id}"
         )
 
-        {:noreply, assign_huddl(socket, huddl)}
+        {:noreply, socket |> follow_group(huddl.group) |> assign_huddl(huddl)}
 
       _ ->
         not_found!()
@@ -1334,6 +1335,11 @@ defmodule HuddlzWeb.HuddlLive.Show do
   def handle_info({event, id}, %{assigns: %{huddl: %{id: id} = huddl}} = socket)
       when event in [:huddl_changed, :huddl_ended] do
     {:noreply, refresh_attendance(socket, huddl, socket.assigns.current_user)}
+  end
+
+  def handle_info({change, _group_id}, socket)
+      when change in [:group_changed, :group_membership_changed] do
+    {:noreply, refresh_attendance(socket, socket.assigns.huddl, socket.assigns.current_user)}
   end
 
   def handle_info({:huddl_ended, _id}, socket), do: {:noreply, socket}

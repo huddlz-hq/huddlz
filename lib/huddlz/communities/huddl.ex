@@ -617,10 +617,7 @@ defmodule Huddlz.Communities.Huddl do
         allow_nil? false
       end
 
-      filter expr(
-               published and not cancelled and group_id == ^arg(:group_id) and
-                 starts_at > now()
-             )
+      filter expr(live and group_id == ^arg(:group_id))
 
       pagination keyset?: true,
                  offset?: true,
@@ -1053,6 +1050,12 @@ defmodule Huddlz.Communities.Huddl do
     publish :update, [:id]
     publish :publish, [:id]
     publish :cancel, [:id]
+    publish :destroy, [:id]
+
+    # Pages that list a group's huddlz follow all of them at once.
+    publish_all :create, ["group", :group_id]
+    publish_all :update, ["group", :group_id]
+    publish_all :destroy, ["group", :group_id]
   end
 
   validations do

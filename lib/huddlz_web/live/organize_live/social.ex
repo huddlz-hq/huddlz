@@ -23,11 +23,8 @@ defmodule HuddlzWeb.OrganizeLive.Social do
   end
 
   def handle_params(%{"group_slug" => slug} = params, _uri, socket) do
-    previous_group = socket.assigns[:group]
-
     case Workspace.open(socket, slug) do
       {:ok, socket} ->
-        subscribe_to_group_changes(socket, previous_group)
         socket = socket |> assign_access() |> load_connections()
         connected_id = params["connected"]
 
@@ -42,17 +39,6 @@ defmodule HuddlzWeb.OrganizeLive.Social do
 
       {:error, socket} ->
         {:noreply, socket}
-    end
-  end
-
-  defp subscribe_to_group_changes(socket, previous_group) do
-    group = socket.assigns.group
-
-    if connected?(socket) && (is_nil(previous_group) || previous_group.id != group.id) do
-      if previous_group,
-        do: Phoenix.PubSub.unsubscribe(Huddlz.PubSub, "group:#{previous_group.id}")
-
-      Phoenix.PubSub.subscribe(Huddlz.PubSub, "group:#{group.id}")
     end
   end
 
@@ -73,7 +59,7 @@ defmodule HuddlzWeb.OrganizeLive.Social do
   end
 
   def handle_info({change, _id}, socket)
-      when change in [:group_membership_changed, :group_changed],
+      when change in [:group_membership_changed, :group_changed, :huddl_changed],
       do: {:noreply, socket}
 
   defp update_address(%{assigns: %{group: %{slug: slug}}} = socket, slug), do: socket
@@ -83,7 +69,6 @@ defmodule HuddlzWeb.OrganizeLive.Social do
     query = if connected_id, do: [connected: connected_id], else: []
 
     socket
-    |> HuddlzWeb.LiveUserAuth.refresh_sidebar_groups()
     |> assign(:renamed_to, group.slug)
     |> push_patch(to: ~p"/organize/#{group.slug}/social?#{query}", replace: true)
   end

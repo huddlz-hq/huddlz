@@ -329,7 +329,11 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       group: group
     } do
       {:ok, view, _html} = conn |> login(owner) |> live(~p"/organize/#{group.slug}/settings")
-      assert :ok = Communities.archive_group(group, actor: owner)
+
+      # Archived just now, so the open page hasn't heard of it.
+      assert {:ok, _news} =
+               Communities.archive_group(group, actor: owner, return_notifications?: true)
+
       test_pid = self()
 
       Mox.stub(Huddlz.MockStorage, :put, fn source, path, type ->

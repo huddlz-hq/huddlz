@@ -173,11 +173,11 @@ Feature: Group archival
     And a public group "Stale Club" exists with owner "owner+group-archival@example.com"
     And I am signed in as "owner+group-archival@example.com"
     When I visit the edit page for "Stale Club"
-    And the owner archives "Stale Club" in another session
     And I fill in the following:
       | Description | This should not save |
-    And I click "Save changes"
-    Then I should see "archived"
+    And the owner archives "Stale Club" in another session
+    Then the page I have open says "This group is archived"
+    And I should not see "Save changes"
     When I visit the group page for "Stale Club"
     Then I should not see "This should not save"
 
@@ -246,9 +246,9 @@ Feature: Group archival
     And I am signed in as "owner+group-archival@example.com"
     When I visit the edit page for "Repeat Club"
     And the owner archives "Repeat Club" in another session
-    And I click "Archive group"
-    And I click "Yes, archive group"
-    Then I should see "already archived"
+    Then the page I have open says "This group is archived"
+    When I archive "Repeat Club" through the API
+    Then API archival is "denied"
     When I visit "/notifications"
     Then I should not see "Archived: Repeat Club"
     Given I am signed in as "member+group-archival@example.com"
