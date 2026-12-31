@@ -53,7 +53,8 @@ defmodule Huddlz.Communities.HuddlMessage do
   end
 
   actions do
-    defaults [:read]
+    # Destroying is for when a writer deletes their account.
+    defaults [:read, :destroy]
 
     read :for_huddl do
       description "The messages in a huddl's chat, newest first"
@@ -93,7 +94,6 @@ defmodule Huddlz.Communities.HuddlMessage do
 
     destroy :remove do
       description "Take a message out of the chat"
-      primary? true
       require_atomic? false
 
       change RequireActiveGroup
@@ -126,6 +126,7 @@ defmodule Huddlz.Communities.HuddlMessage do
     transform fn notification -> {:chat_changed, notification.data.huddl_id} end
     publish :send, [:huddl_id]
     publish :remove, [:huddl_id]
+    publish :destroy, [:huddl_id]
   end
 
   attributes do

@@ -12,10 +12,11 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   handled, so deleting the account does not escape a suspension.
 
   Inside the transaction: every stored token is revoked, API keys are
-  destroyed, profile pictures are removed, upcoming RSVP and waitlist spots
-  are released, and the person leaves every group they do not own. Groups
-  they own are archived, so members keep read-only history; archiving needs
-  no upcoming huddlz, so those are cancelled first and their attendees told.
+  destroyed, profile pictures and chat messages are removed, upcoming RSVP
+  and waitlist spots are released, and the person leaves every group they do
+  not own. Groups they own are archived, so members keep read-only history;
+  archiving needs no upcoming huddlz, so those are cancelled first and their
+  attendees told.
 
   Everything a nested write records is attributed to the person through
   `Huddlz.Audit.nested_opts/2`.
@@ -24,7 +25,17 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   use Ash.Resource.Change
 
   alias Huddlz.Accounts.{Credentials, Mailbox, ProfilePicture, User}
-  alias Huddlz.Communities.{Group, GroupInvitation, GroupLock, GroupMember, Huddl, ReleaseSpots}
+
+  alias Huddlz.Communities.{
+    Group,
+    GroupInvitation,
+    GroupLock,
+    GroupMember,
+    Huddl,
+    HuddlMessage,
+    ReleaseSpots
+  }
+
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Notifications.Notification
 
@@ -67,6 +78,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     Credentials.revoke_tokens(user)
     Credentials.destroy_api_keys(user, opts)
     remove_profile_pictures(user, opts)
+    destroy_chat_messages(user, opts)
     destroy_notifications(user)
     destroy_invitations(user, changeset.data.email, opts)
 
@@ -96,6 +108,12 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     ProfilePicture
     |> Ash.Query.filter(user_id == ^user.id and is_nil(deleted_at))
     |> update_each(:soft_delete, %{}, opts)
+  end
+
+  defp destroy_chat_messages(user, opts) do
+    HuddlMessage
+    |> Ash.Query.filter(author_id == ^user.id)
+    |> destroy_each(:destroy, opts)
   end
 
   defp destroy_notifications(user) do
