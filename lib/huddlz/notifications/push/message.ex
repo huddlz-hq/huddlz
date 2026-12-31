@@ -102,7 +102,11 @@ defmodule Huddlz.Notifications.Push.Message do
   defp when_and_who(%{"starts_at_iso" => iso} = payload) do
     zone = DateTimeFormatter.time_zone_from_payload(payload)
 
-    [DateTimeFormatter.format_starts_at_iso(iso, zone), payload["group_name"]]
+    [
+      DateTimeFormatter.format_starts_at_iso(iso, zone),
+      DateTimeFormatter.every(payload),
+      payload["group_name"]
+    ]
     |> Enum.reject(&is_nil/1)
     |> Enum.join(" · ")
   end

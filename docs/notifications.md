@@ -29,7 +29,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 |---|---|---|---|---|
 | A1 | User registers | New user | Transactional | EXISTS (`SendNewUserConfirmationEmail`) |
 | A2 | Password reset requested | User | Transactional | EXISTS (`SendPasswordResetEmail`) |
-| A3 | Password successfully changed | User | Transactional | "If this wasn't you…" security notice |
+| A3 | Password successfully changed, in settings or through a reset link | User | Transactional | "If this wasn't you…" security notice |
 | A4 | Email address changed | Old + new email | Transactional | Security notice on both addresses |
 | A5 | Account role changed by admin | User | Activity | Triggered from `lib/huddlz_web/live/admin_live/users.ex` |
 
@@ -51,8 +51,8 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
-| C1 | New huddl created in a group | All group members | Activity | Default ON. Body links to settings page. |
-| C2 | Huddl details meaningfully changed | All current RSVPs | Activity | "Meaningful" = `starts_at`, `ends_at`, `time_zone`, `physical_location`, `virtual_link`, `title`, `capacity`, or `privacy`. Includes an updated `.ics` attachment for the people going; the waitlist gets the news without one. Skip cosmetic and no-op edits. |
+| C1 | New huddl published in a group | All group members, except whoever published it and whoever created it | Activity | Default ON. Body links to settings page. A series is announced once, by its first huddl, and says how often it repeats; dates of a drafted series are announced as each is published. Dates added to a series later share one message with the number of them, linked to the first. |
+| C2 | Huddl details meaningfully changed | All current RSVPs | Activity | "Meaningful" = `starts_at`, `ends_at`, `time_zone`, `physical_location`, `virtual_link`, `title`, or `privacy`. A new `capacity` is named beside another change and sends nothing alone: it takes nobody's spot. Includes an updated `.ics` attachment for the people going; the waitlist gets the news without one. Skip cosmetic and no-op edits. |
 | C3 | Huddl cancelled / deleted | All current RSVPs | Transactional | Highest priority. People may have travel plans. |
 | C4 | Recurring series modified | Deduplicated RSVPs across retained upcoming instances | Activity | One summary per person, linked to their next retained RSVP. One calendar attachment per active RSVP on a published future huddl, preserving each instance UID; waitlisted and cancelled huddlz get no attachment. |
 | C5 | An organizer sent an update (`organizer_update`) | Everyone with an RSVP, except its writer | Activity | The payload names the update (`update_id`) and not its words. `UpdateReference` reads the words as the recipient when the inbox is opened and when the email or push goes out, so an update that was removed, or that they may not read any more, is never shown. The waitlist isn't told. |

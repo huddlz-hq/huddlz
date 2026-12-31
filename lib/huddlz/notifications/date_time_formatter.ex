@@ -44,6 +44,13 @@ defmodule Huddlz.Notifications.DateTimeFormatter do
 
   def format_date_iso(_, _, fallback), do: fallback
 
+  @doc "How often the payload's huddl repeats, and `nil` for one that isn't announced as a series."
+  @spec every(map()) :: String.t() | nil
+  def every(%{"repeats" => "weekly"}), do: "every week"
+  def every(%{"repeats" => "every_two_weeks"}), do: "every two weeks"
+  def every(%{"repeats" => "monthly"}), do: "every month"
+  def every(_payload), do: nil
+
   @doc """
   `"today"` or `"tomorrow"` when that is the day `datetime` falls on in
   `time_zone`, and `nil` for any other. A day can be shorter than 24 hours, so a

@@ -46,6 +46,30 @@ defmodule Huddlz.Notifications.Senders.HuddlNewTest do
       assert email.subject == "New huddl in Pickup Sports: Saturday Soccer"
     end
 
+    test "says how often a series repeats, and until when" do
+      for {repeats, words} <- [
+            {"weekly", "every week"},
+            {"every_two_weeks", "every two weeks"},
+            {"monthly", "every month"}
+          ] do
+        series = %{"repeats" => repeats, "repeat_until_iso" => "2030-09-23T00:00:00Z"}
+        email = HuddlNew.build(generate(user()), default_payload(series))
+
+        assert email.text_body =~ "It repeats #{words} until Sep 23, 2030."
+      end
+    end
+
+    test "counts the dates added to a series" do
+      [one, eight] =
+        for count <- [1, 8],
+            do: HuddlNew.build(generate(user()), default_payload(%{"more_dates" => count}))
+
+      assert one.subject == "1 more date in Pickup Sports: Saturday Soccer"
+      assert one.text_body =~ "just added 1 more date. RSVP if you can make it."
+      assert eight.subject == "8 more dates in Pickup Sports: Saturday Soccer"
+      assert eight.text_body =~ "just added 8 more dates, starting with this one."
+    end
+
     test "body links to the huddl page" do
       user = generate(user())
       huddl_id = Ash.UUID.generate()

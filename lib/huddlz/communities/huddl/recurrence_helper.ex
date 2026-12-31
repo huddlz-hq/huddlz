@@ -13,6 +13,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.Huddl.Changes.NotifyNewInGroup
   alias Huddlz.Communities.Huddl.CopyDefaults
   alias Huddlz.Communities.Huddl.CoverCopy
   alias Huddlz.Communities.Huddl.GeneratedDate
@@ -40,7 +41,8 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     * existing future instances are **updated in place** to the source's fields
       and recomputed times (RSVPs untouched; the series change sends one summary
       per affected person)
-    * dates added by extending the series are **created**
+    * dates added by extending the series are **created**, and the group is told
+      about them in one message
     * published dates dropped by shortening the series / changing frequency are
       **cancelled** (their subscribers get the cancel notice and RSVP history remains)
     * unpublished dates dropped from the series are **destroyed**
@@ -74,16 +76,20 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
     create_opts = automatic_opts(opts)
 
-    Enum.each(new_desired, fn occurrence ->
-      instance = insert_instance!(source, template, occurrence, Ash.UUID.generate(), create_opts)
-      CoverCopy.copy_current(source.id, instance.id, create_opts) |> check_copy!()
-    end)
+    added =
+      Enum.map(new_desired, fn occurrence ->
+        instance =
+          insert_instance!(source, template, occurrence, Ash.UUID.generate(), create_opts)
+
+        CoverCopy.copy_current(source.id, instance.id, create_opts) |> check_copy!()
+        instance
+      end)
 
     Enum.each(obsolete_existing, &remove_instance!(&1, opts))
 
     GeneratedDate.record(template.id, [source.starts_at | Enum.map(desired, &elem(&1, 0))])
 
-    :ok
+    NotifyNewInGroup.announce_more_dates(added, opts[:actor])
   end
 
   defp match_occurrences(existing, desired) do

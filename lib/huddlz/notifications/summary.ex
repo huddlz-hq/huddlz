@@ -74,6 +74,12 @@ defmodule Huddlz.Notifications.Summary do
     do: "Posts to #{channel} have stopped"
 
   # Huddl lifecycle
+  defp title(:huddl_new, %{"more_dates" => 1, "group_name" => group, "huddl_title" => huddl}),
+    do: "1 more date in #{group}: #{huddl}"
+
+  defp title(:huddl_new, %{"more_dates" => count, "group_name" => group, "huddl_title" => huddl}),
+    do: "#{count} more dates in #{group}: #{huddl}"
+
   defp title(:huddl_new, %{"group_name" => group, "huddl_title" => huddl}),
     do: "New in #{group}: #{huddl}"
 
@@ -179,7 +185,7 @@ defmodule Huddlz.Notifications.Summary do
            DateTimeFormatter.time_zone_from_payload(payload)
          ) do
       nil -> nil
-      date -> prefix <> date
+      date -> prefix <> Enum.join([date | List.wrap(DateTimeFormatter.every(payload))], ", then ")
     end
   end
 
