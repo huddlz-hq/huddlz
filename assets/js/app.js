@@ -31,6 +31,7 @@ import {mountFormFocus} from "./form_focus.mjs"
 import {mountPageRevisit} from "./page_revisit.mjs"
 import {createPopoverMenuHook} from "./popover_menu.mjs"
 import {createNativeShareHook} from "./native_share.mjs"
+import {createBotCheckHook} from "./bot_check.mjs"
 import {createPlazaHook, openPlaza} from "./plaza/hook.mjs"
 
 // The appearance setting lives on <html data-theme>, outside any LiveView.
@@ -50,6 +51,7 @@ Hooks.CoverImage = createCoverImageHook()
 Hooks.CoverCrop = createCoverCropHook()
 Hooks.PopoverMenu = createPopoverMenuHook()
 Hooks.NativeShare = createNativeShareHook()
+Hooks.BotCheck = createBotCheckHook()
 Hooks.Plaza = createPlazaHook()
 openPlaza()
 

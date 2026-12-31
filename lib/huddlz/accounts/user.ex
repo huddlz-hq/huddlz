@@ -46,7 +46,7 @@ defmodule Huddlz.Accounts.User do
     end
   end
 
-  # Per-email rate limits on the auth actions, enforced at the action layer (see
+  # Rate limits on the auth actions, enforced at the action layer (see
   # `Huddlz.RateLimit` and `Huddlz.RateLimit.Keys`). Read from `:auth_rate_limits` at
   # COMPILE time (the DSL needs literal values), so retuning the limits requires a
   # recompile/redeploy, not just a runtime config change. Defaults below apply if unset.
@@ -58,6 +58,12 @@ defmodule Huddlz.Accounts.User do
                          limit: 5,
                          per: :timer.minutes(1)
                        )
+  @network_sign_ups_rate_limit Application.compile_env(
+                                 :huddlz,
+                                 [:auth_rate_limits, :network_sign_ups],
+                                 limit: 20,
+                                 per: :timer.hours(24)
+                               )
   @password_reset_rate_limit Application.compile_env(
                                :huddlz,
                                [:auth_rate_limits, :password_reset],
@@ -770,6 +776,20 @@ defmodule Huddlz.Accounts.User do
         allow_nil? false
         sensitive? true
       end
+
+      argument :bot_check, :string do
+        description "What the bot check on the sign-up page answered."
+      end
+
+      change Huddlz.Accounts.User.Changes.TurnAwayBots
+
+      # `rate_limit` above takes each action once, and it counts emails there. This
+      # comes after the bot check, so a bot can't use up its neighbours' sign-ups.
+      change {AshRateLimiter.Change,
+              limit: @network_sign_ups_rate_limit[:limit],
+              per: @network_sign_ups_rate_limit[:per],
+              key: &Keys.network_sign_ups/2,
+              on: :before_transaction}
 
       validate match(:email, @email_pattern) do
         message "Enter a valid email address."

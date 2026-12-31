@@ -6,20 +6,26 @@ defmodule HuddlzWeb.AuthLive.Register do
   use HuddlzWeb, :live_view
 
   alias AshPhoenix.Form
+  alias AshRateLimiter.LimitExceeded
   alias Huddlz.Accounts.DisplayNameGenerator
   alias Huddlz.Accounts.User
+  alias Huddlz.BotCheck
   alias Huddlz.Legal
   alias HuddlzWeb.AuthFormErrors
   alias HuddlzWeb.AuthLive.Components
   alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.FormFocus
 
+  @doc "What the page keeps about a visitor from the request, which its socket can't see."
+  def visitor(conn), do: %{"remote_ip" => conn.remote_ip}
+
   @impl true
-  def mount(params, _session, socket) do
+  def mount(params, session, socket) do
     password_form =
       Form.for_create(User, :register_with_password,
         as: "user",
-        context: Components.password_context(),
+        context: Map.put(Components.password_context(), :remote_ip, session["remote_ip"]),
+        transform_errors: &form_error/2,
         post_process_errors: &AuthFormErrors.post_process/3
       )
 
@@ -124,6 +130,20 @@ defmodule HuddlzWeb.AuthLive.Register do
             </p>
             <.field_errors field={@form[:legal_acceptance]} />
           </div>
+
+          <div
+            :if={BotCheck.configured?()}
+            id="bot-check"
+            phx-hook="BotCheck"
+            phx-update="ignore"
+            data-site-key={BotCheck.site_key()}
+            data-field={@form[:bot_check].name}
+          >
+            <p hidden role="status" class="text-sm">
+              The check that you're a person isn't working. Turn off any ad blocker for this page, then reload it.
+            </p>
+            <div></div>
+          </div>
         </div>
         <div class="form-foot">
           <button type="submit" class="btn-primary" phx-disable-with="Creating account...">
@@ -166,9 +186,24 @@ defmodule HuddlzWeb.AuthLive.Register do
         {:noreply, refuse(socket, form)}
 
       {:error, form} ->
-        {:noreply, socket |> put_flash(:error, get_form_errors(form)) |> refuse(form)}
+        {:noreply,
+         socket
+         |> put_flash(:error, get_form_errors(form))
+         |> push_event("new-bot-check", %{})
+         |> refuse(form)}
     end
   end
+
+  defp form_error(_changeset, %LimitExceeded{key: "auth:network_sign_ups:" <> _}) do
+    {:bot_check,
+     "Too many sign-ups from your network. Try again tomorrow, or reload this page on another network.",
+     []}
+  end
+
+  defp form_error(_changeset, %LimitExceeded{}),
+    do: {:bot_check, "Too many tries. Wait a minute, then try again.", []}
+
+  defp form_error(_changeset, error), do: error
 
   defp refuse(socket, form),
     do: socket |> assign_form(form) |> FormFocus.first_error("registration-form")
@@ -181,8 +216,9 @@ defmodule HuddlzWeb.AuthLive.Register do
     errors = Form.errors(form)
 
     if Enum.any?(errors) do
-      Enum.map_join(errors, ", ", fn {field, message} ->
-        "#{Phoenix.Naming.humanize(field)}: #{message}"
+      Enum.map_join(errors, ", ", fn
+        {:bot_check, message} -> message
+        {field, message} -> "#{Phoenix.Naming.humanize(field)}: #{message}"
       end)
     else
       "Registration failed. Please check your inputs and try again."
