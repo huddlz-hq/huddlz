@@ -22,10 +22,10 @@ defmodule Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing do
   # Carries the update's id and not its words, so a removed update is gone from
   # every inbox and from the emails still waiting to go out.
   defp payload(update) do
-    %{huddl: huddl, author: author} =
-      Ash.load!(update, [:author, huddl: [:group]], authorize?: false)
+    %{author: author} = Ash.load!(update, :author, authorize?: false)
 
-    huddl
+    update.huddl_id
+    |> RecipientHelpers.huddl!()
     |> Payload.huddl()
     |> Map.merge(%{"update_id" => update.id, "author_name" => author.display_name})
   end
