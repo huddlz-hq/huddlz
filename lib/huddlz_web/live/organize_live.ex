@@ -1456,7 +1456,7 @@ defmodule HuddlzWeb.OrganizeLive do
         icon={member_action_icon(action)}
         danger={action == :remove}
         id={"#{action}-member-#{@entry.id}"}
-        phx-click="open_member_action"
+        phx-click={JS.push_focus(to: "##{@menu_id}-trigger") |> JS.push("open_member_action")}
         phx-value-id={@entry.id}
         phx-value-action={action}
       >

@@ -44,6 +44,18 @@ Feature: Waitlist
     And I should see "Join waitlist"
     And I should not see "On waitlist"
 
+  Scenario: A spot opens while someone is asked about leaving the waitlist
+    Given I am logged in as "hopeful@example.com"
+    And I have joined the waitlist for "Capped Code Review"
+    When I visit the "Capped Code Review" huddl page
+    And I click "Leave waitlist"
+    Then I should see "Leave the waitlist?"
+    When "member+waitlist@example.com" cancels their RSVP to "Capped Code Review"
+    Then I should see "A spot just opened up, so you're going"
+    And I should see "You're attending"
+    And I should not see "Leave the waitlist?"
+    And I should not see "Give up your spot?"
+
   Scenario: User is warned before giving up a spot in a full huddl
     Given I am logged in as "member+waitlist@example.com"
     When I visit the "Capped Code Review" huddl page

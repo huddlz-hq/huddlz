@@ -123,7 +123,8 @@ defmodule HuddlzWeb.Components.HuddlForm do
     end
   end
 
-  defp how_often("monthly", first), do: "every month on day #{first.day}"
+  # Shorter months move the day, so the summary leaves it to the date above.
+  defp how_often("monthly", _first), do: "every month"
 
   defp how_often("every_two_weeks", first),
     do: "every two weeks on " <> Calendar.strftime(first, "%A")

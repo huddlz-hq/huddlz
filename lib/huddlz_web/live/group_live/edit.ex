@@ -8,6 +8,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
 
   import HuddlzWeb.HuddlLive.FormHelpers,
     only: [
+      group_error: 2,
       group_location_field: 1,
       inject_group_location_param: 2,
       put_group_location: 2,
@@ -44,7 +45,8 @@ defmodule HuddlzWeb.GroupLive.Edit do
     form =
       AshPhoenix.Form.for_update(group, :update_details,
         actor: socket.assigns.current_user,
-        forms: [auto?: true]
+        forms: [auto?: true],
+        transform_errors: &group_error/2
       )
       |> to_form()
 
@@ -262,7 +264,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
           :if={is_nil(@group.archived_at)}
           id="archive-group"
           variant={:secondary}
-          phx-click="open_archive_dialog"
+          phx-click={JS.push_focus() |> JS.push("open_archive_dialog")}
         >Archive group</.button>
         <.button
           :if={@group.archived_at}
@@ -353,7 +355,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
   end
 
   def handle_event("validate", %{"form" => params}, socket) do
-    params = mark_untouched_group_location(params, socket.assigns.selected_location_data)
+    params = mark_untouched_group_location(params, socket.assigns)
 
     form =
       socket.assigns.form.source

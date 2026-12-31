@@ -12,6 +12,7 @@ defmodule HuddlzWeb.Components.ShareModal do
   alias HuddlzWeb.Components.Icon
   alias HuddlzWeb.Components.Input
   alias HuddlzWeb.Components.Modal
+  alias Phoenix.LiveView.JS
 
   # Places with a public compose URL, in the order they are offered. Each
   # takes the link and the pre-filled words as plain query parameters; no
@@ -79,7 +80,7 @@ defmodule HuddlzWeb.Components.ShareModal do
         id={"#{@id}-open"}
         type="button"
         variant={:secondary}
-        phx-click={Modal.show_modal(@id)}
+        phx-click={JS.push_focus() |> Modal.show_modal(@id)}
       >
         <Icon.icon name="hero-qr-code" class="size-4" /> QR code
       </Button.button>

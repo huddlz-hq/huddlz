@@ -18,8 +18,17 @@ Feature: Unsubscribe URL
     Given I am signed in as "unsub@example.com" with password "Password123!"
     When I visit the unsubscribe URL for trigger "rsvp_received" on a device where I'm signed out
     And I confirm the unsubscribe
-    Then I should see "You're unsubscribed"
+    Then I should see "The address this link was sent to won't get"
     And I should see "Someone RSVPd to a huddl I organize"
+    And I should see "Sign in to choose your emails"
+    And the user "unsub@example.com" should have trigger "rsvp_received" disabled
+
+  Scenario: Someone signed in to another account hears whose email has stopped
+    Given I am signed in as "unsub@example.com" with password "Password123!"
+    When I visit the unsubscribe URL for trigger "rsvp_received" on a device where someone else is signed in
+    And I confirm the unsubscribe
+    Then I should see "The address this link was sent to won't get"
+    And I should not see "Sign in to choose your emails"
     And the user "unsub@example.com" should have trigger "rsvp_received" disabled
 
   Scenario: An invalid unsubscribe token redirects with an error

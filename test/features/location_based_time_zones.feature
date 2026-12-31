@@ -25,6 +25,9 @@ Feature: Location-based time zones
     And I click "Create group"
     Then I should see "Pick your city from the list."
     And the group "Locationless Neighbors" should not exist
+    When I fill in "Description" with "A community that forgot to pick its city"
+    Then I should see "Pick your city from the list."
+    And I should see "Something needs fixing."
 
   Scenario: A group cannot be created with an unresolved home location
     When I try to create the group "Unresolved Neighbors" with an unresolved home location

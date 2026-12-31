@@ -125,8 +125,9 @@ Hooks.ClipboardCopy = {
     if (this.copySelectedLink(value)) {
       this.flashStatus("Copied!")
     } else {
-      this.button.parentElement.querySelector("input[readonly]")?.select()
-      this.flashStatus("Copy the selected text", 4000)
+      const shown = this.button.parentElement.querySelector("input[readonly]")
+      shown?.select()
+      this.flashStatus(shown ? "Copy the selected text" : "Couldn't copy", 4000)
     }
   },
 

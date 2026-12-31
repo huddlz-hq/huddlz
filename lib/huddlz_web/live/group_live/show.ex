@@ -290,7 +290,7 @@ defmodule HuddlzWeb.GroupLive.Show do
                 <.button
                   :if={@can_leave_group}
                   variant={:muted}
-                  phx-click="open_leave_dialog"
+                  phx-click={JS.push_focus() |> JS.push("open_leave_dialog")}
                 >
                   Leave group
                 </.button>
@@ -325,7 +325,7 @@ defmodule HuddlzWeb.GroupLive.Show do
                           id={"member-menu-#{entry.id}-trigger"}
                           class="member-mark-button"
                           popovertarget={"member-menu-#{entry.id}"}
-                          aria-label={"Manage #{entry.member.display_name}"}
+                          aria-label={"Options for #{entry.member.display_name}"}
                           aria-haspopup="menu"
                         >
                           <.grid_mark entry={entry} />

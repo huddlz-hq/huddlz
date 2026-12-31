@@ -342,14 +342,19 @@ defmodule HuddlzWeb.CalendarLive do
   end
 
   defp format_pill_tooltip(%{huddl: %{title: title}} = entry, today) do
-    "#{HuddlSchedule.start_time(entry.huddl)} · #{title} · #{entry_status(entry, today).label}"
+    times = Enum.join([HuddlSchedule.start_time(entry.huddl) | your_time(entry)], " · ")
+    "#{times} · #{title} · #{entry_status(entry, today).label}"
   end
 
   defp format_calendar_link_label(entry, today) do
     local = HuddlCardHelpers.local_starts_at(entry.huddl)
     date_and_time = Calendar.strftime(local, "%A, %B %-d, %Y at %-I:%M %p %Z")
-    "#{entry.huddl.title}, #{calendar_status_label(entry, today)}, #{date_and_time}"
+
+    [entry.huddl.title, calendar_status_label(entry, today), date_and_time | your_time(entry)]
+    |> Enum.join(", ")
   end
+
+  defp your_time(entry), do: for(time <- List.wrap(local_start(entry)), do: "#{time} your time")
 
   # How a screen reader hears the status; the label on the page is shorter.
   defp calendar_status_label(entry, today) do
@@ -617,7 +622,7 @@ defmodule HuddlzWeb.CalendarLive do
                       id={"calendar-day-link-#{Date.to_iso8601(day)}"}
                       patch={calendar_path(@nav, day: day)}
                       class={day_num_class(day, @today)}
-                      aria-label={"Open " <> format_full_date(day)}
+                      aria-label={open_day_label(day, @entries_by_day)}
                     >
                       {day.day}
                     </.link>
@@ -652,6 +657,7 @@ defmodule HuddlzWeb.CalendarLive do
                       >
                         {HuddlSchedule.start_time(entry.huddl)}
                       </time>
+                      <span :for={time <- your_time(entry)} class="cal-pill-yours">{time}</span>
                       <span class="cal-pill-separator">·</span>
                       <span class="cal-pill-title">{entry.huddl.title}</span>
                     </span>
@@ -956,6 +962,15 @@ defmodule HuddlzWeb.CalendarLive do
       </div>
     </.calendar_entry>
     """
+  end
+
+  # On a phone the day is the only link in its cell, so it says what's inside.
+  defp open_day_label(day, entries_by_day) do
+    case length(Map.get(entries_by_day, day, [])) do
+      0 -> "Open " <> format_full_date(day)
+      1 -> "Open #{format_full_date(day)}, 1 huddl"
+      count -> "Open #{format_full_date(day)}, #{count} huddlz"
+    end
   end
 
   # When a huddl starts on the clock of the person looking, if theirs differs.

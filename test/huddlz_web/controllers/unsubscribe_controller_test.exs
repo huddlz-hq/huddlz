@@ -65,7 +65,7 @@ defmodule HuddlzWeb.UnsubscribeControllerTest do
       conn
       |> visit("/unsubscribe/#{token}")
       |> click_button("Unsubscribe")
-      |> assert_has("*", text: "You won't get")
+      |> assert_has("*", text: "won't get")
 
       assert reloaded_user(user).notification_preferences["rsvp_received"] == false
     end

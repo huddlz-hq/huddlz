@@ -128,10 +128,12 @@ defmodule HuddlzWeb.LiveUserAuth do
   @unprompted ~w(read_chat leave_chat)
 
   # An error is about the last thing someone did. The next thing they do
-  # replaces it, so it never sits beside the news that all went well.
+  # replaces it, so it never sits beside the news that all went well. Filling
+  # in a form (which names its `_target`) isn't that: they may be fixing it.
   defp drop_old_errors(socket) do
     Phoenix.LiveView.attach_hook(socket, :drop_old_errors, :handle_event, fn
       event, _params, socket when event in @unprompted -> {:cont, socket}
+      _event, %{"_target" => _field}, socket -> {:cont, socket}
       _event, _params, socket -> {:cont, Phoenix.LiveView.clear_flash(socket, :error)}
     end)
   end

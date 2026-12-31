@@ -169,15 +169,10 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
     |> FormFocus.first_error(form_id)
   end
 
-  # The fields show their own errors. A refusal in full sentences, such as the
-  # group closing meanwhile, may have no field to show it.
-  defp refusal(errors) do
-    Enum.find_value(
-      errors,
-      "Something needs fixing. Check the highlighted fields.",
-      fn {_field, message} -> message =~ ~r/^[A-Z].*\.$/s && message end
-    )
-  end
+  # The fields show their own errors. One about the whole form, such as the
+  # group closing meanwhile, has no field to show it.
+  defp refusal(errors),
+    do: errors[:base] || "Something needs fixing. Check the highlighted fields."
 
   @doc "Show the published cover when a form error leaves a replacement pending for retry."
   def edit_cover_error(nil, %{source: %{just_submitted?: true}}, pending_id)

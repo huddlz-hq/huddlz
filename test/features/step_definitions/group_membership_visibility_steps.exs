@@ -22,7 +22,7 @@ defmodule GroupMembershipVisibilitySteps do
 
   step "I open the promotion confirmation for {string}", %{args: [name]} = context do
     session =
-      within(context.session, "[role='menu'][aria-label='Manage #{name}']", fn session ->
+      within(context.session, "[role='menu'][aria-label='Options for #{name}']", fn session ->
         click_button(session, "Promote")
       end)
 
@@ -196,7 +196,7 @@ defmodule GroupMembershipVisibilitySteps do
     |> login(owner)
     |> visit("/organize/#{group.slug}/members")
     |> within(
-      "[role='menu'][aria-label='Manage #{context.current_user.display_name}']",
+      "[role='menu'][aria-label='Options for #{context.current_user.display_name}']",
       fn session ->
         click_button(session, action)
       end

@@ -62,11 +62,11 @@ defmodule BrowserMemberMenuSteps do
     Map.put(context, :conn, conn)
   end
 
-  defp trigger_for(name), do: "button[aria-label='Manage #{name}']"
+  defp trigger_for(name), do: "button[aria-label='Options for #{name}']"
 
   defp menu_open(name),
     do:
-      "document.querySelector(\"[role='menu'][aria-label='Manage #{name}']\").matches(':popover-open')"
+      "document.querySelector(\"[role='menu'][aria-label='Options for #{name}']\").matches(':popover-open')"
 
   # Tab from the trigger into the menu, one item at a time, until the wanted
   # one has focus.

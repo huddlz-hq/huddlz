@@ -346,7 +346,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
         icon="hero-no-symbol"
         danger
         id={"suspend-#{@report.reported_user_id}"}
-        phx-click="open_action"
+        phx-click={JS.push_focus(to: "##{@menu_id}-trigger") |> JS.push("open_action")}
         phx-value-id={@report.reported_user_id}
       >
         Suspend account
@@ -422,7 +422,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
             :if={@can_suspend}
             id={"review-suspend-#{@user.id}"}
             variant={:destructive}
-            phx-click="open_action"
+            phx-click={JS.push_focus() |> JS.push("open_action")}
             phx-value-id={@user.id}
           >
             <.icon name="hero-no-symbol" class="size-4" /> Suspend account

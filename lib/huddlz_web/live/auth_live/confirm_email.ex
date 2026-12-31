@@ -75,7 +75,8 @@ defmodule HuddlzWeb.AuthLive.ConfirmEmail do
             <% true -> %>
               <h2>This confirmation link no longer works</h2>
               <p>
-                It may have expired or already been used. If your email is confirmed, just sign in.
+                It may have expired or already been used. Sign in, and you can get a new one if
+                you still need it.
               </p>
           <% end %>
           <.link navigate={~p"/sign-in"} class="btn-primary">Sign in</.link>

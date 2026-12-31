@@ -22,10 +22,11 @@ defmodule Huddlz.RulesCheck.NotSent do
     do: "Agree to have your words checked before you send them."
 
   def explain(%{reason: :blocked, rule: nil}),
-    do: "This may go against the Code of Conduct. Change the words."
+    do: "This may go against the Code of Conduct. Reword it and send it again."
 
   def explain(%{reason: :blocked} = error),
-    do: "#{found(error, "looks like")} The Code of Conduct doesn't allow that. Change the words."
+    do:
+      "#{found(error, "looks like")} The Code of Conduct doesn't allow that. Reword it and send it again."
 
   def explain(%{reason: :held} = error),
     do: "#{found(error, "reads as")} It wasn't sent, and huddlz staff will look at it."

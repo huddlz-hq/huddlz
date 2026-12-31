@@ -443,12 +443,11 @@ defmodule HuddlzWeb.HuddlLive.New do
       |> assign(:leaving?, true)
       |> refuse_create(socket.assigns.group.slug)
     else
-      updated =
-        case AshPhoenix.Form.errors(form, format: :simple)[:pending_image_id] do
-          nil -> socket
-          message -> put_flash(socket, :error, message)
-        end
-        |> assign(:form, to_form(form))
+      message =
+        AshPhoenix.Form.errors(form, format: :simple)[:pending_image_id] ||
+          "Something needs fixing. Check the highlighted fields."
+
+      updated = socket |> put_flash(:error, message) |> assign(:form, to_form(form))
 
       case settle_copy(socket, updated) do
         %{assigns: %{leaving?: true}} = leaving -> leaving

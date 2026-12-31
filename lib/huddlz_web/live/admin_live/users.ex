@@ -346,7 +346,7 @@ defmodule HuddlzWeb.AdminLive.Users do
         icon={icon}
         danger={action == :suspend}
         id={"#{String.replace(to_string(action), "_", "-")}-#{@user.id}"}
-        phx-click="open_action"
+        phx-click={JS.push_focus(to: "##{@menu_id}-trigger") |> JS.push("open_action")}
         phx-value-id={@user.id}
         phx-value-action={action}
       >
@@ -444,7 +444,7 @@ defmodule HuddlzWeb.AdminLive.Users do
           <button type="button" class="link-btn" phx-click="collapse_review">Collapse</button>
           <.button
             id={"review-restore-#{@review.user.id}"}
-            phx-click="open_action"
+            phx-click={JS.push_focus() |> JS.push("open_action")}
             phx-value-id={@review.user.id}
             phx-value-action="restore"
           >

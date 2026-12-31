@@ -408,14 +408,6 @@ defmodule HuddlzWeb.HuddlLive.Show do
               >
                 {GroupRole.label(@group_membership)}
               </.pill>
-              <span
-                :if={@just_joined_group? && @join_suggestion == :none}
-                id="huddl-group-joined"
-                class="pref-saved"
-                role="status"
-              >
-                Joined
-              </span>
             </div>
             <div class="creator-row">
               <span class="muted">Organized by</span>
@@ -548,7 +540,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
               id="huddl-rsvp-share"
               class="rsvp-dock-share"
               aria-label="Share this huddl"
-              phx-click={Modal.show_modal("share-huddl-modal")}
+              phx-click={JS.push_focus() |> Modal.show_modal("share-huddl-modal")}
             >
               <.icon name="hero-share" class="size-5" />
             </button>
@@ -570,7 +562,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
                 phx-click="publish_huddl"
                 phx-disable-with="Publishing…"
               >
-                Publish huddl
+                {if @huddl.in_series, do: "Publish this date", else: "Publish huddl"}
               </.button>
               <.button
                 :if={@can_edit_huddl}
@@ -736,7 +728,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       </.confirm_dialog>
 
       <.confirm_dialog
-        :if={@confirming == :give_up_spot && @attendance == :attending}
+        :if={@confirming == :give_up_spot}
         id="give-up-spot-modal"
         title="Give up your spot?"
         on_cancel="keep_spot"
@@ -749,7 +741,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       </.confirm_dialog>
 
       <.confirm_dialog
-        :if={@confirming == :give_up_spot && @attendance == :waitlisted}
+        :if={@confirming == :leave_waitlist}
         id="leave-waitlist-modal"
         title="Leave the waitlist?"
         on_cancel="keep_spot"
@@ -942,7 +934,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     </div>
     <.button
       variant={:muted}
-      phx-click={JS.push_focus() |> JS.push("confirm_give_up_spot")}
+      phx-click={JS.push_focus() |> JS.push("confirm_leave_waitlist")}
       class="rsvp-cta"
     >
       Leave waitlist
@@ -1094,13 +1086,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       )
 
     if socket.assigns.attendance == :attending,
-      do:
-        {:noreply,
-         put_flash(
-           socket,
-           :info,
-           "A spot just opened up, so you're going. If you can't make it, cancel your RSVP."
-         )},
+      do: {:noreply, spot_opened(socket)},
       else: {:noreply, socket}
   end
 
@@ -1256,6 +1242,9 @@ defmodule HuddlzWeb.HuddlLive.Show do
   def handle_event("confirm_give_up_spot", _, socket),
     do: {:noreply, assign(socket, :confirming, :give_up_spot)}
 
+  def handle_event("confirm_leave_waitlist", _, socket),
+    do: {:noreply, assign(socket, :confirming, :leave_waitlist)}
+
   def handle_event(dismiss, _, socket)
       when dismiss in ["cancel_delete_huddl", "cancel_cancel_huddl", "keep_spot"],
       do: {:noreply, assign(socket, :confirming, nil)}
@@ -1268,7 +1257,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       {:ok, _published} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Huddl published. Members can now discover and RSVP to it.")
+         |> put_flash(:info, published_message(huddl))
          |> push_navigate(to: ~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}")}
 
       {:error, _error} ->
@@ -1402,6 +1391,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     |> assign(:huddl, huddl)
     |> assign(:attendance, attendance)
     |> assign(:waitlist_position, waitlist_position)
+    |> drop_answered_question()
     |> assign(:going_visible, @going_visible)
     |> refresh_when_ended(huddl)
     |> assign_going(huddl, user, attendance)
@@ -1412,6 +1402,34 @@ defmodule HuddlzWeb.HuddlLive.Show do
     |> assign_gallery(huddl, user)
     |> assign_updates(huddl)
     |> assign_chat(huddl)
+  end
+
+  # A question about someone's spot goes away once their spot has changed, so
+  # they never answer a different one than they read.
+  defp drop_answered_question(%{assigns: %{confirming: :leave_waitlist} = assigns} = socket)
+       when assigns.attendance != :waitlisted do
+    socket = assign(socket, :confirming, nil)
+    if assigns.attendance == :attending, do: spot_opened(socket), else: socket
+  end
+
+  defp drop_answered_question(%{assigns: %{confirming: :give_up_spot} = assigns} = socket)
+       when assigns.attendance != :attending or not assigns.huddl.at_capacity,
+       do: assign(socket, :confirming, nil)
+
+  defp drop_answered_question(socket), do: socket
+
+  defp published_message(%{in_series: true}),
+    do: "This date is published. Any other draft dates in the series still need publishing."
+
+  defp published_message(_huddl),
+    do: "Huddl published. Members can now discover and RSVP to it."
+
+  defp spot_opened(socket) do
+    put_flash(
+      socket,
+      :info,
+      "A spot just opened up, so you're going. If you can't make it, cancel your RSVP."
+    )
   end
 
   # The Hosted by card knows whether the viewer belongs to the group: a member

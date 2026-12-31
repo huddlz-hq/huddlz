@@ -546,7 +546,7 @@ defmodule HuddlzWeb.HuddlLive do
             style="display:contents"
           >
             <label for="distance" class={["filter-label", is_nil(@distance_miles) && "sr-only"]}>
-              within
+              {if @distance_miles, do: "within", else: "Distance"}
             </label>
             <input
               id="distance"

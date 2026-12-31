@@ -279,10 +279,14 @@ defmodule HuddlzWeb.Components.Input do
     |> String.replace(~r/(?<=[[:alnum:]])$/u, ".")
   end
 
+  # A blank field is named, so the message makes sense on its own.
+  defp name_blank("This is required.", label) when is_binary(label), do: "#{label} is required."
+  defp name_blank(error, _label), do: error
+
   defp from_field(%{field: field} = assigns) do
     assigns
     |> assign(field: nil, id: assigns.id || field.id)
-    |> assign(:errors, visible_errors(field))
+    |> assign(:errors, field |> visible_errors() |> Enum.map(&name_blank(&1, assigns[:label])))
     |> assign_new(:name, fn -> field.name end)
     |> assign_new(:value, fn -> field.value end)
   end

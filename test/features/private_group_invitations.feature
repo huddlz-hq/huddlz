@@ -44,7 +44,7 @@ Feature: Private group invitations
     Then I should see "Invitation sent to new-maker@example.com."
     And an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
     When I follow that invitation email while signed out
-    Then I should see "Sign in"
+    Then I should see "Sign in or join to see your invitation."
     When I click "Join huddlz"
     And I complete registration as "new-maker@example.com"
     And I confirm the registration email sent to "new-maker@example.com"

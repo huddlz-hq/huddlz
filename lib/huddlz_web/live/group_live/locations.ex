@@ -107,7 +107,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
                 >
                   <.input
                     field={@rename_form[:name]}
-                    label="Location name"
+                    label="Name"
                     autocomplete="off"
                     autofocus
                   />

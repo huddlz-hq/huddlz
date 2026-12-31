@@ -338,6 +338,7 @@ defmodule HuddlzWeb.Layouts do
       class="workspace-switch"
       data-mobile-nav-trigger
       aria-controls="mobile-navigation-drawer"
+      aria-expanded="false"
     >
       <span class="group-mark" aria-hidden="true">{group_initials(@group.name)}</span>
       <span class="name">{@group.name}</span>

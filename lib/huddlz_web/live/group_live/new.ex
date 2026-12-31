@@ -8,6 +8,7 @@ defmodule HuddlzWeb.GroupLive.New do
 
   import HuddlzWeb.HuddlLive.FormHelpers,
     only: [
+      group_error: 2,
       group_location_field: 1,
       inject_group_location_param: 2,
       put_group_location: 2,
@@ -50,11 +51,7 @@ defmodule HuddlzWeb.GroupLive.New do
   defp in_their_words(_source, %{field: :slug}),
     do: {:name, "This name's web address isn't available. Try a different name.", []}
 
-  # Typing a city isn't enough: the one picked from the list brings its time zone.
-  defp in_their_words(_source, %Ash.Error.Changes.Required{field: :location}),
-    do: {:location, "Pick your city from the list.", []}
-
-  defp in_their_words(_source, error), do: error
+  defp in_their_words(source, error), do: group_error(source, error)
 
   @impl true
   def handle_async(:prepare_cover, result, socket),
@@ -62,7 +59,7 @@ defmodule HuddlzWeb.GroupLive.New do
 
   @impl true
   def handle_event("validate", %{"form" => params}, socket) do
-    params = mark_untouched_group_location(params, socket.assigns.selected_location_data)
+    params = mark_untouched_group_location(params, socket.assigns)
 
     form =
       socket.assigns.form.source

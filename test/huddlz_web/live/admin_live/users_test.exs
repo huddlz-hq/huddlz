@@ -123,7 +123,7 @@ defmodule HuddlzWeb.AdminLive.UsersTest do
     test "changes a role from the row menu", %{admin_conn: conn, regular_user: regular_user} do
       conn
       |> visit(~p"/admin/users")
-      |> within("[role='menu'][aria-label='Manage Regular User']", fn session ->
+      |> within("[role='menu'][aria-label='Options for Regular User']", fn session ->
         click_button(session, "Make an administrator")
       end)
       |> within("[role='dialog']", &click_button(&1, "Make an administrator"))
@@ -136,7 +136,7 @@ defmodule HuddlzWeb.AdminLive.UsersTest do
     test "offers no menu for the signed-in administrator", %{admin_conn: conn} do
       conn
       |> visit(~p"/admin/users")
-      |> refute_has("[role='menu'][aria-label='Manage Admin User']")
+      |> refute_has("[role='menu'][aria-label='Options for Admin User']")
     end
   end
 

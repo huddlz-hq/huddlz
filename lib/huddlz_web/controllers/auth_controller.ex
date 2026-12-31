@@ -108,7 +108,7 @@ defmodule HuddlzWeb.AuthController do
         if caused_by?(reason, ConfirmationAddressChanged) do
           "That confirmation link was for a previous address. Confirm from the email sent to your current address."
         else
-          "That confirmation link no longer works. If your email is confirmed, just sign in."
+          "That confirmation link no longer works. Sign in, and you can get a new one if you still need it."
         end
 
       _ ->

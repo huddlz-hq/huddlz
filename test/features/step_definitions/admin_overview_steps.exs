@@ -233,7 +233,7 @@ defmodule AdminOverviewSteps do
 
   step "I can change the role of {string}", %{args: [email], session: session} = context do
     user = find_user(email)
-    menu = "[role='menu'][aria-label='Manage #{user.display_name}']"
+    menu = "[role='menu'][aria-label='Options for #{user.display_name}']"
 
     session =
       session

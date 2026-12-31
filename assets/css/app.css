@@ -2479,18 +2479,6 @@ body .place-tile-off:hover { border-color: var(--line-strong); background: var(-
 body .place-tile-name { font-size: 15px; font-weight: 600; }
 body .place-tile-line { color: var(--muted); font-size: 14px; }
 
-body .not-yet-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
-body .not-yet-list li {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-}
-body .not-yet-list li:first-child { border-top: 0; }
-body .not-yet-name { font-weight: 600; color: var(--soft); }
 
 body .place-names { border: 0; margin: 0 0 20px; padding: 0; }
 body .place-names legend { padding: 0 0 4px; }
@@ -3323,6 +3311,13 @@ body .cal-pill-time {
 
 body .cal-pill-separator { display: none; }
 
+body .cal-pill-yours {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 body .cal-pill-title {
   min-width: 0;
   overflow: hidden;
@@ -3868,10 +3863,10 @@ body .cal-day-body .cal-agenda-meta .dot { display: none; }
 
 body .cal-day-body .cal-agenda-side {
   grid-column: 2;
-  flex-direction: row;
+  flex-flow: row wrap;
   align-items: center;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 6px 10px;
 }
 
 body .cal-day-body .cal-agenda-quiet { min-height: 0; padding: 24px; }
@@ -3997,21 +3992,23 @@ body .cal-legend-note { margin-left: auto; font-size: 13px; }
     gap: 5px;
   }
   body .cal-day-name { height: 32px; padding: 0; font-size: 12px; text-align: center; }
-  /* Too narrow for words: a dot for each huddl, in the legend's colors. */
-  body .cal-pill {
+  /* Too narrow for words: a dot for each huddl, in the legend's colors. Only
+     the dot is visible, so the day stays the one link to tab to. */
+  body .cal-pill { visibility: hidden; padding: 0; border: 0; }
+  body .cal-pill > * { display: none; }
+  body .cal-pill::before {
+    content: "";
+    visibility: visible;
     width: 8px;
     height: 8px;
-    padding: 0;
     border-radius: 50%;
     background: var(--accent);
-    pointer-events: none;
   }
-  body .cal-pill > * { display: none; }
-  body .cal-pill.hosting { background: var(--violet); }
-  body .cal-pill.tentative { background: var(--warn); }
-  body .cal-pill.cancelled { background: var(--danger); }
-  body .cal-pill.past { background: var(--line-strong); }
-  body .cal-pill.open { border: 1.5px solid var(--muted); }
+  body .cal-pill.hosting::before { background: var(--violet); }
+  body .cal-pill.tentative::before { background: var(--warn); }
+  body .cal-pill.cancelled::before { background: var(--danger); }
+  body .cal-pill.past::before { background: var(--line-strong); }
+  body .cal-pill.open::before { border: 1.5px solid var(--muted); background: transparent; }
   body .cal-day-num { width: 28px; height: 28px; font-size: 15px; }
   body .cal-day-heading { flex: 0 0 100%; justify-content: center; }
   body .cal-day-context { display: none; }
@@ -4041,10 +4038,10 @@ body .cal-legend-note { margin-left: auto; font-size: 13px; }
   body .cal-agenda-meta .dot { display: none; }
   body .cal-agenda-side {
     grid-column: 2;
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: center;
     justify-content: flex-start;
-    gap: 10px;
+    gap: 6px 10px;
   }
   body .cal-agenda-quiet { min-height: 60px; padding: 12px 14px; }
 
@@ -7373,7 +7370,6 @@ body .page-nav:disabled {
   body .filter-bar .chip { padding: 0 14px; }
   body .chip-group .chip { white-space: nowrap; }
   body .discover-meta { margin-bottom: 14px; }
-  body .sort-group { flex: 1 0 100%; margin: 0; }
   body .grid { gap: 16px; }
   body .insight-strip { gap: 8px; }
   /* Listings on org pages: collapse multi-column rows */

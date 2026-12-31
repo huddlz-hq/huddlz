@@ -274,7 +274,7 @@ defmodule BrowserCopyHuddlSteps do
   step "I name it {string} with directions {string}", %{args: [name, address]} = context do
     conn =
       context.conn
-      |> fill_in("Location name (optional)", with: name)
+      |> fill_in("Name (optional)", with: name)
       |> fill_in("Address", with: address, exact: true)
 
     Map.merge(context, %{conn: conn, location_name: name, directions: address})
@@ -282,7 +282,7 @@ defmodule BrowserCopyHuddlSteps do
 
   step "the address sheet still has my name and directions", context do
     context.conn
-    |> assert_has("input", label: "Location name (optional)", value: context.location_name)
+    |> assert_has("input", label: "Name (optional)", value: context.location_name)
     |> assert_browser(
       "document.querySelector('textarea[name=location_address]').value === #{Jason.encode!(context.directions)}"
     )

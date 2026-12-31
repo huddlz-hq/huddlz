@@ -18,7 +18,7 @@ defmodule HuddlzWeb.AuthLive.SignIn do
     ~H"""
     <Layouts.auth_shell flash={@flash}>
       <h1>Sign in</h1>
-      <p class="lede">Good to see you again.</p>
+      <p class="lede">{welcome(@return_to)}</p>
 
       <.form
         for={@password_form}
@@ -62,6 +62,10 @@ defmodule HuddlzWeb.AuthLive.SignIn do
     </Layouts.auth_shell>
     """
   end
+
+  # Someone following an emailed invitation hears that this is on the way to it.
+  defp welcome("/invitations/" <> _), do: "Sign in or join to see your invitation."
+  defp welcome(_return_to), do: "Good to see you again."
 
   @impl true
   def mount(params, _session, socket) do

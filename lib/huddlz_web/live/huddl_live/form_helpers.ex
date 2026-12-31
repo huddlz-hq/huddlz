@@ -68,13 +68,23 @@ defmodule HuddlzWeb.HuddlLive.FormHelpers do
   Marks the group location as untouched while it is blank and nothing has
   been picked. Its value travels in a hidden input, which LiveView never
   reports as unused, so without this the "is required" error would show
-  on the first change to any other field. Submitting sends no marker, so
-  the error still shows then.
+  on the first change to any other field. Once the form has been submitted
+  the error stays until a city is picked.
   """
-  def mark_untouched_group_location(%{"location" => ""} = params, nil),
-    do: Map.put(params, "_unused_location", "")
+  def mark_untouched_group_location(
+        %{"location" => ""} = params,
+        %{selected_location_data: nil, form: %{source: %{submitted_once?: false}}}
+      ),
+      do: Map.put(params, "_unused_location", "")
 
-  def mark_untouched_group_location(params, _selected), do: params
+  def mark_untouched_group_location(params, _assigns), do: params
+
+  @doc "Group errors in the words of the group forms."
+  # Typing a city isn't enough: the one picked from the list brings its time zone.
+  def group_error(_source, %Ash.Error.Changes.Required{field: :location}),
+    do: {:location, "Pick your city from the list.", []}
+
+  def group_error(_source, error), do: error
 
   @doc """
   Chooses the place the group meets around, as `LocationAutocomplete` reports

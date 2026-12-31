@@ -888,6 +888,30 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> refute_has("button", text: "Delete huddl")
     end
 
+    test "publishing one date of a drafted series says the others still wait", %{
+      conn: conn,
+      owner: owner,
+      group: group
+    } do
+      draft =
+        generate(
+          huddl(
+            group_id: group.id,
+            actor: owner,
+            draft: true,
+            is_recurring: true,
+            frequency: "weekly",
+            repeat_until: Date.add(Date.utc_today(), 28)
+          )
+        )
+
+      conn
+      |> login(owner)
+      |> visit(~p"/groups/#{group.slug}/huddlz/#{draft.id}")
+      |> click_button("Publish this date")
+      |> assert_has("*", text: "Any other draft dates in the series still need publishing.")
+    end
+
     test "shows Organize section with edit and cancel for owner", %{
       conn: conn,
       owner: owner,

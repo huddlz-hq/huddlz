@@ -333,7 +333,7 @@ defmodule HuddlzWeb.OrganizeLive.Social do
           id="connect-place"
           type="button"
           variant={:primary}
-          phx-click="open_connect_dialog"
+          phx-click={JS.push_focus() |> JS.push("open_connect_dialog")}
         >
           Connect a place
         </.button>
@@ -519,20 +519,11 @@ defmodule HuddlzWeb.OrganizeLive.Social do
   defp state_variant(:paused), do: :muted
   defp state_variant(:needs_reconnecting), do: :warn
 
-  @not_yet [
-    {"Bluesky", "Free to post to, and links work. The next one to add."},
-    {"Mastodon", "Free to post to, and links work."},
-    {"X", "X charges huddlz for every post that carries a link."},
-    {"Instagram", "Posts can't carry a link, and Meta has to review huddlz first."}
-  ]
-
   attr :group, :map, required: true
 
   defp connect_place_dialog(assigns) do
     assigns =
-      assigns
-      |> assign(:not_yet, @not_yet)
-      |> assign(:tiles, [
+      assign(assigns, :tiles, [
         {:slack, "S", "Pick the workspace and channel on Slack's own screen."},
         {:discord, "D", "Pick the server and channel on Discord's own screen."}
       ])
@@ -566,15 +557,9 @@ defmodule HuddlzWeb.OrganizeLive.Social do
           </div>
         <% end %>
       </div>
-      <ul class="not-yet-list mt-4">
-        <li :for={{name, why} <- @not_yet}>
-          <span class="not-yet-name">{name}</span>
-          <span class="muted">{why}</span>
-          <span class="pill muted">Not yet</span>
-        </li>
-      </ul>
       <p class="mt-4 muted text-sm">
         One social connection is one channel. Connect again to post to another.
+        Bluesky, Mastodon, X and Instagram aren't available yet.
       </p>
     </.modal>
     """
