@@ -159,7 +159,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
     |> Ash.Query.sort(id: :asc)
     |> Ash.Query.lock("FOR UPDATE")
     |> Ash.read!(authorize?: false)
-    |> Enum.each(&release_non_members(&1, opts, Payload.closed_huddl(%{&1 | group: known_group})))
+    |> Enum.each(&release_non_members(&1, opts, notice(%{&1 | group: known_group})))
 
     {:ok, group}
   end
@@ -188,15 +188,14 @@ defmodule Huddlz.Communities.ReleaseSpots do
   def when_huddl_becomes_private(changeset, _context) do
     details = if whole_series?(changeset), do: [], else: [:starts_at, :time_zone]
 
-    notice =
-      Huddl
-      |> Ash.get!(changeset.data.id,
+    before =
+      Ash.get!(Huddl, changeset.data.id,
         action: :read_for_group_lifecycle,
         load: :group,
         authorize?: false
       )
-      |> Payload.closed_huddl(details)
 
+    notice = if before.group.is_public, do: notice(before, details)
     Ash.Changeset.after_action(changeset, &release_huddl_spots(&1, &2, notice), prepend?: true)
   end
 
@@ -208,6 +207,13 @@ defmodule Huddlz.Communities.ReleaseSpots do
     )
 
     {:ok, huddl}
+  end
+
+  # What people losing a spot are told about a huddl in a public group. Nothing
+  # if they couldn't open it before either: a spot can outlive a membership.
+  defp notice(huddl, details \\ []) do
+    if Huddl.published?(huddl) and not huddl.is_private,
+      do: Payload.closed_huddl(huddl, details)
   end
 
   defp whole_series?(changeset) do
@@ -230,8 +236,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
 
       Enum.each(spots, &cancel_spot(&1, opts))
 
-      # A former organizer can hold a spot on a draft, which they can't read.
-      if Huddl.published?(huddl),
+      if notice,
         do: Notifications.deliver_many(Enum.map(spots, & &1.user_id), :spot_released, notice)
 
       if Enum.any?(spots, &is_nil(&1.waitlisted_at)) do

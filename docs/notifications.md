@@ -77,7 +77,7 @@ Reminder jobs must be (a) scheduled when a huddl is created or rescheduled, (b) 
 | E2 | Someone cancels their RSVP | Group owner + organizers | Activity | Same volume and name rules as E1. |
 | E3 | RSVP confirmation to the user | User | Activity | "You're going to X." Includes `.ics`. A drop-in also gets one paragraph after the facts naming the group and linking to it. |
 | E4 | RSVP cancellation confirmation | User | None | Skip — overkill |
-| E5 | A huddl became members only, itself or with its group (`spot_released`) | Everyone without a membership who had an RSVP or waitlist spot | Transactional | They may still turn up. Names the huddl and its group as they were before the change, and the date when a single one closed. When a whole series or group closes at once, dates with the same title share one. A draft sends none. Links to the group while it is public, since they can join. Someone who leaves or is removed gets no E5: B3 covers removal. |
+| E5 | A huddl became members only, itself or with its group (`spot_released`) | Everyone without a membership who had an RSVP or waitlist spot | Transactional | They may still turn up. Names the huddl and its group as they were before the change, and the date when a single one closed. When a whole series or group closes at once, dates with the same title share one. Someone who couldn't open the huddl before the change either, such as a former organizer with a spot on a draft, gets none. Links to the group while it is public, since they can join. Someone who leaves or is removed gets no E5: B3 covers removal. |
 
 ### F. Digests (deferred, v2)
 

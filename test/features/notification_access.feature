@@ -42,9 +42,10 @@ Feature: News about a huddl reaches only the people who can open it
     And nothing "maya730@example.com" is told mentions "Runners Without Maya"
 
   Scenario: Someone who loses their spot to an edit page left open is told the name they signed up for
-    Given an upcoming huddl "Untitled Draft" exists in "Notification Access Runners"
+    Given "owner730@example.com" drafted a huddl "Untitled Draft" in "Notification Access Runners"
     And the owner has the edit page for "Untitled Draft" open
     And the owner renames "Untitled Draft" to "Long Run"
+    And the owner publishes "Long Run"
     And "maya730@example.com" RSVPs to "Long Run"
     When the owner makes the huddl members-only from the edit page they left open
     Then "maya730@example.com" is told their spot at "Long Run" was released
@@ -68,6 +69,12 @@ Feature: News about a huddl reaches only the people who can open it
       | closed                      | how          |
       | Spring Relay Plan           | members-only |
       | Notification Access Runners | private      |
+
+  Scenario: Someone who already couldn't open the huddl is not told their spot was released
+    Given a members-only huddl "Insider Run" exists in "Notification Access Runners"
+    And "maya730@example.com" still holds a spot on "Insider Run"
+    When the owner makes "Notification Access Runners" private
+    Then "maya730@example.com" is not told that any spot was released
 
   Scenario: A member who keeps their spot is not told it was released
     Given an upcoming huddl "Long Run" exists in "Notification Access Runners"

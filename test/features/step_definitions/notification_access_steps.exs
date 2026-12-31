@@ -67,6 +67,12 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "the owner publishes {string}", %{args: [title]} = context do
+    huddl = find_huddl(title)
+    Communities.publish_huddl!(huddl, actor: owner_of(huddl))
+    context
+  end
+
   step "the owner has the edit page for {string} open", %{args: [title]} = context do
     huddl = Ash.load!(find_huddl(title), [group: :owner], authorize?: false)
 
