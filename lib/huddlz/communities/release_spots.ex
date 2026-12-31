@@ -229,7 +229,10 @@ defmodule Huddlz.Communities.ReleaseSpots do
         )
 
       Enum.each(spots, &cancel_spot(&1, opts))
-      Notifications.deliver_many(Enum.map(spots, & &1.user_id), :spot_released, notice)
+
+      # A former organizer can hold a spot on a draft, which they can't read.
+      if Huddl.published?(huddl),
+        do: Notifications.deliver_many(Enum.map(spots, & &1.user_id), :spot_released, notice)
 
       if Enum.any?(spots, &is_nil(&1.waitlisted_at)) do
         WaitlistPromotion.fill_open_seats(huddl, opts)

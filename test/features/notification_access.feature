@@ -56,6 +56,19 @@ Feature: News about a huddl reaches only the people who can open it
     When the owner makes the second date of "Weekly Run" members-only
     Then "maya730@example.com" is told their spot on the second date of "Weekly Run" was released
 
+  Scenario Outline: A former organizer is not told that a draft closed to them
+    Given "omar730@example.com" is an organizer of "Notification Access Runners"
+    And "omar730@example.com" drafted a huddl "Spring Plan" in "Notification Access Runners"
+    And the owner removes "omar730@example.com" from "Notification Access Runners"
+    And the owner renames "Spring Plan" to "Spring Relay Plan"
+    When the owner makes "<closed>" <how>
+    Then "omar730@example.com" is not told that any spot was released
+
+    Examples:
+      | closed                      | how          |
+      | Spring Relay Plan           | members-only |
+      | Notification Access Runners | private      |
+
   Scenario: A member who keeps their spot is not told it was released
     Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
     And "maya730@example.com" is a member of "Notification Access Runners"
