@@ -38,6 +38,13 @@ Feature: Updates from the organizers
     Then the update "The side door is open." is on the page
     And I can't write an update
 
+  Scenario: A members-only huddl has updates too
+    Given "maya@example.com" is a member of "Supper Club"
+    And "Winter supper" becomes members-only
+    When "olive@example.com" has sent the update "The side door is open." about "Winter supper"
+    Then "maya@example.com" gets the update by email, on their phone and in their inbox
+    But "sam@example.com" doesn't get the update
+
   Scenario: An update appears for someone who already has the page open
     Given I am signed in as "maya@example.com"
     And I visit the huddl "Winter supper"

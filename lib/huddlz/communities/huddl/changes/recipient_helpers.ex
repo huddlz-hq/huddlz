@@ -44,6 +44,19 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
   end
 
   @doc """
+  The huddl and its group, to say what a notification is about. Loading it from
+  another record instead finds only a huddl that visitors can open.
+  """
+  @spec huddl!(Ecto.UUID.t()) :: Huddl.t()
+  def huddl!(huddl_id) do
+    Ash.get!(Huddl, huddl_id,
+      action: :read_for_group_lifecycle,
+      load: [:group],
+      authorize?: false
+    )
+  end
+
+  @doc """
   Narrows `user_ids` to the people who can open the huddl as it stands now.
 
   For a notification about a change that itself widens who can read the huddl:
