@@ -320,6 +320,18 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
       assert_has(session, "input[name='form[repeat_until]']")
     end
 
+    # The date opened may have been moved off the weekday the rest run on.
+    test "whole-series editing doesn't name a weekday for the series", %{
+      conn: conn,
+      owner: owner,
+      group: group,
+      huddl: huddl
+    } do
+      conn
+      |> open_whole_series_edit(owner, group, huddl)
+      |> assert_has("#repeat-summary", text: "Repeats every week, from")
+    end
+
     test "whole-series editing preserves an every-two-weeks cadence", %{
       conn: conn,
       owner: owner,

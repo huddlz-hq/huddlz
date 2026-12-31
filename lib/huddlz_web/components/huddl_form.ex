@@ -115,7 +115,7 @@ defmodule HuddlzWeb.Components.HuddlForm do
          %Date{} <- first,
          %Date{} <- last,
          false <- Date.before?(last, first) do
-      "Repeats #{how_often(to_string(form[:frequency].value), first)}, from " <>
+      "Repeats #{how_often(to_string(form[:frequency].value))}#{on_weekday(form, first)}, from " <>
         Calendar.strftime(first, "%B %-d, %Y") <>
         " until " <> Calendar.strftime(last, "%B %-d, %Y") <> "."
     else
@@ -123,13 +123,18 @@ defmodule HuddlzWeb.Components.HuddlForm do
     end
   end
 
-  # Shorter months move the day, so the summary leaves it to the date above.
-  defp how_often("monthly", _first), do: "every month"
+  defp how_often("monthly"), do: "every month"
+  defp how_often("every_two_weeks"), do: "every two weeks"
+  defp how_often(_weekly), do: "every week"
 
-  defp how_often("every_two_weeks", first),
-    do: "every two weeks on " <> Calendar.strftime(first, "%A")
+  # Only a new series is sure to run on the weekday of the date above: one being
+  # edited may have had that date moved. Shorter months move the day too.
+  defp on_weekday(%{source: %{type: :create}} = form, first) do
+    if to_string(form[:frequency].value) != "monthly",
+      do: " on " <> Calendar.strftime(first, "%A")
+  end
 
-  defp how_often(_weekly, first), do: "every week on " <> Calendar.strftime(first, "%A")
+  defp on_weekday(_form, _first), do: nil
 
   defp duration_options(value) when value in [nil, ""], do: @duration_options
 

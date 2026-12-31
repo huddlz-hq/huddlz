@@ -39,7 +39,8 @@ defmodule Huddlz.Communities.Huddl.Changes.CalculateDateTimeFromInputs do
   end
 
   defp require_inputs(changeset) do
-    if Ash.Changeset.changing_attribute?(changeset, :starts_at) do
+    # Moving to another time zone changes `starts_at` too, so look at what was sent.
+    if Enum.any?([:starts_at, "starts_at"], &is_map_key(changeset.params, &1)) do
       changeset
     else
       for input <- [:date, :start_time, :duration_minutes],

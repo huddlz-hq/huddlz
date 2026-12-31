@@ -396,6 +396,9 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> check("Recurring huddl")
         |> select("Frequency", option: "Every two weeks")
         |> fill_in("Repeat until", with: Date.to_iso8601(repeat_until))
+        |> assert_has("#repeat-summary",
+          text: "every two weeks on #{Calendar.strftime(first_date, "%A")}, from"
+        )
 
       select_physical_location(session.view, group, owner, "123 Main St")
 

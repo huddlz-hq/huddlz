@@ -90,6 +90,12 @@ Feature: Location-based time zones
     When I move the huddl to a venue in "America/Denver"
     Then the moved huddl is at 9:00 AM in "America/Denver"
 
+  Scenario: Moving a huddl to another time zone still needs a start time
+    Given a physical huddl is at 9:00 AM in "America/New_York"
+    When I try to move the huddl to a venue in "America/Denver" without a start time
+    Then the "Start time" field says "Start time is required."
+    And the huddl is still at 9:00 AM in "America/New_York"
+
   Scenario: A venue move sends the corrected time and calendar entry
     Given an attendee is going to a physical huddl at 9:00 AM in "America/New_York"
     When the organizer moves the huddl to a venue in "America/Denver"
