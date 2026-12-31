@@ -5,6 +5,8 @@ defmodule Huddlz.Notifications.Payload do
   repeats are recognized, so each trigger carries exactly the details it names.
   """
 
+  alias Huddlz.Communities.HuddlTemplate
+
   @doc "The group's id, name and address."
   @spec group(struct()) :: map()
   def group(group) do
@@ -27,6 +29,15 @@ defmodule Huddlz.Notifications.Payload do
       attribute ->
         {to_string(attribute), Map.fetch!(huddl, attribute)}
     end)
+  end
+
+  @doc "How often a series repeats and the last day it can."
+  @spec series(struct()) :: map()
+  def series(series) do
+    %{
+      "repeats" => to_string(HuddlTemplate.cadence(series)),
+      "repeat_until_iso" => DateTime.to_iso8601(series.repeat_until)
+    }
   end
 
   defp base(huddl) do

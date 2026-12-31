@@ -49,6 +49,16 @@ defmodule Huddlz.Notifications.Push.MessageTest do
       assert Message.build(:huddl_cancelled, @huddl).body =~ "Fri Jan 15, 2027"
     end
 
+    test "a new series says how often it repeats, and added dates say how many" do
+      series = Map.put(@huddl, "repeats", "weekly")
+
+      assert Message.build(:huddl_new, series).body ==
+               "Fri Jan 15, 2027 at 6:00 PM EST · every week · Portland Players"
+
+      assert Message.build(:huddl_new, Map.put(@huddl, "more_dates", 8)).title ==
+               "8 more dates in Portland Players: Board Games"
+    end
+
     test "with nothing to add, the group is the heading and the news is the sentence" do
       joined = Map.put(@group, "joiner_display_name", "Theo")
 
