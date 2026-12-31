@@ -19,6 +19,7 @@ defmodule HuddlzWeb.OrganizeLive do
   import HuddlzWeb.Components.SignupChart
   import HuddlzWeb.Components.TurnoutChart
   import HuddlzWeb.GroupUpdates
+  import HuddlzWeb.Moments
   import HuddlzWeb.OrganizeLive.Workspace, only: [member_name: 1]
   import HuddlzWeb.ReportAccount, only: [report_menu_item: 1, report_account_dialog: 1]
 
@@ -70,7 +71,8 @@ defmodule HuddlzWeb.OrganizeLive do
     {:ok,
      socket
      |> assign(:page_title, "Organizer workspace")
-     |> assign(:today, DateTime.now!(time_zone) |> DateTime.to_date())
+     |> assign(:time_zone, time_zone)
+     |> assign(:today, today(time_zone))
      |> assign(:group, nil)
      |> assign(:owned_groups, [])
      |> assign(:huddlz_list, [])
@@ -149,9 +151,12 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   defp load_section(socket, :overview, group, user) do
+    stats = Communities.group_overview!(group.id, socket.assigns.period, actor: user)
+
     socket
+    |> wake_at(starts_and_ends(upcoming(stats.next_huddl)))
     |> assign(:turnout_nudge, Communities.latest_uncounted_huddl!(group.id, actor: user))
-    |> assign(:stats, Communities.group_overview!(group.id, socket.assigns.period, actor: user))
+    |> assign(:stats, stats)
     |> assign(:activity, Communities.list_group_activity!(group.id, @activity_limit, actor: user))
   end
 
@@ -165,7 +170,11 @@ defmodule HuddlzWeb.OrganizeLive do
         &{&1, Communities.count_organizer_huddlz!(group.id, &1, actor: user)}
       )
 
+    time_zone = socket.assigns.time_zone
+
     socket
+    |> wake_at([end_of_day(time_zone) | starts_and_ends(huddlz)])
+    |> assign(:today, today(time_zone))
     |> assign(:huddlz_list, huddlz)
     |> assign(:huddlz_counts, counts)
   end
@@ -177,6 +186,9 @@ defmodule HuddlzWeb.OrganizeLive do
     |> assign_new(:invitation_form, fn -> invitation_form(user) end)
     |> refresh_invitations(group, user)
   end
+
+  defp upcoming(nil), do: []
+  defp upcoming(next), do: [next | next.others]
 
   # The huddl a turnout event names: the nudge's, or one of the listed rows.
   defp turnout_subject(%{assigns: %{group: %{archived_at: archived_at}}}, _id)
@@ -1567,6 +1579,8 @@ defmodule HuddlzWeb.OrganizeLive do
     skip_waiting_huddl_changes()
     {:noreply, refresh_huddlz(socket)}
   end
+
+  def handle_info(:moment_passed, socket), do: {:noreply, refresh_huddlz(socket)}
 
   def handle_info({:invitation_changed, _id}, %{assigns: %{live_action: :members}} = socket) do
     %{group: group, current_user: user} = socket.assigns

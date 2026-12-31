@@ -9,6 +9,7 @@ defmodule HuddlzWeb.GroupLive.Show do
   import HuddlzWeb.GroupUpdates
   import HuddlzWeb.Live.Helpers.ParamHelpers
   import HuddlzWeb.LiveUserAuth, only: [refresh_sidebar_groups: 1]
+  import HuddlzWeb.Moments
   import HuddlzWeb.ReportAccount, only: [report_menu: 1, report_account_dialog: 1]
 
   alias Huddlz.Accounts.ConfirmationDestination
@@ -48,7 +49,7 @@ defmodule HuddlzWeb.GroupLive.Show do
     {:ok,
      socket
      |> assign(:time_zone, time_zone)
-     |> assign(:today, time_zone |> DateTime.now!() |> DateTime.to_date())
+     |> assign(:today, today(time_zone))
      |> assign(:leave_dialog_open, false)
      |> assign(:session, session)
      |> assign(:join_source, nil)
@@ -111,6 +112,11 @@ defmodule HuddlzWeb.GroupLive.Show do
   def handle_info({change, _group_id}, socket)
       when change in [:group_changed, :group_membership_changed] do
     {:noreply, refresh_group(socket)}
+  end
+
+  def handle_info(:moment_passed, socket) do
+    socket = assign(socket, :today, today(socket.assigns.time_zone))
+    {:noreply, refresh_huddlz(socket)}
   end
 
   # Decided once, as the page loads: a page that stays open keeps its source
@@ -550,7 +556,8 @@ defmodule HuddlzWeb.GroupLive.Show do
     """
   end
 
-  defp refresh_huddlz(%{assigns: %{active_tab: "calendar", month: month}} = socket) do
+  defp refresh_huddlz(%{assigns: %{active_tab: "calendar"}} = socket) do
+    %{month: month, time_zone: time_zone} = socket.assigns
     days = month_grid_window(month)
 
     entries =
@@ -559,9 +566,11 @@ defmodule HuddlzWeb.GroupLive.Show do
         actor: socket.assigns.current_user,
         load: @calendar_loads
       )
-      |> Enum.map(&calendar_entry(&1, socket.assigns.time_zone))
+      |> Enum.map(&calendar_entry(&1, time_zone))
 
-    assign(socket, :calendar_entries, entries)
+    socket
+    |> assign(:calendar_entries, entries)
+    |> wake_at([end_of_day(time_zone) | countdowns(entries)])
   end
 
   defp refresh_huddlz(%{assigns: %{active_tab: "past", past_page: page}} = socket) do
@@ -593,6 +602,7 @@ defmodule HuddlzWeb.GroupLive.Show do
     socket
     |> assign(:huddl_count, length(huddlz))
     |> stream(:huddlz, huddlz, reset: true)
+    |> wake_at(starts_and_ends(huddlz))
   end
 
   # On the day it is where it happens, as on its card, whatever the viewer's clock says.
@@ -609,6 +619,7 @@ defmodule HuddlzWeb.GroupLive.Show do
       calendar_date: huddl |> HuddlSchedule.local_starts_at() |> DateTime.to_date(),
       calendar_starts_at: DateTime.shift_zone!(huddl.starts_at, time_zone)
     }
+    |> put_countdown()
   end
 
   defp calendar_path(group, month, today) do

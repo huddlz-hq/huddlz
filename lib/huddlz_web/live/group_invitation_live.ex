@@ -6,6 +6,7 @@ defmodule HuddlzWeb.GroupInvitationLive do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.GroupUpdates, only: [follow: 2]
+  import HuddlzWeb.Moments, only: [wake_at: 2]
 
   alias Huddlz.Accounts.ConfirmationDestination
   alias Huddlz.Communities
@@ -39,7 +40,8 @@ defmodule HuddlzWeb.GroupInvitationLive do
          |> assign(:page_title, "Group invitation")
          |> assign(:role_upgrade?, role_upgrade?(invitation, user))
          |> assign(:invitation, invitation)
-         |> follow(invitations: invitation.group_id, details: invitation.group_id)}
+         |> follow(invitations: invitation.group_id, details: invitation.group_id)
+         |> wake_at([invitation.expires_at])}
 
       _ ->
         {:ok,
@@ -49,14 +51,15 @@ defmodule HuddlzWeb.GroupInvitationLive do
     end
   end
 
-  # An invitation that waits for an answer is opened again when it, or its
-  # group, changes somewhere else. One that is settled stays as it is.
+  # An invitation that waits for an answer is opened again when it expires, or
+  # when it or its group changes elsewhere. One that is settled stays as it is.
   @impl true
   def handle_info({:invitation_changed, id}, %{assigns: %{invitation: %{id: id}}} = socket),
     do: {:noreply, reopen(socket)}
 
   def handle_info({:invitation_changed, _another_id}, socket), do: {:noreply, socket}
   def handle_info({:group_changed, _group_id}, socket), do: {:noreply, reopen(socket)}
+  def handle_info(:moment_passed, socket), do: {:noreply, reopen(socket)}
 
   defp reopen(%{assigns: %{invitation: %{status: :pending}}} = socket),
     do: LiveUserAuth.revisit(socket)
