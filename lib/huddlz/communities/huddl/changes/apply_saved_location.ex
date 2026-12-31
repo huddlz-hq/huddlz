@@ -4,7 +4,7 @@ defmodule Huddlz.Communities.Huddl.Changes.ApplySavedLocation do
   its address, coordinates, and time zone.
 
   When an existing huddl moves, its wall-clock schedule is preserved in the
-  saved location's time zone.
+  saved location's time zone, unless the update sets a new one.
   """
 
   use Ash.Resource.Change
@@ -59,7 +59,9 @@ defmodule Huddlz.Communities.Huddl.Changes.ApplySavedLocation do
          not complete_schedule_inputs?(changeset) do
       old_time_zone = Map.get(changeset.data, :time_zone)
 
-      Enum.reduce([:starts_at, :ends_at], changeset, fn attribute, changeset ->
+      [:starts_at, :ends_at]
+      |> Enum.reject(&Ash.Changeset.changing_attribute?(changeset, &1))
+      |> Enum.reduce(changeset, fn attribute, changeset ->
         preserve_wall_clock(changeset, attribute, old_time_zone, new_time_zone)
       end)
     else

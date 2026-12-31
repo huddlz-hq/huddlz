@@ -20,6 +20,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   alias Huddlz.TimeZone
 
   @max_instances 104
+  @schedule [:interval, :unit, :starts_at_local, :ends_at_local, :time_zone]
 
   @doc "Whether every date on the current schedule has already been supplied."
   def generation_complete?(template) do
@@ -38,40 +39,57 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   Reconciles the series' future instances to match `source` and `template`,
   preserving subscribers:
 
-    * existing future instances are **updated in place** to the source's fields
-      and recomputed times (RSVPs untouched; the series change sends one summary
-      per affected person)
+    * existing future instances are **updated in place** with what the edit changed
+      (RSVPs untouched; the series change sends one summary per affected person).
+      They keep their own times unless the schedule itself changed
     * dates added by extending the series are **created**, and the group is told
       about them in one message
     * published dates dropped by shortening the series / changing frequency are
       **cancelled** (their subscribers get the cancel notice and RSVP history remains)
     * unpublished dates dropped from the series are **destroyed**
 
+  A date that was cancelled on its own stays cancelled, unless the series now
+  repeats at a different frequency.
+
   `actor` is the editor; it is threaded through so they are excluded from the
-  update emails for instances they're attending.
+  update emails for instances they're attending. `edit` says what they did:
+
+    * `:previous` - the template before the edit
+    * `:changed` - the details the edit changed, all of them by default
+    * `:context` - passed on to the actions
   """
-  def reconcile_future_instances(source, template, actor, context \\ %{}) do
-    opts = [actor: actor, authorize?: false, context: context]
+  def reconcile_future_instances(source, template, actor, edit \\ []) do
+    opts = [actor: actor, authorize?: false, context: Keyword.get(edit, :context, %{})]
 
     starting_after =
       source.starts_at |> DateTime.shift_zone!(template.time_zone) |> DateTime.to_naive()
 
     with {:ok, desired} <- desired_occurrences(template, starting_after) do
-      reconcile_desired_instances(source, template, opts, desired)
+      reconcile_desired_instances(source, template, opts, desired, edit)
     end
   end
 
-  defp reconcile_desired_instances(source, template, opts, desired) do
-    existing =
+  defp reconcile_desired_instances(source, template, opts, desired, edit) do
+    previous = Keyword.get(edit, :previous)
+    changed = Keyword.get(edit, :changed, Map.keys(CopyDefaults.attributes(source)))
+
+    {cancelled, existing} =
       source
       |> future_instances()
-      |> Enum.reject(&Huddl.cancelled?/1)
       |> Enum.sort_by(& &1.starts_at, DateTime)
+      |> Enum.split_with(&Huddl.cancelled?/1)
 
-    {retained, new_desired, obsolete_existing} = match_occurrences(existing, desired)
+    {retained, new_desired, obsolete_existing} =
+      if previous && same?(previous, template, @schedule) do
+        keep_occurrences(existing, desired, previous, template)
+      else
+        match_occurrences(existing, still_on(desired, cancelled, previous, template))
+      end
 
-    Enum.each(retained, fn {instance, {starts_at, ends_at}} ->
-      update_instance!(instance, source, starts_at, ends_at, opts)
+    details = source |> CopyDefaults.attributes() |> Map.take(changed)
+
+    Enum.each(retained, fn {instance, times} ->
+      update_instance!(instance, Map.merge(details, times), opts)
     end)
 
     create_opts = automatic_opts(opts)
@@ -91,6 +109,46 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
     NotifyNewInGroup.announce_more_dates(added, opts[:actor])
   end
+
+  # The schedule is what it was, so each date stays when it is, moved or not. Only
+  # dates the series never had, or gets from a later end, are new.
+  defp keep_occurrences(existing, desired, previous, template) do
+    {until, previous_until} = {repeat_until_date(template), repeat_until_date(previous)}
+
+    {obsolete, retained} =
+      if Date.before?(until, previous_until),
+        do: Enum.split_with(existing, &Date.after?(local_date(&1.starts_at, template), until)),
+        else: {[], existing}
+
+    new_desired =
+      Enum.filter(desired, fn {starts_at, _ends_at} ->
+        Date.after?(local_date(starts_at, template), previous_until) or
+          not GeneratedDate.recorded?(template.id, starts_at)
+      end)
+
+    {Enum.map(retained, &{&1, %{}}), new_desired, obsolete}
+  end
+
+  # Leaves out the dates that were cancelled one by one. A date past the previous
+  # end, or on a different frequency, was cancelled by an edit of the series.
+  defp still_on(desired, cancelled, previous, template) do
+    if previous && same?(previous, template, [:interval, :unit]) do
+      off = MapSet.new(cancelled, &local_date(&1.starts_at, template))
+
+      Enum.reject(desired, fn {starts_at, _ends_at} ->
+        date = local_date(starts_at, template)
+        date in off and not Date.after?(date, repeat_until_date(previous))
+      end)
+    else
+      desired
+    end
+  end
+
+  defp same?(previous, template, fields),
+    do: Map.take(previous, fields) == Map.take(template, fields)
+
+  defp local_date(datetime, template),
+    do: datetime |> DateTime.shift_zone!(template.time_zone) |> DateTime.to_date()
 
   defp match_occurrences(existing, desired) do
     # Preserve exact calendar-date matches first so repairing a missing
@@ -124,7 +182,10 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     {paired_desired, new_desired} =
       Enum.split(unmatched_desired, length(paired_existing))
 
-    retained = Enum.reverse(exact_matches) ++ Enum.zip(paired_existing, paired_desired)
+    retained =
+      for {instance, {starts_at, ends_at}} <-
+            Enum.reverse(exact_matches) ++ Enum.zip(paired_existing, paired_desired),
+          do: {instance, %{starts_at: starts_at, ends_at: ends_at}}
 
     {retained, new_desired, obsolete_existing}
   end
@@ -179,15 +240,16 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     |> Ash.read!(authorize?: false)
   end
 
-  # The start/end times the series should have, from the source forward, capped
-  # at @max_instances. Times shift with the source, so editing the time moves
-  # every future occurrence.
+  # The start/end times the series should have after `starting_after`, capped at
+  # @max_instances.
   defp desired_occurrences(template, starting_after, count \\ 0) do
-    (count + 1)..@max_instances//1
-    |> Enum.reduce_while([], fn k, acc ->
-      case desired_occurrence(template, k, starting_after) do
+    Stream.iterate(count + 1, &(&1 + 1))
+    |> Stream.map(&desired_occurrence(template, &1, starting_after))
+    |> Stream.reject(&(&1 == :skip))
+    |> Stream.take(@max_instances - count)
+    |> Enum.reduce_while([], fn occurrence, acc ->
+      case occurrence do
         {:ok, occurrence} -> {:cont, [occurrence | acc]}
-        :skip -> {:cont, acc}
         {:error, reason} -> {:halt, {:error, reason}}
         :done -> {:halt, {:ok, Enum.reverse(acc)}}
       end
@@ -287,28 +349,25 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   # Updates a kept instance in place via the :update action with
   # edit_type "instance", so the per-instance update notification emails this
   # occurrence's subscribers without re-triggering series reconciliation.
-  defp update_instance!(instance, source, starts_at, ends_at, opts) do
+  defp update_instance!(_instance, changes, _opts) when changes == %{}, do: :ok
+
+  defp update_instance!(instance, changes, opts) do
     instance
     |> Ash.Changeset.new()
     |> Ash.Changeset.set_argument(:suppress_update_notification, true)
-    |> Ash.Changeset.for_update(
-      :update,
-      instance_attrs(source, starts_at, ends_at) |> Map.put(:edit_type, "instance"),
-      opts
-    )
+    |> Ash.Changeset.for_update(:update, Map.put(changes, :edit_type, "instance"), opts)
     |> Ash.update!(authorize?: false)
-  end
-
-  defp instance_attrs(source, starts_at, ends_at) do
-    source
-    |> CopyDefaults.attributes()
-    |> Map.merge(%{starts_at: starts_at, ends_at: ends_at})
   end
 
   defp new_instance_attrs(source, starts_at, ends_at) do
     source
-    |> instance_attrs(starts_at, ends_at)
-    |> Map.merge(%{group_id: source.group_id, draft: Huddl.draft?(source)})
+    |> CopyDefaults.attributes()
+    |> Map.merge(%{
+      starts_at: starts_at,
+      ends_at: ends_at,
+      group_id: source.group_id,
+      draft: Huddl.draft?(source)
+    })
   end
 
   defp occurrence_datetime(datetime, %{interval: interval, unit: :week}, index) do

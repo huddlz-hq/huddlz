@@ -3,6 +3,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Communities.Huddl.GeneratedDate
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlAttendee
   alias Huddlz.Communities.HuddlTemplate
@@ -89,6 +90,11 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     )
   end
 
+  defp change!(huddl, changes, owner), do: Communities.update_huddl!(huddl, changes, actor: owner)
+
+  defp local_time(huddl),
+    do: huddl.starts_at |> DateTime.shift_zone!(huddl.time_zone) |> DateTime.to_time()
+
   defp attendee_entries(huddl) do
     HuddlAttendee
     |> Ash.Query.for_read(:by_huddl, %{huddl_id: huddl.id})
@@ -121,7 +127,10 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
 
   test "a series titled before titles had to go without links can still be scheduled further" do
     %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
-    source = Ash.Seed.update!(source, %{title: "Practice at example.com"})
+
+    [source | _] =
+      for huddl <- [source | future_instances(source)],
+          do: Ash.Seed.update!(huddl, %{title: "Practice at example.com"})
 
     Communities.update_huddl!(
       source,
@@ -136,6 +145,92 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
 
     assert [_, _, _] = dates = future_instances(source)
     assert Enum.all?(dates, &(to_string(&1.title) == "Practice at example.com"))
+  end
+
+  test "saving the series again supplies a date that was never generated" do
+    %{owner: owner, source: source, template: template, repeat_until: repeat_until} =
+      build_series(true)
+
+    [missing | _] = Enum.sort_by(future_instances(source), & &1.starts_at, DateTime)
+    Ash.destroy!(missing, authorize?: false)
+    Repo.delete_all(from d in GeneratedDate, where: d.starts_at == ^missing.starts_at)
+    assert length(future_instances(source)) == 1
+
+    Communities.update_huddl!(
+      source,
+      %{edit_type: "all", repeat_until: repeat_until, frequency: "weekly"},
+      actor: owner
+    )
+
+    assert missing.starts_at in Enum.map(future_instances(source), & &1.starts_at)
+    assert RecurrenceHelper.generation_complete?(template)
+  end
+
+  test "renaming a series from its one members-only date leaves the others open" do
+    %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
+
+    source
+    |> change!(%{is_private: true}, owner)
+    |> edit_all(owner, repeat_until)
+
+    assert [_, _] = dates = future_instances(source)
+    assert Enum.all?(dates, &(to_string(&1.title) == "Renamed series" and not &1.is_private))
+  end
+
+  test "a date held online on its own follows when the whole series becomes hybrid" do
+    %{owner: owner, group: group, source: source, repeat_until: repeat_until} = build_series(true)
+    place = Generator.address_book_location_id(group.id)
+
+    [source, online | _] =
+      for huddl <- Enum.sort_by([source | future_instances(source)], & &1.starts_at, DateTime),
+          do: change!(huddl, %{event_type: :in_person, group_location_id: place}, owner)
+
+    change!(online, %{event_type: :virtual, virtual_link: "https://example.com/one-off"}, owner)
+
+    link = "https://example.com/every-week"
+    edit = %{event_type: :hybrid, virtual_link: link}
+
+    change!(
+      source,
+      Map.merge(edit, %{edit_type: "all", repeat_until: repeat_until, frequency: "weekly"}),
+      owner
+    )
+
+    assert [_, _] = dates = future_instances(source)
+
+    for date <- dates do
+      assert %{event_type: :hybrid, group_location_id: ^place, virtual_link: ^link} = date
+    end
+  end
+
+  test "the whole series can change place and time at once" do
+    %{owner: owner, group: group, source: source, repeat_until: repeat_until} = build_series(true)
+    place = Generator.generate(Generator.group_location(group_id: group.id, actor: owner))
+    starts_at = DateTime.add(source.starts_at, 2, :hour)
+
+    change!(
+      source,
+      %{
+        event_type: :in_person,
+        group_location_id: place.id,
+        date: DateTime.to_date(DateTime.shift_zone!(starts_at, source.time_zone)),
+        start_time: DateTime.to_time(DateTime.shift_zone!(starts_at, source.time_zone)),
+        duration_minutes: 60,
+        edit_type: "all",
+        repeat_until: repeat_until,
+        frequency: "weekly"
+      },
+      owner
+    )
+
+    source = Communities.get_huddl!(source.id, actor: owner)
+    assert source.group_location_id == place.id
+
+    for date <- future_instances(source) do
+      assert date.group_location_id == place.id
+      assert local_time(date) == local_time(source)
+      assert DateTime.diff(date.ends_at, date.starts_at, :minute) == 60
+    end
   end
 
   test "edit-all on a public series regenerates without duplicating" do

@@ -2,9 +2,10 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
   @moduledoc """
   Propagates an "edit all" to the rest of a recurring series.
 
-  Updates every later instance **in place** so subscribers keep their RSVPs and
-  are notified with one useful series summary per affected person (see
-  `RecurrenceHelper.reconcile_future_instances/3`); it never
+  Updates every later instance **in place** with what the edit changed, so what was
+  changed on one date alone stays, subscribers keep their RSVPs, and each affected
+  person gets one useful series summary (see
+  `RecurrenceHelper.reconcile_future_instances/4`). It never
   deletes-and-recreates occupied occurrences.
   """
   use Ash.Resource.Change
@@ -12,6 +13,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
   alias Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Communities.Huddl.Changes.SeriesRsvpTarget
+  alias Huddlz.Communities.Huddl.CopyDefaults
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlTemplate
   alias Huddlz.Notifications
@@ -42,24 +44,21 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
         # Membership can change between form validation and the accepted update.
         NotifyMeaningfulUpdate.notify_one(changeset, huddl, changed_fields)
 
-      huddl_template ->
+      previous ->
         changed_fields =
-          if schedule_changed?(huddl_template, repeat_until, frequency) do
+          if ends_sooner?(previous, repeat_until) or frequency_changed?(previous, frequency) do
             [:schedule | changed_fields]
           else
             changed_fields
           end
 
-        schedule = series_schedule(huddl_template, changeset.data, huddl, frequency)
-
         {:ok, huddl_template} =
-          huddl_template
+          previous
           |> Ash.Changeset.for_update(
             :update,
-            Map.merge(schedule, %{
-              repeat_until: repeat_until,
-              frequency: frequency
-            }),
+            changeset
+            |> new_schedule(previous, huddl, frequency)
+            |> Map.merge(%{repeat_until: repeat_until, frequency: frequency}),
             Huddlz.Audit.nested_opts(changeset)
           )
           |> Ash.update(authorize?: false)
@@ -67,9 +66,11 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
         # Synchronous: "edit all" is a rare organizer action, bounded at the
         # series cap, and immediate consistency is preferable here. The create
         # path defers its fan-out to RegenerateRecurringSeries instead.
-        case RecurrenceHelper.reconcile_future_instances(huddl, huddl_template, actor, %{
-               paper_trail_metadata: changeset.context[:paper_trail_metadata] || %{}
-             }) do
+        case RecurrenceHelper.reconcile_future_instances(huddl, huddl_template, actor,
+               previous: previous,
+               changed: CopyDefaults.changed(changeset),
+               context: %{paper_trail_metadata: changeset.context[:paper_trail_metadata] || %{}}
+             ) do
           :ok ->
             notify_series(huddl, actor, changed_fields)
             {:ok, huddl}
@@ -78,6 +79,14 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
             {:error, reason}
         end
     end
+  end
+
+  # The date being edited may have been moved on its own, so it only sets the
+  # schedule of the series when the edit changes when it is.
+  defp new_schedule(changeset, template, huddl, frequency) do
+    if rescheduled?(changeset) or frequency_changed?(template, frequency),
+      do: series_schedule(template, changeset.data, huddl, frequency),
+      else: %{}
   end
 
   defp series_schedule(%{unit: :month} = template, original, huddl, frequency)
@@ -109,14 +118,19 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
     HuddlTemplate.wall_clock_schedule(huddl)
   end
 
-  defp schedule_changed?(template, repeat_until, frequency) do
-    repeat_until_changed?(template, repeat_until) or frequency_changed?(template, frequency)
+  defp rescheduled?(changeset) do
+    Enum.any?(
+      [:starts_at, :ends_at, :time_zone],
+      &Ash.Changeset.changing_attribute?(changeset, &1)
+    )
   end
 
-  defp repeat_until_changed?(_template, nil), do: false
+  # Ending later changes nobody's plans: `RecurrenceHelper` tells the group about
+  # the dates it adds.
+  defp ends_sooner?(_template, nil), do: false
 
-  defp repeat_until_changed?(template, repeat_until) do
-    DateTime.to_date(template.repeat_until) != repeat_until
+  defp ends_sooner?(template, repeat_until) do
+    Date.before?(repeat_until, DateTime.to_date(template.repeat_until))
   end
 
   defp frequency_changed?(_template, nil), do: false
@@ -125,7 +139,8 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
     to_string(HuddlTemplate.cadence(template)) != to_string(frequency)
   end
 
-  defp notify_series(_huddl, _actor, []), do: :ok
+  # As for a single huddl, a new limit alone is no news for the people going.
+  defp notify_series(_huddl, _actor, fields) when fields in [[], [:max_attendees]], do: :ok
 
   defp notify_series(huddl, actor, changed_fields) do
     huddl = Ash.load!(huddl, :group, authorize?: false)
