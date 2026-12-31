@@ -31,7 +31,7 @@ defmodule FaviconSteps do
     Map.put(context, :svg, response.resp_body)
   end
 
-  step "it is a cyan rounded square with a dark \"h\" and no glow effects", context do
+  step "it is a sunflower rounded square with a dark \"h\" and no glow effects", context do
     {:ok, actual} = Image.from_binary(context.svg)
     {:ok, reference} = Image.open("test/fixtures/brand-mark.png")
     {:ok, difference, _image} = Image.compare(actual, reference, metric: :rmse)

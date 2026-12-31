@@ -1,7 +1,7 @@
 @async @conn @favicon
 Feature: The favicon is the brand mark
   The icon in the browser tab should be the same mark as the sidebar and the
-  cards: a flat cyan rounded square with a dark "h", no glow.
+  cards: a flat sunflower rounded square with a dark "h", no glow.
 
   Scenario: The page links the icon set
     When a browser fetches the home page
@@ -9,7 +9,7 @@ Feature: The favicon is the brand mark
 
   Scenario: The icons are the brand mark
     When a browser fetches the SVG favicon
-    Then it is a cyan rounded square with a dark "h" and no glow effects
+    Then it is a sunflower rounded square with a dark "h" and no glow effects
 
   Scenario: Every size is served
     When a browser fetches the home page

@@ -66,7 +66,7 @@ defmodule HuddlzWeb.OgImageTest do
   end
 
   test "every card draws the brand mark from the one outline, never as text" do
-    [_, glyph] = Regex.run(~r/<path d="([^"]+)" fill="#05191b"/, OgImage.mark_svg(512))
+    [_, glyph] = Regex.run(~r/<path d="([^"]+)" fill="#1b1503"/, OgImage.mark_svg(512))
 
     for svg <- [OgImage.huddl_svg(@huddl), OgImage.group_svg(@group), OgImage.site_svg()] do
       assert svg =~ glyph
@@ -108,7 +108,7 @@ defmodule HuddlzWeb.OgImageTest do
       long = String.duplicate("A community for people who like long words. ", 4)
       svg = OgImage.group_svg(%{@group | description: long})
 
-      assert [_, line] = Regex.run(~r/fill="#7f8c8f">([^<]+)<\/text>/, svg)
+      assert [_, line] = Regex.run(~r/font-size="28" fill="[^"]+">([^<]+)<\/text>/, svg)
       assert String.ends_with?(line, "…")
       assert String.length(line) <= 72
     end
