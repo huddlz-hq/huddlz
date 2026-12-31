@@ -53,8 +53,7 @@ defmodule Huddlz.Communities.HuddlMessage do
   end
 
   actions do
-    # Destroying is for when a writer deletes their account.
-    defaults [:read, :destroy]
+    defaults [:read]
 
     read :for_huddl do
       description "The messages in a huddl's chat, newest first"
@@ -98,9 +97,18 @@ defmodule Huddlz.Communities.HuddlMessage do
 
       change RequireActiveGroup
     end
+
+    destroy :destroy do
+      description "System-only: remove someone's messages when their account is deleted."
+      primary? true
+    end
   end
 
   policies do
+    policy action(:destroy) do
+      forbid_if always()
+    end
+
     policy action(:send) do
       description "Anyone signed in who can open the huddl, in their own name"
       forbid_if Huddlz.Accounts.Checks.ImpersonatedActor

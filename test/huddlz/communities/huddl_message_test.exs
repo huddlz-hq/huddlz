@@ -110,6 +110,14 @@ defmodule Huddlz.Communities.HuddlMessageTest do
       assert messages() == []
     end
 
+    test "goes through the action people have, never the one for deleted accounts", ctx do
+      {:ok, message} = write(ctx.huddl, ctx.sam)
+
+      for actor <- [ctx.sam, ctx.owner, generate(user(role: :admin)), nil] do
+        refute Ash.can?({message, :destroy}, actor)
+      end
+    end
+
     test "takes the words out of the history too", ctx do
       {:ok, message} = write(ctx.huddl, ctx.sam)
       Communities.remove_huddl_message!(message, actor: ctx.owner)
