@@ -19,7 +19,10 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     group =
       Generator.generate(Generator.group(owner_id: owner.id, is_public: is_public, actor: owner))
 
-    starts_at = opts[:starts_at] || DateTime.add(DateTime.utc_now(), 1, :day)
+    # Around noon, so that no test crosses midnight when it shifts the time.
+    starts_at =
+      opts[:starts_at] || DateTime.new!(Date.add(Generator.eastern_today(), 1), ~T[17:00:00])
+
     ends_at = DateTime.add(starts_at, 1, :hour)
 
     source =
@@ -354,25 +357,86 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     assert Enum.all?(on(source), &(local_time(&1) == ~T[21:00:00]))
   end
 
-  test "a new time is on the clock of each date's own place" do
-    %{owner: owner, group: group, source: source, repeat_until: repeat_until} = build_series(true)
+  describe "a series with one date in another time zone" do
+    # Sundays at 9:30 PM in Los Angeles, when it is already Monday in New York.
+    setup do
+      owner = Generator.generate(Generator.user())
 
-    away =
-      Generator.generate(
-        Generator.group_location(
-          group_id: group.id,
-          time_zone: "America/Los_Angeles",
-          actor: owner
+      group =
+        Generator.generate(
+          Generator.group(owner_id: owner.id, time_zone: "America/Los_Angeles", actor: owner)
         )
-      )
 
-    [second, _third] = on(source)
-    change!(second, %{event_type: :in_person, group_location_id: away.id}, owner)
+      source =
+        Oban.Testing.with_testing_mode(:inline, fn ->
+          Generator.generate(
+            Generator.huddl(
+              group_id: group.id,
+              event_type: :virtual,
+              virtual_link: "https://example.com/late",
+              date: ~D[2030-06-02],
+              start_time: ~T[21:30:00],
+              duration_minutes: 60,
+              is_recurring: true,
+              frequency: "weekly",
+              repeat_until: ~D[2030-06-23],
+              actor: owner
+            )
+          )
+        end)
 
-    source = reschedule!(source, DateTime.add(source.starts_at, -1, :hour), repeat_until, owner)
+      place =
+        Generator.generate(
+          Generator.group_location(
+            group_id: group.id,
+            time_zone: "America/New_York",
+            actor: owner
+          )
+        )
 
-    assert [%{time_zone: "America/Los_Angeles"}, %{time_zone: "America/New_York"}] = on(source)
-    assert Enum.map(on(source), &local_time/1) == List.duplicate(local_time(source), 2)
+      [second | _] = on(source)
+      away = %{event_type: :in_person, group_location_id: place.id}
+      %{owner: owner, source: source, second: change!(second, away, owner)}
+    end
+
+    defp edit_schedule!(huddl, changes, owner) do
+      edit = %{edit_type: "all", repeat_until: ~D[2030-06-23], frequency: "weekly"}
+      change!(huddl, Map.merge(edit, changes), owner)
+    end
+
+    defp starts(source),
+      do:
+        for(
+          huddl <- on(source),
+          do: {HuddlTemplate.wall_clock_schedule(huddl).starts_at_local, huddl.time_zone}
+        )
+
+    test "gives each date the new time on its own clock", %{owner: owner, source: source} do
+      new_time = %{date: ~D[2030-06-02], start_time: ~T[22:30:00], duration_minutes: 60}
+
+      assert source |> edit_schedule!(new_time, owner) |> starts() == [
+               {~N[2030-06-09 22:30:00], "America/New_York"},
+               {~N[2030-06-16 22:30:00], "America/Los_Angeles"},
+               {~N[2030-06-23 22:30:00], "America/Los_Angeles"}
+             ]
+    end
+
+    test "moves each date to the new day on its own clock", %{owner: owner, source: source} do
+      new_day = %{date: ~D[2030-06-01], start_time: ~T[21:30:00], duration_minutes: 60}
+
+      assert source |> edit_schedule!(new_day, owner) |> starts() == [
+               {~N[2030-06-08 21:30:00], "America/New_York"},
+               {~N[2030-06-15 21:30:00], "America/Los_Angeles"},
+               {~N[2030-06-22 21:30:00], "America/Los_Angeles"}
+             ]
+    end
+
+    test "adds dates like the one being edited on its clock", %{owner: owner, second: second} do
+      longer = %{repeat_until: ~D[2030-06-30]}
+
+      assert second |> edit_schedule!(longer, owner) |> starts() |> List.last() ==
+               {~N[2030-06-30 21:30:00], "America/New_York"}
+    end
   end
 
   test "a new place and a shorter length also reach a date in another time zone" do
@@ -451,6 +515,18 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
 
     assert [%{id: id, starts_at: starts_at}] = on(second)
     assert {id, starts_at} == {third.id, DateTime.add(third.starts_at, 1, :hour)}
+  end
+
+  test "a new day also moves a date that shares its day with another one" do
+    %{owner: owner, source: source} = build_series(true)
+    [second, third] = on(source)
+    change!(second, shifted(second.starts_at, 7 * 24 - 2), owner)
+
+    next_day = DateTime.add(source.starts_at, 1, :day)
+    source = reschedule!(source, next_day, Date.add(DateTime.to_date(next_day), 14), owner)
+
+    assert Enum.map(on(source), &{&1.id, &1.starts_at}) ==
+             [{second.id, weeks_after(next_day, 1)}, {third.id, weeks_after(next_day, 2)}]
   end
 
   test "putting the edited date back on schedule puts every date back" do

@@ -60,6 +60,9 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     * `:changed` - the details the edit changed
   """
   def reconcile_future_instances(source, template, edit) do
+    # New dates are held where the source is, which may be in another time zone.
+    template = %{template | time_zone: source.time_zone}
+
     with {:ok, desired} <- later_occurrences(template, source) do
       reconcile_desired_instances(source, template, desired, edit)
     end
@@ -86,12 +89,13 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
         |> Enum.concat(existing)
         |> match_occurrences(desired, template)
       else
-        keep_occurrences(existing, desired, template, edit)
+        keep_occurrences(existing, desired, template, edit.previous)
       end
 
     details = source |> CopyDefaults.attributes() |> Map.take(edit.changed)
 
-    for {instance, times} <- retained, not Huddl.cancelled?(instance) do
+    for {instance, date} <- retained, not Huddl.cancelled?(instance) do
+      times = new_times(edit, instance, date, template)
       update_instance!(instance, Map.merge(details, times), opts)
     end
 
@@ -115,7 +119,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
   # Each date stays on its day, moved or not. Only days the series never had, or gets
   # from a later end, are new: another empty day had its date cancelled or moved.
-  defp keep_occurrences(existing, desired, template, %{previous: previous} = edit) do
+  defp keep_occurrences(existing, desired, template, previous) do
     {until, previous_until} = {repeat_until_date(template), repeat_until_date(previous)}
     taken = MapSet.new(existing, &local_date/1)
     recorded = template.id |> GeneratedDate.recorded() |> MapSet.new(&local_date(&1, previous))
@@ -131,21 +135,21 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
         date not in taken and (Date.after?(date, previous_until) or date not in recorded)
       end)
 
-    {Enum.map(retained, &{&1, new_times(edit, &1, template)}), new_desired, obsolete}
+    {Enum.map(retained, &{&1, local_date(&1)}), new_desired, obsolete}
   end
 
-  defp new_times(%{reschedule: nil}, _instance, _template), do: %{}
+  defp new_times(%{reschedule: nil}, _instance, _date, _template), do: %{}
 
   # Names the start as well, so that a place in another time zone doesn't move it.
-  defp new_times(%{reschedule: :duration}, %{starts_at: starts_at}, template),
+  defp new_times(%{reschedule: :duration}, %{starts_at: starts_at}, _date, template),
     do: %{starts_at: starts_at, ends_at: DateTime.add(starts_at, duration(template))}
 
-  # The template's time of day and duration, on the instance's own day and at its place.
-  defp new_times(%{reschedule: :time, changed: changed}, instance, template) do
+  # The template's time of day and duration, on the clock of where the instance is held.
+  defp new_times(edit, instance, date, template) do
     time_zone =
-      if :group_location_id in changed, do: template.time_zone, else: instance.time_zone
+      if :group_location_id in edit.changed, do: template.time_zone, else: instance.time_zone
 
-    days = Date.diff(local_date(instance), NaiveDateTime.to_date(template.starts_at_local))
+    days = Date.diff(date, NaiveDateTime.to_date(template.starts_at_local))
 
     {:ok, {starts_at, ends_at}} =
       resolve_occurrence(
@@ -200,7 +204,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     # occurrence never shifts a later RSVP onto the gap.
     existing_by_date = Map.new(existing, &{local_date(&1), &1})
 
-    {exact_matches, unmatched_desired, remaining_by_date} =
+    {exact_matches, unmatched_desired, _remaining} =
       Enum.reduce(desired, {[], [], existing_by_date}, fn desired_occurrence,
                                                           {matches, unmatched, remaining} ->
         {starts_at, _ends_at} = desired_occurrence
@@ -217,7 +221,7 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     unmatched_desired = Enum.reverse(unmatched_desired)
 
     unmatched_existing =
-      remaining_by_date |> Map.values() |> Enum.sort_by(& &1.starts_at, DateTime)
+      Enum.sort_by(existing -- Enum.map(exact_matches, &elem(&1, 0)), & &1.starts_at, DateTime)
 
     # Pair anything left in chronological order. This preserves row identity
     # when an edit shifts the whole schedule to dates with no exact matches.
@@ -228,9 +232,9 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       Enum.split(unmatched_desired, length(paired_existing))
 
     retained =
-      for {instance, {starts_at, ends_at}} <-
+      for {instance, {starts_at, _ends_at}} <-
             Enum.reverse(exact_matches) ++ Enum.zip(paired_existing, paired_desired),
-          do: {instance, %{starts_at: starts_at, ends_at: ends_at}}
+          do: {instance, local_date(starts_at, template)}
 
     {retained, new_desired, obsolete_existing}
   end
