@@ -47,3 +47,15 @@ Feature: Editing a whole series
     And the third date is still cancelled
     And the second date still has a limit of 5
     And the visitor gets one email, saying the start time changed
+
+  Scenario: Moving the series to another day
+    When the organizer moves the whole series to Mondays, until the 30th
+    Then every date that is on is on Monday at 6:00 PM
+    And the third date is still cancelled
+    And the second date still has a limit of 5
+    And the visitor gets one email, saying the start time changed
+
+  Scenario: Repeating less often
+    When the organizer makes the series repeat every two weeks
+    Then only the first and last dates are on
+    And the third date is still cancelled

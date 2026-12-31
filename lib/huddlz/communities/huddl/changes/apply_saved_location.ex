@@ -60,7 +60,7 @@ defmodule Huddlz.Communities.Huddl.Changes.ApplySavedLocation do
       old_time_zone = Map.get(changeset.data, :time_zone)
 
       [:starts_at, :ends_at]
-      |> Enum.reject(&Ash.Changeset.changing_attribute?(changeset, &1))
+      |> Enum.reject(&asked_for?(changeset.params, &1))
       |> Enum.reduce(changeset, fn attribute, changeset ->
         preserve_wall_clock(changeset, attribute, old_time_zone, new_time_zone)
       end)
@@ -70,6 +70,11 @@ defmodule Huddlz.Communities.Huddl.Changes.ApplySavedLocation do
   end
 
   defp preserve_wall_clock_on_move(changeset, _new_time_zone), do: changeset
+
+  # Asking for the moment a huddl already starts at is no change to the changeset.
+  defp asked_for?(params, attribute) do
+    Map.has_key?(params, attribute) or Map.has_key?(params, to_string(attribute))
+  end
 
   defp complete_schedule_inputs?(changeset) do
     Enum.all?([:date, :start_time, :duration_minutes], fn argument ->

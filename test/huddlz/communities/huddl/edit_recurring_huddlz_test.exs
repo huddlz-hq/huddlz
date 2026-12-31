@@ -92,6 +92,40 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
 
   defp change!(huddl, changes, owner), do: Communities.update_huddl!(huddl, changes, actor: owner)
 
+  defp reschedule!(source, starts_at, repeat_until, owner, frequency \\ "weekly") do
+    change!(
+      source,
+      Map.merge(
+        %{starts_at: starts_at, ends_at: DateTime.add(starts_at, 1, :hour)},
+        %{edit_type: "all", repeat_until: repeat_until, frequency: frequency}
+      ),
+      owner
+    )
+  end
+
+  defp shifted(starts_at, hours) do
+    %{
+      starts_at: DateTime.add(starts_at, hours, :hour),
+      ends_at: DateTime.add(starts_at, hours + 1, :hour)
+    }
+  end
+
+  # The later dates that are on, in order.
+  defp on(source) do
+    source
+    |> future_instances()
+    |> Enum.reject(&Huddl.cancelled?/1)
+    |> Enum.sort_by(& &1.starts_at, DateTime)
+  end
+
+  # Keeps the time on the clock across a daylight-saving change.
+  defp weeks_after(starts_at, weeks) do
+    starts_at
+    |> DateTime.shift_zone!("America/New_York")
+    |> DateTime.shift(week: weeks)
+    |> DateTime.shift_zone!("Etc/UTC")
+  end
+
   defp local_time(huddl),
     do: huddl.starts_at |> DateTime.shift_zone!(huddl.time_zone) |> DateTime.to_time()
 
@@ -233,6 +267,95 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     end
   end
 
+  test "moving to a place in another time zone keeps the time the edit asks for" do
+    %{owner: owner, group: group, source: source, repeat_until: repeat_until} =
+      build_series(true,
+        starts_at: DateTime.new!(Date.add(Generator.eastern_today(), 1), ~T[22:00:00])
+      )
+
+    place = Generator.generate(Generator.group_location(group_id: group.id, actor: owner))
+    assert place.time_zone == "America/Chicago"
+
+    # An hour earlier on the clock is the same moment in Chicago.
+    change!(
+      source,
+      %{
+        event_type: :in_person,
+        group_location_id: place.id,
+        date: DateTime.to_date(source.starts_at),
+        start_time: Time.add(local_time(source), -1, :hour),
+        duration_minutes: 30,
+        edit_type: "all",
+        repeat_until: repeat_until,
+        frequency: "weekly"
+      },
+      owner
+    )
+
+    assert [_, _] = dates = future_instances(source)
+
+    for date <- dates do
+      assert local_time(date) == Time.add(local_time(source), -1, :hour)
+      assert DateTime.diff(date.ends_at, date.starts_at, :minute) == 30
+    end
+  end
+
+  test "changing the time of a series that was shortened and extended again cancels nothing" do
+    %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
+    source = edit_all(source, owner, Date.add(repeat_until, -7))
+    source = edit_all(source, owner, repeat_until)
+
+    going =
+      for date <- on(source), attendee = Generator.generate(Generator.user()) do
+        Communities.rsvp_huddl!(date, actor: attendee)
+        date.id
+      end
+
+    assert length(going) == 2
+    source = reschedule!(source, DateTime.add(source.starts_at, 1, :hour), repeat_until, owner)
+    assert Enum.map(on(source), & &1.id) == going
+  end
+
+  test "putting the edited date back on schedule puts every date back" do
+    %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
+    usual = source.starts_at
+    [second, _third] = on(source)
+    change!(second, shifted(second.starts_at, 2), owner)
+    source = change!(source, shifted(usual, 1), owner)
+
+    reschedule!(source, usual, repeat_until, owner)
+
+    assert Enum.map(on(source), & &1.starts_at) == [second.starts_at, weeks_after(usual, 2)]
+  end
+
+  test "adding dates skips a day that already has one" do
+    %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
+    last = List.last(on(source))
+    change!(last, shifted(last.starts_at, 7 * 24), owner)
+
+    edit_all(source, owner, Date.add(repeat_until, 7))
+
+    assert Enum.map(on(source), & &1.starts_at) ==
+             [weeks_after(source.starts_at, 1), weeks_after(source.starts_at, 3)]
+  end
+
+  test "a monthly date before the one whose time changed isn't added again" do
+    %{owner: owner, source: source, repeat_until: repeat_until} =
+      build_series(true,
+        starts_at: ~U[2028-01-20 18:30:00Z],
+        repeat_until: ~D[2028-05-01],
+        frequency: :monthly
+      )
+
+    [february, march, _april] = on(source)
+    reschedule!(march, DateTime.add(march.starts_at, 1, :hour), repeat_until, owner, "monthly")
+
+    edit_all(source, owner, repeat_until, "monthly")
+
+    assert [%{id: id, starts_at: starts_at}, _march, _april] = on(source)
+    assert {id, starts_at} == {february.id, february.starts_at}
+  end
+
   test "edit-all on a public series regenerates without duplicating" do
     %{owner: owner, source: source, repeat_until: repeat_until} =
       build_series(true)
@@ -247,7 +370,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
   test "reconciliation fills a beginning gap without moving a later RSVP" do
     repeat_until = Date.add(Huddlz.Generator.eastern_today(), 36)
 
-    %{owner: owner, source: source, template: template} =
+    %{owner: owner, source: source} =
       build_series(true, repeat_until: repeat_until)
 
     [first, subscribed | _] =
@@ -263,7 +386,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     subscribed_date = DateTime.to_date(subscribed.starts_at)
     Ash.destroy!(first, authorize?: false)
 
-    assert :ok = RecurrenceHelper.reconcile_future_instances(source, template, owner)
+    edit_all(source, owner, repeat_until)
 
     reconciled =
       future_instances(source)
@@ -278,7 +401,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
   test "reconciliation fills a middle gap without moving RSVPs or waitlist entries" do
     repeat_until = Date.add(Huddlz.Generator.eastern_today(), 36)
 
-    %{owner: owner, source: source, template: template} =
+    %{owner: owner, source: source} =
       build_series(true, repeat_until: repeat_until, max_attendees: 1)
 
     [_first, gap, subscribed | _] =
@@ -300,7 +423,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     subscribed_date = DateTime.to_date(subscribed.starts_at)
     Ash.destroy!(gap, authorize?: false)
 
-    assert :ok = RecurrenceHelper.reconcile_future_instances(source, template, owner)
+    edit_all(source, owner, repeat_until)
 
     reconciled =
       future_instances(source)

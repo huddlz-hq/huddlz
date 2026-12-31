@@ -93,6 +93,18 @@ defmodule SeriesEditsSteps do
     edit_series(context, &fill_in(&1, "Start time", with: "19:00", exact: false))
   end
 
+  step "the organizer moves the whole series to Mondays, until the 30th", context do
+    edit_series(context, fn session ->
+      session
+      |> fill_in("Date", with: "2030-09-02", exact: false)
+      |> fill_in("Repeat until", with: "2030-09-30", exact: false)
+    end)
+  end
+
+  step "the organizer makes the series repeat every two weeks", context do
+    edit_series(context, &select(&1, "Frequency", option: "Every two weeks"))
+  end
+
   step "every date has the new name", context do
     assert Enum.all?(on(context), &(to_string(&1.title) == "Settlers of Catan"))
     context
@@ -133,6 +145,20 @@ defmodule SeriesEditsSteps do
   step "every date that is on is on Sunday at 7:00 PM", context do
     assert Enum.map(on(context), &local/1) ==
              for(date <- @sundays, date != ~D[2030-09-15], do: {date, ~T[19:00:00]})
+
+    context
+  end
+
+  step "every date that is on is on Monday at 6:00 PM", context do
+    assert Enum.map(on(context), &local/1) ==
+             for(day <- [2, 9, 23, 30], do: {Date.new!(2030, 9, day), ~T[18:00:00]})
+
+    context
+  end
+
+  step "only the first and last dates are on", context do
+    assert Enum.map(on(context), &local/1) ==
+             for(day <- [1, 29], do: {Date.new!(2030, 9, day), ~T[18:00:00]})
 
     context
   end

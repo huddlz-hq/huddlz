@@ -5,7 +5,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
   Updates every later instance **in place** with what the edit changed, so what was
   changed on one date alone stays, subscribers keep their RSVPs, and each affected
   person gets one useful series summary (see
-  `RecurrenceHelper.reconcile_future_instances/4`). It never
+  `RecurrenceHelper.reconcile_future_instances/3`). It never
   deletes-and-recreates occupied occurrences.
   """
   use Ash.Resource.Change
@@ -45,20 +45,24 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
         NotifyMeaningfulUpdate.notify_one(changeset, huddl, changed_fields)
 
       previous ->
-        changed_fields =
-          if ends_sooner?(previous, repeat_until) or frequency_changed?(previous, frequency) do
-            [:schedule | changed_fields]
-          else
-            changed_fields
-          end
+        changed_fields = schedule_field(previous, repeat_until, frequency) ++ changed_fields
+        rescheduled? = rescheduled?(changeset) or frequency_changed?(previous, frequency)
+
+        # The date being edited may have been moved on its own, so it only sets the
+        # schedule of the series when the edit changes when it is.
+        schedule =
+          if rescheduled?,
+            do: series_schedule(previous, changeset.data, huddl, frequency),
+            else: %{}
 
         {:ok, huddl_template} =
           previous
           |> Ash.Changeset.for_update(
             :update,
-            changeset
-            |> new_schedule(previous, huddl, frequency)
-            |> Map.merge(%{repeat_until: repeat_until, frequency: frequency}),
+            Map.merge(schedule, %{
+              repeat_until: repeat_until,
+              frequency: frequency
+            }),
             Huddlz.Audit.nested_opts(changeset)
           )
           |> Ash.update(authorize?: false)
@@ -66,11 +70,13 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
         # Synchronous: "edit all" is a rare organizer action, bounded at the
         # series cap, and immediate consistency is preferable here. The create
         # path defers its fan-out to RegenerateRecurringSeries instead.
-        case RecurrenceHelper.reconcile_future_instances(huddl, huddl_template, actor,
+        case RecurrenceHelper.reconcile_future_instances(huddl, huddl_template, %{
+               actor: actor,
+               context: %{paper_trail_metadata: changeset.context[:paper_trail_metadata] || %{}},
                previous: previous,
-               changed: CopyDefaults.changed(changeset),
-               context: %{paper_trail_metadata: changeset.context[:paper_trail_metadata] || %{}}
-             ) do
+               rescheduled?: rescheduled?,
+               changed: CopyDefaults.changed(changeset)
+             }) do
           :ok ->
             notify_series(huddl, actor, changed_fields)
             {:ok, huddl}
@@ -79,14 +85,6 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
             {:error, reason}
         end
     end
-  end
-
-  # The date being edited may have been moved on its own, so it only sets the
-  # schedule of the series when the edit changes when it is.
-  defp new_schedule(changeset, template, huddl, frequency) do
-    if rescheduled?(changeset) or frequency_changed?(template, frequency),
-      do: series_schedule(template, changeset.data, huddl, frequency),
-      else: %{}
   end
 
   defp series_schedule(%{unit: :month} = template, original, huddl, frequency)
@@ -116,6 +114,12 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
 
   defp series_schedule(_template, _original, huddl, _frequency) do
     HuddlTemplate.wall_clock_schedule(huddl)
+  end
+
+  defp schedule_field(template, repeat_until, frequency) do
+    if ends_sooner?(template, repeat_until) or frequency_changed?(template, frequency),
+      do: [:schedule],
+      else: []
   end
 
   defp rescheduled?(changeset) do
