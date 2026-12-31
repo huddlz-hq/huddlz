@@ -35,6 +35,21 @@ defmodule GroupMembershipVisibilitySteps do
     context
   end
 
+  step "{int} more people have joined {string}", %{args: [count, name]} = context do
+    group = Enum.find(context.groups, &(to_string(&1.name) == name))
+
+    for _ <- 1..count do
+      Huddlz.Communities.join_group!(group.id, actor: generate(user()))
+    end
+
+    context
+  end
+
+  step "I should see {int} of the group's members", %{args: [count]} = context do
+    assert_has(context.session, "#member-grid .member-mark", count: count)
+    context
+  end
+
   step "the leave confirmation should explain that RSVPs are preserved", context do
     assert_has(context.session, "#leave-group-dialog",
       text: "Leaving does not cancel your existing RSVPs."

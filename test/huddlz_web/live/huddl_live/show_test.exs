@@ -396,6 +396,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> assert_has(".rsvp-banner", text: "You're attending")
       |> assert_has("a.virtual-link-text", text: "Join online")
       |> click_button("Cancel RSVP")
+      |> click_button("Yes, give up my spot")
       |> assert_has(".facts .value .muted", text: "RSVP to see the link")
       |> refute_has("a.virtual-link-text", text: "Join online")
     end

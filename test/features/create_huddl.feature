@@ -35,8 +35,9 @@ Feature: Schedule a huddl
       | Huddl Type        | In-Person                 |
       | Address | 123 Main St, Tech City    |
     And I submit the form
-    Then I should be redirected to the "Scheduling Tech Meetup" group page
+    Then I should be on the huddl page for "Monthly Tech Talk"
     And I should see "Your huddl is live."
+    And I should see "You're attending"
     And the huddl "Monthly Tech Talk" should have coordinates 30.27, -97.74
 
   Scenario: Organizer creates a virtual huddl
@@ -54,8 +55,9 @@ Feature: Schedule a huddl
       | Huddl Type        | Online                     |
       | Online Link       | https://zoom.us/j/123456   |
     And I submit the form
-    Then I should be redirected to the "Scheduling Tech Meetup" group page
+    Then I should be on the huddl page for "Virtual Code Review"
     And I should see "Your huddl is live."
+    And I should see "You're attending"
 
   @creator_attendance
   Scenario: Creator automatically attends and can later cancel their RSVP

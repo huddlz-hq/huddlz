@@ -40,6 +40,7 @@ defmodule HuddlzWeb.GroupLive.Show do
      |> assign(:subscribed_group_id, nil)
      |> assign(:members_visible?, false)
      |> assign(:member_grid_extras, 0)
+     |> assign(:all_members?, false)
      |> assign(:huddl_count, 0)
      |> stream(:member_grid, [])
      |> stream(:huddlz, [])}
@@ -363,7 +364,20 @@ defmodule HuddlzWeb.GroupLive.Show do
                   </div>
                 </div>
                 <div :if={@member_grid_extras > 0} class="member-mini">
-                  <div class="member-mark m4">+{@member_grid_extras}</div>
+                  <button
+                    type="button"
+                    class="member-mark-button"
+                    phx-click="show_all_members"
+                    aria-label={
+                      ngettext(
+                        "Show 1 more member",
+                        "Show %{count} more members",
+                        @member_grid_extras
+                      )
+                    }
+                  >
+                    <div class="member-mark m4">+{@member_grid_extras}</div>
+                  </button>
                 </div>
               </div>
             <% else %>
@@ -538,6 +552,9 @@ defmodule HuddlzWeb.GroupLive.Show do
     end
   end
 
+  def handle_event("show_all_members", _, socket),
+    do: {:noreply, socket |> assign(:all_members?, true) |> refresh_membership_state()}
+
   def handle_event("open_leave_dialog", _, %{assigns: %{can_leave_group: true}} = socket) do
     {:noreply, assign(socket, :leave_dialog_open, true)}
   end
@@ -648,7 +665,9 @@ defmodule HuddlzWeb.GroupLive.Show do
 
     entries =
       members
-      |> Enum.take(@member_grid_visible)
+      |> Enum.take(
+        if socket.assigns.all_members?, do: length(members), else: @member_grid_visible
+      )
       |> Enum.with_index()
       |> Enum.map(fn {member, index} ->
         %{
@@ -661,7 +680,7 @@ defmodule HuddlzWeb.GroupLive.Show do
 
     socket
     |> assign(:members_visible?, true)
-    |> assign(:member_grid_extras, max(length(members) - @member_grid_visible, 0))
+    |> assign(:member_grid_extras, length(members) - length(entries))
     |> stream(:member_grid, entries, reset: true)
   end
 

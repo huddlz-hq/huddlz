@@ -403,18 +403,15 @@ defmodule HuddlzWeb.HuddlLive.New do
            before_submit: &maybe_set_pending_image(&1, socket.assigns[:pending_image_id])
          ) do
       {:ok, huddl} ->
-        {message, path} =
-          if Huddl.draft?(huddl) do
-            {"Draft saved. Publish it when you are ready.",
-             ~p"/groups/#{socket.assigns.group.slug}/huddlz/#{huddl.id}"}
-          else
-            {"Your huddl is live.", ~p"/groups/#{socket.assigns.group.slug}"}
-          end
+        message =
+          if Huddl.draft?(huddl),
+            do: "Draft saved. Publish it when you are ready.",
+            else: "Your huddl is live."
 
         {:noreply,
          socket
          |> put_flash(:info, message)
-         |> redirect(to: path)}
+         |> redirect(to: ~p"/groups/#{socket.assigns.group.slug}/huddlz/#{huddl.id}")}
 
       {:error, form} ->
         {:noreply, save_failed(socket, form)}

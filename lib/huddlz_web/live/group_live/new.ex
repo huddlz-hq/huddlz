@@ -190,7 +190,11 @@ defmodule HuddlzWeb.GroupLive.New do
               <div>
                 <label class="row-title" for={@form[:is_public].id}>Public group</label>
                 <div class="row-desc">
-                  Anyone can find and join this group, and see its huddlz without signing in.
+                  <%= if Phoenix.HTML.Form.normalize_value("checkbox", @form[:is_public].value) do %>
+                    Anyone can find and join this group, and see its huddlz without signing in.
+                  <% else %>
+                    Only people you invite can find and join this group, and see its huddlz.
+                  <% end %>
                 </div>
               </div>
               <.toggle

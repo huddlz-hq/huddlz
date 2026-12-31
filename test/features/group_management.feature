@@ -33,7 +33,8 @@ Feature: Group Management
       | Description | Private group  |
     And I select "Saint Augustine, FL, USA" as the group city in "America/New_York"
     And I uncheck "Public group"
-    And I click "Create group"
+    Then I should see "Only people you invite can find and join this group"
+    When I click "Create group"
     Then I should see "Your group is ready."
     And I should see "Secret Society"
     And I should see "Private"

@@ -40,6 +40,15 @@ Feature: Group membership visibility
     And I should see the group member "Owner Olive"
     And the group member count should be 2
 
+  Scenario: A member sees everyone in a bigger group
+    Given "member311@example.com" is a member of "Membership Visibility"
+    And 8 more people have joined "Membership Visibility"
+    And I am signed in as "member311@example.com"
+    When I visit the group page for "Membership Visibility"
+    Then I should see 7 of the group's members
+    When I click the "Show 3 more members" button
+    Then I should see 10 of the group's members
+
   Scenario: Removal clears a mounted past tab and a pending leave dialog
     Given "member311@example.com" is a member of "Membership Visibility"
     And a past members-only huddl "Private retrospective" exists in "Membership Visibility"

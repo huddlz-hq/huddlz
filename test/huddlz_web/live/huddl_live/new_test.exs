@@ -289,7 +289,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       session = click_button(session, "Schedule huddl")
 
       # Should redirect to group page
-      assert_path(session, ~p"/groups/#{group.slug}")
+      assert_path(session, "/groups/#{group.slug}/huddlz/*")
 
       # Verify huddl was created
       huddl =
@@ -362,7 +362,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
 
       session
       |> click_button("Schedule huddl")
-      |> assert_path(~p"/groups/#{group.slug}")
+      |> assert_path("/groups/#{group.slug}/huddlz/*")
 
       huddl =
         Huddl
@@ -401,7 +401,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
 
       session
       |> click_button("Schedule huddl")
-      |> assert_path(~p"/groups/#{group.slug}")
+      |> assert_path("/groups/#{group.slug}/huddlz/*")
 
       template =
         Huddl
@@ -436,7 +436,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> click_button("Schedule huddl")
 
       # Should redirect to group page
-      assert_path(session, ~p"/groups/#{private_group.slug}")
+      assert_path(session, "/groups/#{private_group.slug}/huddlz/*")
 
       # Verify huddl was created as private
       huddl =
@@ -518,7 +518,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
 
       session
       |> click_button("Schedule huddl")
-      |> assert_path(~p"/groups/#{group.slug}")
+      |> assert_path("/groups/#{group.slug}/huddlz/*")
 
       huddl =
         Huddl
@@ -764,7 +764,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       session = click_button(session, "Schedule huddl")
 
       # Should redirect to group page (successful creation)
-      assert_path(session, ~p"/groups/#{group.slug}")
+      assert_path(session, "/groups/#{group.slug}/huddlz/*")
 
       # Verify huddl was created with the exact time
       huddl =
@@ -797,7 +797,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       session = click_button(session, "Schedule huddl")
 
       # Should redirect to group page
-      assert_path(session, ~p"/groups/#{group.slug}")
+      assert_path(session, "/groups/#{group.slug}/huddlz/*")
 
       # Verify huddl was created with correct duration
       huddl =
@@ -832,7 +832,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       session = click_button(session, "Schedule huddl")
 
       # Should redirect to group page
-      assert_path(session, ~p"/groups/#{group.slug}")
+      assert_path(session, "/groups/#{group.slug}/huddlz/*")
 
       # Verify huddl was created
       huddl =

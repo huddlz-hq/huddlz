@@ -38,9 +38,24 @@ Feature: Waitlist
     Then I should see "On waitlist"
 
     When I click "Leave waitlist"
+    Then I should see "You'll lose your place in line"
+    When I click "Yes, leave the waitlist"
     Then I should see "Removed from the waitlist"
     And I should see "Join waitlist"
     And I should not see "On waitlist"
+
+  Scenario: User is warned before giving up a spot in a full huddl
+    Given I am logged in as "member+waitlist@example.com"
+    When I visit the "Capped Code Review" huddl page
+    And I click "Cancel RSVP"
+    Then I should see "This huddl is full, so you may not get your spot back"
+    When I click "Keep my spot"
+    Then I should see "You're attending"
+
+    When I click "Cancel RSVP"
+    And I click "Yes, give up my spot"
+    Then I should see "RSVP cancelled."
+    And I should not see "You're attending"
 
   Scenario: User is promoted when an attendee cancels
     Given I am logged in as "hopeful@example.com"

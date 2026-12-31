@@ -117,7 +117,7 @@ defmodule NewHuddlAnnouncementsSteps do
     |> select("Frequency", option: "Weekly")
     |> fill_in("Repeat until", with: "2030-09-23")
     |> click_button("Schedule huddl")
-    |> assert_path("/groups/#{context.group.slug}")
+    |> assert_path("/groups/#{context.group.slug}/huddlz/*")
 
     Map.put(context, :emails, emails_since())
   end

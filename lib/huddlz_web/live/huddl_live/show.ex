@@ -727,6 +727,32 @@ defmodule HuddlzWeb.HuddlLive.Show do
       </.confirm_dialog>
 
       <.confirm_dialog
+        :if={@confirming == :give_up_spot && @attendance == :attending}
+        id="give-up-spot-modal"
+        title="Give up your spot?"
+        on_cancel="keep_spot"
+        cancel_label="Keep my spot"
+        confirm_label="Yes, give up my spot"
+        phx-click="cancel_rsvp"
+        phx-disable-with="Cancelling..."
+      >
+        <p>This huddl is full, so you may not get your spot back.</p>
+      </.confirm_dialog>
+
+      <.confirm_dialog
+        :if={@confirming == :give_up_spot && @attendance == :waitlisted}
+        id="leave-waitlist-modal"
+        title="Leave the waitlist?"
+        on_cancel="keep_spot"
+        cancel_label="Stay on the waitlist"
+        confirm_label="Yes, leave the waitlist"
+        phx-click="leave_waitlist"
+        phx-disable-with="Leaving..."
+      >
+        <p>You'll lose your place in line. If you join again, you'll start at the end.</p>
+      </.confirm_dialog>
+
+      <.confirm_dialog
         :if={@confirming == :cancel}
         id="cancel-huddl-modal"
         eyebrow="Attendees will be notified"
@@ -886,7 +912,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     </a>
     <.button
       variant={:muted}
-      phx-click="cancel_rsvp"
+      phx-click={if @huddl.at_capacity, do: "confirm_give_up_spot", else: "cancel_rsvp"}
       phx-disable-with="Cancelling..."
       class="rsvp-cta"
     >
@@ -903,8 +929,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     </div>
     <.button
       variant={:muted}
-      phx-click="leave_waitlist"
-      phx-disable-with="Leaving..."
+      phx-click="confirm_give_up_spot"
       class="rsvp-cta"
     >
       Leave waitlist
@@ -1198,8 +1223,11 @@ defmodule HuddlzWeb.HuddlLive.Show do
   def handle_event("confirm_cancel_huddl", _, socket),
     do: {:noreply, assign(socket, :confirming, :cancel)}
 
+  def handle_event("confirm_give_up_spot", _, socket),
+    do: {:noreply, assign(socket, :confirming, :give_up_spot)}
+
   def handle_event(dismiss, _, socket)
-      when dismiss in ["cancel_delete_huddl", "cancel_cancel_huddl"],
+      when dismiss in ["cancel_delete_huddl", "cancel_cancel_huddl", "keep_spot"],
       do: {:noreply, assign(socket, :confirming, nil)}
 
   def handle_event("publish_huddl", _, socket) do
@@ -1266,6 +1294,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   defp change_rsvp(socket, change, done, failed, forbidden \\ nil) do
     %{huddl: huddl, current_user: user} = socket.assigns
+    socket = assign(socket, :confirming, nil)
 
     case change.(huddl, %{}, actor: user) do
       {:ok, _} ->
