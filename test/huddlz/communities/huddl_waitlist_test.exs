@@ -46,6 +46,35 @@ defmodule Huddlz.Communities.HuddlWaitlistTest do
     end
   end
 
+  describe "leaving the waitlist" do
+    setup :setup_group_and_capped_huddl
+
+    test "takes someone off the waitlist", %{member: member, waitlister: waitlister, huddl: huddl} do
+      Communities.rsvp_huddl!(huddl, actor: member)
+      Communities.join_waitlist_huddl!(huddl, actor: waitlister)
+
+      Communities.leave_waitlist_huddl!(huddl, actor: waitlister)
+
+      assert %{attendance_state: "none"} =
+               Communities.get_huddl!(huddl.id, actor: waitlister, load: [:attendance_state])
+    end
+
+    test "keeps a spot that opened for them while they decided", %{
+      member: member,
+      waitlister: waitlister,
+      huddl: huddl
+    } do
+      Communities.rsvp_huddl!(huddl, actor: member)
+      Communities.join_waitlist_huddl!(huddl, actor: waitlister)
+      Communities.cancel_rsvp_huddl!(huddl, actor: member)
+
+      Communities.leave_waitlist_huddl!(huddl, actor: waitlister)
+
+      assert %{attendance_state: "confirmed"} =
+               Communities.get_huddl!(huddl.id, actor: waitlister, load: [:attendance_state])
+    end
+  end
+
   describe "joining the waitlist" do
     setup :setup_group_and_capped_huddl
 

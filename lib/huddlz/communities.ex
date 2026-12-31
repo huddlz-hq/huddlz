@@ -49,6 +49,7 @@ defmodule Huddlz.Communities do
       define :rsvp_huddl, action: :rsvp
       define :cancel_rsvp_huddl, action: :cancel_rsvp
       define :join_waitlist_huddl, action: :join_waitlist
+      define :leave_waitlist_huddl, action: :leave_waitlist
       define :publish_huddl, action: :publish
       define :cancel_huddl, action: :cancel, args: [{:optional, :cancellation_reason}]
       define :suggest_joining, action: :suggest_joining
