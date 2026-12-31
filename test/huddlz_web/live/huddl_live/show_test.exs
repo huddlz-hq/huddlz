@@ -899,6 +899,9 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
             group_id: group.id,
             actor: owner,
             draft: true,
+            date: Date.add(Date.utc_today(), 7),
+            start_time: ~T[18:00:00],
+            duration_minutes: 60,
             is_recurring: true,
             frequency: "weekly",
             repeat_until: Date.add(Date.utc_today(), 28)
