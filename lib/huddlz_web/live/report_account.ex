@@ -80,11 +80,13 @@ defmodule HuddlzWeb.ReportAccount do
       }
 
       form =
-        AshPhoenix.Form.for_create(AccountReport, :report,
+        AccountReport
+        |> AshPhoenix.Form.for_create(:report,
           actor: viewer,
           as: "report",
           transform_params: fn _form, params, _phase -> Map.merge(params, source) end
         )
+        |> AshPhoenix.Form.validate(Map.take(params, ["details"]), errors: false)
 
       assign(socket, :report, %{user: user, form: to_form(form)})
     else

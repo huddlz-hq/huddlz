@@ -7538,7 +7538,7 @@ body .page-nav:disabled {
 }
 
 /* What the organizers want people going to know, and the box they write it in. */
-body .huddl-updates { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--line); }
+body .huddl-updates, body .huddl-chat { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--line); }
 body .updates-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin-bottom: 12px; }
 body .updates-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
 body .updates-quiet { color: var(--muted); font-size: 13px; line-height: 1.5; }
@@ -7558,6 +7558,22 @@ body .update-remove:focus-visible { outline: 2px solid var(--accent); outline-of
 body .update-form { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 body .update-form .form-textarea { min-height: 76px; }
 body .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+
+/* The chat everyone who can open the huddl shares. */
+/* The news links here, and the bar at the top stays put. */
+body .huddl-chat { scroll-margin-top: 64px; }
+body .messages { margin: 12px 0 16px; list-style: none; }
+body .message { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; }
+body .message > .updates-quiet { grid-column: 1 / -1; }
+body .message .member-mark { width: 36px; height: 36px; font-size: 12px; }
+body .message-copy header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 14px; }
+body .message-copy header strong { font-weight: 600; overflow-wrap: anywhere; }
+body .message-copy time { color: var(--muted); font-size: 12px; }
+body .message-copy .update-words { margin-top: 2px; }
+body .message-action { align-self: start; min-width: 44px; min-height: 44px; margin: -10px -8px 0 0; padding: 0 8px; border-radius: var(--radius-sm); color: var(--muted); font-size: 13px; cursor: pointer; }
+body .message-action:hover { color: var(--text); text-decoration: underline; }
+body .message-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+body #show-earlier-messages { margin-top: 12px; }
 
 /* What someone agrees to before an AI reads their words. */
 body .check-title { margin: 0 40px 12px 0; font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }

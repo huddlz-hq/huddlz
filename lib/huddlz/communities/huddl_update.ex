@@ -17,7 +17,7 @@ defmodule Huddlz.Communities.HuddlUpdate do
 
   alias Huddlz.Communities.Changes.{Reauthorize, RequireActiveGroup}
   alias Huddlz.Communities.HuddlUpdate.Changes.NotifyPeopleGoing
-  alias Huddlz.Communities.HuddlUpdate.Validations.HuddlTakesUpdates
+  alias Huddlz.Communities.Validations.HuddlTakesMessages
   alias Huddlz.RateLimit.Keys
 
   graphql do
@@ -109,7 +109,7 @@ defmodule Huddlz.Communities.HuddlUpdate do
         default false
       end
 
-      validate HuddlTakesUpdates
+      validate HuddlTakesMessages
 
       # The policy refuses callers who aren't signed in.
       change relate_actor(:author, allow_nil?: true)

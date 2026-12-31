@@ -131,6 +131,17 @@ defmodule Huddlz.Communities do
       define :remove_huddl_update, action: :remove
     end
 
+    resource Huddlz.Communities.HuddlMessage do
+      define :send_huddl_message, action: :send, args: [:huddl_id, :body]
+      define :get_huddl_message, action: :read, get_by: [:id]
+      define :list_huddl_messages, action: :for_huddl, args: [:huddl_id]
+      define :remove_huddl_message, action: :remove
+    end
+
+    resource Huddlz.Communities.HuddlMessageReport do
+      define :report_huddl_message, action: :report, args: [:message_id]
+    end
+
     resource Huddlz.Communities.GroupMember do
       define :join_group, action: :join_group, args: [:group_id]
       define :leave_group, action: :leave_group

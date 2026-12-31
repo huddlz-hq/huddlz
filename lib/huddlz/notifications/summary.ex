@@ -89,6 +89,9 @@ defmodule Huddlz.Notifications.Summary do
   defp title(:organizer_update, %{"huddl_title" => huddl, "author_name" => author}),
     do: "#{huddl}: update from #{author}"
 
+  defp title(:chat_messages, %{"huddl_title" => huddl}), do: "New messages in the chat: #{huddl}"
+  defp title(:message_reported, %{"huddl_title" => huddl}), do: "A message was reported: #{huddl}"
+
   # Reminders
   defp title(:huddl_reminder_24h, %{"huddl_title" => huddl}),
     do: "Reminder: #{huddl} (24h)"
@@ -149,6 +152,10 @@ defmodule Huddlz.Notifications.Summary do
   # The words are filled in as the notification is read or pushed, never stored.
   defp description(:organizer_update, %{"update_body" => body}), do: body
 
+  defp description(:message_reported, _),
+    do:
+      "Someone asked you to look at a message in the chat. Remove it if it doesn't belong there."
+
   defp description(:words_held, %{"held_as" => held_as}) when is_binary(held_as),
     do: "They read as #{held_as}, and weren't sent."
 
@@ -204,6 +211,10 @@ defmodule Huddlz.Notifications.Summary do
 
   defp source_url(:group_join_suggestion, %{"group_slug" => slug}) when is_binary(slug),
     do: "/groups/#{slug}"
+
+  defp source_url(trigger, %{"group_slug" => slug, "huddl_id" => huddl_id})
+       when trigger in [:chat_messages, :message_reported],
+       do: "/groups/#{slug}/huddlz/#{huddl_id}#huddl-chat"
 
   defp source_url(_trigger, %{"group_slug" => slug, "huddl_id" => huddl_id})
        when is_binary(slug) and is_binary(huddl_id),

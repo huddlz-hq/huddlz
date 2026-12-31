@@ -1,5 +1,8 @@
-defmodule Huddlz.Communities.HuddlUpdate.Validations.HuddlTakesUpdates do
-  @moduledoc "Updates are for a published huddl that's still on, or ended within the past week."
+defmodule Huddlz.Communities.Validations.HuddlTakesMessages do
+  @moduledoc """
+  Updates and chat messages are for a published huddl that's still on, or ended
+  within the past week.
+  """
   use Ash.Resource.Validation
 
   alias Huddlz.Communities.Huddl
@@ -10,10 +13,10 @@ defmodule Huddlz.Communities.HuddlUpdate.Validations.HuddlTakesUpdates do
          {:ok, huddl} <-
            Ash.get(Huddl, id,
              action: :read_for_group_lifecycle,
-             load: [:takes_updates],
+             load: [:takes_messages],
              authorize?: false
            ),
-         false <- huddl.takes_updates do
+         false <- huddl.takes_messages do
       {:error, field: :huddl_id, message: why(huddl)}
     else
       _ -> :ok
@@ -22,9 +25,9 @@ defmodule Huddlz.Communities.HuddlUpdate.Validations.HuddlTakesUpdates do
 
   defp why(huddl) do
     cond do
-      Huddl.draft?(huddl) -> "Publish this huddl before you send an update about it."
+      Huddl.draft?(huddl) -> "Publish this huddl before you write about it."
       Huddl.cancelled?(huddl) -> "This huddl was cancelled."
-      true -> "Updates can be sent until a week after a huddl ends."
+      true -> "This huddl ended more than a week ago."
     end
   end
 end

@@ -11,7 +11,7 @@ defmodule Huddlz.RulesCheck.Instructions do
     note: "a public note from an organizer on a huddl's page",
     question: "a private question to a huddl's organizers",
     answer: "an organizer's private answer to a question",
-    chat: "a chat message between people going to the same huddl",
+    chat: "a message in a huddl's chat, which anyone who can open the huddl can read",
     group: "the name and description of a new group",
     huddl: "the title and description of a new huddl"
   }

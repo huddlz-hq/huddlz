@@ -150,6 +150,7 @@ defmodule TurnoutSteps do
 
   defp find_huddl(title) do
     Huddl
+    |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(title == ^title)
     |> Ash.Query.load(:group)
     |> Ash.read_one!(authorize?: false)

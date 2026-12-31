@@ -7,7 +7,7 @@ defmodule Huddlz.Notifications.TriggersTest do
     test "every entry has the required fields" do
       for {atom, entry} <- Triggers.all() do
         assert is_atom(atom)
-        assert entry.category in [:transactional, :activity, :digest]
+        assert entry.category in [:transactional, :activity, :digest, :inbox]
         assert is_atom(entry.sender)
         assert is_boolean(entry.default)
         assert is_binary(entry.label) and entry.label != ""
