@@ -93,6 +93,13 @@ defmodule LiveGroupPagesSteps do
     context
   end
 
+  step "{string} starts the group {string} in another session",
+       %{args: [email, name]} = context do
+    owner = Huddlz.Accounts.get_by_email!(email, authorize?: false)
+    generate(group(name: name, owner_id: owner.id, is_public: true, actor: owner))
+    context
+  end
+
   step "someone joins {string}", %{args: [name]} = context do
     Communities.join_group!(find_group(name).id, actor: generate(user()))
     context

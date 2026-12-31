@@ -16,12 +16,13 @@ defmodule HuddlzWeb.GroupsLive do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.ListingCards, only: [group_card: 1]
-  import HuddlzWeb.GroupUpdates, only: [follow: 2, skip_waiting_huddl_changes: 0]
+  import HuddlzWeb.GroupUpdates
   import HuddlzWeb.Live.Helpers.ParamHelpers
 
   alias Huddlz.Communities
   alias HuddlzWeb.HuddlSchedule
   alias HuddlzWeb.Layouts
+  alias HuddlzWeb.LiveUserAuth
   require Logger
 
   @group_loads [:current_image_url, :member_count, :viewer_role]
@@ -46,7 +47,7 @@ defmodule HuddlzWeb.GroupsLive do
   def handle_params(params, _uri, socket),
     do: load(socket, parse_filter(params["filter"]), parse_page(params["page"]))
 
-  # One of the groups listed changed, or the person joined or dropped in on another.
+  # One of the person's groups changed, or they joined or dropped in on another.
   @impl true
   def handle_info({news, _id}, socket)
       when news in [
@@ -56,7 +57,10 @@ defmodule HuddlzWeb.GroupsLive do
              :organizer_access_changed
            ] do
     skip_waiting_huddl_changes()
-    load(socket, socket.assigns.filter, socket.assigns.page_info.current_page)
+
+    socket
+    |> LiveUserAuth.refresh_sidebar_groups()
+    |> load(socket.assigns.filter, socket.assigns.page_info.current_page)
   end
 
   defp load(socket, filter, page) do
@@ -64,6 +68,7 @@ defmodule HuddlzWeb.GroupsLive do
 
     socket =
       socket
+      |> follow_own_groups([:details, :members])
       |> assign(:filter, filter)
       |> assign(:counts, load_counts(user))
       |> load_results(filter, page, user)
@@ -135,7 +140,7 @@ defmodule HuddlzWeb.GroupsLive do
         socket
         |> assign(:drop_ins_count, count)
         |> stream(:drop_ins, entries, reset: true)
-        |> follow(for %{group: %{id: id}} <- entries, news <- [:details, :huddlz], do: {news, id})
+        |> follow_groups(Enum.map(entries, & &1.group.id), [:details, :huddlz])
 
       {:error, reason} ->
         Logger.warning("GroupsLive drop-ins load failed: #{inspect(reason)}")
@@ -184,7 +189,7 @@ defmodule HuddlzWeb.GroupsLive do
       {:ok, %Ash.Page.Offset{results: results, count: count}} ->
         socket
         |> assign(groups: results, page_info: page_info(count, page, @page_size))
-        |> follow(for %{id: id} <- results, news <- [:details, :members], do: {news, id})
+        |> follow_groups(Enum.map(results, & &1.id), [:details, :members])
 
       {:error, reason} ->
         Logger.warning("GroupsLive load failed: #{inspect(reason)}")

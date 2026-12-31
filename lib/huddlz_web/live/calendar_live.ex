@@ -22,14 +22,18 @@ defmodule HuddlzWeb.CalendarLive do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.HuddlCalendar
-  import HuddlzWeb.GroupUpdates, only: [follow: 2, skip_waiting_huddl_changes: 0]
+  import HuddlzWeb.GroupUpdates
 
   alias Huddlz.Communities
   alias HuddlzWeb.Layouts
   alias HuddlzWeb.Live.Helpers.BrowserTimeZone
+  alias HuddlzWeb.LiveUserAuth
   require Logger
 
   @card_loads [:status, :group, :display_image_url]
+
+  # What the calendar follows in the person's groups, and in others they RSVPd in.
+  @news [:details, :huddlz]
 
   # How many days with huddlz the agenda shows after today before pointing
   # at the month view for the rest.
@@ -85,8 +89,11 @@ defmodule HuddlzWeb.CalendarLive do
 
   # A huddl or a group on the calendar changed, or the person has a new one.
   @impl true
+  def handle_info({:group_changed, _id}, socket),
+    do: {:noreply, socket |> LiveUserAuth.refresh_sidebar_groups() |> load_huddlz()}
+
   def handle_info({news, _id}, socket)
-      when news in [:huddl_changed, :group_changed, :organizer_access_changed] do
+      when news in [:huddl_changed, :organizer_access_changed] do
     skip_waiting_huddl_changes()
     {:noreply, load_huddlz(socket)}
   end
@@ -104,7 +111,7 @@ defmodule HuddlzWeb.CalendarLive do
       open_day: open_day
     } = socket.assigns
 
-    socket = follow_groups(socket, my_group_ids(user))
+    socket = follow_own_groups(socket, @news)
     own = load_entries(user, time_zone)
     group_extras = load_group_extras(user, time_zone, own, today)
     everything = merge_entries(own, group_extras)
@@ -123,7 +130,7 @@ defmodule HuddlzWeb.CalendarLive do
       end
 
     socket
-    |> follow_groups(Enum.map(own, & &1.huddl.group_id))
+    |> follow_groups(Enum.map(own, & &1.huddl.group_id), @news)
     |> assign(:day_entries, Enum.filter(all, &(&1.calendar_date == open_day)))
     # What each scope would show in the current view, so a chip's count
     # answers "how many here", not "how many ever".
@@ -137,16 +144,6 @@ defmodule HuddlzWeb.CalendarLive do
     |> assign(:agenda_more, agenda_more)
     |> assign(:week_days, week_days)
     |> assign(:legend_items, legend_items(visible, today))
-  end
-
-  # Their groups, and the ones they only dropped in on.
-  defp follow_groups(socket, ids),
-    do: follow(socket, for(id <- ids, news <- [:details, :huddlz], do: {news, id}))
-
-  defp my_group_ids(user) do
-    :all
-    |> Communities.groups_for_actor!(actor: user, query: [select: [:id]])
-    |> Enum.map(& &1.id)
   end
 
   # Any date in the week names it; the week runs Sunday to Saturday, like

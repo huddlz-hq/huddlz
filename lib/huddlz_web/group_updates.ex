@@ -13,6 +13,7 @@ defmodule HuddlzWeb.GroupUpdates do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [connected?: 1]
 
+  alias Huddlz.Communities
   alias Huddlz.Communities.MembershipEvents
 
   @doc "Hears about the group and its members."
@@ -21,6 +22,17 @@ defmodule HuddlzWeb.GroupUpdates do
   @doc "Hears about the group, its members and its huddlz."
   def follow_group_and_huddlz(socket, %{id: id}),
     do: follow(socket, details: id, members: id, huddlz: id)
+
+  @doc "Hears the same news about every group the person is in, on the page or not."
+  def follow_own_groups(socket, news) do
+    user = socket.assigns.current_user
+    groups = Communities.groups_for_actor!(:all, actor: user, query: [select: [:id]])
+    follow_groups(socket, Enum.map(groups, & &1.id), news)
+  end
+
+  @doc "Hears the same news about each group."
+  def follow_groups(socket, group_ids, news),
+    do: follow(socket, for(id <- group_ids, topic <- news, do: {topic, id}))
 
   @doc """
   Hears about a group's `:details`, `:members` or `:huddlz`, each with the

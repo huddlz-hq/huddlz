@@ -32,6 +32,27 @@ Feature: My list of groups keeps up while it is open
     When the owner renames the group "Open List Hikers" to "Open List Walkers"
     Then the page I have open says "Open List Walkers"
 
+  Scenario: A group I start somewhere else appears
+    Given I am signed in as "visitor-list@example.com"
+    When I visit "/groups"
+    And "visitor-list@example.com" starts the group "Open List Readers" in another session
+    Then the page I have open says "Open List Readers"
+
+  Scenario: A group archived somewhere else joins my archived groups
+    Given I am signed in as "owner-list@example.com"
+    When I visit "/groups?filter=archived"
+    Then I should see "No archived groups"
+    When the owner archives the group "Open List Hikers"
+    Then the page I have open no longer lists "No archived groups"
+
+  Scenario: The groups I organize in the sidebar follow along
+    Given I am signed in as "owner-list@example.com"
+    When I visit "/groups"
+    And the owner renames the group "Open List Hikers" to "Open List Walkers"
+    Then the page I have open says "Open List Walkers"
+    When I open "Open List Walkers" from the groups I organize
+    Then I should see "Open List Walkers"
+
   Scenario: Groups I drop in on follow my RSVPs
     Given the owner publishes "Sunrise hike" in "Open List Hikers"
     And I am signed in as "visitor-list@example.com"

@@ -64,6 +64,14 @@ Feature: The agenda and calendar keep up while they are open
     When the owner renames "Sunrise hike" to "Sunset hike"
     Then the page I have open says "Sunset hike"
 
+  Scenario: The groups I organize in the sidebar follow along
+    Given I am signed in as "owner-agenda@example.com"
+    When I open the agenda
+    And the owner renames the group "Open Agenda Hikers" to "Open Agenda Walkers"
+    Then the page I have open says "Open Agenda Walkers"
+    When I open "Open Agenda Walkers" from the groups I organize
+    Then I should see "Open Agenda Walkers"
+
   Scenario: The day I have open in the month stays open
     Given I am signed in as "member-agenda@example.com"
     And my RSVP "Book swap" is on day 16 of next month
