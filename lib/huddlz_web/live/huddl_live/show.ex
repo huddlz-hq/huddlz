@@ -776,9 +776,8 @@ defmodule HuddlzWeb.HuddlLive.Show do
         </p>
         <:details>
           <.form for={@cancel_form} id="cancel-huddl-form" phx-submit="cancel_huddl">
-            <.input
+            <.textarea
               field={@cancel_form[:cancellation_reason]}
-              type="textarea"
               label="Explanation (optional)"
               placeholder="Share a brief reason with attendees."
             />
