@@ -165,15 +165,25 @@ defmodule Huddlz.Communities.HuddlMessageTest do
       assert [%{reported_as: [], reported_by_me: false}] = read(ctx.huddl, ctx.sam)
     end
 
-    test "about an organizer stays with staff after they step down", ctx do
-      organizer = agreed(generate(user()))
-      member = add(ctx.group, organizer, :organizer)
+    test "about an organizer stays with staff, in a members-only huddl and after they step down",
+         ctx do
+      [organizer, reader] = for _ <- 1..2, do: agreed(generate(user()))
+      organizing = add(ctx.group, organizer, :organizer)
+      for person <- [ctx.sam, reader], do: add(ctx.group, person, :member)
+      Ash.Seed.update!(ctx.huddl, %{is_private: true})
       {:ok, message} = write(ctx.huddl, organizer)
-      {:ok, _report} = report(message, ctx.sam, :harassment)
 
-      Communities.change_member_role!(member, :member, actor: ctx.owner)
+      {:ok, _report} = report(message, ctx.sam, :harassment)
+      assert [%{reported_user_id: id}] = Ash.read!(AccountReport, authorize?: false)
+      assert id == organizer.id
+
+      Communities.change_member_role!(organizing, :member, actor: ctx.owner)
       assert [%{reported_as: []}] = read(ctx.huddl, ctx.owner)
       assert told(ctx.owner, "message_reported") == []
+
+      {:ok, _report} = report(message, reader, :other)
+      assert [%{reported_as: [:other]}] = read(ctx.huddl, ctx.owner)
+      assert [_told] = told(ctx.owner, "message_reported")
     end
 
     test "gives staff as many of the words as a report holds", ctx do
