@@ -179,6 +179,15 @@ defmodule HuddlChatSteps do
     context
   end
 
+  step "{string} is told by email and in their inbox that {int} people's reports paused a chat",
+       %{args: [email, count]} = context do
+    context = collect_mail(context)
+    assert [mail] = mail_to(context, email, "Chat paused")
+    assert mail.text_body =~ "#{count} people"
+    assert Enum.any?(unread(email, "account_reported"), &(&1.title =~ "Chat paused"))
+    context
+  end
+
   step "{string} isn't told that a message was reported", %{args: [email]} = context do
     assert unread(email, "message_reported") == []
     context

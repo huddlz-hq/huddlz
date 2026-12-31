@@ -14,6 +14,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
 
   alias AshPhoenix.Form
   alias Huddlz.Accounts.AccountReport.Reason
+  alias Huddlz.Accounts.Checks.ChatPaused
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
   alias Huddlz.Communities.{Group, HuddlMessage, HuddlMessageReport}
@@ -44,7 +45,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
      socket
      |> assign(messages: [], earlier_messages?: false, message_limit: @page)
      |> assign(message_form: nil, sending_message?: false, message_dialog: nil)
-     |> assign(:reading_chat?, false)
+     |> assign(reading_chat?: false, chat_paused?: false)
      |> attach_hook(:chat, :handle_event, &handle_event/3)
      |> attach_hook(:chat, :handle_async, &handle_async/3)
      |> attach_hook(:chat, :handle_info, &handle_info/2)}
@@ -58,6 +59,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
 
     socket
     |> assign(:message_form, if(can_write?, do: form || new_form(huddl, user)))
+    |> assign(:chat_paused?, open?(huddl) and ChatPaused.paused?(user))
     |> load_messages(huddl)
   end
 
@@ -91,8 +93,9 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   defp handle_info({:chat_changed, _id}, %{assigns: %{current_user: nil}} = socket),
     do: {:halt, socket}
 
+  # What changed may be that the viewer's own chat is paused.
   defp handle_info({:chat_changed, _id}, socket),
-    do: {:halt, load_messages(socket, socket.assigns.huddl)}
+    do: {:halt, assign_chat(socket, socket.assigns.huddl)}
 
   defp handle_info(_message, socket), do: {:cont, socket}
 
@@ -207,6 +210,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   attr :earlier?, :boolean, required: true
   attr :form, :any, required: true, doc: "nil for someone who can't write here"
   attr :sending?, :boolean, required: true
+  attr :paused?, :boolean, required: true, doc: "whether the viewer's own chat is paused"
   attr :current_user, :map, required: true
   attr :return_to, :string, required: true
 
@@ -246,7 +250,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
 
     ~H"""
     <section
-      :if={@form || @messages != []}
+      :if={@form || @paused? || @messages != []}
       id="huddl-chat"
       class="huddl-chat"
       aria-labelledby="huddl-chat-title"
@@ -276,6 +280,12 @@ defmodule HuddlzWeb.HuddlLive.Chat do
         </li>
       </ol>
 
+      <div :if={@paused?} class="updates-locked">
+        <p>
+          <strong>Your chat is paused while huddlz staff take a look.</strong>
+          Until they've decided, nobody sees your chat messages and you can't write new ones.
+        </p>
+      </div>
       <.words_form
         :if={@form && @agreed?}
         name="message"

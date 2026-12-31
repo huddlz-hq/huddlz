@@ -223,6 +223,48 @@ defmodule Huddlz.Communities.HuddlMessageTest do
     end
   end
 
+  describe "when several people report a writer" do
+    test "their messages come and go for everyone, visitors' count included", ctx do
+      {:ok, _message} = write(ctx.huddl, ctx.sam)
+      {:ok, _message} = write(ctx.huddl, ctx.owner)
+      [first, second, third] = for _ <- 1..3, do: generate(user())
+
+      # The same person again, and what the rules check held, make nobody new.
+      for reason <- [:spam, :threat, :threat], do: report_writer(ctx.sam, first, reason)
+      report_writer(ctx.sam, second)
+
+      Accounts.hold_words!(%{reported_user_id: ctx.sam.id, held_words: "Hm"}, authorize?: false)
+      assert {2, 2} = seen(ctx)
+
+      report = report_writer(ctx.sam, third)
+      assert {1, 1} = seen(ctx)
+      assert refused?(write(ctx.huddl, ctx.sam))
+
+      Ash.Seed.update!(report, %{expires_at: DateTime.utc_now()})
+      assert {2, 2} = seen(ctx)
+      assert {:ok, _message} = write(ctx.huddl, ctx.sam)
+    end
+
+    test "what's being read when it happens doesn't go out", ctx do
+      {:ok, _message} = write(ctx.huddl, ctx.sam)
+      for _ <- 1..2, do: report_writer(ctx.sam, generate(user()))
+      check_says("fine", nil, nil, fn -> report_writer(ctx.sam, generate(user())) end)
+
+      assert refused?(write(ctx.huddl, ctx.sam))
+      assert [_only_the_first] = messages()
+    end
+
+    defp report_writer(writer, reporter, reason \\ :spam),
+      do:
+        Accounts.report_account!(%{reported_user_id: writer.id, reason: reason}, actor: reporter)
+
+    # What someone reading sees, and what a visitor is told.
+    defp seen(%{huddl: huddl, sam: sam}) do
+      %{message_count: count} = Ash.load!(huddl, :message_count, authorize?: false)
+      {length(read(huddl, sam)), count}
+    end
+  end
+
   describe "who hears about new messages" do
     test "not a writer the huddl has closed to", ctx do
       {:ok, _message} = write(ctx.huddl, ctx.sam)

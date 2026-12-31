@@ -122,6 +122,10 @@ defmodule Huddlz.Notifications.Summary do
 
   # huddlz staff
   defp title(:words_held, _), do: "Someone's words were held"
+
+  defp title(:account_reported, %{"paused_by" => count}),
+    do: "Chat paused: #{count} people reported an account"
+
   defp title(:account_reported, %{"reason" => reason}), do: "An account was reported: #{reason}"
 
   # Fallback to the registry label for any trigger missing a clause above
@@ -160,6 +164,9 @@ defmodule Huddlz.Notifications.Summary do
     do: "They read as #{held_as}, and weren't sent."
 
   defp description(:words_held, _), do: "They weren't sent."
+
+  defp description(:account_reported, %{"paused_by" => _count}),
+    do: "Their messages are hidden until you decide."
 
   defp description(:group_join_suggestion, %{"huddl_title" => huddl}),
     do: "You RSVPd to #{huddl} and are not a member yet."

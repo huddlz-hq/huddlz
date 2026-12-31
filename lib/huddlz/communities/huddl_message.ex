@@ -4,8 +4,8 @@ defmodule Huddlz.Communities.HuddlMessage do
 
   Each huddl has one chat, on its page. Anyone signed in who can open the huddl reads
   and writes there, whether they're going or not. A writer can remove their own
-  messages and the group's organizers can remove any. A suspended writer's messages
-  are hidden until the account is restored.
+  messages and the group's organizers can remove any. A writer's messages are hidden
+  while their account is suspended, or their chat is paused.
   """
 
   use Ash.Resource,
@@ -64,7 +64,7 @@ defmodule Huddlz.Communities.HuddlMessage do
         allow_nil? false
       end
 
-      filter expr(huddl_id == ^arg(:huddl_id) and is_nil(author.suspended_at))
+      filter expr(huddl_id == ^arg(:huddl_id) and not hidden)
       prepare build(sort: [sent_at: :desc, id: :desc])
     end
 
@@ -109,6 +109,7 @@ defmodule Huddlz.Communities.HuddlMessage do
     policy action(:send) do
       description "Anyone signed in who can open the huddl, in their own name"
       forbid_if Huddlz.Accounts.Checks.ImpersonatedActor
+      forbid_if Huddlz.Accounts.Checks.ChatPaused
       authorize_if ChatOpenToActor
     end
 
@@ -166,6 +167,11 @@ defmodule Huddlz.Communities.HuddlMessage do
   end
 
   calculations do
+    calculate :hidden, :boolean do
+      description "Whether nobody sees it for now, because of who wrote it"
+      calculation expr(not is_nil(author.suspended_at) or author.chat_paused)
+    end
+
     calculate :by_organizer, :boolean do
       description "Whether its writer owns or organizes the group"
 

@@ -206,6 +206,44 @@ Feature: The chat on a huddl's page
     And I visit the huddl "Winter supper"
     Then I should see "1 message about this huddl"
 
+  Scenario: Once three people report someone, their messages are hidden until staff decide
+    Given "sam@example.com" has written "Pay me now to hold a seat" in the chat of "Winter supper"
+    And "maya@example.com" has written "Bringing soup!" in the chat of "Winter supper"
+    And "maya@example.com" has reported "sam@example.com" for "spam"
+    And "maya@example.com" has reported "sam@example.com" for "threat"
+    And "quinn@example.com" has reported "sam@example.com" for "spam"
+    And I am signed in as "olive@example.com"
+    When I visit the huddl "Winter supper"
+    Then the message "Pay me now to hold a seat" is in the chat
+    When "olive@example.com" has reported "sam@example.com" for "spam"
+    Then the message "Pay me now to hold a seat" is not in the chat
+    But the message "Bringing soup!" is in the chat
+    When I am signed in as "staff@example.com"
+    And I visit "/admin/reports"
+    Then "Sam Rivera" is listed once with "Chat paused"
+    When I click "Review"
+    And I click "Mark handled" in the review card
+    And I am signed in as "olive@example.com"
+    And I visit the huddl "Winter supper"
+    Then the message "Pay me now to hold a seat" is in the chat
+
+  Scenario: Someone whose chat is paused is told so, and can't write
+    Given "sam@example.com" has written "Pay me now to hold a seat" in the chat of "Winter supper"
+    And "maya@example.com" has reported "sam@example.com" for "spam"
+    And "quinn@example.com" has reported "sam@example.com" for "spam"
+    And I am signed in as "sam@example.com"
+    When I visit the huddl "Winter supper"
+    Then I should not see "Your chat is paused"
+    When "olive@example.com" has reported "sam@example.com" for "spam"
+    Then I should see "Your chat is paused"
+    And I can't write in the chat
+    When "staff@example.com" suspends "sam@example.com" for "Scams"
+    And "staff@example.com" restores "sam@example.com"
+    And I am signed in as "sam@example.com"
+    And I visit the huddl "Winter supper"
+    Then I should not see "Your chat is paused"
+    And the message "Pay me now to hold a seat" is in the chat
+
   Scenario: Organizers and people who've written hear about new messages once, until they look
     Given "sam@example.com" has written "Is there parking?" in the chat of "Winter supper"
     Then "olive@example.com" has 1 unread notification about the chat

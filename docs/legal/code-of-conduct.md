@@ -99,7 +99,9 @@ Report conduct concerns to **support@huddlz.com**. Include, when available:
 
 You can also report a message in a huddl's chat where it appears. The group's
 organizers review it. Threats and scams go to huddlz staff too, and so does
-anything an organizer wrote, which the organizers aren't told about.
+anything an organizer wrote, which the organizers aren't told about. Once several
+people have reported the same account to huddlz staff, its chat messages are hidden
+and it can't write new ones until staff have decided.
 
 You may report something that happened to you or another person. Anonymous or
 incomplete reports will be reviewed when possible, but limited information may

@@ -258,6 +258,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
             earlier?={@earlier_messages?}
             form={@message_form}
             sending?={@sending_message?}
+            paused?={@chat_paused?}
             current_user={@current_user}
             return_to={@auth_return_to}
           />
