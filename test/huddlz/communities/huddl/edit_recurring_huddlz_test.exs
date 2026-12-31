@@ -354,6 +354,56 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
     assert Enum.all?(on(source), &(local_time(&1) == ~T[21:00:00]))
   end
 
+  test "a new time is on the clock of each date's own place" do
+    %{owner: owner, group: group, source: source, repeat_until: repeat_until} = build_series(true)
+
+    away =
+      Generator.generate(
+        Generator.group_location(
+          group_id: group.id,
+          time_zone: "America/Los_Angeles",
+          actor: owner
+        )
+      )
+
+    [second, _third] = on(source)
+    change!(second, %{event_type: :in_person, group_location_id: away.id}, owner)
+
+    source = reschedule!(source, DateTime.add(source.starts_at, -1, :hour), repeat_until, owner)
+
+    assert [%{time_zone: "America/Los_Angeles"}, %{time_zone: "America/New_York"}] = on(source)
+    assert Enum.map(on(source), &local_time/1) == List.duplicate(local_time(source), 2)
+  end
+
+  test "a new place and a shorter length also reach a date in another time zone" do
+    %{owner: owner, group: group, source: source, repeat_until: repeat_until} = build_series(true)
+
+    [away, new] =
+      for zone <- ["America/New_York", "America/Chicago"] do
+        Generator.generate(
+          Generator.group_location(group_id: group.id, time_zone: zone, actor: owner)
+        )
+      end
+
+    home = Generator.generate(Generator.group_location(group_id: group.id, actor: owner))
+    edit = %{edit_type: "all", repeat_until: repeat_until, frequency: "weekly"}
+    at_home = %{event_type: :in_person, group_location_id: home.id}
+    source = change!(source, Map.merge(edit, at_home), owner)
+    [second, _third] = on(source)
+    second = change!(second, %{group_location_id: away.id}, owner)
+
+    shorter = %{group_location_id: new.id, ends_at: DateTime.add(source.starts_at, 30, :minute)}
+    source = change!(source, Map.merge(edit, shorter), owner)
+
+    assert [%{starts_at: starts_at}, _third] = dates = on(source)
+    assert starts_at == second.starts_at
+
+    for date <- dates do
+      assert date.group_location_id == new.id
+      assert DateTime.diff(date.ends_at, date.starts_at, :minute) == 30
+    end
+  end
+
   test "changing the time of a series that was shortened and extended again cancels nothing" do
     %{owner: owner, source: source, repeat_until: repeat_until} = build_series(true)
     source = edit_all(source, owner, Date.add(repeat_until, -7))

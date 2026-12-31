@@ -131,23 +131,27 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
         date not in taken and (Date.after?(date, previous_until) or date not in recorded)
       end)
 
-    {Enum.map(retained, &{&1, new_times(edit.reschedule, &1, template)}), new_desired, obsolete}
+    {Enum.map(retained, &{&1, new_times(edit, &1, template)}), new_desired, obsolete}
   end
 
-  defp new_times(nil, _instance, _template), do: %{}
+  defp new_times(%{reschedule: nil}, _instance, _template), do: %{}
 
-  defp new_times(:duration, instance, template),
-    do: %{ends_at: DateTime.add(instance.starts_at, duration(template))}
+  # Names the start as well, so that a place in another time zone doesn't move it.
+  defp new_times(%{reschedule: :duration}, %{starts_at: starts_at}, template),
+    do: %{starts_at: starts_at, ends_at: DateTime.add(starts_at, duration(template))}
 
-  # The template's time of day and duration, on the instance's own day.
-  defp new_times(:time, instance, template) do
+  # The template's time of day and duration, on the instance's own day and at its place.
+  defp new_times(%{reschedule: :time, changed: changed}, instance, template) do
+    time_zone =
+      if :group_location_id in changed, do: template.time_zone, else: instance.time_zone
+
     days = Date.diff(local_date(instance), NaiveDateTime.to_date(template.starts_at_local))
 
     {:ok, {starts_at, ends_at}} =
       resolve_occurrence(
         NaiveDateTime.add(template.starts_at_local, days, :day),
         NaiveDateTime.add(template.ends_at_local, days, :day),
-        template.time_zone
+        time_zone
       )
 
     %{starts_at: starts_at, ends_at: ends_at}
