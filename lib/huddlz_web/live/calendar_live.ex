@@ -350,11 +350,19 @@ defmodule HuddlzWeb.CalendarLive do
     local = HuddlCardHelpers.local_starts_at(entry.huddl)
     date_and_time = Calendar.strftime(local, "%A, %B %-d, %Y at %-I:%M %p %Z")
 
-    [entry.huddl.title, calendar_status_label(entry, today), date_and_time | your_time(entry)]
+    [entry.huddl.title, calendar_status_label(entry, today), date_and_time | your_date(entry)]
     |> Enum.join(", ")
   end
 
   defp your_time(entry), do: for(time <- List.wrap(local_start(entry)), do: "#{time} your time")
+
+  # A huddl late in the day can fall on another date for the person looking.
+  defp your_date(%{huddl: huddl, calendar_starts_at: mine} = entry) do
+    same_date? = DateTime.to_date(mine) == DateTime.to_date(HuddlSchedule.local_starts_at(huddl))
+
+    for time <- your_time(entry),
+        do: if(same_date?, do: time, else: Calendar.strftime(mine, "%A, %B %-d at ") <> time)
+  end
 
   # How a screen reader hears the status; the label on the page is shorter.
   defp calendar_status_label(entry, today) do

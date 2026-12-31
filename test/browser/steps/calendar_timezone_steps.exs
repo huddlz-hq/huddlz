@@ -58,6 +58,9 @@ defmodule BrowserCalendarSteps do
       "td[aria-label^='Tuesday, July 16, 2030'] #calendar-entry-#{context.huddl.id} .cal-pill-time",
       text: "11:30 PM MDT"
     )
+    |> assert_has(
+      "#calendar-entry-#{context.huddl.id}[aria-label*='Tuesday, July 16 at 1:30 AM your time']"
+    )
 
     context
   end

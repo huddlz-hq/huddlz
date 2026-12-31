@@ -26,6 +26,7 @@ Feature: Unsubscribe URL
   Scenario: Someone signed in to another account hears whose email has stopped
     Given I am signed in as "unsub@example.com" with password "Password123!"
     When I visit the unsubscribe URL for trigger "rsvp_received" on a device where someone else is signed in
+    Then I should not see "You can turn them back on"
     And I confirm the unsubscribe
     Then I should see "The address this link was sent to won't get"
     And I should not see "Sign in to choose your emails"

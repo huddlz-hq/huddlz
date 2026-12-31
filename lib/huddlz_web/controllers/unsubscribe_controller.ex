@@ -22,10 +22,14 @@ defmodule HuddlzWeb.UnsubscribeController do
 
   def show(conn, %{"token" => token}) do
     case verify(token) do
-      {:ok, _user_id, _trigger, entry} ->
+      {:ok, user_id, _trigger, entry} ->
         conn
         |> assign(:body_class, "is-auth")
-        |> render(:confirmation, token: token, entry: entry)
+        |> render(:confirmation,
+          token: token,
+          entry: entry,
+          other_account?: other_account?(conn.assigns[:current_user], user_id)
+        )
 
       :error ->
         invalid_link(conn)
@@ -51,6 +55,9 @@ defmodule HuddlzWeb.UnsubscribeController do
         invalid_link(conn)
     end
   end
+
+  defp other_account?(%User{id: id}, user_id), do: id != user_id
+  defp other_account?(nil, _user_id), do: false
 
   defp unsubscribed(%{assigns: %{current_user: %User{id: id}}} = conn, id, entry) do
     conn
