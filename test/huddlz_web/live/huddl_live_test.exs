@@ -602,6 +602,33 @@ defmodule HuddlzWeb.HuddlLiveTest do
       assert has_element?(view, "button", "Show 1 new huddl")
       assert view |> render() |> card_titles() == shown
     end
+
+    test "the next huddl takes the place of one that leaves a full page", %{conn: conn} do
+      host = generate(user())
+      group = generate(group(is_public: true, owner_id: host.id, actor: host))
+      today = eastern_today()
+
+      [first, second | _] =
+        for n <- 1..21,
+            do:
+              generate(
+                huddl(
+                  group_id: group.id,
+                  actor: host,
+                  title: "Walk no. #{n}",
+                  date: Date.add(today, n)
+                )
+              )
+
+      {:ok, view, _html} = live(conn, ~p"/discover")
+      refute has_element?(view, ".card-title", "Walk no. 21")
+
+      Huddlz.Communities.cancel_huddl!(first, "It rains", actor: host)
+
+      titles = view |> render() |> card_titles()
+      assert length(titles) == 20
+      assert [hd(titles), List.last(titles)] == [to_string(second.title), "Walk no. 21"]
+    end
   end
 
   describe "live navigation" do

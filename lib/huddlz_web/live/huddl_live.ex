@@ -395,7 +395,8 @@ defmodule HuddlzWeb.HuddlLive do
   end
 
   # The cards change or go where they stand, whatever page they would be on by
-  # now. Huddlz published since are only counted, until the reader asks for them.
+  # now, and the next ones fill the room at the end. Huddlz published since are
+  # only counted, until the reader asks for them.
   defp refresh(%{assigns: %{results_loading?: true}} = socket), do: socket
 
   defp refresh(%{assigns: %{page_info: %{current_page: page}} = assigns} = socket) do
@@ -405,15 +406,21 @@ defmodule HuddlzWeb.HuddlLive do
     with {:ok, %{results: listed}} <- search(input, only: ids, page: [limit: @page_size]),
          %{failed?: false} = found <- search_results(input, page) do
       kept = for id <- ids, result <- listed, result.id == id, do: result
-      new = Enum.filter(found.results, &(&1.id not in ids and new?(&1, assigns.read_at)))
+
+      {new, next} =
+        found.results
+        |> Enum.reject(&(&1.id in ids))
+        |> Enum.split_with(&new?(&1, assigns.read_at))
+
+      results = Enum.take(kept ++ next, @page_size)
 
       if kept == [] do
         socket |> show_results(found) |> patch_page_overflow(page)
       else
         socket
-        |> assign(%{found | results: kept, read_at: assigns.read_at})
+        |> assign(%{found | results: results, read_at: assigns.read_at})
         |> assign(:new_count, length(new))
-        |> follow_results(kept ++ new)
+        |> follow_results(results ++ new)
       end
     else
       # The list stays as it is while the database can't answer.

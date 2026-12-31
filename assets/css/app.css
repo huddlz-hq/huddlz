@@ -7050,6 +7050,9 @@ body .discover-new {
   justify-content: center;
   height: 0;
 }
+@media (min-width: 641px) {
+  body:has(.impersonation-bar) .discover-new { top: calc(var(--impersonation-h) + 80px); }
+}
 /* The page scrolls, not its body, which would keep the offer from staying. */
 body .content-body:has(.discover-new) { overflow: clip; }
 body .discover-new .btn-primary {
