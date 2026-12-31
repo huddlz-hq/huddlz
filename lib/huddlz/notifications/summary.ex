@@ -123,8 +123,8 @@ defmodule Huddlz.Notifications.Summary do
   # huddlz staff
   defp title(:words_held, _), do: "Someone's words were held"
 
-  defp title(:account_reported, %{"paused_by" => count}),
-    do: "Chat paused: #{count} people reported an account"
+  defp title(:account_reported, %{"paused_by" => count, "reason" => reason}),
+    do: "Chat paused after #{count} people reported: #{reason}"
 
   defp title(:account_reported, %{"reason" => reason}), do: "An account was reported: #{reason}"
 

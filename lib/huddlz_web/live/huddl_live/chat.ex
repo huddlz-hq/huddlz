@@ -4,8 +4,9 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   writes there; visitors see how many messages there are.
 
   The page mounts this module to answer the chat's events, calls `assign_chat/2`
-  whenever it loads the huddl, and renders `<.chat>` where the chat goes and
-  `<.chat_dialog>` once.
+  whenever it loads the huddl, and renders `<.chat>` where the chat goes,
+  `<.chat_paused>` at the top for someone whose chat is paused, and `<.chat_dialog>`
+  once.
   """
   use HuddlzWeb, :html
 
@@ -59,7 +60,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
 
     socket
     |> assign(:message_form, if(can_write?, do: form || new_form(huddl, user)))
-    |> assign(:chat_paused?, open?(huddl) and ChatPaused.paused?(user))
+    |> assign(:chat_paused?, not can_write? and open?(huddl) and ChatPaused.paused?(user))
     |> load_messages(huddl)
   end
 
@@ -201,7 +202,12 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   defp answer(%{assigns: %{huddl: huddl, current_user: user}} = socket, {:ok, {:ok, _message}}),
     do: assign(socket, :message_form, new_form(huddl, user))
 
-  defp answer(socket, result), do: not_written(socket, result, :message_form, @return_focus)
+  # It may be because their chat was paused meanwhile, which takes the box away.
+  defp answer(socket, result) do
+    socket
+    |> not_written(result, :message_form, @return_focus)
+    |> assign_chat(socket.assigns.huddl)
+  end
 
   # ── the chat ────────────────────────────────────────────────────────
 
@@ -280,12 +286,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
         </li>
       </ol>
 
-      <div :if={@paused?} class="updates-locked">
-        <p>
-          <strong>Your chat is paused while huddlz staff take a look.</strong>
-          Until they've decided, nobody sees your chat messages and you can't write new ones.
-        </p>
-      </div>
+      <p :if={@paused?} class="updates-quiet">You can't write here while your chat is paused.</p>
       <.words_form
         :if={@form && @agreed?}
         name="message"
@@ -309,6 +310,20 @@ defmodule HuddlzWeb.HuddlLive.Chat do
         action="write in the chat"
       />
     </section>
+    """
+  end
+
+  @doc "Tells someone their chat is paused, where they see it before anything else."
+  def chat_paused(assigns) do
+    ~H"""
+    <div id="chat-paused" class="page-reminder" role="status">
+      <.icon name="hero-pause-circle" class="size-5 reminder-icon" />
+      <p class="reminder-copy">
+        <strong>Your chat is paused while huddlz staff take a look.</strong>
+        Until they've decided, nobody sees your chat messages and you can't write new ones.
+        If you think this is a mistake, <.link navigate={~p"/help"} class="underline">contact us</.link>.
+      </p>
+    </div>
     """
   end
 

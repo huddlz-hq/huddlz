@@ -355,7 +355,7 @@ defmodule HuddlzWeb.Layouts do
     <div
       :if={@reminded}
       id="confirmation-reminder"
-      class="confirmation-reminder"
+      class="page-reminder"
       role="region"
       aria-label="Email confirmation"
     >

@@ -225,7 +225,7 @@ defmodule Huddlz.Communities.HuddlMessageTest do
 
   describe "when several people report a writer" do
     test "their messages come and go for everyone, visitors' count included", ctx do
-      {:ok, _message} = write(ctx.huddl, ctx.sam)
+      {:ok, message} = write(ctx.huddl, ctx.sam)
       {:ok, _message} = write(ctx.huddl, ctx.owner)
       [first, second, third] = for _ <- 1..3, do: generate(user())
 
@@ -238,6 +238,7 @@ defmodule Huddlz.Communities.HuddlMessageTest do
 
       report = report_writer(ctx.sam, third)
       assert {1, 1} = seen(ctx)
+      assert {:error, _hidden} = Communities.get_huddl_message(message.id, actor: first)
       assert refused?(write(ctx.huddl, ctx.sam))
 
       Ash.Seed.update!(report, %{expires_at: DateTime.utc_now()})

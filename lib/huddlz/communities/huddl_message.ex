@@ -64,7 +64,7 @@ defmodule Huddlz.Communities.HuddlMessage do
         allow_nil? false
       end
 
-      filter expr(huddl_id == ^arg(:huddl_id) and not hidden)
+      filter expr(huddl_id == ^arg(:huddl_id))
       prepare build(sort: [sent_at: :desc, id: :desc])
     end
 
@@ -114,8 +114,8 @@ defmodule Huddlz.Communities.HuddlMessage do
     end
 
     policy action_type(:read) do
-      description "Anyone signed in who can open the huddl"
-      authorize_if expr(huddl.chat_visible)
+      description "Anyone signed in who can open the huddl, unless the message is hidden"
+      authorize_if expr(huddl.chat_visible and not hidden)
     end
 
     policy action(:remove) do

@@ -227,6 +227,17 @@ Feature: The chat on a huddl's page
     And I visit the huddl "Winter supper"
     Then the message "Pay me now to hold a seat" is in the chat
 
+  Scenario: Someone who hasn't written in this chat finds out when they try
+    Given "sam@example.com" has agreed to have their words checked
+    And the check finds nothing wrong
+    And I am signed in as "sam@example.com"
+    When I visit the huddl "Winter supper"
+    And 3 people have reported "sam@example.com" for "spam"
+    And I send the message "Is there parking?"
+    Then I should see "Your chat is paused"
+    And I can't write in the chat
+    And nothing has been written in the chat
+
   Scenario: Someone whose chat is paused is told so, and can't write
     Given "sam@example.com" has written "Pay me now to hold a seat" in the chat of "Winter supper"
     And "maya@example.com" has reported "sam@example.com" for "spam"
@@ -236,6 +247,7 @@ Feature: The chat on a huddl's page
     Then I should not see "Your chat is paused"
     When "olive@example.com" has reported "sam@example.com" for "spam"
     Then I should see "Your chat is paused"
+    And I should see "If you think this is a mistake, contact us."
     And I can't write in the chat
     When "staff@example.com" suspends "sam@example.com" for "Scams"
     And "staff@example.com" restores "sam@example.com"

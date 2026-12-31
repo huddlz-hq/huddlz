@@ -5,7 +5,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.ListingCards, only: [member_count_label: 1]
-  import HuddlzWeb.HuddlLive.Chat, only: [assign_chat: 2, chat: 1, chat_dialog: 1]
+  import HuddlzWeb.HuddlLive.Chat, only: [assign_chat: 2, chat: 1, chat_dialog: 1, chat_paused: 1]
   import HuddlzWeb.HuddlLive.CheckedWriting, only: [agreement_dialog: 1]
 
   import HuddlzWeb.HuddlLive.Updates,
@@ -147,6 +147,8 @@ defmodule HuddlzWeb.HuddlLive.Show do
               </p>
             </div>
           </section>
+
+          <.chat_paused :if={@chat_paused?} />
 
           <section
             :if={@huddl.group.archived_at}

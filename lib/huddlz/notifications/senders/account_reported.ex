@@ -33,7 +33,7 @@ defmodule Huddlz.Notifications.Senders.AccountReported do
 
   defp words(%{"paused_by" => count}, reason) do
     %{
-      subject: "Chat paused: #{count} people reported an account",
+      subject: "Chat paused after #{count} people reported: #{reason}",
       title: "#{count} people reported an account",
       paragraphs: [
         "Its chat messages are hidden, and it can't write new ones until you decide.",
