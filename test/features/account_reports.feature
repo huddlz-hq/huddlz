@@ -92,14 +92,16 @@ Feature: Confirmed members report accounts to an administrator queue
     And "outsider589@example.com" has reported "spam589@example.com" for "threat"
     Then "admin589@example.com" has been told 2 times that an account was reported
 
-  Scenario: Reporting a threat takes the place of a lesser report
+  Scenario: Every threat is a report of its own
     Given "member589@example.com" has reported "spam589@example.com" for "spam" saying "Coin listings"
     When "member589@example.com" has reported "spam589@example.com" for "threat" saying "Says they know where I park"
-    Then "member589@example.com" has an open report about "spam589@example.com" for "threat" saying "Says they know where I park"
-    And "admin589@example.com" has been told 2 times that an account was reported
-    When "member589@example.com" has reported "spam589@example.com" for "spam" saying "Coin listings"
-    Then "member589@example.com" has an open report about "spam589@example.com" for "threat" saying "Says they know where I park"
-    And "admin589@example.com" has been told 2 times that an account was reported
+    And "member589@example.com" has reported "spam589@example.com" for "threat" saying "Says they'll wait for me"
+    Then "admin589@example.com" has been told 3 times that an account was reported
+    When I am signed in as "admin589@example.com"
+    And I visit "/admin/reports"
+    Then I should see "Coin listings"
+    And I should see "Says they know where I park"
+    And I should see "Says they'll wait for me"
 
   Scenario: The organizer roster offers reporting alongside membership actions
     Given I am signed in as "owner589@example.com"

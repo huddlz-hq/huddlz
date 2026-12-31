@@ -197,6 +197,7 @@ defmodule Huddlz.Communities.HuddlMessage do
     list :report_reasons, :reports, :reason do
       uniq? true
       authorize? false
+      filter expr(not staff_only)
     end
   end
 

@@ -59,7 +59,7 @@ defmodule Huddlz.Accounts.AccountReport do
       reference :handled_by, on_delete: :nilify
     end
 
-    identity_wheres_to_sql open_report: "handled_at IS NULL"
+    identity_wheres_to_sql open_report: "handled_at IS NULL AND reason != 'threat'"
   end
 
   actions do
@@ -69,8 +69,8 @@ defmodule Huddlz.Accounts.AccountReport do
       description """
       Report an account to the administrators. Sending the same report
       again while one is still open changes nothing; once the earlier
-      report has expired, a new one takes its place. A threat takes the
-      place of an open report of anything less.
+      report has expired, a new one takes its place. Every threat is a
+      report of its own.
       """
 
       accept [:reported_user_id, :details, :source_type, :source_id]
@@ -93,12 +93,7 @@ defmodule Huddlz.Accounts.AccountReport do
 
       upsert? true
       upsert_identity :open_report
-
-      upsert_condition expr(
-                         expires_at <= now() or
-                           (reason != :threat and upsert_conflict(:reason) == :threat)
-                       )
-
+      upsert_condition expr(expires_at <= now())
       upsert_fields [:reason, :details, :source_type, :source_id, :expires_at, :inserted_at]
       return_skipped_upsert? true
     end
@@ -332,7 +327,7 @@ defmodule Huddlz.Accounts.AccountReport do
 
   identities do
     identity :open_report, [:reporter_id, :reported_user_id] do
-      where expr(is_nil(handled_at))
+      where expr(is_nil(handled_at) and reason != :threat)
     end
   end
 end

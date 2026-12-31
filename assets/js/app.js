@@ -170,6 +170,9 @@ Hooks.ChatReading = {
   showReported() {
     if (!location.hash.startsWith("#message-")) return
     const message = document.getElementById(location.hash.slice(1))
+    if (!message && document.getElementById("show-earlier-messages")) {
+      return this.pushEvent("show_earlier_messages", {}, () => this.showReported())
+    }
     ;(message || this.el).scrollIntoView()
     message?.animate({backgroundColor: ["var(--warn-soft)", "transparent"]}, 2500)
   },

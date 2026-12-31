@@ -16,7 +16,7 @@ defmodule Huddlz.Communities.HuddlMessageReport do
     fragments: [Huddlz.Accounts.ConfirmedWrites]
 
   alias Huddlz.Accounts.AccountReport.Reason
-  alias Huddlz.Communities.HuddlMessageReport.Changes.{TellOrganizers, TellStaff}
+  alias Huddlz.Communities.HuddlMessageReport.Changes.TellWhoDecides
   alias Huddlz.Communities.HuddlMessageReport.Checks.SomeoneElsesMessage
 
   postgres do
@@ -42,8 +42,7 @@ defmodule Huddlz.Communities.HuddlMessageReport do
 
       # The policy refuses callers who aren't signed in.
       change relate_actor(:reporter, allow_nil?: true)
-      change TellOrganizers
-      change TellStaff
+      change TellWhoDecides
     end
   end
 
@@ -66,6 +65,12 @@ defmodule Huddlz.Communities.HuddlMessageReport do
       description "What's wrong with the message"
       allow_nil? false
       public? true
+    end
+
+    attribute :staff_only, :boolean do
+      description "Whether an organizer had written the message, so the organizers never hear of it"
+      allow_nil? false
+      default false
     end
 
     create_timestamp :inserted_at

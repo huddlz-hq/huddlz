@@ -7,6 +7,7 @@ defmodule Huddlz.Repo.Migrations.AddHuddlChat do
     create table(:huddl_message_reports, primary_key: false) do
       add :id, :uuid, null: false, default: fragment("gen_random_uuid()"), primary_key: true
       add :reason, :text, null: false
+      add :staff_only, :boolean, null: false, default: false
 
       add :inserted_at, :utc_datetime_usec,
         null: false,
@@ -113,13 +114,41 @@ defmodule Huddlz.Repo.Migrations.AddHuddlChat do
     end
 
     create index(:huddl_messages, [:huddl_id, :sent_at])
+
+    drop_if_exists unique_index(:account_reports, [:reporter_id, :reported_user_id],
+                     name: "account_reports_open_report_index"
+                   )
+
+    create unique_index(:account_reports, [:reporter_id, :reported_user_id],
+             name: "account_reports_open_report_index",
+             where: "(handled_at IS NULL AND reason != 'threat')"
+           )
   end
 
   def down do
     # The releases before this one can't open an inbox or a report that holds these.
     execute "DELETE FROM notifications WHERE trigger IN ('chat_messages', 'message_reported', 'account_reported')"
 
+    drop_if_exists unique_index(:account_reports, [:reporter_id, :reported_user_id],
+                     name: "account_reports_open_report_index"
+                   )
+
     execute "UPDATE account_reports SET reason = 'other' WHERE reason IN ('threat', 'harassment')"
+
+    # They also hold one open report from each person about another, so the latest stays open.
+    execute """
+    UPDATE account_reports AS report SET handled_at = now() AT TIME ZONE 'utc'
+    FROM account_reports AS later
+    WHERE report.handled_at IS NULL AND later.handled_at IS NULL
+      AND report.reporter_id = later.reporter_id
+      AND report.reported_user_id = later.reported_user_id
+      AND (report.inserted_at, report.id) < (later.inserted_at, later.id)
+    """
+
+    create unique_index(:account_reports, [:reporter_id, :reported_user_id],
+             name: "account_reports_open_report_index",
+             where: "(handled_at IS NULL)"
+           )
 
     drop_if_exists index(:huddl_messages, [:huddl_id, :sent_at])
 

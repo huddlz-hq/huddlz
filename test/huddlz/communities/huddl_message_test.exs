@@ -165,6 +165,17 @@ defmodule Huddlz.Communities.HuddlMessageTest do
       assert [%{reported_as: [], reported_by_me: false}] = read(ctx.huddl, ctx.sam)
     end
 
+    test "about an organizer stays with staff after they step down", ctx do
+      organizer = agreed(generate(user()))
+      member = add(ctx.group, organizer, :organizer)
+      {:ok, message} = write(ctx.huddl, organizer)
+      {:ok, _report} = report(message, ctx.sam, :harassment)
+
+      Communities.change_member_role!(member, :member, actor: ctx.owner)
+      assert [%{reported_as: []}] = read(ctx.huddl, ctx.owner)
+      assert told(ctx.owner, "message_reported") == []
+    end
+
     test "gives staff as many of the words as a report holds", ctx do
       long = String.duplicate("a", 1000)
 

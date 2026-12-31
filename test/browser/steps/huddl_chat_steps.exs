@@ -53,8 +53,9 @@ defmodule BrowserHuddlChatSteps do
     %{huddl: huddl} = context = my_huddl(context)
     [writer, reader] = [generate(user()), generate(user())]
 
-    [_, message | _] =
-      for n <- 1..20 do
+    # More than the page starts with.
+    [message | _] =
+      for n <- 60..1//-1 do
         Ash.Seed.seed!(HuddlMessage, %{
           huddl_id: huddl.id,
           author_id: writer.id,
