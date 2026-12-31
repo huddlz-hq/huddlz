@@ -6,6 +6,7 @@ defmodule Huddlz.Communities.HuddlMessageReport.Changes.TellStaff do
   use Ash.Resource.Change
 
   alias Huddlz.Accounts
+  alias Huddlz.Accounts.AccountReport.Reason
   alias Huddlz.Communities.HuddlMessage
 
   @impl true
@@ -13,12 +14,17 @@ defmodule Huddlz.Communities.HuddlMessageReport.Changes.TellStaff do
     Ash.Changeset.after_action(changeset, fn _changeset, report ->
       %{message: message} = Ash.load!(report, [message: [:by_organizer]], authorize?: false)
 
-      with {:ok, _told} <- tell(message, report.reason, context.actor), do: {:ok, report}
+      if message.by_organizer or Reason.for_staff?(report.reason),
+        do: tell(report, message, context.actor),
+        else: {:ok, report}
     end)
   end
 
-  defp tell(%{by_organizer: organizer?} = message, reason, reporter)
-       when organizer? or reason in [:threat, :spam] do
+  defp tell(report, message, reporter) do
+    with {:ok, _told} <- report_writer(message, report.reason, reporter), do: {:ok, report}
+  end
+
+  defp report_writer(message, reason, reporter) do
     Accounts.report_account(
       %{
         reported_user_id: message.author_id,
@@ -30,6 +36,4 @@ defmodule Huddlz.Communities.HuddlMessageReport.Changes.TellStaff do
       actor: reporter
     )
   end
-
-  defp tell(_message, _reason, _reporter), do: {:ok, :organizers_only}
 end

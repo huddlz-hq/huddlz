@@ -16,7 +16,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   alias Huddlz.Accounts.AccountReport.Reason
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
-  alias Huddlz.Communities.{Group, HuddlMessage}
+  alias Huddlz.Communities.{Group, HuddlMessage, HuddlMessageReport}
   alias Huddlz.Notifications
   alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.Layouts
@@ -122,41 +122,72 @@ defmodule HuddlzWeb.HuddlLive.Chat do
      |> send_words(:send_message, form)}
   end
 
-  defp handle_event("confirm_" <> action, %{"id" => id}, socket)
-       when action in ["remove_message", "report_message"] do
-    message = Enum.find(socket.assigns.messages, &(&1.id == id))
-    {:halt, assign(socket, :message_dialog, message && {action, message})}
+  defp handle_event("confirm_remove_message", %{"id" => id}, socket),
+    do: {:halt, open_dialog(socket, id, &{:remove, &1})}
+
+  defp handle_event("confirm_report_message", %{"id" => id}, socket) do
+    form =
+      Form.for_create(HuddlMessageReport, :report,
+        actor: socket.assigns.current_user,
+        as: "report",
+        transform_params: fn _form, params, _phase -> Map.put(params, "message_id", id) end
+      )
+
+    {:halt, open_dialog(socket, id, &{:report, &1, to_form(form)})}
   end
 
   defp handle_event("close_message_dialog", _params, socket),
     do: {:halt, assign(socket, :message_dialog, nil)}
 
-  defp handle_event(action, params, socket)
-       when action in ["remove_message", "report_message"] do
+  defp handle_event("remove_message", _params, socket) do
     %{message_dialog: dialog, current_user: user, huddl: huddl} = socket.assigns
 
     socket =
-      with {^action, message} <- dialog,
-           {:error, _error} <- act_on(action, message, params, user) do
-        put_flash(socket, :error, "That didn't work. Please try again.")
+      with {:remove, message} <- dialog,
+           {:error, _error} <- Communities.remove_huddl_message(message, actor: user) do
+        didnt_work(socket)
       else
-        {:ok, _report} ->
-          socket |> put_flash(:info, ReportAccount.thanks()) |> load_messages(huddl)
-
-        _done ->
-          load_messages(socket, huddl)
+        _done -> load_messages(socket, huddl)
       end
 
     {:halt, assign(socket, :message_dialog, nil)}
   end
 
+  defp handle_event("choose_reason", params, %{assigns: %{message_dialog: dialog}} = socket) do
+    {:report, message, form} = dialog
+    form = Form.validate(form, params["report"] || %{})
+    {:halt, assign(socket, :message_dialog, {:report, message, form})}
+  end
+
+  defp handle_event("report_message", params, %{assigns: %{message_dialog: dialog}} = socket) do
+    {:report, message, form} = dialog
+
+    # Sending without a choice carries no reason; naming it shows what's missing.
+    params = Map.put_new(params["report"] || %{}, "reason", "")
+
+    case Form.submit(form, params: params) do
+      {:ok, _report} ->
+        {:halt,
+         socket
+         |> assign(:message_dialog, nil)
+         |> put_flash(:info, ReportAccount.thanks())
+         |> load_messages(socket.assigns.huddl)}
+
+      {:error, form} ->
+        if Keyword.has_key?(Form.errors(form), :reason),
+          do: {:halt, assign(socket, :message_dialog, {:report, message, form})},
+          else: {:halt, socket |> assign(:message_dialog, nil) |> didnt_work()}
+    end
+  end
+
   defp handle_event(_event, _params, socket), do: {:cont, socket}
 
-  defp act_on("remove_message", message, _params, user),
-    do: Communities.remove_huddl_message(message, actor: user)
+  defp open_dialog(socket, id, dialog) do
+    message = Enum.find(socket.assigns.messages, &(&1.id == id))
+    socket |> clear_flash() |> assign(:message_dialog, message && dialog.(message))
+  end
 
-  defp act_on("report_message", message, %{"reason" => reason}, user),
-    do: Communities.report_huddl_message(message.id, reason, actor: user)
+  defp didnt_work(socket), do: put_flash(socket, :error, "That didn't work. Please try again.")
 
   defp handle_async(:send_message, result, socket),
     do: {:halt, socket |> assign(:sending_message?, false) |> answer(result)}
@@ -288,6 +319,12 @@ defmodule HuddlzWeb.HuddlLive.Chat do
         <time datetime={DateTime.to_iso8601(@message.sent_at)}>{sent_at(@message, @huddl)}</time>
       </header>
       <p class="update-words">{@message.body}</p>
+      <p :if={@message.reported_as != []} class="updates-quiet">
+        Remove it if it doesn't belong here. If it's fine, leave it.
+        <span :if={Enum.any?(@message.reported_as, &Reason.for_staff?/1)}>
+          huddlz staff have this report too.
+        </span>
+      </p>
     </div>
     <.message_action
       :if={Group.active?(@huddl.group)}
@@ -358,38 +395,33 @@ defmodule HuddlzWeb.HuddlLive.Chat do
   attr :dialog, :any, required: true
   attr :current_user, :map, required: true
 
-  def chat_dialog(%{dialog: {"report_message", message}} = assigns) do
-    assigns = assign(assigns, :message, message)
+  def chat_dialog(%{dialog: {:report, message, form}} = assigns) do
+    assigns = assign(assigns, message: message, form: form)
 
     ~H"""
     <.modal id="message-dialog" show on_cancel={JS.push("close_message_dialog")}>
-      <ReportAccount.report_head dialog="message-dialog" title="What's wrong with this message?">
-        “{@message.body}”
+      <ReportAccount.report_head dialog="message-dialog" title="Report this message?">
+        <p class="line-clamp-2">“{@message.body}”</p>
       </ReportAccount.report_head>
-      <div class="mt-6">
-        <fieldset class="report-reasons">
-          <legend class="form-label">Pick one to send your report</legend>
-          <button
-            :for={reason <- Reason.values()}
-            type="button"
-            class="report-option"
-            phx-click="report_message"
-            phx-value-reason={reason}
-          >
-            <span class="report-option-copy">
-              <span class="report-option-title">{Reason.label(reason)}</span>
-              <span class="report-option-desc">{Reason.description(reason)}</span>
-            </span>
-            <.icon name="hero-chevron-right" class="size-4 report-option-go" />
-          </button>
-        </fieldset>
-      </div>
-      <p class="updates-quiet">{who_looks(@message)}</p>
+      <p class="updates-quiet mt-4">{who_looks(@message)}</p>
+      <.form
+        for={@form}
+        id="report-message-form"
+        phx-change="choose_reason"
+        phx-submit="report_message"
+        class="mt-4"
+      >
+        <ReportAccount.reasons field={@form[:reason]} />
+        <div class="delete-confirm-actions">
+          <.button phx-click="close_message_dialog">Cancel</.button>
+          <.button type="submit" variant={:primary} phx-disable-with="Sending…">Send report</.button>
+        </div>
+      </.form>
     </.modal>
     """
   end
 
-  def chat_dialog(%{dialog: {"remove_message", message}, current_user: user} = assigns) do
+  def chat_dialog(%{dialog: {:remove, message}, current_user: user} = assigns) do
     {title, confirm} =
       if message.author_id == user.id,
         do: {"Delete your message?", "Delete message"},
@@ -417,9 +449,9 @@ defmodule HuddlzWeb.HuddlLive.Chat do
 
   defp who_looks(%{by_organizer: true}),
     do:
-      "An organizer wrote this, so only huddlz staff will look at it. They can see that you reported it."
+      "An organizer wrote this, so only huddlz staff will look at it. They can see that it was you. The message is then hidden for you."
 
   defp who_looks(_message),
     do:
-      "The group's organizers will look at it. We don't tell them who reported it. Threats and scams go to huddlz staff too, who can see that it was you."
+      "The group's organizers will look at it. We don't tell them who reported it. Threats and scams go to huddlz staff too, who can see that it was you. The message is then hidden for you."
 end

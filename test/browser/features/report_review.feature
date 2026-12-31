@@ -16,3 +16,9 @@ Feature: Staff review controls remain usable across screen sizes
     Then the reopened report is ready for review
     When I review the suspended account in Users
     Then the account review controls stay together
+
+  @mobile
+  Scenario: The news of a report leads to it on a phone
+    Given members have reported six accounts
+    When I open the news of the first report in my browser
+    Then that report is open in front of me

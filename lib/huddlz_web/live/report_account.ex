@@ -89,7 +89,7 @@ defmodule HuddlzWeb.ReportAccount do
         )
         |> AshPhoenix.Form.validate(Map.take(params, ["details"]), errors: false)
 
-      assign(socket, :report, %{user: user, form: to_form(form)})
+      socket |> clear_flash() |> assign(:report, %{user: user, form: to_form(form)})
     else
       _ -> put_flash(socket, :error, "That account cannot be reported.")
     end
@@ -191,12 +191,11 @@ defmodule HuddlzWeb.ReportAccount do
       assigns
       |> assign(:form, assigns.report.form)
       |> assign(:name, assigns.report.user.display_name)
-      |> assign(:reason_errors, visible_errors(assigns.report.form[:reason]))
 
     ~H"""
     <.modal id="report-account-dialog" show on_cancel={JS.push("cancel_report")}>
       <.report_head dialog="report-account-dialog" title={"Report #{@name}?"}>
-        Only huddlz staff can review your report and see who sent it. We won't notify {@name} or send you updates about the outcome.
+        Only huddlz staff see this and who sent it. {@name} isn't told, and you won't hear the outcome.
       </.report_head>
 
       <.form
@@ -206,34 +205,15 @@ defmodule HuddlzWeb.ReportAccount do
         phx-change="validate_report"
         class="mt-6"
       >
-        <fieldset
-          class="report-reasons"
-          aria-describedby={@reason_errors != [] && "report-reason-error"}
-        >
-          <legend class="form-label">What's wrong</legend>
-          <.reason_option
-            :for={reason <- Reason.values()}
-            field={@form[:reason]}
-            reason={reason}
-            invalid={@reason_errors != []}
-          />
-          <p
-            :for={msg <- @reason_errors}
-            id="report-reason-error"
-            class="form-error report-reason-error"
-            role="alert"
-          >
-            <.icon name="hero-exclamation-triangle" class="size-4" /> {msg}
-          </p>
-        </fieldset>
+        <.reasons field={@form[:reason]} />
 
         <.textarea
           field={@form[:details]}
           id="report-details"
           label="Details"
-          rows="3"
+          rows="2"
           placeholder="What you saw, in a sentence or two."
-          help="Optional. Shared with huddlz staff along with your name."
+          help="Optional."
         />
 
         <div class="delete-confirm-actions">
@@ -261,13 +241,38 @@ defmodule HuddlzWeb.ReportAccount do
     ~H"""
     <div class="report-head">
       <span class="report-flag" aria-hidden="true"><.icon name="hero-flag" class="size-5" /></span>
-      <div class="pr-8">
-        <h2 id={"#{@dialog}-title"} class="text-xl font-bold text-base-content">{@title}</h2>
-        <p class="mt-3 line-clamp-4 text-sm leading-6 text-base-content/70">
-          {render_slot(@inner_block)}
-        </p>
+      <div>
+        <h2 id={"#{@dialog}-title"} class="pr-8 text-xl font-bold text-base-content">{@title}</h2>
+        <div class="mt-2 text-sm leading-6 text-base-content/70">{render_slot(@inner_block)}</div>
       </div>
     </div>
+    """
+  end
+
+  attr :field, Phoenix.HTML.FormField, required: true
+
+  @doc "What's wrong, to choose one from."
+  def reasons(assigns) do
+    assigns = assign(assigns, :errors, visible_errors(assigns.field))
+
+    ~H"""
+    <fieldset class="report-reasons" aria-describedby={@errors != [] && "report-reason-error"}>
+      <legend class="form-label">What's wrong</legend>
+      <.reason_option
+        :for={reason <- Reason.values()}
+        field={@field}
+        reason={reason}
+        invalid={@errors != []}
+      />
+      <p
+        :for={msg <- @errors}
+        id="report-reason-error"
+        class="form-error report-reason-error"
+        role="alert"
+      >
+        <.icon name="hero-exclamation-triangle" class="size-4" /> {msg}
+      </p>
+    </fieldset>
     """
   end
 

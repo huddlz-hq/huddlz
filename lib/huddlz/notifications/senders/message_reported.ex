@@ -31,7 +31,7 @@ defmodule Huddlz.Notifications.Senders.MessageReported do
         ["What's wrong: ", {:strong, text(payload, "reason", "Something else")}, "."],
         "Remove it if it doesn't belong there. If it's fine, leave it."
       ],
-      action: {"Open the chat", Urls.huddl_url(payload) <> "#huddl-chat"}
+      action: {"See the message", Urls.huddl_url(payload) <> "#message-#{payload["message_id"]}"}
     })
   end
 end

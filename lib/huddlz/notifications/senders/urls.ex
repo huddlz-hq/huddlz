@@ -18,6 +18,13 @@ defmodule Huddlz.Notifications.Senders.Urls do
   def huddl_url(%{"group_slug" => slug}) when is_binary(slug), do: url(~p"/groups/#{slug}")
   def huddl_url(_), do: url(~p"/discover")
 
+  @doc "A report in the administrators' queue, open for review."
+  @spec report_url(map()) :: String.t()
+  def report_url(payload) do
+    id = payload["report_id"]
+    url(~p"/admin/reports?#{[review: id]}") <> "#report-#{id}"
+  end
+
   @spec group_url(map()) :: String.t()
   def group_url(%{"group_slug" => slug}) when is_binary(slug), do: url(~p"/groups/#{slug}")
   def group_url(_), do: url(~p"/discover?#{[scope: "groups"]}")

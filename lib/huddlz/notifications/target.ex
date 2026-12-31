@@ -74,7 +74,7 @@ defmodule Huddlz.Notifications.Target do
       when is_binary(huddl_id) and is_binary(group_slug) do
     case Communities.get_huddl(huddl_id, actor: user, load: [:group]) do
       {:ok, %{group: %{slug: ^group_slug}} = huddl} ->
-        {:available, "/groups/#{group_slug}/huddlz/#{huddl.id}#{section(notification.trigger)}"}
+        {:available, "/groups/#{group_slug}/huddlz/#{huddl.id}#{section(notification)}"}
 
       _ ->
         :resolved
@@ -95,8 +95,12 @@ defmodule Huddlz.Notifications.Target do
 
   def resolve(%Notification{}, %User{}), do: :resolved
 
-  defp section(trigger) when trigger in ["chat_messages", "message_reported"], do: "#huddl-chat"
-  defp section(_trigger), do: nil
+  defp section(%{trigger: "chat_messages"}), do: "#huddl-chat"
+
+  defp section(%{trigger: "message_reported", payload: %{"message_id" => id}}),
+    do: "#message-#{id}"
+
+  defp section(_notification), do: nil
 
   defp group_target(slug, user) do
     case Communities.get_by_slug(slug, actor: user) do

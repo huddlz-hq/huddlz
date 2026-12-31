@@ -269,7 +269,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
             <h3 id="reports-heading">{scope_heading(@scope)}</h3>
             <span class="muted count">{@report_summary}</span>
             <span class="muted role-section-hint">
-              Newest first · a report expires two years after it was sent
+              Newest first
             </span>
           </div>
           <p :if={@reports_empty} class="muted role-section-empty">{empty_copy(@scope)}</p>
@@ -430,30 +430,9 @@ defmodule HuddlzWeb.AdminLive.Reports do
           </p>
         </div>
       </div>
-      <div>
-        <p class="review-key">Also open on this account</p>
-        <div class="review-flagged">
-          <p :if={@review.others == []} class="muted review-flagged-empty">
-            No other open reports.
-          </p>
-          <div :for={other <- @review.others} class="review-flagged-row">
-            <div>
-              <div class="row-title">
-                <.reason_pill report={other} />
-                {other.reporter && other.reporter.display_name}
-              </div>
-              <div class="meta">
-                <.source_label source={other.source} type={other.source_type} />
-                · {said(other) || "no details"}
-              </div>
-            </div>
-            <span class="muted">{format_date(other.inserted_at)}</span>
-          </div>
-        </div>
-      </div>
       <div class="review-foot">
         <p class="muted">
-          Mark handled closes this report only. Suspending is your call, never automatic. Report details and reporter identities are visible only to huddlz staff; no report notification is sent to the reported person.
+          Mark handled closes this report only. The reported person isn't told.
         </p>
         <div class="review-actions">
           <button type="button" class="link-btn" phx-click="collapse_review">Collapse</button>
@@ -483,6 +462,27 @@ defmodule HuddlzWeb.AdminLive.Reports do
           >
             <.icon name="hero-check-circle" class="size-4" /> Mark handled
           </.button>
+        </div>
+      </div>
+      <div>
+        <p class="review-key">Also open on this account</p>
+        <div class="review-flagged">
+          <p :if={@review.others == []} class="muted review-flagged-empty">
+            No other open reports.
+          </p>
+          <div :for={other <- @review.others} class="review-flagged-row">
+            <div>
+              <div class="row-title">
+                <.reason_pill report={other} />
+                {other.reporter && other.reporter.display_name}
+              </div>
+              <div class="meta">
+                <.source_label source={other.source} type={other.source_type} />
+                · {said(other) || "no details"}
+              </div>
+            </div>
+            <span class="muted">{format_date(other.inserted_at)}</span>
+          </div>
         </div>
       </div>
     </div>

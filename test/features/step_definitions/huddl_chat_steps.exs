@@ -60,8 +60,20 @@ defmodule HuddlChatSteps do
   step "I report {string} as {string}", %{args: [whose, reason]} = context do
     context.session
     |> click_button("Report #{whose}")
-    |> within("[role='dialog']", &click_button(&1, reason))
+    |> choose(reason)
+    |> click_button("Send report")
     |> on(context)
+  end
+
+  step "I report {string} without saying what's wrong", %{args: [whose]} = context do
+    context.session
+    |> click_button("Report #{whose}")
+    |> click_button("Send report")
+    |> on(context)
+  end
+
+  step "I close the dialog", context do
+    context.session |> click_button("[role='dialog'] button", "Cancel") |> on(context)
   end
 
   step "I look away from the page", context do

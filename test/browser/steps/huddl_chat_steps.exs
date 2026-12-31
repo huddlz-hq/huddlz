@@ -49,6 +49,52 @@ defmodule BrowserHuddlChatSteps do
     context
   end
 
+  step "someone reported a message in my huddl's chat", context do
+    %{huddl: huddl} = context = my_huddl(context)
+    [writer, reader] = [generate(user()), generate(user())]
+
+    [_, message | _] =
+      for n <- 1..20 do
+        Ash.Seed.seed!(HuddlMessage, %{
+          huddl_id: huddl.id,
+          author_id: writer.id,
+          body: "Hello!",
+          sent_at: DateTime.add(DateTime.utc_now(), -n, :minute)
+        })
+      end
+
+    Communities.report_huddl_message!(message.id, :spam, actor: reader)
+    Map.put(context, :message, message)
+  end
+
+  step "I open the news of the report in my browser", context do
+    conn =
+      context.conn
+      |> visit("/notifications")
+      |> assert_has("body .phx-connected")
+      |> click_link("reported")
+      |> assert_has("#huddl-chat")
+      |> assert_has("body .phx-connected")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "the reported message is in view", context do
+    assert_browser(context.conn, """
+    (() => {
+      const {top, bottom} = document.getElementById("message-#{context.message.id}").getBoundingClientRect()
+      return top >= 0 && bottom <= innerHeight
+    })()
+    """)
+
+    context
+  end
+
+  step "someone has removed the message", context do
+    Communities.remove_huddl_message!(context.message, authorize?: false)
+    context
+  end
+
   step "I send an answer", context do
     conn =
       context.conn

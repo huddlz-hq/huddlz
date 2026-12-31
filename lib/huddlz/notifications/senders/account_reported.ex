@@ -9,11 +9,10 @@ defmodule Huddlz.Notifications.Senders.AccountReported do
 
   @behaviour Huddlz.Notifications.Sender
 
-  use HuddlzWeb, :verified_routes
-
   import Huddlz.Notifications.Sender
 
   alias Huddlz.Notifications.Footer
+  alias Huddlz.Notifications.Senders.Urls
 
   @impl true
   def build(user, payload) do
@@ -27,7 +26,7 @@ defmodule Huddlz.Notifications.Senders.AccountReported do
         ["What's wrong: ", {:strong, reason}, "."],
         "Read the report and decide whether anything more is needed."
       ],
-      action: {"Open the report", url(~p"/admin/reports?#{[review: payload["report_id"]]}")},
+      action: {"Open the report", Urls.report_url(payload)},
       footer: Footer.account("You're receiving this email because you're a huddlz administrator.")
     })
   end

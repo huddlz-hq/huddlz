@@ -36,6 +36,9 @@ defmodule Huddlz.Communities.HuddlMessageReport do
       description "Say what's wrong with a message, for whoever decides about it"
       primary? true
       accept [:message_id, :reason]
+      allow_nil_input [:reason]
+
+      validate present(:reason), message: "Say what's wrong."
 
       # The policy refuses callers who aren't signed in.
       change relate_actor(:reporter, allow_nil?: true)

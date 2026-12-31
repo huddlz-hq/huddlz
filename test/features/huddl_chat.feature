@@ -122,6 +122,8 @@ Feature: The chat on a huddl's page
     When I am signed in as "olive@example.com"
     And I visit the huddl "Winter supper"
     Then the message "Maya can't cook" is marked as reported for "<reason>"
+    And I should see "If it's fine, leave it."
+    But I should not see "huddlz staff have this report too."
     When I am signed in as "maya@example.com"
     And I visit the huddl "Winter supper"
     Then the message "Maya can't cook" is not marked as reported
@@ -131,6 +133,15 @@ Feature: The chat on a huddl's page
       | Harassment or hate |
       | Something else     |
 
+  Scenario: A report says what's wrong
+    Given "sam@example.com" has written "Maya can't cook" in the chat of "Winter supper"
+    And I am signed in as "quinn@example.com"
+    When I visit the huddl "Winter supper"
+    And I report "Sam Rivera's message: Maya can't cook" without saying what's wrong
+    Then I should see "Say what's wrong."
+    When I close the dialog
+    Then the message "Maya can't cook" is in the chat
+
   Scenario Outline: Threats and scams go to huddlz staff too, with the words
     Given "sam@example.com" has written "<words>" in the chat of "Winter supper"
     And I am signed in as "maya@example.com"
@@ -139,6 +150,9 @@ Feature: The chat on a huddl's page
     Then "olive@example.com" is told by email and in their inbox that a message was reported as "<reason>"
     And "maya@example.com" has an open report about "sam@example.com" for "<kind>" saying "They wrote in the chat: <words>"
     And "staff@example.com" is told by email and in their inbox that an account was reported
+    When I am signed in as "olive@example.com"
+    And I visit the huddl "Winter supper"
+    Then I should see "huddlz staff have this report too."
     When I am signed in as "staff@example.com"
     And I visit "/admin/reports"
     Then I should see "<reason>"
@@ -176,16 +190,21 @@ Feature: The chat on a huddl's page
   Scenario: A suspended person's messages are hidden until they're let back in
     Given "sam@example.com" has written "Pay me now to hold a seat" in the chat of "Winter supper"
     And "maya@example.com" has written "Bringing soup!" in the chat of "Winter supper"
+    And I am signed in as "olive@example.com"
+    When I visit the huddl "Winter supper"
+    Then the message "Pay me now to hold a seat" is in the chat
+    When "staff@example.com" suspends "sam@example.com" for "Scams"
+    Then the message "Pay me now to hold a seat" is not in the chat
+    But the message "Bringing soup!" is in the chat
+    When "staff@example.com" restores "sam@example.com"
+    Then the message "Pay me now to hold a seat" is in the chat
+
+  Scenario: A visitor isn't told of a suspended person's messages
+    Given "sam@example.com" has written "Pay me now to hold a seat" in the chat of "Winter supper"
+    And "maya@example.com" has written "Bringing soup!" in the chat of "Winter supper"
     When "staff@example.com" suspends "sam@example.com" for "Scams"
     And I visit the huddl "Winter supper"
     Then I should see "1 message about this huddl"
-    When I am signed in as "olive@example.com"
-    And I visit the huddl "Winter supper"
-    Then the message "Bringing soup!" is in the chat
-    But the message "Pay me now to hold a seat" is not in the chat
-    When "staff@example.com" restores "sam@example.com"
-    And I visit the huddl "Winter supper"
-    Then the message "Pay me now to hold a seat" is in the chat
 
   Scenario: Organizers and people who've written hear about new messages once, until they look
     Given "sam@example.com" has written "Is there parking?" in the chat of "Winter supper"

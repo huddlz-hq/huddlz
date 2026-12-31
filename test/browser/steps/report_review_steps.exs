@@ -4,6 +4,7 @@ defmodule BrowserReportReviewSteps do
   import Huddlz.Generator
   import Huddlz.Test.BrowserHelpers
   import PhoenixTest
+  import PhoenixTest.Playwright, only: [click: 2]
 
   alias Huddlz.Accounts
   alias PhoenixTest.Playwright
@@ -56,6 +57,46 @@ defmodule BrowserReportReviewSteps do
     Map.put(context, :conn, conn)
   end
 
+  step "members have reported six accounts", context do
+    admin = generate(user(role: :admin, display_name: "Alex Admin"))
+    reporter = generate(user(display_name: "Ada Park"))
+
+    [first | _] =
+      for n <- 1..6 do
+        owner = generate(user())
+        generate_group_with_members(owner: owner, members: [%{user: reporter, role: :member}])
+
+        Accounts.report_account!(
+          %{reported_user_id: owner.id, reason: :spam, details: "Report number #{n}"},
+          actor: reporter
+        )
+      end
+
+    Map.merge(context, %{conn: sign_in(context.conn, admin), report: first})
+  end
+
+  step "I open the news of the first report in my browser", context do
+    conn =
+      context.conn
+      |> visit("/notifications")
+      |> assert_has("body .phx-connected")
+      |> click("[id='notification-#{notice_of(context.report)}-open']")
+      |> assert_has(".review-card", text: "Report number 1")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "that report is open in front of me", context do
+    assert_browser(context.conn, """
+    (() => {
+      const top = document.getElementById("report-#{context.report.id}").getBoundingClientRect().top
+      return top >= 0 && top < innerHeight / 3
+    })()
+    """)
+
+    context
+  end
+
   step "I review the suspended account in Users", context do
     conn =
       context.conn
@@ -71,6 +112,12 @@ defmodule BrowserReportReviewSteps do
     check_controls(context.conn)
     Playwright.screenshot(context.conn, "users-review-#{size(context)}.png")
     context
+  end
+
+  defp notice_of(report) do
+    [admin] = Accounts.list_administrators!(authorize?: false)
+    notices = Huddlz.Notifications.list_for_user!(actor: admin, page: false)
+    Enum.find(notices, &(&1.payload["report_id"] == report.id)).id
   end
 
   defp size(context), do: if(Map.get(context, :mobile), do: "mobile", else: "desktop")

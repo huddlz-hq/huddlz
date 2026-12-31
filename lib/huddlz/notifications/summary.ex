@@ -204,7 +204,7 @@ defmodule Huddlz.Notifications.Summary do
   defp source_url(_trigger, %{"target_path" => "/notifications"}), do: "/notifications"
 
   defp source_url(trigger, %{"report_id" => id}) when trigger in [:words_held, :account_reported],
-    do: "/admin/reports?review=#{id}"
+    do: "/admin/reports?review=#{id}#report-#{id}"
 
   # The suggestion is about the group; the huddl is only why it was raised.
   defp source_url(:social_connection_stopped, %{"group_slug" => slug}) when is_binary(slug),
@@ -213,9 +213,11 @@ defmodule Huddlz.Notifications.Summary do
   defp source_url(:group_join_suggestion, %{"group_slug" => slug}) when is_binary(slug),
     do: "/groups/#{slug}"
 
-  defp source_url(trigger, %{"group_slug" => slug, "huddl_id" => huddl_id})
-       when trigger in [:chat_messages, :message_reported],
-       do: "/groups/#{slug}/huddlz/#{huddl_id}#huddl-chat"
+  defp source_url(:chat_messages, %{"group_slug" => slug, "huddl_id" => huddl_id}),
+    do: "/groups/#{slug}/huddlz/#{huddl_id}#huddl-chat"
+
+  defp source_url(:message_reported, %{"message_id" => id} = payload),
+    do: "/groups/#{payload["group_slug"]}/huddlz/#{payload["huddl_id"]}#message-#{id}"
 
   defp source_url(_trigger, %{"group_slug" => slug, "huddl_id" => huddl_id})
        when is_binary(slug) and is_binary(huddl_id),

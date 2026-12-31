@@ -7243,9 +7243,6 @@ body .report-option {
   transition: border-color 120ms ease, background 120ms ease;
 }
 
-body button.report-option { width: 100%; text-align: left; cursor: pointer; }
-body .report-option-go { flex: 0 0 auto; align-self: center; margin-left: auto; color: var(--muted); }
-body button.report-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 body .report-option:hover { border-color: var(--line-strong); }
 body .report-option.is-active { border-color: var(--accent); background: var(--accent-soft); }
 body .report-option.is-invalid { border-color: var(--danger); }
@@ -7289,7 +7286,7 @@ body .sb-sub-count {
   place-items: center;
 }
 
-body .report-row { align-items: start; }
+body .report-row { align-items: start; scroll-margin-top: 72px; }
 body .report-row .member-mark { margin-top: 2px; }
 body .report-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 body .report-meta strong { font-weight: 600; color: var(--soft); }
@@ -7566,7 +7563,7 @@ body .update-actions { display: flex; flex-wrap: wrap; align-items: center; gap:
 
 /* The chat everyone who can open the huddl shares. */
 /* The news links here, and the bar at the top stays put. */
-body .huddl-chat { scroll-margin-top: 64px; }
+body .huddl-chat, body .message { scroll-margin-top: 64px; }
 body .messages { margin: 12px 0 16px; list-style: none; }
 body .message { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 10px 0; }
 body .message > .updates-quiet { grid-column: 1 / -1; }

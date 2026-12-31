@@ -162,6 +162,16 @@ Hooks.ChatReading = {
     window.addEventListener("focus", this.read)
     window.addEventListener("blur", this.leave)
     this.reconnected()
+    // LiveView goes to the top in the next frame when it can't find the message.
+    requestAnimationFrame(() => this.showReported())
+  },
+
+  // A notice about a report leads to its message, or to the chat once that's gone.
+  showReported() {
+    if (!location.hash.startsWith("#message-")) return
+    const message = document.getElementById(location.hash.slice(1))
+    ;(message || this.el).scrollIntoView()
+    message?.animate({backgroundColor: ["var(--warn-soft)", "transparent"]}, 2500)
   },
 
   reconnected() {
