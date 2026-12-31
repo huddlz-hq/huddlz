@@ -364,6 +364,19 @@ Feature: Group archival
     When "admin+overview@example.com" reads the overview of "Overview Archive" for "30d" through GraphQL
     Then the API refuses the overview
 
+  Scenario: An owner can still look back at an archived group's overview
+    Given the following users exist:
+      | email                            | role | display_name |
+      | owner+group-archival@example.com | user | Owner        |
+    And a public group "Memory Club" exists with owner "owner+group-archival@example.com"
+    And I am signed in as "owner+group-archival@example.com"
+    When I visit the edit page for "Memory Club"
+    And I click "Archive group"
+    And I click "Yes, archive group"
+    And I visit "/organize/memory-club"
+    Then I should see "This group is archived"
+    And I should see "Recent activity"
+
   @archived_attendance
   Scenario Outline: A drop-in can read attendance while the public group is active
     Given the following users exist:
