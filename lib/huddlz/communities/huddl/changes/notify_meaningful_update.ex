@@ -4,7 +4,8 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate do
   attendee's plans — i.e. one of `:title`, `:starts_at`, `:ends_at`,
   `:physical_location`, `:time_zone`, `:virtual_link`, `:max_attendees`, or `:is_private` is
   in the changeset. Cosmetic edits (description, thumbnail, etc.) do not
-  trigger a notification.
+  trigger a notification, and neither does a new attendee limit alone: it takes
+  nobody's spot, and whoever gets one from the waitlist hears that instead.
 
   Emails everyone who has RSVP'd to the huddl (except the person making the edit)
   to tell them it changed. Whole-series edits are handled by
@@ -65,7 +66,7 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate do
 
   @doc false
   def notify_one(cs, huddl, fields) do
-    unless fields == [] or suppressed?(cs) do
+    unless fields in [[], [:max_attendees]] or suppressed?(cs) do
       loaded = Ash.load!(huddl, :group, authorize?: false)
 
       recipients =
