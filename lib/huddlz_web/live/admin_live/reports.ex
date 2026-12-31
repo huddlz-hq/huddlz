@@ -13,6 +13,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
   import HuddlzWeb.AdminLive.AccountActionDialog
 
   alias Huddlz.Accounts
+  alias Huddlz.Accounts.AccountReport.Reason
   alias Huddlz.Accounts.User
   alias HuddlzWeb.Layouts
 
@@ -268,7 +269,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
             <h3 id="reports-heading">{scope_heading(@scope)}</h3>
             <span class="muted count">{@report_summary}</span>
             <span class="muted role-section-hint">
-              Newest first · a report expires two years after it was sent
+              Newest first
             </span>
           </div>
           <p :if={@reports_empty} class="muted role-section-empty">{empty_copy(@scope)}</p>
@@ -429,30 +430,9 @@ defmodule HuddlzWeb.AdminLive.Reports do
           </p>
         </div>
       </div>
-      <div>
-        <p class="review-key">Also open on this account</p>
-        <div class="review-flagged">
-          <p :if={@review.others == []} class="muted review-flagged-empty">
-            No other open reports.
-          </p>
-          <div :for={other <- @review.others} class="review-flagged-row">
-            <div>
-              <div class="row-title">
-                <.reason_pill report={other} />
-                {other.reporter && other.reporter.display_name}
-              </div>
-              <div class="meta">
-                <.source_label source={other.source} type={other.source_type} />
-                · {said(other) || "no details"}
-              </div>
-            </div>
-            <span class="muted">{format_date(other.inserted_at)}</span>
-          </div>
-        </div>
-      </div>
       <div class="review-foot">
         <p class="muted">
-          Mark handled closes this report only. Suspending is your call, never automatic. Report details and reporter identities are visible only to huddlz staff; no report notification is sent to the reported person.
+          Mark handled closes this report only. The reported person isn't told.
         </p>
         <div class="review-actions">
           <button type="button" class="link-btn" phx-click="collapse_review">Collapse</button>
@@ -484,6 +464,27 @@ defmodule HuddlzWeb.AdminLive.Reports do
           </.button>
         </div>
       </div>
+      <div>
+        <p class="review-key">Also open on this account</p>
+        <div class="review-flagged">
+          <p :if={@review.others == []} class="muted review-flagged-empty">
+            No other open reports.
+          </p>
+          <div :for={other <- @review.others} class="review-flagged-row">
+            <div>
+              <div class="row-title">
+                <.reason_pill report={other} />
+                {other.reporter && other.reporter.display_name}
+              </div>
+              <div class="meta">
+                <.source_label source={other.source} type={other.source_type} />
+                · {said(other) || "no details"}
+              </div>
+            </div>
+            <span class="muted">{format_date(other.inserted_at)}</span>
+          </div>
+        </div>
+      </div>
     </div>
     """
   end
@@ -497,6 +498,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
   end
 
   defp reason_variant(%{held_words: words}) when is_binary(words), do: :magenta
+  defp reason_variant(%{reason: :threat}), do: :magenta
   defp reason_variant(%{reason: :spam}), do: :warn
   defp reason_variant(_report), do: :muted
 
@@ -535,8 +537,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
   end
 
   defp reason_label(%{held_words: words}) when is_binary(words), do: "Held by the rules check"
-  defp reason_label(%{reason: :spam}), do: "Spam or advertising"
-  defp reason_label(%{reason: :other}), do: "Other"
+  defp reason_label(%{reason: reason}), do: Reason.label(reason)
 
   defp held?(report), do: is_binary(report.held_words)
 

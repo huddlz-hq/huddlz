@@ -103,16 +103,6 @@ defmodule OrganizerUpdatesSteps do
     Map.merge(context, %{session: session, conn: session})
   end
 
-  step "I send it as it is", context do
-    session = click_send(context.session, "Send it as it is")
-    Map.merge(context, %{session: session, conn: session})
-  end
-
-  step "I change the update to {string}", %{args: [words]} = context do
-    session = fill_in(context.session, "Your update", with: words)
-    Map.merge(context, %{session: session, conn: session})
-  end
-
   step "I remove the update {string}", %{args: [words]} = context do
     session =
       context.session
@@ -154,27 +144,12 @@ defmodule OrganizerUpdatesSteps do
     context
   end
 
-  step "I'm asked whether to send it as it is, because {string} could read as {string}",
-       %{args: [quote, rule]} = context do
-    context.session
-    |> assert_has("[role=alert]", text: "“#{quote}” could read as #{rule}")
-    |> assert_has("button", text: "Send it as it is")
-
-    context
-  end
-
   step "I'm told {string} looks like {string}, and to change the words",
        %{args: [quote, rule]} = context do
     context.session
     |> assert_has("[role=alert]", text: "“#{quote}” looks like #{rule}")
     |> assert_has("[role=alert]", text: "Change the words.")
-    |> refute_has("button", text: "Send it as it is")
 
-    context
-  end
-
-  step "I'm no longer asked whether to send it as it is", context do
-    refute_has(context.session, "button", text: "Send it as it is")
     context
   end
 
@@ -312,16 +287,6 @@ defmodule OrganizerUpdatesSteps do
     Map.merge(context, %{app_input: input, app_errors: send_from_app(email, input)})
   end
 
-  step "{string} sends it as it is from the app", %{args: [email]} = context do
-    assert send_from_app(email, Map.put(context.app_input, :sendAsIs, true)) == []
-    context
-  end
-
-  step "{string} tries to send it as it is from the app", %{args: [email]} = context do
-    errors = send_from_app(email, Map.put(context.app_input, :sendAsIs, true))
-    Map.put(context, :app_errors, errors)
-  end
-
   step "the app says it breaks the rules as {string}", %{args: [rule]} = context do
     assert [%{"code" => "breaks_rules", "vars" => vars}] = context.app_errors
     vars = if is_binary(vars), do: Jason.decode!(vars), else: vars
@@ -331,13 +296,6 @@ defmodule OrganizerUpdatesSteps do
 
   step "the app says they need to agree first", context do
     assert [%{"code" => "agreement_required"}] = context.app_errors
-    context
-  end
-
-  step "the app says {string} could read as {string}", %{args: [quote, rule]} = context do
-    assert [%{"code" => "confirmation_required", "vars" => vars}] = context.app_errors
-    vars = if is_binary(vars), do: Jason.decode!(vars), else: vars
-    assert %{"quote" => ^quote, "rule" => ^rule} = vars
     context
   end
 

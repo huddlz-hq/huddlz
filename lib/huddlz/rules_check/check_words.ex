@@ -2,9 +2,6 @@ defmodule Huddlz.RulesCheck.CheckWords do
   @moduledoc """
   Has a writer's words read before the action that would show them to anyone.
 
-  The action needs a `:send_as_is` argument, which says the writer has seen that
-  the words could be read badly and wants them to go out anyway.
-
   Options:
 
     * `:attribute` - the attribute holding the words
@@ -72,12 +69,6 @@ defmodule Huddlz.RulesCheck.CheckWords do
 
   defp decide(%{verdict: :block} = found, changeset, opts, _actor),
     do: not_sent(changeset, opts, :blocked, found)
-
-  defp decide(%{verdict: :ask} = found, changeset, opts, _actor) do
-    if Changeset.get_argument(changeset, :send_as_is),
-      do: changeset,
-      else: not_sent(changeset, opts, :ask, found)
-  end
 
   defp decide(%{verdict: :alert} = found, changeset, opts, actor) do
     {type, id} = opts[:source]

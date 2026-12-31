@@ -49,6 +49,17 @@ Feature: People delete their own account
     Then I should see "Deleted member"
     And I should not see "Lee Leaving"
 
+  Scenario: What the person wrote in a chat goes with their account
+    Given the huddl "Next Chapter" exists in group "Deletion Book Club" hosted by "owner801@example.com"
+    And "leave801@example.com" has written "I'll bring my spare copy" in the chat of "Next Chapter"
+    And "member801@example.com" has written "Can't wait" in the chat of "Next Chapter"
+    And "leave801@example.com" is signed in to the app with password "Password123!"
+    When "leave801@example.com" deletes their account in the app with password "Password123!"
+    And I am signed in as "member801@example.com"
+    And I visit the huddl "Next Chapter"
+    Then the message "Can't wait" is in the chat
+    But the message "I'll bring my spare copy" is not in the chat
+
   Scenario: Groups the person owns are archived and their upcoming huddlz cancelled
     Given a public group "Deletion Garden Club" exists with owner "leave801@example.com"
     And "member801@example.com" is a member of "Deletion Garden Club"

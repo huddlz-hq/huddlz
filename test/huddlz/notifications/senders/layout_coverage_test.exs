@@ -112,7 +112,13 @@ defmodule Huddlz.Notifications.Senders.LayoutCoverageTest do
           "update_body" => "The side door is open.\n\nBring a warm layer.",
           "author_name" => "Alex Rivera"
         }),
-      words_held: %{"report_id" => Ecto.UUID.generate(), "held_as" => "a threat"}
+      message_reported:
+        Map.merge(huddl_payload, %{
+          "message_id" => Ecto.UUID.generate(),
+          "reason" => "Spam or scam"
+        }),
+      words_held: %{"report_id" => Ecto.UUID.generate(), "held_as" => "a threat"},
+      account_reported: %{"report_id" => Ecto.UUID.generate(), "reason" => "Spam or scam"}
     }
 
     %{owner: owner, recipient: recipient, group: group, payloads: payloads}
@@ -121,6 +127,7 @@ defmodule Huddlz.Notifications.Senders.LayoutCoverageTest do
   test "every registered sender renders through the layout with a footer that fits its category",
        %{recipient: recipient, payloads: payloads} do
     # The digest senders are registered but deferred; they have no module yet.
+    # What only shows in the inbox has none at all.
     triggers =
       Triggers.all()
       |> Enum.filter(fn {_trigger, %{sender: sender}} -> Code.ensure_loaded?(sender) end)

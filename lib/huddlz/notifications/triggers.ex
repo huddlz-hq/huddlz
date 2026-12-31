@@ -4,11 +4,12 @@ defmodule Huddlz.Notifications.Triggers do
 
   Each entry is keyed by a trigger atom (e.g. `:password_changed`) and stores:
 
-    * `:category` — `:transactional`, `:activity`, or `:digest`
+    * `:category` — `:transactional`, `:activity`, `:digest`, or `:inbox` for what
+      only ever shows in the inbox
     * `:label` — human-readable label used by the settings page UI.
     * `:sender` — the module implementing `Huddlz.Notifications.Sender` for
       this trigger. Digest senders do not exist yet; they ship in their
-      respective phase issues.
+      respective phase issues. An `:inbox` trigger has none.
     * `:default` — the boolean preference value used when the user has not
       explicitly opted in or out. Digests are off until asked for.
 
@@ -54,6 +55,10 @@ defmodule Huddlz.Notifications.Triggers do
     organizer_update:
       {:activity, Senders.OrganizerUpdate,
        "An organizer sent an update about a huddl I'm going to"},
+    chat_messages: {:inbox, nil, "New messages in a huddl's chat"},
+    message_reported:
+      {:activity, Senders.MessageReported,
+       "Someone reported a message in the chat of a huddl I organize"},
 
     # D — Huddl reminders
     huddl_reminder_24h:
@@ -77,11 +82,13 @@ defmodule Huddlz.Notifications.Triggers do
       {:digest, Senders.ReactivationNudge, "Re-engagement email after long absence"},
 
     # G — huddlz staff
-    words_held: {:transactional, Senders.WordsHeld, "Someone's words were held for me to look at"}
+    words_held:
+      {:transactional, Senders.WordsHeld, "Someone's words were held for me to look at"},
+    account_reported: {:transactional, Senders.AccountReported, "Someone reported an account"}
   ]
 
   # Only administrators ever get these, so only they are told about them.
-  @staff [:words_held]
+  @staff [:words_held, :account_reported]
 
   @triggers Map.new(@registry, fn {trigger, {category, sender, label}} ->
               {trigger,
@@ -89,7 +96,7 @@ defmodule Huddlz.Notifications.Triggers do
             end)
 
   # How a category's triggers behave on a phone, and the ones that differ.
-  @push_by_category %{transactional: :always, activity: :on, digest: :never}
+  @push_by_category %{transactional: :always, activity: :on, digest: :never, inbox: :never}
   @push %{
     # A new password signs every phone out, so none is left to tell.
     password_changed: :never,
@@ -135,7 +142,7 @@ defmodule Huddlz.Notifications.Triggers do
     do: Map.filter(@triggers, fn {trigger, _entry} -> push(trigger) in modes end)
 
   @doc "All trigger entries in a given category."
-  @spec by_category(:transactional | :activity | :digest) :: %{atom() => map()}
+  @spec by_category(:transactional | :activity | :digest | :inbox) :: %{atom() => map()}
   def by_category(category) do
     @triggers
     |> Enum.filter(fn {_atom, entry} -> entry.category == category end)

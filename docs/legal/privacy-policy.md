@@ -1,7 +1,7 @@
 # huddlz Privacy Policy
 
-**Effective date:** December 30, 2026
-**Version:** 2026-12-30
+**Effective date:** December 31, 2026
+**Version:** 2026-12-31
 
 This Privacy Policy explains how huddlz collects, uses, shares, and retains
 personal information when you use huddlz.com and related services (the
@@ -25,7 +25,7 @@ Depending on how you use the Service, you may provide:
 - participation information, including group membership, organizer role, RSVPs,
   waitlist status, and cancellations;
 - messages you write to other people on the Service, such as updates to the
-  people going to a huddl;
+  people going to a huddl, or messages in a huddl's chat;
 - communications and support information you send to us;
 - API credentials you create; and
 - other content you choose to submit.
@@ -93,7 +93,14 @@ made by you or a group organizer:
   including membership and RSVP information;
 - updates an organizer sends about a huddl may be read by the people going to it
   and by the group's organizers, and may reach the people going by email or phone
-  notification, depending on their settings; and
+  notification, depending on their settings;
+- messages in a huddl's chat may be read, with your display name and profile
+  image, by anyone signed in who can open the huddl. For a public huddl, that is
+  anyone with an account;
+- if you report a message in a chat, the group's organizers are told that it was
+  reported and why, but not by whom. If you report it as a threat or a scam,
+  huddlz staff get your report too. If an organizer wrote it, only huddlz staff
+  get it. Staff can see the message and that the report came from you; and
 - virtual links and precise meeting details may be limited to eligible members
   or attendees.
 
@@ -123,11 +130,11 @@ and privacy policies may also apply when you interact directly with them.
 ### Messages checked by artificial intelligence
 
 Some messages you write to other people on the Service, such as updates to the
-people going to a huddl, are read by artificial intelligence before they are
-sent. It looks for violations of our Terms and Code of Conduct. We ask for your
-agreement first, and you can take it back in your profile at any time. Without
-it, those messages are not checked and cannot be sent. Taking it back does not
-reach text Anthropic has already received.
+people going to a huddl and messages in a huddl's chat, are read by artificial
+intelligence before they are sent. It looks for violations of our Terms and Code
+of Conduct. We ask for your agreement first, and you can take it back in your
+profile at any time. Without it, those messages are not checked and cannot be
+sent. Taking it back does not reach text Anthropic has already received.
 
 To check a message, we send Anthropic its text and what kind of message it is. We
 do not send your name, email address, or account details, unless you write them in
@@ -185,6 +192,8 @@ Retention varies by information type. For example:
 - account, membership, RSVP, group, and huddl information may remain while the
   account or related community remains active;
 - updates about a huddl remain with it until an organizer removes them;
+- messages in a huddl's chat remain with it until you or an organizer removes
+  them, or your account is deleted;
 - authentication tokens and API credentials are retained until they expire or
   are revoked, plus limited security records where appropriate;
 - deleted images may remain temporarily in cleanup queues, backups, or logs;

@@ -112,6 +112,7 @@ defmodule HuddlzWeb.AdminLive.AccountActionDialog do
     do: [
       "Upcoming RSVP and waitlist spots are released. History is kept.",
       "Other members see “Suspended account” instead of their name and picture.",
+      "Their messages in huddlz' chats are hidden until the account is restored.",
       "Their groups and huddlz stay and are flagged for review.",
       "They get one email with the support address. Nothing from this form is in it."
     ]

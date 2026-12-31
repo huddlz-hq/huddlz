@@ -68,9 +68,11 @@ defmodule Huddlz.Notifications do
   # shipped yet (e.g. the deferred digests). Those modules don't exist on
   # disk, and `deliver_now/2` guards the dynamic dispatch with
   # `ensure_sender_implemented!/2`. Tell the compiler not to flag the
-  # not-yet-defined `build/2` calls — the runtime guard is the contract.
+  # not-yet-defined `build/2` calls — the runtime guard is the contract. An
+  # `:inbox` trigger has no sender at all.
   @compile {:no_warn_undefined,
             [
+              {nil, :build, 2},
               {Huddlz.Notifications.Senders.WeeklyDigest, :build, 2},
               {Huddlz.Notifications.Senders.ReactivationNudge, :build, 2}
             ]}
@@ -178,6 +180,36 @@ defmodule Huddlz.Notifications do
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
+  end
+
+  @doc """
+  Raises an `:inbox` notification about a huddl for each eligible recipient who has
+  no unread one about it already. It's never emailed or pushed.
+  """
+  @spec deliver_to_inbox([Ecto.UUID.t()], atom(), map()) :: :ok
+  def deliver_to_inbox(user_ids, trigger, payload) do
+    payload = stored_payload!(trigger, payload)
+
+    told =
+      trigger
+      |> unread_about(payload["huddl_id"])
+      |> Ash.Query.filter(user_id in ^user_ids)
+      |> Ash.Query.select([:user_id])
+      |> Ash.read!(authorize?: false)
+      |> Enum.map(& &1.user_id)
+
+    (user_ids -- told)
+    |> Map.new(&{&1, payload})
+    |> eligible_deliveries(trigger)
+    |> Enum.each(fn {id, payload} -> persist_in_app_notification(id, trigger, payload) end)
+  end
+
+  defp unread_about(trigger, huddl_id) do
+    Ash.Query.filter(
+      Notification,
+      trigger == ^to_string(trigger) and is_nil(read_at) and
+        fragment("? ->> 'huddl_id'", payload) == ^huddl_id
+    )
   end
 
   @doc "Raises each person's series summary. An enqueue failure does not stop the remaining summaries."
@@ -410,9 +442,18 @@ defmodule Huddlz.Notifications do
   Returns `:ok` on success, `{:error, term()}` if Ash reports any failures.
   """
   @spec mark_all_read(User.t()) :: :ok | {:error, term()}
-  def mark_all_read(%User{} = user) do
-    Notification
-    |> Ash.Query.filter(is_nil(read_at))
+  def mark_all_read(%User{} = user),
+    do: mark_read_in_bulk(Ash.Query.filter(Notification, is_nil(read_at)), user)
+
+  @doc "Marks what `trigger` has told `user` about a huddl as read, since they've seen it."
+  @spec mark_seen(User.t(), atom(), Ecto.UUID.t()) :: :ok | {:error, term()}
+  def mark_seen(%User{} = user, trigger, huddl_id) do
+    unread = unread_about(trigger, huddl_id)
+    if Ash.exists?(unread, actor: user), do: mark_read_in_bulk(unread, user), else: :ok
+  end
+
+  defp mark_read_in_bulk(query, user) do
+    query
     |> Ash.bulk_update(:mark_all_read, %{},
       actor: user,
       return_records?: false,

@@ -89,6 +89,9 @@ defmodule Huddlz.Notifications.Summary do
   defp title(:organizer_update, %{"huddl_title" => huddl, "author_name" => author}),
     do: "#{huddl}: update from #{author}"
 
+  defp title(:chat_messages, %{"huddl_title" => huddl}), do: "New messages in the chat: #{huddl}"
+  defp title(:message_reported, %{"huddl_title" => huddl}), do: "A message was reported: #{huddl}"
+
   # Reminders
   defp title(:huddl_reminder_24h, %{"huddl_title" => huddl}),
     do: "Reminder: #{huddl} (24h)"
@@ -119,6 +122,7 @@ defmodule Huddlz.Notifications.Summary do
 
   # huddlz staff
   defp title(:words_held, _), do: "Someone's words were held"
+  defp title(:account_reported, %{"reason" => reason}), do: "An account was reported: #{reason}"
 
   # Fallback to the registry label for any trigger missing a clause above
   defp title(trigger, _) do
@@ -148,6 +152,9 @@ defmodule Huddlz.Notifications.Summary do
 
   # The words are filled in as the notification is read or pushed, never stored.
   defp description(:organizer_update, %{"update_body" => body}), do: body
+
+  defp description(:message_reported, %{"reason" => reason}),
+    do: "What's wrong: #{reason}. Remove it if it doesn't belong there."
 
   defp description(:words_held, %{"held_as" => held_as}) when is_binary(held_as),
     do: "They read as #{held_as}, and weren't sent."
@@ -196,7 +203,8 @@ defmodule Huddlz.Notifications.Summary do
 
   defp source_url(_trigger, %{"target_path" => "/notifications"}), do: "/notifications"
 
-  defp source_url(:words_held, %{"report_id" => id}), do: "/admin/reports?review=#{id}"
+  defp source_url(trigger, %{"report_id" => id}) when trigger in [:words_held, :account_reported],
+    do: "/admin/reports?review=#{id}#report-#{id}"
 
   # The suggestion is about the group; the huddl is only why it was raised.
   defp source_url(:social_connection_stopped, %{"group_slug" => slug}) when is_binary(slug),
@@ -204,6 +212,12 @@ defmodule Huddlz.Notifications.Summary do
 
   defp source_url(:group_join_suggestion, %{"group_slug" => slug}) when is_binary(slug),
     do: "/groups/#{slug}"
+
+  defp source_url(:chat_messages, %{"group_slug" => slug, "huddl_id" => huddl_id}),
+    do: "/groups/#{slug}/huddlz/#{huddl_id}#huddl-chat"
+
+  defp source_url(:message_reported, %{"message_id" => id} = payload),
+    do: "/groups/#{payload["group_slug"]}/huddlz/#{payload["huddl_id"]}#message-#{id}"
 
   defp source_url(_trigger, %{"group_slug" => slug, "huddl_id" => huddl_id})
        when is_binary(slug) and is_binary(huddl_id),

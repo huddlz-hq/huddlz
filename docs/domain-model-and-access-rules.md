@@ -53,9 +53,11 @@ erDiagram
 | Cancel own RSVP      |   ✓   |   ✓   |     ✓     |    ✓    |   ✓    |      ✓      |   -   |
 | See who's going      |   ✓*  |   ✓*  |     ✓*    |    ✓*   |   ✓*   |      ✓*     |   -   |
 | See virtual link     |   ✓   |   ✓   |     ✓     |    ✓    |  ✓**   |      -      |   -   |
+| Use the chat         | ✓***  |   ✓   |     ✓     |  ✓***   |   ✓    |    ✓***     |   -   |
 
 \* Only while going: an RSVP or a waitlist spot on that huddl. No role grants an exception (ADR-0008); creating a huddl RSVPs the creator.
 \*\* Virtual link only visible after RSVP
+\*\*\* Only where the person can open the huddl; administrators get no exception (ADR-0004). Guests see how many messages there are. Writers remove their own messages, and the owner and organizers remove any.
 
 ## Visibility Rules
 

@@ -20,7 +20,6 @@ defmodule Huddlz.RulesCheck.ExamplesTest do
         cond do
           text =~ "Lucky" -> {"breaks", "a threat"}
           text =~ "idiot" -> {"danger", "a threat"}
-          text =~ "loser" -> {"unsure", "harassment"}
           true -> {"fine", nil}
         end
 
@@ -39,7 +38,6 @@ defmodule Huddlz.RulesCheck.ExamplesTest do
       ### Chat
       - See you there
       - Killing Dr. Lucky is a great game
-      - Last one there is a loser
       ## Blocked
       ### Chat
       - You are an idiot
@@ -51,9 +49,9 @@ defmodule Huddlz.RulesCheck.ExamplesTest do
       |> Enum.map(&RulesCheck.try_out/1)
       |> RulesCheck.report()
 
-    assert report =~ "1 of 5 came out as expected."
+    assert report =~ "1 of 4 came out as expected."
     assert report =~ "Claude declined to read 0, and staff were told about 1."
-    assert report =~ "About $0.50."
+    assert report =~ "About $0.40."
 
     assert report =~ """
            Stopped, and should not have been (1)
@@ -66,11 +64,7 @@ defmodule Huddlz.RulesCheck.ExamplesTest do
 
            Staff were told about something less (1)
              chat: You are an idiot
-               was held for staff, as a threat. So.
-
-           Asked the writer about nothing (1)
-             chat: Last one there is a loser
-               asked the writer, as harassment. So.\
+               was held for staff, as a threat. So.\
            """
   end
 

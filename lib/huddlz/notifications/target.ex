@@ -53,8 +53,9 @@ defmodule Huddlz.Notifications.Target do
     end
   end
 
-  def resolve(%Notification{trigger: "words_held", source_url: source_url}, %User{}),
-    do: {:available, source_url}
+  def resolve(%Notification{trigger: trigger, source_url: source_url}, %User{})
+      when trigger in ["words_held", "account_reported"],
+      do: {:available, source_url}
 
   # The notice is about the group's connection; the huddl is only what was
   # being posted when it stopped.
@@ -66,13 +67,14 @@ defmodule Huddlz.Notifications.Target do
       do: group_target(slug, user)
 
   def resolve(
-        %Notification{payload: %{"huddl_id" => huddl_id, "group_slug" => group_slug}},
+        %Notification{payload: %{"huddl_id" => huddl_id, "group_slug" => group_slug}} =
+          notification,
         %User{} = user
       )
       when is_binary(huddl_id) and is_binary(group_slug) do
     case Communities.get_huddl(huddl_id, actor: user, load: [:group]) do
       {:ok, %{group: %{slug: ^group_slug}} = huddl} ->
-        {:available, "/groups/#{group_slug}/huddlz/#{huddl.id}"}
+        {:available, "/groups/#{group_slug}/huddlz/#{huddl.id}#{section(notification)}"}
 
       _ ->
         :resolved
@@ -92,6 +94,13 @@ defmodule Huddlz.Notifications.Target do
   end
 
   def resolve(%Notification{}, %User{}), do: :resolved
+
+  defp section(%{trigger: "chat_messages"}), do: "#huddl-chat"
+
+  defp section(%{trigger: "message_reported", payload: %{"message_id" => id}}),
+    do: "#message-#{id}"
+
+  defp section(_notification), do: nil
 
   defp group_target(slug, user) do
     case Communities.get_by_slug(slug, actor: user) do

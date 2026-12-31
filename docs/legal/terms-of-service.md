@@ -1,7 +1,7 @@
 # huddlz Terms of Service
 
-**Effective date:** December 30, 2026
-**Version:** 2026-12-30
+**Effective date:** December 31, 2026
+**Version:** 2026-12-31
 
 These Terms of Service ("Terms") govern access to and use of huddlz.com and the
 huddlz services (collectively, the "Service"). The Service is currently operated
@@ -101,7 +101,8 @@ that our permitted use of it will not violate another person's rights or the
 law. You are responsible for your User Content and any harm it causes.
 
 Public groups, public huddlz, display names, and other material marked public may
-be visible without an account and may be indexed or copied by others. Do not
+be visible without an account and may be indexed or copied by others, including
+by automated tools. Copies may stay online after you delete the original. Do not
 publish information you do not want made public.
 
 ## 7. Acceptable use
@@ -132,8 +133,8 @@ protection of the Service.
 
 We may use automated tools, including artificial intelligence, to read some User
 Content for possible violations before it is shared. These tools can make
-mistakes. They may ask you to look again at what you wrote, decline to send it,
-or hold it for huddlz staff to review. They do not suspend or terminate accounts;
+mistakes. They may decline to send what you wrote, or hold it for huddlz staff to
+review. They do not suspend or terminate accounts;
 a person makes those decisions. If you think a message was stopped by mistake,
 contact support@huddlz.com.
 

@@ -29,7 +29,13 @@ defmodule Huddlz.Notifications.Push.Message do
   @reminders [:huddl_reminder_24h, :huddl_reminder_1h]
   # The app has no page for these, or the person can no longer open it.
   @opens_nothing [:account_role_changed, :group_member_removed, :group_archived]
-  @opens_website [:group_invitation, :social_connection_stopped, :words_held]
+  @opens_website [
+    :account_reported,
+    :group_invitation,
+    :message_reported,
+    :social_connection_stopped,
+    :words_held
+  ]
 
   # As much as a phone would show, in characters, and what Apple's limit of
   # 4096 bytes for everything leaves room for. Some emoji take 20 bytes or more.

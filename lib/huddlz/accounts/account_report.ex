@@ -1,8 +1,7 @@
 defmodule Huddlz.Accounts.AccountReport do
   @moduledoc """
   A confirmed member's request for administrators to review an account
-  they can already see: spam or advertising, or another concern, with
-  optional details.
+  they can already see: what's wrong, with optional details.
 
   A report never suspends anyone by itself. Administrators read the queue,
   look at the account within their ordinary access, suspend when
@@ -10,6 +9,10 @@ defmodule Huddlz.Accounts.AccountReport do
   and nothing else. Report details and reporter identities are available
   only to huddlz staff through account administration; no report
   notification is sent to the reported person.
+
+  A report of a message in a chat comes here too when an organizer wrote it, or
+  when it's reported as a threat or a scam. See `Huddlz.Communities.HuddlMessageReport`.
+
   Reports expire two years after they were sent, whatever became of the
   account.
 
@@ -56,7 +59,7 @@ defmodule Huddlz.Accounts.AccountReport do
       reference :handled_by, on_delete: :nilify
     end
 
-    identity_wheres_to_sql open_report: "handled_at IS NULL"
+    identity_wheres_to_sql open_report: "handled_at IS NULL AND reason != 'threat'"
   end
 
   actions do
@@ -66,7 +69,8 @@ defmodule Huddlz.Accounts.AccountReport do
       description """
       Report an account to the administrators. Sending the same report
       again while one is still open changes nothing; once the earlier
-      report has expired, a new one takes its place.
+      report has expired, a new one takes its place. Every threat is a
+      report of its own.
       """
 
       accept [:reported_user_id, :details, :source_type, :source_id]
@@ -74,7 +78,7 @@ defmodule Huddlz.Accounts.AccountReport do
       argument :reason, Huddlz.Accounts.AccountReport.Reason
 
       validate present(:reason) do
-        message "Say what's wrong: spam or advertising, or other."
+        message "Say what's wrong."
       end
 
       change set_attribute(:reason, arg(:reason))
@@ -85,6 +89,7 @@ defmodule Huddlz.Accounts.AccountReport do
       # failing to relate them.
       change relate_actor(:reporter, allow_nil?: true)
       change Huddlz.Accounts.AccountReport.Changes.SetExpiry
+      change Huddlz.Accounts.AccountReport.Changes.TellOfReport
 
       upsert? true
       upsert_identity :open_report
@@ -245,7 +250,7 @@ defmodule Huddlz.Accounts.AccountReport do
     uuid_primary_key :id
 
     attribute :reason, Huddlz.Accounts.AccountReport.Reason do
-      description "What is wrong: spam or advertising, or something else"
+      description "What is wrong"
       public? true
     end
 
@@ -322,7 +327,7 @@ defmodule Huddlz.Accounts.AccountReport do
 
   identities do
     identity :open_report, [:reporter_id, :reported_user_id] do
-      where expr(is_nil(handled_at))
+      where expr(is_nil(handled_at) and reason != :threat)
     end
   end
 end

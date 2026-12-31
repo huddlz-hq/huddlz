@@ -93,14 +93,28 @@ defmodule AccountReportsSteps do
     context
   end
 
-  step "no email is sent about the report", context do
+  step "only huddlz staff are emailed about the report", context do
     Oban.drain_queue(queue: :notifications)
 
-    for %Swoosh.Email{} = email <- collect_emails([]) do
-      refute email.subject =~ ~r/report/i, "unexpected email: #{email.subject}"
-      refute (email.text_body || "") =~ ~r/report/i, "unexpected email: #{email.subject}"
-    end
+    assert [email] =
+             Enum.filter(collect_emails([]), fn email ->
+               email.subject =~ ~r/report/i or (email.text_body || "") =~ ~r/report/i
+             end)
 
+    assert [{_name, address}] = email.to
+    assert User.admin?(find_user(address))
+    context
+  end
+
+  step "{string} has been told {int} time(s) that an account was reported",
+       %{args: [email, count]} = context do
+    told =
+      Huddlz.Notifications.list_for_user!(
+        actor: find_user(email),
+        query: [filter: [trigger: "account_reported"]]
+      )
+
+    assert length(told) == count
     context
   end
 
