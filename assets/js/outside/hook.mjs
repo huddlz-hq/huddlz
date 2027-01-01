@@ -9,7 +9,7 @@ export const createOutsideHook = () => ({
       if (!canDraw()) throw new Error("nothing to draw with")
       const [{openPage}, data] = await Promise.all([
         import("./page.mjs"),
-        new Promise(resolve => this.pushEvent("open", {}, resolve)),
+        this.pushEvent("open"),
       ])
       if (this.left) return
       const close = await openPage(this.el, data, matchMedia("(prefers-reduced-motion: reduce)").matches)

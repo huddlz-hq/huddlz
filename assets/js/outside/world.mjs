@@ -137,8 +137,10 @@ export const createWorld = ({ui, atlas, on, calm}) => {
     root.add(s.mark)
     if (!s.sign) signFor(() => visit(atSpot(s)), s)
   }
-  // Which of a spot's huddlz you mean: the one that is on, or the closest in time.
-  const atSpot = s => s.huddlz.find(h => h.live) || s.huddlz.reduce((a, b) => (Math.abs(b.start - clock) < Math.abs(a.start - clock) ? b : a))
+  // The one a spot's sign is about: what is on there, or about to be.
+  const signed = s => s.on || s.huddlz.find(h => h.start > clock && h.start - clock < 3)
+  // Which of a spot's huddlz you mean: that one, or the closest in time.
+  const atSpot = s => signed(s) || s.huddlz.reduce((a, b) => (Math.abs(b.start - clock) < Math.abs(a.start - clock) ? b : a))
 
   // A neighborhood, ready to step into but not yet in the world.
   const build = async next => {
@@ -576,7 +578,7 @@ export const createWorld = ({ui, atlas, on, calm}) => {
       .map(s => ({s, d: Math.hypot(s.x - camera.x, s.z - camera.z) - (s.on ? 1e5 : 0) - s.met * 10}))
       .sort((a, b) => (b.s === hovered) - (a.s === hovered) || a.d - b.d)
     for (const {s} of about) {
-      const h = s.on || s.huddlz.find(o => o.start > clock && o.start - clock < 3)
+      const h = signed(s)
       const wanted = calmly && (h || s.met > 0 || s.huddlz.some(o => o.start - clock < WEEK))
       if (wanted) {
         if (h && !fast()) write(s, h.title, h.rsvps ? `${h.where}, ${h.rsvps}\u00a0RSVPd` : h.where)
@@ -837,7 +839,7 @@ export const createWorld = ({ui, atlas, on, calm}) => {
     get place() { return place },
     get fast() { return fast() },
     get flying() { return Boolean(flight) },
-    get lights() { return city.lights },
+    get lights() { return city.lights(clock) },
     get paused() { return paused },
     close() {
       over.abort()
@@ -870,7 +872,8 @@ export const createWorld = ({ui, atlas, on, calm}) => {
         clock = before = moment
         still()
       } else {
-        clock = before = met[0].start - 24 * 9
+        const start = met[0].start - 24 * 9
+        clock = before = start
         hourThen = MORNING
         hurry = 1
         rushing = true
@@ -883,13 +886,18 @@ export const createWorld = ({ui, atlas, on, calm}) => {
           if (mode !== "roam" || flight) return (rushing = false)
           aim = rise
           ease = 4.5
-          if (paused) rushing = false
-          goTo(moment, 8.5)
+          // Unless the visitor already went somewhere else.
+          const untouched = clock === start
+          if (paused || !untouched) rushing = false
+          if (untouched) goTo(moment, 8.5)
           rushing = false
         }, 1100)
       }
     },
-    travel: goTo,
+    travel(t) {
+      leaveIfOver(t)
+      goTo(t)
+    },
     scrub(t, far) {
       if (far) goTo(t, 0.45)
       else {

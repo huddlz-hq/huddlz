@@ -565,7 +565,7 @@ export const createCity = async ({scene: world, place, data, streets, paint, sma
   let settled = false
 
   return {
-    wet, things, parks, sea, reach: REACH, lights: Boolean(strings),
+    wet, things, parks, sea, reach: REACH, lights: t => Boolean(strings) && lit(t),
     streetAt(x, z) {
       let best = null, shortest = 1e9
       for (const [name, ...at] of data.streets)

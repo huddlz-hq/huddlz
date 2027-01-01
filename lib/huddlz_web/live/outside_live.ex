@@ -275,7 +275,8 @@ defmodule HuddlzWeb.OutsideLive do
             <form method="dialog"><button>Close</button></form>
           </div>
           <p class="outside-no-model">
-            The model needs 3D graphics, which aren’t on in this browser. Here is everything on it.
+            The model didn’t open. It needs 3D graphics, which some browsers don’t have on.
+            Here is everything on it.
           </p>
           <.pins heading="Coming up" pins={@coming} empty="Nothing is coming up around here yet." />
           <.pins heading="Already happened" pins={@over} />
