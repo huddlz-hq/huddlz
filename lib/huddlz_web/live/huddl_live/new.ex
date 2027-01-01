@@ -14,6 +14,7 @@ defmodule HuddlzWeb.HuddlLive.New do
   alias Huddlz.Communities.Huddl.Changes.CopyFromHuddl
   alias Huddlz.Communities.Huddl.CopyDefaults
   alias Huddlz.Communities.Huddl.CopySuggestion
+  alias Huddlz.Storage.GroupImages
   alias Huddlz.Storage.HuddlCoverImages
   alias HuddlzWeb.FormFocus
   alias HuddlzWeb.Layouts
@@ -30,7 +31,7 @@ defmodule HuddlzWeb.HuddlLive.New do
     with {:ok, group} <-
            Communities.get_by_slug(group_slug,
              actor: user,
-             load: [:owner],
+             load: [:owner, :current_image_url],
              not_found_error?: true
            ),
          :ok <- authorize({Huddl, :create, %{group_id: group.id}}, user) do
@@ -298,7 +299,12 @@ defmodule HuddlzWeb.HuddlLive.New do
           optional
         >
           <:actions>
-            <.cover_slot_button phx-click="cancel_pending_image">Remove</.cover_slot_button>
+            <.cover_slot_button
+              :if={@pending_preview_url || @copy_cover?}
+              phx-click="cancel_pending_image"
+            >
+              Remove
+            </.cover_slot_button>
           </:actions>
         </.cover_image_panel>
 
@@ -525,13 +531,17 @@ defmodule HuddlzWeb.HuddlLive.New do
   defp cover_url(%{copy_cover?: true, copy_source: source}),
     do: HuddlCoverImages.url(source.current_image_url)
 
-  defp cover_url(_assigns), do: nil
+  # Without a cover of its own, the huddl will show the group's.
+  defp cover_url(%{group: group}), do: GroupImages.url(group.current_image_url)
 
   defp cover_caption(%{pending_preview_url: url}) when is_binary(url),
     do: "Image uploaded · ready to publish."
 
   defp cover_caption(%{copy_cover?: true, copy_source: source}),
     do: "A copy of the #{short_date(source)} cover. Changing it here leaves the original alone."
+
+  defp cover_caption(%{group: %{current_image_url: url}}) when is_binary(url),
+    do: "Using the group's image. Upload one specific to this huddl to replace it here."
 
   defp cover_caption(_assigns), do: nil
 

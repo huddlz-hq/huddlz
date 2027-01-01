@@ -380,6 +380,47 @@ defmodule CopyHuddlSteps do
     context
   end
 
+  step "that huddl's group has a cover image", context do
+    path = "/uploads/group_images/#{context.group.id}/cover.jpg"
+    {:ok, ^path} = Local.put("test/fixtures/test_image.jpg", path, "image/jpeg")
+
+    ExUnit.Callbacks.on_exit(fn ->
+      File.rm_rf!("priv/static/uploads/group_images/#{context.group.id}")
+    end)
+
+    Communities.create_group_image!(
+      %{
+        filename: "cover.jpg",
+        content_type: "image/jpeg",
+        size_bytes: File.stat!("test/fixtures/test_image.jpg").size,
+        storage_path: path,
+        thumbnail_path: path,
+        group_id: context.group.id
+      },
+      actor: context.owner
+    )
+
+    Map.put(context, :group_cover, path)
+  end
+
+  step "the form shows the group's cover", context do
+    context.session
+    |> assert_has("#huddl-cover-upload img[src='#{context.group_cover}']")
+    |> assert_has("*", text: "Using the group's image")
+
+    context
+  end
+
+  step "the new huddl shows the group's cover", context do
+    [copy] = copies(context)
+
+    assert %{display_image_url: url, current_image_url: nil} =
+             Ash.load!(copy, [:display_image_url, :current_image_url], actor: context.owner)
+
+    assert url == context.group_cover
+    context
+  end
+
   step "the cover preview comes from remote storage", context do
     url =
       "https://covers.storage.example.com/uploads/huddl_cover_images/#{context.source.id}/banner_thumb.jpg"

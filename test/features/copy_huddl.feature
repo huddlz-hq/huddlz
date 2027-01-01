@@ -62,6 +62,14 @@ Feature: Copy a huddl
     When I remove the saved copy's cover
     Then the original cover is still available
 
+  Scenario: Copying a huddl that shows the group's cover
+    Given I organize a group with a past huddl "Hands-on with Ash Framework"
+    And that huddl's group has a cover image
+    When I visit that huddl and choose to copy it
+    Then the form shows the group's cover
+    When I schedule the huddl
+    Then the new huddl shows the group's cover
+
   Scenario: Removing the copied cover
     Given I organize a group with a past huddl "Hands-on with Ash Framework"
     And that huddl has a cover image
