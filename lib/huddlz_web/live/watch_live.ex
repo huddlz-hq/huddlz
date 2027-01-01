@@ -21,11 +21,12 @@ defmodule HuddlzWeb.WatchLive do
 
   @plans_shown 3
   @a_few 3
-  @next_huddl [next_huddl: [:rsvp_count, :status]]
+  @huddl_loads [:rsvp_count, :status, :attendance_state]
+  @next_huddl [next_huddl: @huddl_loads]
   @group_loads [
                  :current_image_url,
                  recent_huddlz: [:rsvp_count],
-                 coming_huddlz: [:rsvp_count, :status]
+                 coming_huddlz: @huddl_loads
                ] ++ @next_huddl
 
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_required}
@@ -77,7 +78,10 @@ defmodule HuddlzWeb.WatchLive do
     case Communities.unwatch_group(watch, actor: socket.assigns.current_user) do
       :ok ->
         {:noreply,
-         socket |> put_flash(:info, "You stopped watching #{watch.group.name}.") |> load()}
+         socket
+         |> put_flash(:info, "You stopped watching #{watch.group.name}.")
+         |> update(:settled, &List.delete(&1, watch.group_id))
+         |> load()}
 
       {:error, _reason} ->
         {:noreply, couldnt_save(socket)}
@@ -313,7 +317,7 @@ defmodule HuddlzWeb.WatchLive do
     <h2 id="hood-title" tabindex="-1">{Calendar.strftime(@day, "%A, %B %-d")}</h2>
     <p :for={huddl <- @plans}>
       <.plan_link huddl={huddl} group={huddl.group} />
-      with {huddl.group.name}, {HuddlSchedule.start_time(huddl)}. {huddl.rsvp_count} going.
+      with {huddl.group.name}, {HuddlSchedule.start_time(huddl)}. {going(huddl)}.
     </p>
     """
   end
@@ -329,7 +333,7 @@ defmodule HuddlzWeb.WatchLive do
         group={@next.group}
       />
     </h2>
-    <p>{starts(@next)} with {@next.group.name}. {@next.rsvp_count} going.</p>
+    <p>{starts(@next)} with {@next.group.name}. {going(@next)}.</p>
     """
   end
 
@@ -419,9 +423,10 @@ defmodule HuddlzWeb.WatchLive do
         group={@group}
         lit?={@lit?}
         people={if @out, do: @out.rsvp_count, else: 0}
+        you?={@out != nil and @out.attendance_state == "confirmed"}
         asleep={@asleep}
       />
-      <.plate group={@group} plan={@out || @group.next_huddl} />
+      <.plate group={@group} plan={@out || @group.next_huddl} day={@day} />
     </a>
     """
   end
@@ -430,7 +435,7 @@ defmodule HuddlzWeb.WatchLive do
     ~H"""
     <div id={"house-#{@group.id}"} class="lot is-plan">
       <.house group={@group} />
-      <.plate group={@group} plan={@group.next_huddl} link />
+      <.plate group={@group} plan={@group.next_huddl} day={@day} link />
       <.button
         class="lot-watch"
         phx-click={JS.focus(to: "#hood-title") |> JS.push("watch_group")}
@@ -445,6 +450,7 @@ defmodule HuddlzWeb.WatchLive do
 
   attr :group, :map, required: true
   attr :plan, :map, required: true
+  attr :day, :any, required: true, doc: "the date picked, or nil for any day"
   attr :link, :boolean, default: false
 
   defp plate(assigns) do
@@ -454,6 +460,7 @@ defmodule HuddlzWeb.WatchLive do
       <.link :if={@link} navigate={~p"/groups/#{@group.slug}"}>{@group.name}</.link>
       <span :if={@plan}>{day_name(@plan)}: {@plan.title}</span>
       <span :if={!@plan}>Nothing public planned</span>
+      <strong :if={@plan && @day in [nil, day_of(@plan)] && yours(@plan)}>{yours(@plan)}</strong>
     </span>
     """
   end
@@ -506,6 +513,12 @@ defmodule HuddlzWeb.WatchLive do
         <ul :if={@plans != []} class="watch-plans" aria-label="Coming up">
           <li :for={huddl <- @plans}>
             <.plan_link huddl={huddl} group={@group} />
+            <.pill
+              :if={yours(huddl)}
+              variant={if huddl.attendance_state == "confirmed", do: :sun, else: :warn}
+            >
+              {yours(huddl)}
+            </.pill>
             <span>
               {if huddl.status == :in_progress, do: "Happening now", else: starts(huddl)} · {huddl.rsvp_count} going
             </span>
@@ -574,6 +587,21 @@ defmodule HuddlzWeb.WatchLive do
       _ -> Calendar.strftime(day, "%a, %b %-d")
     end
   end
+
+  # Who is going, the person looking included.
+  defp going(%{attendance_state: "confirmed", rsvp_count: 1}), do: "You're going"
+
+  defp going(%{attendance_state: "confirmed", rsvp_count: count}),
+    do: ngettext("You and 1 other are going", "You and %{count} others are going", count - 1)
+
+  defp going(%{attendance_state: "waitlisted", rsvp_count: count}),
+    do: "#{count} going. You're on the waitlist"
+
+  defp going(%{rsvp_count: count}), do: "#{count} going"
+
+  defp yours(%{attendance_state: "confirmed"}), do: "You're going"
+  defp yours(%{attendance_state: "waitlisted"}), do: "You're on the waitlist"
+  defp yours(_huddl), do: nil
 
   defp city(%{home_location: place}), do: place |> String.split(",") |> hd()
 

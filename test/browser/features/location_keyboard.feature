@@ -11,3 +11,9 @@ Feature: Home location keyboard selection in a browser
     And I select the highlighted home location with Enter
     Then my home location is "Saint Augustine, FL, USA"
     And Enter did not submit a form
+
+  Scenario: The highlighted suggestion stays in view down a long list
+    Given I have opened my profile in a browser
+    When I type "san" into my home location
+    And I press the down arrow 7 times in quick succession
+    Then "San City 7" is the highlighted suggestion, and I can see it

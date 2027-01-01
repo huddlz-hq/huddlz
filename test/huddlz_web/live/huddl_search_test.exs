@@ -633,7 +633,7 @@ defmodule HuddlzWeb.HuddlSearchTest do
       assert html =~ ~s(id="location-autocomplete-option-1")
     end
 
-    test "Escape closes suggestions", %{conn: conn} do
+    test "Escape closes suggestions, and the down arrow opens them again", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/discover")
 
       view
@@ -649,6 +649,12 @@ defmodule HuddlzWeb.HuddlSearchTest do
       |> render_keydown(%{"key" => "Escape"})
 
       refute has_element?(view, "#location-autocomplete-listbox")
+
+      view
+      |> element("#location-autocomplete-input")
+      |> render_keydown(%{"key" => "ArrowDown"})
+
+      assert has_element?(view, "#location-autocomplete-listbox .is-active")
     end
 
     test "Enter with highlighted suggestion selects it", %{conn: conn} do

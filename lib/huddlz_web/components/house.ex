@@ -42,6 +42,7 @@ defmodule HuddlzWeb.Components.House do
     default: 0,
     doc: "how many people are going, for a house that is meeting"
 
+  attr :you?, :boolean, default: false, doc: "whether the person looking is one of them"
   attr :asleep, :boolean, default: false, doc: "a cat sleeps out front of a group gone quiet"
 
   def house(assigns) do
@@ -51,7 +52,7 @@ defmodule HuddlzWeb.Components.House do
       assign(assigns,
         paint: "--wall: #{wall}; --roof: #{roof}; --trim: #{trim}",
         shape: pick(assigns.group, @shapes),
-        crowd: Enum.take(@people, assigns.people)
+        crowd: crowd(assigns)
       )
 
     ~H"""
@@ -79,11 +80,20 @@ defmodule HuddlzWeb.Components.House do
         <text x="-34" y="-28">z</text>
         <text class="is-big" x="-45" y="-40">z</text>
       </g>
-      <g :if={@crowd != []} class="house-people">
+      <g :if={@people > 0} class="house-people">
         <g :for={{x, y, coat, skin} <- @crowd} transform={"translate(#{x} #{y})"}>
           <path d="M-4-14V0M4-14V0" />
           <rect x="-8.5" y="-33" width="17" height="22" rx="7.5" fill={coat} />
           <circle cy="-40" r="7" fill={skin} />
+        </g>
+        <g :if={@you?} class="house-you" transform="translate(112 338) scale(1.3)">
+          <path d="M-4-14V0M4-14V0" />
+          <g class="house-wave">
+            <path d="m7-27 8-14" />
+            <circle cx="16" cy="-43" r="3.5" />
+          </g>
+          <rect x="-8.5" y="-33" width="17" height="22" rx="7.5" />
+          <circle cy="-40" r="7" />
         </g>
       </g>
     </svg>
@@ -109,6 +119,12 @@ defmodule HuddlzWeb.Components.House do
     </svg>
     """
   end
+
+  # The person looking stands in front, where the sixth would be.
+  defp crowd(%{you?: true, people: count}),
+    do: @people |> List.delete_at(5) |> Enum.take(count - 1)
+
+  defp crowd(%{people: count}), do: Enum.take(@people, count)
 
   defp pick(group, choices),
     do: Enum.at(choices, :erlang.phash2({group.id, length(choices)}, length(choices)))

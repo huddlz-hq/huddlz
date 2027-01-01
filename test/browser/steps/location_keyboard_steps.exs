@@ -11,7 +11,16 @@ defmodule BrowserLocationKeyboardSteps do
   step "I have opened my profile in a browser", context do
     member = generate(user(role: :user, display_name: "Browser Member"))
 
-    stub_places_autocomplete(%{"saint" => [:saint_augustine]})
+    many =
+      for n <- 1..10,
+          do: %{
+            place_id: "s#{n}",
+            display_text: "San City #{n}",
+            main_text: "San City #{n}",
+            secondary_text: "USA"
+          }
+
+    stub_places_autocomplete(%{"saint" => [:saint_augustine], "san" => many})
     stub_place_details(:defaults)
 
     conn =
@@ -48,6 +57,37 @@ defmodule BrowserLocationKeyboardSteps do
       context.conn
       |> press("#profile-location-input", "ArrowDown")
       |> assert_has("#profile-location[data-has-highlight='true']")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "I press the down arrow {int} times in quick succession", %{args: [times]} = context do
+    conn =
+      Enum.reduce(1..times, context.conn, fn _press, conn ->
+        press(conn, "#profile-location-input", "ArrowDown")
+      end)
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "{string} is the highlighted suggestion, and I can see it", %{args: [place]} = context do
+    conn =
+      context.conn
+      |> assert_has("#profile-location-listbox .is-active", text: place)
+      |> evaluate(
+        """
+        (() => {
+          const option = document.activeElement.getAttribute('aria-activedescendant');
+          const row = document.getElementById(option)?.getBoundingClientRect();
+          const list = document.getElementById('profile-location-listbox').getBoundingClientRect();
+          return [document.getElementById(option)?.innerText, row?.top >= list.top && row?.bottom <= list.bottom];
+        })()
+        """,
+        fn [spoken, seen?] ->
+          assert spoken =~ place
+          assert seen?
+        end
+      )
 
     Map.put(context, :conn, conn)
   end
