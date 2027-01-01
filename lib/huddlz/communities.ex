@@ -82,6 +82,11 @@ defmodule Huddlz.Communities do
         args: [:name, :description, :location, :time_zone, :is_public]
 
       define :search_groups, action: :search, args: [{:optional, :search}]
+
+      define :groups_worth_watching,
+        action: :worth_watching,
+        args: [:search_latitude, :search_longitude]
+
       define :get_by_owner, action: :get_by_owner
       define :get_organizable_groups, action: :get_organizable
       define :get_joined_groups, action: :get_joined
@@ -178,6 +183,10 @@ defmodule Huddlz.Communities do
       define :unwatch_group, action: :destroy
       define :get_group_watch, action: :read, get_by: [:group_id]
       define :list_group_watches, action: :current
+    end
+
+    resource Huddlz.Communities.WatchDay do
+      define :record_watch_day, action: :record, args: [:day]
     end
 
     resource Huddlz.Communities.GroupInvitation do

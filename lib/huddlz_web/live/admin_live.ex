@@ -278,10 +278,34 @@ defmodule HuddlzWeb.AdminLive do
         </p>
       </div>
 
+      <div id="watch" class="panel">
+        <.panel_head title="Neighborhood watch" sub={watch_sub(@stats.watch)} />
+        <div class="watch-use">
+          <div class="stat">
+            <output class="big" aria-label="People who opened it">{@stats.watch.opened}</output>
+            <span class="cmp">{watch_opened(@stats.watch, @period)}</span>
+          </div>
+          <div class="stat">
+            <output class="big" aria-label="People watching now">{@stats.watch.people}</output>
+            <span class="cmp">{watch_now(@stats.watch)}</span>
+          </div>
+          <div id="watch-next" class="coverage counts">
+            <h3>{watch_next_title(@stats.watch.next)}</h3>
+            <.breakdown
+              :if={Enum.any?(Map.values(@stats.watch.next), &(&1 > 0))}
+              parts={watch_next_parts(@stats.watch.next)}
+            />
+          </div>
+        </div>
+        <p class="coverage-note">
+          What happened next is counted once per person per group. Joining wins over RSVPing. Groups someone stopped watching aren't counted.
+        </p>
+      </div>
+
       <div id="copies" class="panel">
         <.panel_head title="Copies" sub={copies_sub(@stats.copies)} />
         <p :if={@stats.copies.count == 0} class="muted">
-          No huddlz were copied in this period.{copies_previous(@stats.copies, @period, " ")}
+          No huddlz were copied in this period.{compared_with_previous(@stats.copies, @period, " ")}
         </p>
         <div :if={@stats.copies.count > 0} class="copies-grid">
           <div class="stat">
@@ -398,13 +422,13 @@ defmodule HuddlzWeb.AdminLive do
     ngettext("huddl", "huddlz", count) <>
       " copied by " <>
       ngettext("1 organizer", "%{count} organizers", organizers) <>
-      " in " <> count_groups(groups) <> copies_previous(copies, period, " · ")
+      " in " <> count_groups(groups) <> compared_with_previous(copies, period, " · ")
   end
 
   # The period before is compared only when the records cover all of it.
-  defp copies_previous(%{previous: nil}, _period, _separator), do: ""
+  defp compared_with_previous(%{previous: nil}, _period, _separator), do: ""
 
-  defp copies_previous(%{previous: previous}, period, separator),
+  defp compared_with_previous(%{previous: previous}, period, separator),
     do: "#{separator}#{previous} in the previous #{Periods.period_label(period)}"
 
   # Only copies made before source timing was recorded lack it, so that part
@@ -434,6 +458,49 @@ defmodule HuddlzWeb.AdminLive do
           }
         ],
         else: []
+  end
+
+  # ─── Neighborhood watch ───────────────────────────────────────────────
+
+  defp watch_sub(%{measured_since: from}) do
+    "People keeping an eye on groups they haven't joined. Counts only, never who watches what." <>
+      measured_note(from)
+  end
+
+  defp watch_opened(%{opened: opened} = watch, period) do
+    ngettext("person", "people", opened) <>
+      " opened it" <> compared_with_previous(watch, period, " · ")
+  end
+
+  defp watch_now(%{people: people, groups: groups}),
+    do:
+      ngettext("person is", "people are", people) <>
+        " watching " <> count_groups(groups) <> " now"
+
+  defp watch_next_title(next) do
+    case next |> Map.values() |> Enum.sum() do
+      0 -> "Nobody started watching a group in this period"
+      1 -> "What happened after the 1 new watch"
+      begun -> "What happened after the #{begun} new watches"
+    end
+  end
+
+  defp watch_next_parts(next) do
+    [
+      %{
+        kind: "joined",
+        label: "Joined the group",
+        spoken: "joined the group",
+        count: next.joined
+      },
+      %{
+        kind: "rsvped-again",
+        label: "RSVPd without joining",
+        spoken: "RSVPd without joining",
+        count: next.rsvped
+      },
+      %{kind: "nothing", label: "Still watching", spoken: "still watching", count: next.watching}
+    ]
   end
 
   # ─── Drop-ins ─────────────────────────────────────────────────────────

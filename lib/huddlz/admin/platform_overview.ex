@@ -20,7 +20,8 @@ defmodule Huddlz.Admin.PlatformOverview do
       signed up, active people and when measuring them began, groups and
       how many held a huddl, huddlz held, RSVPs and show rate against the
       period before, the most active groups, what is coming up, RSVPs from
-      people who had not joined the group, and huddlz copied from another.
+      people who had not joined the group, how many people use their
+      Neighborhood watch, and huddlz copied from another.
       Periods are "30d", "90d" (default) and "12m".
       """
 

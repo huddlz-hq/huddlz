@@ -2150,6 +2150,13 @@ body .coverage .copy-unknown { background: var(--line-strong); }
 @media (min-width: 1100px) {
   body .copies-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
 }
+body .watch-use { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 32px; align-items: start; }
+body .watch-use + .coverage-note { margin-top: 16px; }
+
+@media (min-width: 1100px) {
+  body .watch-use { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr); }
+}
+
 body .coverage .dismissed { background: var(--warn); }
 
 body .coverage .turned-off {
@@ -2560,21 +2567,222 @@ body .group-cover--thumb .group-cover-signal {
 body .organizer-group-copy { min-width: 0; }
 body .organizer-group-copy .row-title { overflow-wrap: anywhere; }
 
-/* Watch page: one row for each group a person is watching. */
-body .row.watch-row { grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; }
+/* ===== NEIGHBORHOOD WATCH =====
+   A street of houses, one for each watched group, in the side menu's colors:
+   sunflower by day, indigo by night. */
+body .hood {
+  --hill: color-mix(in srgb, var(--rail), #000000 9%);
+  --walk: color-mix(in srgb, var(--rail), #000000 24%);
+  --street: color-mix(in srgb, var(--rail), #000000 88%);
+  --wood: color-mix(in srgb, var(--rail), #000000 66%);
+  overflow: hidden;
+  margin-bottom: 20px;
+  border-radius: var(--radius);
+  background: var(--rail);
+  color: var(--rail-text);
+}
+
+body .hood :focus-visible { outline: 3px solid var(--rail-text); outline-offset: 3px; }
+body .hood-say { min-height: 142px; padding: 28px 32px 0; }
+
+body .hood-say h2 {
+  max-width: 24ch;
+  margin: 0;
+  font-size: clamp(27px, 3.6vw, 44px);
+  font-weight: 900;
+  font-stretch: 122%;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+body .hood-say h2:focus { outline: none; }
+body .hood-say p { max-width: 62ch; margin: 10px 0 0; font-size: 17px; font-weight: 550; line-height: 1.4; text-wrap: pretty; }
+body .hood-say :is(h2, p) a { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+body .hood-say h2 a { text-decoration-thickness: 3px; text-underline-offset: 6px; }
+body .hood-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+body .hood-city { max-width: 440px; margin-top: 18px; }
+body .hood-city .filter-location { height: 54px; padding-left: 20px; border-color: transparent; }
+body .hood-city .filter-location:focus-within { border-color: transparent; box-shadow: 0 0 0 4px var(--rail-text); }
+body .hood-city .filter-location-input { outline: 0; font-size: 18px; font-weight: 600; }
+body .hood-city .filter-location-clear { right: 10px; width: 32px; height: 32px; font-size: 20px; }
+body .hood-city .filter-location-listbox { right: 0; }
+body .hood-city .filter-location-error { color: inherit; font-size: 15px; font-weight: 600; }
+
+body .hood-street {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-color: color-mix(in srgb, var(--street), #ffffff 40%) var(--street);
+  scrollbar-width: thin;
+}
+
+/* A hill behind the houses, the sidewalk they stand on, and the street. */
+body .hood-track {
+  --crop: 0px;
+  display: flex;
+  justify-content: center;
+  width: max-content;
+  min-width: 100%;
+  padding: 34px 20px 0;
+  background: linear-gradient(var(--hill) 54px, var(--walk) 54px 102px, var(--street) 102px) 0 calc(244px - var(--crop)) no-repeat;
+}
+
+body .lot {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  width: 196px;
+  max-width: 250px;
+  padding-bottom: 16px;
+  color: #ffffff;
+  text-align: center;
+  text-decoration: none;
+}
+
+body .lot:focus-visible { outline-color: #ffd21f; outline-offset: -4px; }
+/* Nothing stands tall on a street with no houses. */
+body .hood-track.is-bare { --crop: 130px; }
+body .house { display: block; width: 196px; height: 303px; margin-top: calc(-1 * var(--crop)); flex: none; overflow: visible; }
+
+body .lot-plate { display: block; width: 100%; padding: 14px 8px 0; font-size: 14px; font-weight: 500; line-height: 1.3; color: #e8e2f6; overflow-wrap: anywhere; }
+body .lot-plate :is(b, a) { display: block; margin-bottom: 3px; color: #ffffff; font-size: 15px; font-weight: 750; text-wrap: balance; }
+body .lot-plate a { text-decoration: none; }
+body .lot-plate a:hover { text-decoration: underline; }
+body .lot-plate span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+body .lot .lot-watch { margin-top: auto; border-color: transparent; background: #ffd21f; color: #1b1503; font-weight: 750; }
+body .lot.is-plan .lot-plate { padding-bottom: 12px; }
+
+body .lot-bubble {
+  position: absolute;
+  z-index: 1;
+  top: -10px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--rail-text);
+  color: var(--rail);
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+body .house-body { transform-box: view-box; transform-origin: 110px 300px; transition: transform 0.25s var(--spring); }
+body a.lot:hover .house-body { transform: translateY(-4px); }
+body .house .wall { fill: var(--wall); }
+body .house .roof { fill: var(--roof); }
+body .house .trim { fill: var(--trim); }
+body .house .shade { fill: #120a02; opacity: 0.22; }
+body .house .glass { fill: #241c3a; transition: fill 0.45s; }
+body .house .glass.is-lit { fill: #ffec8f; }
+body .house .bars { fill: none; stroke: var(--trim); stroke-width: 2.5; }
+body .house-glow { fill: #fff1a0; opacity: 0.5; filter: blur(22px); }
+body .house-smoke circle { fill: color-mix(in srgb, var(--rail), #ffffff 72%); opacity: 0; transform-box: fill-box; transform-origin: center; animation: house-smoke 4.2s linear infinite; }
+body .house-smoke circle:nth-child(2) { animation-delay: -1.4s; }
+body .house-smoke circle:nth-child(3) { animation-delay: -2.8s; }
+body .house-tree path { fill: none; stroke: var(--wood); stroke-width: 5; stroke-linecap: round; }
+body .house-tree circle { fill: #1f9a5d; }
+body .house-tree circle + circle { fill: #2bab70; }
+body .house-sign circle { fill: #1b1503; stroke: #ffffff; stroke-width: 3; }
+body .house text { font-family: var(--font); font-weight: 800; text-anchor: middle; }
+body .house-sign text { fill: #ffd21f; font-size: 17px; }
+body .house-cat path { fill: #f08a24; }
+body .house-cat text { fill: var(--rail-text); font-size: 15px; }
+body .house-cat .is-big { font-size: 20px; }
+body .house-people path { fill: none; stroke: #1f2f5c; stroke-width: 5; stroke-linecap: round; }
+body .house-people > g { animation: house-arrive 0.35s var(--spring) both; }
+body .house-people > g:nth-child(even) { animation-delay: 0.08s; }
+body .house-fence { fill: none; stroke: #ffffff; stroke-width: 7; stroke-linecap: round; }
+body .house-post path { stroke: var(--wood); stroke-width: 8; }
+body .house-post rect { fill: #ffffff; }
+body .house-post text { fill: #1b1503; font-size: 42px; }
+
+/* A group not watched yet is only the plan of a house. */
+body .is-plan .house-body :is(.wall, .roof, .trim, .glass) {
+  fill: color-mix(in srgb, var(--rail), #ffffff 22%);
+  stroke: var(--rail-text);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4.5;
+}
+body .is-plan .house-body :is(.shade, .bars) { display: none; }
+
+/* Watching it builds the house, then turns the lights on. */
+body .lot.is-new .house-body { animation: house-up 0.75s var(--spring); }
+body .lot.is-new .glass.is-lit { animation: house-lights 1.1s step-end; }
+
+@keyframes house-up { 0% { transform: scale(1.04, 0.72); } 55% { transform: scale(0.98, 1.07); } }
+@keyframes house-lights { from { fill: #241c3a; } }
+@keyframes house-arrive { from { opacity: 0; } }
+@keyframes house-smoke {
+  0% { transform: translate(0, 6px) scale(0.4); opacity: 0; }
+  15% { opacity: 0.9; }
+  100% { transform: translate(22px, -58px) scale(1.9); opacity: 0; }
+}
+
+/* The days somebody is meeting. */
+body .hood-days { display: flex; gap: 8px; overflow-x: auto; padding: 14px 20px 18px; background: var(--street); scrollbar-width: none; }
+
+body .hood-days button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: #ffffff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+body .hood-days button:hover { border-color: #ffffff; }
+body .hood-days button[aria-pressed="true"] { border-color: transparent; background: #ffd21f; color: #1b1503; }
+body .hood-days button:focus-visible { outline-color: #ffffff; }
+
+body .hood-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 32px; margin: 0; list-style: none; }
+body .hood-facts li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 12px; color: var(--soft); font-size: 15px; line-height: 1.45; }
+body .hood-facts b { color: var(--text); font-weight: 700; }
+body .hood-facts li > :not(b) { grid-row: 1 / 3; }
+body .hood-known { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 28px; margin-top: 20px; }
+body .hood-known h2 { margin: 0; font-size: 20px; font-weight: 800; font-stretch: 116%; letter-spacing: -0.03em; }
+body .hood-known p { margin: 4px 0 0; color: var(--soft); }
+
+/* One row for each group a person is watching. */
+body .row.watch-row { grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; scroll-margin-top: 92px; }
+body .watch-row:target { border-radius: var(--radius-sm); background: var(--accent-soft); box-shadow: 0 0 0 10px var(--accent-soft); }
 body #watches:focus { outline: none; }
 body .watch-copy { overflow-wrap: anywhere; }
-body .watch-copy h2 { margin: 0; }
-body .watch-copy p { margin: 4px 0 0; line-height: 1.5; color: var(--soft); }
+body .watch-copy h2 { margin: 0; font-size: 18px; font-weight: 750; }
+body .watch-copy p { margin: 6px 0 0; line-height: 1.5; color: var(--soft); }
 body .watch-copy strong { color: var(--text); }
 body .watch-copy a { color: var(--text); text-decoration: none; }
 body .watch-copy a:hover { color: var(--accent-ink); }
-body .watch-copy p a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+body .watch-plans { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+body .watch-plans span { display: block; color: var(--soft); }
+body .watch-plans a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+body .watch-copy .watch-past { color: var(--muted); font-size: 14px; }
 body .watch-actions { display: flex; gap: 8px; }
 
 @media (max-width: 1024px) {
   body .row.watch-row { grid-template-columns: 48px minmax(0, 1fr); }
   body .watch-actions { grid-column: 2; flex-wrap: wrap; }
+  body .hood-facts { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  body .hood-say { padding: 22px 18px 0; }
+  body .hood-say p { font-size: 16px; }
+  body .hood-track { padding-inline: 8px; }
+  body .hood-days { padding-inline: 12px; }
+  body .hood-say { min-height: 128px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body :is(.house-body, .house .glass, .house-people > g) { animation: none !important; transition: none; }
+  body .house-smoke circle { opacity: 0.8; animation: none; }
+  body .house-smoke circle:nth-child(2) { transform: translate(8px, -20px) scale(1.3); }
+  body .house-smoke circle:nth-child(3) { transform: translate(16px, -42px) scale(1.7); }
 }
 
 /* Members-by-role sections inside the OrganizeLive members panel. */

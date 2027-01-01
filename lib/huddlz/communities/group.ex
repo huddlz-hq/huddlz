@@ -251,6 +251,19 @@ defmodule Huddlz.Communities.Group do
       prepare Huddlz.Communities.Group.Preparations.FilterByDistance
     end
 
+    read :worth_watching do
+      description "Public groups near a place that the actor has not joined, the ones meeting soonest first."
+
+      argument :search_latitude, :float, allow_nil?: false, constraints: [min: -90, max: 90]
+      argument :search_longitude, :float, allow_nil?: false, constraints: [min: -180, max: 180]
+      argument :distance_miles, :integer, default: 25, constraints: [min: 5, max: 100]
+
+      filter expr(is_public and not exists(group_members, user_id == ^actor(:id)))
+
+      prepare Huddlz.Communities.Group.Preparations.FilterByDistance
+      prepare build(sort: [next_starts_at: :asc_nils_last, name: :asc], limit: 6)
+    end
+
     read :get_by_owner do
       description "Get groups owned by the current actor. Optional `:search` arg applies trigram search."
 
@@ -580,6 +593,13 @@ defmodule Huddlz.Communities.Group do
              )
     end
 
+    has_many :coming_huddlz, Huddlz.Communities.Huddl do
+      description "Huddlz happening now or in the next 4 weeks, soonest first."
+      read_action :upcoming
+      filter expr(starts_at < from_now(4, :week))
+      sort starts_at: :asc
+    end
+
     has_one :next_huddl, Huddlz.Communities.Huddl do
       description "The huddl happening now, or the soonest one to come."
       from_many? true
@@ -628,6 +648,11 @@ defmodule Huddlz.Communities.Group do
       description "Returns the thumbnail path of the group's current image"
       sort inserted_at: :desc
       filter expr(is_nil(deleted_at))
+    end
+
+    min :next_starts_at, :huddlz, :starts_at do
+      description "When the huddl happening now, or the soonest one to come, starts."
+      read_action :upcoming
     end
 
     count :member_count, :group_members do
