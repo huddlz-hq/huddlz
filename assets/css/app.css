@@ -2705,13 +2705,14 @@ body .house-post path { stroke: var(--wood); stroke-width: 8; }
 body .house-post rect { fill: #ffffff; }
 body .house-post text { fill: #1b1503; font-size: 42px; }
 
-/* A group not watched yet is only the plan of a house. */
+/* A group not watched yet is only the plan of a house, with a hint of its paint. */
 body .is-plan .house-body :is(.wall, .roof, .trim, .glass) {
   fill: color-mix(in srgb, var(--rail), #ffffff 22%);
   stroke: var(--rail-text);
   stroke-width: 1.8;
   stroke-dasharray: 5 4.5;
 }
+body .is-plan .house-body .wall { fill: color-mix(in srgb, var(--wall) 42%, color-mix(in srgb, var(--rail), #ffffff 60%)); }
 body .is-plan .house-body :is(.shade, .bars) { display: none; }
 
 /* Watching it builds the house, then turns the lights on. */
@@ -2781,13 +2782,17 @@ body .watch-actions { display: flex; gap: 8px; }
 }
 
 @media (max-width: 760px) {
-  body .hood-say { padding: 22px 18px 0; }
+  body .hood-say { padding-inline: 18px; }
   body .hood-say p { font-size: 16px; }
-  body .hood { --u: 0.7px; }
+  body .hood { --u: 0.6px; }
+  body .lot { width: 138px; }
   body .hood-track { padding-inline: 8px; }
   body .hood-foot p { padding-inline: 18px; }
   body .hood-days { padding-inline: 14px; }
-  body .hood-say { min-height: 128px; }
+  body .hood-say { min-height: 124px; padding-top: 18px; }
+  body .lot-plate { padding-top: 10px; }
+  body .lot-plate :is(b, a, span) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  body .lot.is-plan .lot-plate { padding-bottom: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

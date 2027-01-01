@@ -68,7 +68,8 @@ Feature: Watching a group before joining it
     When I visit "/watch"
     And I watch "Watched Tuesday Runners" from my neighborhood
     And I visit "/watch"
-    And I watch "Watched Book Club" from my neighborhood
+    Then the first house in my neighborhood is "Watched Tuesday Runners"
+    When I watch "Watched Book Club" from my neighborhood
     Then my neighborhood says "Watched Book Club moved in."
 
   Scenario: Seeing who meets on a day
@@ -82,7 +83,7 @@ Feature: Watching a group before joining it
     Then my neighborhood says "First Chapter with Watched Book Club"
     And my watch on "Watched Book Club" says "First Chapter"
     And "Watched Tuesday Runners" is not in my list
-    When I click the "Any day" button
+    When I pick the day 5 days from now in my neighborhood
     Then my watch on "Watched Tuesday Runners" says "Long Run"
 
   Scenario: A huddl published while I'm looking turns the lights on
@@ -91,6 +92,13 @@ Feature: Watching a group before joining it
     Then my neighborhood says "It's quiet right now."
     When an upcoming huddl "Long Run" is published in "Watched Tuesday Runners"
     Then my neighborhood says "Next up: Long Run"
+
+  Scenario: A group nearby plans something while I'm looking
+    Given my home location is near "Watched Tuesday Runners"
+    When I visit "/watch"
+    Then my neighborhood says "Who are you curious about?"
+    When an upcoming huddl "Long Run" is published in "Watched Tuesday Runners"
+    Then my neighborhood says "Long Run"
 
   Scenario: Stopping from the list
     Given I am watching "Watched Tuesday Runners"

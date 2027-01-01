@@ -122,6 +122,11 @@ defmodule WatchGroupsSteps do
     context
   end
 
+  step "the first house in my neighborhood is {string}", %{args: [group_name]} = context do
+    assert_has(context.session, "#{@neighborhood} .lot:first-child", text: group_name)
+    context
+  end
+
   step "{string} is not in my list", %{args: [group_name]} = context do
     refute_has(context.session, card(group_name))
     context

@@ -89,7 +89,8 @@ defmodule HuddlzWeb.WatchLive do
 
   def handle_event("pick_day", params, socket) do
     day = Enum.find(socket.assigns.days, &(Date.to_iso8601(&1) == params["day"]))
-    {:noreply, assign(socket, day: day, moved_in: nil)}
+    # Picking the same day again is how to let go of it.
+    {:noreply, assign(socket, day: if(day != socket.assigns.day, do: day), moved_in: nil)}
   end
 
   @impl true
@@ -136,12 +137,15 @@ defmodule HuddlzWeb.WatchLive do
 
     coming = Enum.flat_map(watches, & &1.group.coming_huddlz)
     days = coming |> Enum.map(&day_of/1) |> Enum.uniq() |> Enum.sort(Date)
+    watched_ids = Enum.map(watches, & &1.group_id)
+    drawn = coming ++ for(%{next_huddl: %{} = next} <- nearby, do: next)
 
     socket
     |> assign(watches: watches, nearby: nearby, days: days)
+    |> assign_new(:settled, fn -> watched_ids end)
     |> update(:day, &if(&1 in days, do: &1))
-    |> follow_groups(Enum.map(watches, & &1.group_id), [:details, :members, :huddlz])
-    |> wake_at(starts_and_ends(coming) ++ Enum.map(coming, &end_of_day(&1.time_zone)))
+    |> follow_groups(watched_ids ++ Enum.map(nearby, & &1.id), [:details, :members, :huddlz])
+    |> wake_at(starts_and_ends(drawn) ++ Enum.map(drawn, &end_of_day(&1.time_zone)))
   end
 
   defp nearby(%{home_latitude: lat, home_longitude: lng} = user)
@@ -182,11 +186,14 @@ defmodule HuddlzWeb.WatchLive do
           asking?={@topic.about == :city}
           day={@day}
           moved_in={@moved_in}
+          settled={@settled}
         />
         <div :if={@watches != []} class="hood-foot">
           <p>
-            Lights on means something's coming up.
-            <span :if={@days != []}>Pick a day to see who's meeting.</span>
+            {if @day,
+              do: "Lights on means they meet that day.",
+              else: "Lights on means something's coming up."}
+            <span :if={@days != [] and is_nil(@day)}>Pick a day to see which of your groups meet.</span>
           </p>
           <div :if={@days != []} class="hood-days" role="group" aria-label="Who's meeting on a day">
             <button type="button" phx-click="pick_day" aria-pressed={to_string(is_nil(@day))}>
@@ -351,9 +358,13 @@ defmodule HuddlzWeb.WatchLive do
   attr :asking?, :boolean, required: true, doc: "nobody knows yet who lives here"
   attr :day, :any, required: true, doc: "the date picked, or nil for any day"
   attr :moved_in, :any, required: true, doc: "the id of the group just watched, if any"
+  attr :settled, :list, required: true, doc: "the ids of the groups already watched on arrival"
 
-  defp street(%{watches: watches, nearby: nearby} = assigns) do
+  # Those already watched come first. One watched from here moves in where it
+  # stands, in front of the person who picked it.
+  defp street(%{watches: watches, nearby: nearby, settled: settled} = assigns) do
     watched = Map.new(watches, &{&1.group_id, &1.group})
+    nearby = Enum.reject(nearby, &(is_map_key(watched, &1.id) and &1.id in settled))
     nearby_ids = Enum.map(nearby, & &1.id)
 
     assigns =
