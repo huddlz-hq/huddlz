@@ -86,6 +86,19 @@ defmodule HuddlzWeb.AdminLive.Users do
   def handle_event("confirm_action", params, socket),
     do: {:noreply, confirm(socket.assigns.action, params["form"] || %{}, socket)}
 
+  @impl true
+  def handle_info({news, _id}, socket) when news in [:account_changed, :report_changed],
+    do: {:noreply, socket |> load_people() |> refresh_review()}
+
+  defp refresh_review(%{assigns: %{review: nil}} = socket), do: socket
+
+  defp refresh_review(%{assigns: %{review: %{user: user}, current_user: actor}} = socket) do
+    case Admin.review_account(user.id, actor: actor) do
+      {:ok, review} -> assign(socket, :review, review)
+      {:error, _gone} -> assign(socket, :review, nil)
+    end
+  end
+
   # ── actions ─────────────────────────────────────────────────────────
 
   defp build_action("suspend", user, actor), do: account_action(:suspend, user, actor)

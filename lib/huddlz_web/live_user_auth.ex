@@ -248,9 +248,13 @@ defmodule HuddlzWeb.LiveUserAuth do
   defp verify(_token), do: :error
 
   # Only an open page can outlive the role it mounted with; the first render
-  # has just read the account.
+  # has just read the account. It also hears `{:account_changed, id}` and
+  # `{:report_changed, id}`, which every admin page shows or counts.
   defp guard_admin(socket) do
     if Phoenix.LiveView.connected?(socket) do
+      for topic <- ["user:all", "account_report:all"],
+          do: :ok = Phoenix.PubSub.subscribe(Huddlz.PubSub, topic)
+
       socket
       |> Phoenix.LiveView.attach_hook(:admin_guard, :handle_event, fn _event, _params, socket ->
         require_current_admin(socket)

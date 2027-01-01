@@ -74,7 +74,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
     false
     |> Accounts.query_to_list_account_reports(%{reported_user_id: id}, actor: actor)
     |> Ash.Query.filter(inserted_at <= ^loaded_at)
-    |> Accounts.mark_report_handled!(actor: actor)
+    |> Accounts.mark_report_handled!(actor: actor, bulk_options: [notify?: true])
 
     ChatEvents.reload_chats(id)
 
@@ -149,6 +149,10 @@ defmodule HuddlzWeb.AdminLive.Reports do
         {:noreply, assign(socket, :action, %{action | form: form})}
     end
   end
+
+  @impl true
+  def handle_info({news, _id}, socket) when news in [:account_changed, :report_changed],
+    do: {:noreply, load(socket)}
 
   # ── data ────────────────────────────────────────────────────────────
 

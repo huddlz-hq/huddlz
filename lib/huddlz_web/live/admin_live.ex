@@ -21,20 +21,23 @@ defmodule HuddlzWeb.AdminLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok,
-     socket
-     |> assign(:page_title, "Admin")
-     |> assign(
-       :open_report_count,
-       Accounts.count_account_reports!(false, actor: socket.assigns.current_user)
-     )}
+    {:ok, assign(socket, :page_title, "Admin")}
   end
 
   @impl true
   def handle_params(params, _uri, socket) do
-    period = Periods.parse_period(params["period"])
-    stats = Admin.platform_overview!(period, actor: socket.assigns.current_user)
-    {:noreply, assign(socket, period: period, stats: stats)}
+    {:noreply, socket |> assign(:period, Periods.parse_period(params["period"])) |> load()}
+  end
+
+  @impl true
+  def handle_info({news, _id}, socket) when news in [:account_changed, :report_changed],
+    do: {:noreply, load(socket)}
+
+  defp load(%{assigns: %{period: period, current_user: user}} = socket) do
+    assign(socket,
+      stats: Admin.platform_overview!(period, actor: user),
+      open_report_count: Accounts.count_account_reports!(false, actor: user)
+    )
   end
 
   @impl true
