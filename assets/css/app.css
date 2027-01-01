@@ -4318,7 +4318,7 @@ body .cal-legend-note { margin-left: auto; font-size: 13px; }
   body .cal-day-name { height: 32px; padding: 0; font-size: 12px; text-align: center; }
   /* Too narrow for words: a dot for each huddl, in the legend's colors. Only
      the dot is visible, so the day stays the one link to tab to. */
-  body .cal-pill { visibility: hidden; padding: 0; border: 0; }
+  body .cal-pill { visibility: hidden; padding: 0; border: 0; pointer-events: none; }
   body .cal-pill > * { display: none; }
   body .cal-pill::before {
     content: "";
