@@ -1543,7 +1543,7 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     first :first_guest_id, :attendees, :user_id do
-      description "Who RSVPd first, not counting the huddl's creator."
+      description "Who RSVPd first of the people still going, not counting the huddl's creator."
       authorize? false
       sort rsvped_at: :asc
       filter expr(is_nil(waitlisted_at) and user_id != parent(creator_id))

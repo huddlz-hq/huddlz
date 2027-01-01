@@ -145,8 +145,11 @@ defmodule Huddlz.Accounts.Stickers.Words do
   defp words(:off_the_bench, n, _),
     do: {"Off the bench, #{n} times", "You got in from #{n} waitlists. Patience pays."}
 
-  defp words(:cities, 3, _), do: {"Tourist", "huddlz in 3 cities."}
-  defp words(:cities, n, _), do: {"#{n} cities", "huddlz in #{n} cities. Send a postcard."}
+  defp words(:places, 5, _), do: {"Tourist", "huddlz at 5 different places."}
+
+  defp words(:places, n, _),
+    do: {"#{n} places", "huddlz at #{n} different places. Send a postcard."}
+
   defp words(:online, 5, _), do: {"Pajama bottoms", "5 online huddlz. Nobody saw."}
 
   defp words(:online, n, _),

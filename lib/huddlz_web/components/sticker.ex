@@ -46,7 +46,7 @@ defmodule HuddlzWeb.Components.Sticker do
     one_group: [{10, :the_usual}],
     first_in: [{1, :first}],
     off_the_bench: [{1, :off_the_bench}],
-    cities: [{3, :tourist}],
+    places: [{5, :tourist}],
     online: [{5, :pajama_bottoms}]
   }
 

@@ -14,7 +14,6 @@ defmodule Huddlz.Accounts.Stickers do
   alias Huddlz.Accounts
   alias Huddlz.Accounts.Stickers.Ladder
   alias Huddlz.Accounts.User
-  alias Huddlz.Communities.Group
   alias Huddlz.Communities.GroupActivity
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
@@ -27,11 +26,8 @@ defmodule Huddlz.Accounts.Stickers do
   @doc "Gives `user` every sticker their `moments` have earned. Returns the new ones."
   @spec award(User.t(), moments()) :: [Accounts.Sticker.t()]
   def award(%User{} = user, moments) do
-    held = MapSet.new(Accounts.list_stickers!(actor: user), &{&1.measure, &1.year, &1.number})
-
     moments
     |> earned()
-    |> Enum.reject(&({&1.measure, &1.year, &1.number} in held))
     |> Enum.map(&Map.put(&1, :user_id, user.id))
     |> Accounts.award_sticker!(authorize?: false, bulk_options: [return_records?: true])
     |> Map.fetch!(:records)
@@ -62,23 +58,32 @@ defmodule Huddlz.Accounts.Stickers do
     end
   end
 
+  @doc "When `user` has been on huddlz for a number of years, by the calendar where they live."
+  @spec anniversary(User.t(), pos_integer()) :: DateTime.t()
+  def anniversary(%User{} = user, years) do
+    zone = TimeZone.canonical_or_eastern(user.home_time_zone)
+
+    user.inserted_at
+    |> DateTime.shift_zone!(zone)
+    |> DateTime.to_date()
+    |> Date.shift(year: years)
+    |> DateTime.new!(~T[12:00:00], zone)
+  end
+
   @doc "When each thing that stickers count happened to `user`, oldest first."
   @spec moments(User.t()) :: moments()
   def moments(%User{} = user) do
-    zone = TimeZone.canonical_or_eastern(user.home_time_zone)
-    joined = DateTime.shift_zone!(user.inserted_at, zone)
     organized = ended_huddlz(:organized, user)
 
     user
     |> huddlz_moments()
     |> Map.merge(%{
-      {:class, joined.year} => [user.inserted_at],
-      {:years, nil} => anniversaries(user.inserted_at),
+      {:class, class_of(user)} => [user.inserted_at],
+      {:years, nil} => anniversaries(user),
       {:groups, nil} => times(GroupMember, :created_at, user_id: user.id, role: [not_eq: :owner]),
-      {:started, nil} =>
-        Group
-        |> Ash.Query.for_read(:read_with_archived)
-        |> times(:created_at, owner_id: user.id),
+      # An owner's membership starts when they start the group, or when they
+      # joined the one they later took over.
+      {:started, nil} => times(GroupMember, :created_at, user_id: user.id, role: :owner),
       {:organized, nil} => Enum.map(organized, & &1.ends_at),
       {:full_house, nil} => for(%{at_capacity: true} = huddl <- organized, do: huddl.ends_at),
       {:off_the_bench, nil} =>
@@ -96,16 +101,21 @@ defmodule Huddlz.Accounts.Stickers do
       {:huddlz, nil} => Enum.map(huddlz, & &1.ends_at),
       {:one_day, nil} => most_in_one(huddlz, &local_date/1),
       {:one_group, nil} => most_in_one(huddlz, & &1.group_id),
-      {:cities, nil} => in_person |> Enum.uniq_by(& &1.group.location) |> Enum.map(& &1.ends_at),
+      {:places, nil} =>
+        in_person |> Enum.uniq_by(& &1.physical_location) |> Enum.map(& &1.ends_at),
       {:online, nil} => for(%{event_type: :virtual} = huddl <- huddlz, do: huddl.ends_at),
       {:first_in, nil} => for(huddl <- huddlz, huddl.first_guest_id == user.id, do: huddl.ends_at)
     })
   end
 
-  defp anniversaries(joined_at) do
+  # Everyone's year turns in the same zone, or moving could make them join twice.
+  defp class_of(user),
+    do: DateTime.shift_zone!(user.inserted_at, TimeZone.canonical_or_eastern(nil)).year
+
+  defp anniversaries(user) do
     1
     |> Stream.iterate(&(&1 + 1))
-    |> Stream.map(&DateTime.shift(joined_at, year: &1))
+    |> Stream.map(&anniversary(user, &1))
     |> Enum.take_while(&DateTime.before?(&1, DateTime.utc_now()))
   end
 
@@ -130,7 +140,14 @@ defmodule Huddlz.Accounts.Stickers do
     |> Ash.Query.for_read(:read_for_group_lifecycle)
     |> Ash.Query.filter(ended)
     |> played(part, user.id)
-    |> Ash.Query.select([:starts_at, :ends_at, :time_zone, :event_type, :group_id])
+    |> Ash.Query.select([
+      :starts_at,
+      :ends_at,
+      :time_zone,
+      :event_type,
+      :physical_location,
+      :group_id
+    ])
     |> Ash.Query.sort(ends_at: :asc, id: :asc)
     |> Ash.read!(authorize?: false)
   end
@@ -138,7 +155,7 @@ defmodule Huddlz.Accounts.Stickers do
   defp played(query, :went, user_id) do
     query
     |> Ash.Query.filter(exists(attendees, user_id == ^user_id and is_nil(waitlisted_at)))
-    |> Ash.Query.load([:first_guest_id, group: [:location]])
+    |> Ash.Query.load(:first_guest_id)
   end
 
   defp played(query, :organized, user_id) do

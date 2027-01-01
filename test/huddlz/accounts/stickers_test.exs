@@ -15,8 +15,8 @@ defmodule Huddlz.Accounts.StickersTest do
       assert [%{number: 1, earned_at: ^first}, %{number: 5, earned_at: ^fifth}] =
                Stickers.earned(%{{:huddlz, nil} => times})
 
-      assert Stickers.earned(%{{:cities, nil} => [first, second]}) == []
-      assert [%{number: 3}] = Stickers.earned(%{{:cities, nil} => [second, third, fourth]})
+      assert Stickers.earned(%{{:places, nil} => [first, second]}) == []
+      assert [_, %{number: 3}] = Stickers.earned(%{{:groups, nil} => [second, third, fourth]})
     end
 
     test "someone out every night for 20 years never waits more than 100 nights for a new one" do
@@ -72,6 +72,53 @@ defmodule Huddlz.Accounts.StickersTest do
 
       assert %{{:started, nil} => [_], {:organized, nil} => [_]} = Stickers.moments(owner)
       assert %{{:huddlz, nil} => [_], {:groups, nil} => [_]} = Stickers.moments(guest)
+    end
+
+    test "taking a group over counts from when they joined it" do
+      [founder, heir] = generate_many(user(), 2)
+      group = generate(group(owner_id: founder.id, actor: founder))
+      Ash.Seed.update!(group, %{created_at: ~U[2020-01-01 00:00:00.000000Z]})
+      member = generate(group_member(group_id: group.id, user_id: heir.id, actor: founder))
+      Huddlz.Communities.transfer_group_ownership!(group, heir.id, actor: founder)
+
+      assert Stickers.moments(heir)[{:started, nil}] == [member.created_at]
+      assert Stickers.moments(founder)[{:started, nil}] == []
+    end
+
+    test "places are where the huddlz were, whichever group held them" do
+      owner = generate(user())
+      guest = generate(user())
+      group = generate(group(owner_id: owner.id, actor: owner))
+
+      for place <- ["1 Pier Rd", "2 Park Ave", "1 Pier Rd"] do
+        huddl =
+          generate(past_huddl(group_id: group.id, creator_id: owner.id, physical_location: place))
+
+        Ash.Seed.seed!(HuddlAttendee, %{huddl_id: huddl.id, user_id: guest.id})
+      end
+
+      assert %{{:places, nil} => [_, _]} = Stickers.moments(guest)
+    end
+
+    test "moving doesn't change the year they joined" do
+      user = generate(user(inserted_at: ~U[2027-01-01 06:00:00.000000Z]))
+      [_class] = Stickers.award(user, Stickers.moments(user))
+
+      moved = Ash.Seed.update!(user, %{home_time_zone: "America/Los_Angeles"})
+      assert Stickers.award(moved, Stickers.moments(moved)) == []
+    end
+
+    test "a year on huddlz ends on the day they joined, where they live" do
+      user =
+        generate(
+          user(
+            inserted_at: ~U[2024-03-10 04:30:00.000000Z],
+            home_time_zone: "America/New_York"
+          )
+        )
+
+      assert %{{:years, nil} => [first | _]} = Stickers.moments(user)
+      assert DateTime.to_date(first) == ~D[2025-03-09]
     end
 
     test "only the first guest to RSVP was first" do

@@ -28,11 +28,12 @@ defmodule Huddlz.Accounts.Sticker do
     defaults [:read, :destroy]
 
     create :award do
-      description "System-only: give a person a sticker. One they already have stays as it is."
+      description "System-only: give a person a sticker. One they already have stays as it is and isn't returned."
       accept [:user_id, :measure, :number, :year, :earned_at]
       upsert? true
       upsert_identity :one_of_each
       upsert_fields []
+      upsert_condition expr(false)
     end
   end
 

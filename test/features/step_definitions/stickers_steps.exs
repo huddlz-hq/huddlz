@@ -102,8 +102,7 @@ defmodule StickersSteps do
   end
 
   step "the sticker {string} is next, at {string}", %{args: [name, progress]} = context do
-    assert_has(context.session, ahead(), text: name)
-    assert_has(context.session, ahead(), text: progress)
+    assert_has(context.session, ahead(), text: "#{name} #{progress}")
     context
   end
 

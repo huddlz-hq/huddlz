@@ -22,7 +22,7 @@ defmodule Huddlz.Accounts.Stickers.Ladder do
     one_group: {[10, 50, 100, 250, 500], 500},
     first_in: {[1, 10, 50, 100, 250], 250},
     off_the_bench: {[1, 10, 50, 100], 100},
-    cities: {[3, 10, 25, 50], 50},
+    places: {[5, 10, 25, 50, 100], 100},
     online: {[5, 25, 100, 250], 250}
   }
 

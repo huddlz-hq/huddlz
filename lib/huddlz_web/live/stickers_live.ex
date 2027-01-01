@@ -24,7 +24,7 @@ defmodule HuddlzWeb.StickersLive do
     {"Groups", [:groups]},
     {"Organizing", [:started, :organized, :full_house]}
   ]
-  @surprises [:one_day, :one_group, :first_in, :off_the_bench, :cities, :online]
+  @surprises [:one_day, :one_group, :first_in, :off_the_bench, :places, :online]
 
   @impl true
   def mount(_params, _session, socket) do
@@ -65,7 +65,7 @@ defmodule HuddlzWeb.StickersLive do
             <.still_to_come
               :for={next <- shelf.next}
               next={next}
-              joined_at={@current_user.inserted_at}
+              user={@current_user}
               zone={@zone}
             />
             <.earned_sticker :for={sticker <- shelf.earned} sticker={sticker} zone={@zone} />
@@ -103,7 +103,7 @@ defmodule HuddlzWeb.StickersLive do
   end
 
   attr :next, :map, required: true
-  attr :joined_at, DateTime, required: true
+  attr :user, :map, required: true
   attr :zone, :string, required: true
 
   defp still_to_come(assigns) do
@@ -111,7 +111,7 @@ defmodule HuddlzWeb.StickersLive do
     <li class="sticker-tile">
       <.sticker sticker={@next} locked />
       <h3>{Words.name(@next)}</h3>
-      <p>{goal(@next, @joined_at, @zone)}</p>
+      <p>{goal(@next, @user, @zone)}</p>
       <div :if={@next.measure != :years and @next.number > 1} class="sticker-progress">
         <span style={"width: #{100 * @next.count / @next.number}%"}></span>
       </div>
@@ -139,8 +139,8 @@ defmodule HuddlzWeb.StickersLive do
         do: sticker
   end
 
-  defp goal(%{measure: :years, number: number}, joined_at, zone),
-    do: "Yours on #{joined_at |> DateTime.shift(year: number) |> date(zone)}."
+  defp goal(%{measure: :years, number: number}, user, zone),
+    do: "Yours on #{user |> Stickers.anniversary(number) |> date(zone)}."
 
   defp goal(%{measure: :started, number: 1}, _, _), do: "Start a group."
   defp goal(%{measure: :full_house, number: 1}, _, _), do: "Fill up a huddl you organize."
