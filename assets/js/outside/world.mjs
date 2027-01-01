@@ -27,7 +27,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   const gl = new THREE.WebGLRenderer({canvas, antialias: true, powerPreference: "high-performance"})
   gl.shadowMap.enabled = true
   gl.shadowMap.type = THREE.PCFShadowMap
-  const small = Math.min(ui.stage.clientWidth, ui.stage.clientHeight) < 600
+  const small = Math.min(ui.stage.clientWidth, ui.stage.clientHeight, innerHeight) < 600
   const scene = new THREE.Scene()
   const eye = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 20, 12000)
   const paint = createPaint()
@@ -873,8 +873,10 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   const leaveIfOver = t => {
     if (mode === "near" && !(t > near.start - GATHER && t < near.end)) stepBack()
   }
-  // You don't scroll down here. You scroll later.
+  // You don't scroll down here. You scroll later. Unless the window is so short that the page scrolls.
+  const short = matchMedia("(max-height: 520px)")
   ui.stage.addEventListener("wheel", e => {
+    if (short.matches && !e.ctrlKey && !e.metaKey) return
     e.preventDefault()
     on.moved()
     const at = spotOf(e)

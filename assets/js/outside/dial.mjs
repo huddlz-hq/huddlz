@@ -160,7 +160,9 @@ export const createDial = ({hills, year, end, today, onScrub, onDrop, onRush, on
     onMove: (t, far, by) => (by ? onLand(clamp(last + t, 0, end)) : onRush(t)),
     onDrop: () => onLand(),
   })
-  new ResizeObserver(draw).observe(hills)
+  const sizes = new ResizeObserver(draw)
+  sizes.observe(hills)
+  sizes.observe(year)
 
   return {
     place: put,
