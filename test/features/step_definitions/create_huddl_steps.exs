@@ -7,8 +7,6 @@ defmodule CreateHuddlSteps do
   alias Huddlz.Communities.Huddl
   require Ash.Query
 
-  @tomorrow DateTime.utc_now() |> DateTime.add(1, :day)
-
   # Group-specific steps
   step "the following groups exist:", context do
     groups =
@@ -464,9 +462,7 @@ defmodule CreateHuddlSteps do
         true -> hour
       end
 
-    @tomorrow
-    |> DateTime.add(hour, :hour)
-    |> DateTime.add(minute, :minute)
+    DateTime.new!(parse_relative_date("tomorrow"), Time.new!(hour, minute, 0))
   end
 
   # Always one month ahead but never two, whichever months those are.
