@@ -18,6 +18,7 @@ defmodule HuddlzWeb.OrganizeLive do
   import HuddlzWeb.Components.ListingCards, only: [day_rail: 1, member_count_label: 1]
   import HuddlzWeb.Components.SignupChart
   import HuddlzWeb.Components.TurnoutChart
+  import HuddlzWeb.GroupUpdates
   import HuddlzWeb.OrganizeLive.Workspace, only: [member_name: 1]
   import HuddlzWeb.ReportAccount, only: [report_menu_item: 1, report_account_dialog: 1]
 
@@ -89,6 +90,11 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   @impl true
+  # This patch only gives the page its renamed group's address.
+  def handle_params(%{"group_slug" => slug}, _uri, %{assigns: %{renamed_to: slug}} = socket) do
+    {:noreply, assign(socket, :renamed_to, nil)}
+  end
+
   def handle_params(params, _uri, socket) do
     user = socket.assigns.current_user
     action = socket.assigns.live_action
@@ -97,23 +103,16 @@ defmodule HuddlzWeb.OrganizeLive do
       socket
       |> assign(pending_member_action: nil, revoking: nil)
       |> assign(:huddlz_filter, parse_huddlz_filter(params["filter"]))
+      |> assign(:huddlz_limit, @huddlz_page)
       |> assign(:period, GroupStats.parse_period(params["period"]))
       |> load_action(action, params, user)
 
     {:noreply, socket}
   end
 
-  defp load_action(socket, :index, _params, user) do
-    groups =
-      Communities.get_organizable_groups!(
-        actor: user,
-        load: [:current_image_url, :member_count, :viewer_role],
-        query: [sort: [name: :asc]]
-      )
-
-    socket
-    |> assign(:group, nil)
-    |> assign(:owned_groups, groups)
+  defp load_action(socket, :index, _params, _user) do
+    socket = socket |> assign(:group, nil) |> load_picker()
+    Enum.reduce(socket.assigns.owned_groups, socket, &follow_group(&2, &1))
   end
 
   defp load_action(socket, action, %{"group_slug" => slug}, user) do
@@ -126,6 +125,17 @@ defmodule HuddlzWeb.OrganizeLive do
       {:error, socket} ->
         socket
     end
+  end
+
+  defp load_picker(socket) do
+    groups =
+      Communities.get_organizable_groups!(
+        actor: socket.assigns.current_user,
+        load: [:current_image_url, :member_count, :viewer_role],
+        query: [sort: [name: :asc]]
+      )
+
+    assign(socket, owned_groups: groups, sidebar_owned_groups: groups)
   end
 
   defp assign_group_edit_permission(socket) do
@@ -157,7 +167,6 @@ defmodule HuddlzWeb.OrganizeLive do
 
     socket
     |> assign(:huddlz_list, huddlz)
-    |> assign(:huddlz_limit, @huddlz_page)
     |> assign(:huddlz_counts, counts)
   end
 
@@ -184,23 +193,15 @@ defmodule HuddlzWeb.OrganizeLive do
     end
   end
 
-  # Saving turnout in place refreshes what the page shows without moving
-  # it: the overview's nudge and figures, or the list's rows at the same
-  # scroll depth.
-  defp refresh_after_turnout(socket) do
-    %{group: group, current_user: user} = socket.assigns
-
-    case socket.assigns.live_action do
-      :overview ->
-        load_section(socket, :overview, group, user)
-
-      :huddlz ->
-        assign(socket, :huddlz_list, list_group_huddlz(group, socket.assigns.huddlz_filter, user))
-
-      _other ->
-        socket
-    end
+  # Refreshes what the page shows of the group's huddlz without moving it:
+  # the overview, or the list at the same scroll depth. An open turnout form
+  # is left as it is.
+  defp refresh_huddlz(%{assigns: %{live_action: action}} = socket)
+       when action in [:overview, :huddlz] do
+    load_section(socket, action, socket.assigns.group, socket.assigns.current_user)
   end
+
+  defp refresh_huddlz(socket), do: socket
 
   defp list_group_huddlz(group, state, user) do
     Communities.huddlz_for_organizer!(state,
@@ -1462,7 +1463,7 @@ defmodule HuddlzWeb.OrganizeLive do
          socket
          |> assign(:turnout_editor, nil)
          |> put_flash(:info, "Turnout saved for #{huddl.title}.")
-         |> refresh_after_turnout()}
+         |> refresh_huddlz()}
 
       {:error, form} ->
         {:noreply,
@@ -1479,7 +1480,7 @@ defmodule HuddlzWeb.OrganizeLive do
        socket
        |> assign(:turnout_editor, nil)
        |> put_flash(:info, "Skipped. You can still add turnout under Past huddlz.")
-       |> refresh_after_turnout()}
+       |> refresh_huddlz()}
     else
       _ -> {:noreply, put_flash(socket, :error, "Could not skip turnout right now.")}
     end
@@ -1558,14 +1559,39 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   @impl true
-  def handle_info(
-        {:group_membership_changed, group_id},
-        %{assigns: %{group: %{id: group_id}}} = socket
-      ) do
-    {:noreply, refresh_after_membership_change(socket)}
+  def handle_info({:huddl_changed, _huddl_id}, socket) do
+    skip_waiting_huddl_changes()
+    {:noreply, refresh_huddlz(socket)}
   end
 
-  def handle_info({:group_membership_changed, _group_id}, socket), do: {:noreply, socket}
+  def handle_info({change, _group_id}, %{assigns: %{live_action: :index}} = socket)
+      when change in [:group_changed, :group_membership_changed] do
+    {:noreply, load_picker(socket)}
+  end
+
+  def handle_info({change, id}, %{assigns: %{group: %{id: id, slug: slug}}} = socket)
+      when change in [:group_changed, :group_membership_changed] do
+    socket = refresh_group(socket)
+
+    case socket.assigns.group.slug do
+      ^slug ->
+        {:noreply, socket}
+
+      new_slug ->
+        {:noreply,
+         socket
+         |> assign(:renamed_to, new_slug)
+         |> push_patch(to: address(socket), replace: true)}
+    end
+  end
+
+  defp address(%{assigns: %{live_action: action, group: group} = assigns}) do
+    case action do
+      :overview -> ~p"/organize/#{group.slug}?#{[period: assigns.period]}"
+      :huddlz -> huddlz_filter_path(group, assigns.huddlz_filter)
+      :members -> ~p"/organize/#{group.slug}/members"
+    end
+  end
 
   defp perform_member_action(socket, action) do
     %{group: group, current_user: user} = socket.assigns
@@ -1582,7 +1608,7 @@ defmodule HuddlzWeb.OrganizeLive do
   defp member_action_done(socket, action, group) do
     socket
     |> put_flash(:info, member_action_copy(action, group).done)
-    |> refresh_after_membership_change()
+    |> refresh_group()
   end
 
   defp member_action_failed(socket) do
@@ -1598,23 +1624,20 @@ defmodule HuddlzWeb.OrganizeLive do
     Communities.remove_member(member, group.id, member.user_id, actor: user)
   end
 
-  defp refresh_after_membership_change(socket) do
+  defp refresh_group(socket) do
     case Workspace.refresh(socket) do
       {:ok, socket} ->
+        %{live_action: section, group: group, current_user: user} = socket.assigns
+
         socket
         |> assign_group_edit_permission()
-        |> refresh_members_if_visible(socket.assigns.group, socket.assigns.current_user)
+        |> load_section(section, group, user)
         |> refresh_pending_member_action()
 
       {:error, socket} ->
         socket
     end
   end
-
-  defp refresh_members_if_visible(%{assigns: %{live_action: :members}} = socket, group, user),
-    do: load_section(socket, :members, group, user)
-
-  defp refresh_members_if_visible(socket, _group, _user), do: socket
 
   defp refresh_pending_member_action(%{assigns: %{pending_member_action: nil}} = socket),
     do: socket

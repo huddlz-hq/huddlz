@@ -97,3 +97,14 @@ Feature: A group's month at a glance
     When I open the "Desert Hikers" page at the address of its calendar
     Then I see "Autumn walk" in its history
     And the page offers no calendar
+
+  Scenario: An open calendar follows the group
+    Given "Desert Hikers" has scheduled "Sunrise walk" on day 5 of next month
+    When I open the calendar on the "Desert Hikers" page
+    And I move the calendar to next month
+    And I open day 5 of the calendar
+    And "Desert Hikers" has scheduled "Moonlight walk" on day 5 of next month
+    Then the page I have open says "Moonlight walk"
+    When the owner renames the group "Desert Hikers" to "Desert Walkers"
+    Then the page I have open says "Desert Walkers"
+    And the open day lists "Moonlight walk"

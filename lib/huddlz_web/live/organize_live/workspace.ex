@@ -2,11 +2,12 @@ defmodule HuddlzWeb.OrganizeLive.Workspace do
   @moduledoc "Group access and archival status shared by organizer pages."
   use HuddlzWeb, :html
 
-  import Phoenix.LiveView, only: [connected?: 1, put_flash: 3, push_navigate: 2]
+  import HuddlzWeb.GroupUpdates, only: [follow_group_and_huddlz: 2]
+  import Phoenix.LiveView, only: [put_flash: 3, push_navigate: 2]
 
   alias Huddlz.Communities
-  alias Huddlz.Communities.MembershipEvents
   alias HuddlzWeb.Live.ErrorHelpers
+  alias HuddlzWeb.LiveUserAuth
 
   def open(socket, slug) do
     case Communities.get_group_for_organize(slug, read_options(socket)) do
@@ -30,7 +31,7 @@ defmodule HuddlzWeb.OrganizeLive.Workspace do
         end
 
       {:ok, group} ->
-        assign_group(socket, group)
+        socket |> LiveUserAuth.refresh_sidebar_groups() |> assign_group(group)
     end
   end
 
@@ -39,16 +40,10 @@ defmodule HuddlzWeb.OrganizeLive.Workspace do
   end
 
   defp assign_group(socket, group) do
-    if connected?(socket) && socket.assigns[:subscribed_group_id] != group.id do
-      :ok = MembershipEvents.subscribe(group.id)
-    end
-
     {:ok,
-     assign(socket,
-       group: group,
-       subscribed_group_id: group.id,
-       page_title: "#{group.name} · Organizer"
-     )}
+     socket
+     |> follow_group_and_huddlz(group)
+     |> assign(group: group, page_title: "#{group.name} · Organizer")}
   end
 
   defp unavailable(socket, error_message) do

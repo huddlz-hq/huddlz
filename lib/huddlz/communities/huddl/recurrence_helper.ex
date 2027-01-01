@@ -256,6 +256,14 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       |> Enum.each(fn {occurrence, index} ->
         generate_date!(template, source, occurrence, index, job_id)
       end)
+
+      # The dates are made in plain database transactions, which announce
+      # nothing, so the group's open pages hear about all of them here.
+      Phoenix.PubSub.broadcast(
+        Huddlz.PubSub,
+        "huddl:group:#{source.group_id}",
+        {:huddl_changed, source.id}
+      )
     end
   end
 

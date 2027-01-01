@@ -71,7 +71,10 @@ defmodule Huddlz.Notifications.Senders.GroupJoinSuggestion do
   defp place(_huddl), do: nil
 
   defp upcoming_huddlz(group, user) do
-    Communities.get_group_huddlz!(group.id, actor: user, query: [limit: @upcoming])
+    Communities.get_group_huddlz!(group.id,
+      actor: user,
+      query: [filter: [starts_at: [greater_than: DateTime.utc_now()]], limit: @upcoming]
+    )
   end
 
   defp day(%DateTime{} = at, time_zone),

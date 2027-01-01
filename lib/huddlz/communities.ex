@@ -101,6 +101,7 @@ defmodule Huddlz.Communities do
       define :archive_group, action: :archive
       define :restore_group, action: :unarchive
       define :archived_groups, action: :archived
+      define :get_visible_group, action: :read_with_archived, get_by: [:id]
       define :get_visible_group_by_slug, action: :get_visible_by_slug, args: [:slug]
     end
 

@@ -590,11 +590,24 @@ defmodule HuddlzWeb.OrganizeLive.Settings do
   def handle_info({:location_cleared, "group-location"}, socket),
     do: {:noreply, put_group_location(socket, nil)}
 
-  # Whoever is about to become the owner may have left.
-  def handle_info({:group_membership_changed, _group_id}, socket) do
-    socket = assign_new_owners(socket)
-    {:noreply, update(socket, :new_owner, &(&1 && new_owner(socket, &1.id)))}
+  def handle_info({change, _group_id}, %{assigns: %{group: %{slug: slug}}} = socket)
+      when change in [:group_changed, :group_membership_changed] do
+    case Workspace.refresh(socket) do
+      {:ok, %{assigns: %{group: %{slug: ^slug}}} = socket} ->
+        socket = assign_new_owners(socket)
+        # Whoever is about to become the owner may have left.
+        {:noreply, update(socket, :new_owner, &(&1 && new_owner(socket, &1.id)))}
+
+      # The form still has the old address, so it starts over at the new one.
+      {:ok, %{assigns: %{group: group}} = socket} ->
+        {:noreply, push_navigate(socket, to: ~p"/organize/#{group.slug}/settings")}
+
+      {:error, socket} ->
+        {:noreply, socket}
+    end
   end
+
+  def handle_info({:huddl_changed, _huddl_id}, socket), do: {:noreply, socket}
 
   defp new_owner(socket, id), do: Enum.find(socket.assigns.new_owners, &(&1.id == id))
 

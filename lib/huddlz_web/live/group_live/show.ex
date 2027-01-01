@@ -6,13 +6,15 @@ defmodule HuddlzWeb.GroupLive.Show do
 
   import HuddlzWeb.Components.HuddlCalendar
   import HuddlzWeb.Components.ListingCards, only: [huddl_card: 1, member_count_label: 1]
+  import HuddlzWeb.GroupUpdates
   import HuddlzWeb.Live.Helpers.ParamHelpers
+  import HuddlzWeb.LiveUserAuth, only: [refresh_sidebar_groups: 1]
   import HuddlzWeb.ReportAccount, only: [report_menu: 1, report_account_dialog: 1]
 
   alias Huddlz.Accounts.ConfirmationDestination
   alias Huddlz.Accounts.User
   alias Huddlz.Communities
-  alias Huddlz.Communities.{GroupLocation, GroupMember, Huddl, MembershipEvents}
+  alias Huddlz.Communities.{GroupLocation, GroupMember, Huddl}
   alias Huddlz.Storage.GroupImages
   alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.Avatar
@@ -30,6 +32,12 @@ defmodule HuddlzWeb.GroupLive.Show do
 
   @member_grid_visible 7
   @huddlz_per_page 10
+  @group_loads [
+    :current_image_url,
+    :member_count,
+    :viewer_role,
+    owner: [:current_profile_picture_url]
+  ]
   @huddl_loads [:status, :rsvp_count, :visible_virtual_link, :display_image_url, :group]
   @calendar_loads [:status, :display_image_url, :group, :organized_by_me, :attendance_state]
 
@@ -44,7 +52,6 @@ defmodule HuddlzWeb.GroupLive.Show do
      |> assign(:leave_dialog_open, false)
      |> assign(:session, session)
      |> assign(:join_source, nil)
-     |> assign(:subscribed_group_id, nil)
      |> assign(:members_visible?, false)
      |> assign(:member_grid_extras, 0)
      |> assign(:all_members?, false)
@@ -72,22 +79,9 @@ defmodule HuddlzWeb.GroupLive.Show do
         page = if tab == "past", do: parse_page(params["page"]), else: 1
         month = parse_month(params["month"], socket.assigns.today)
 
-        meta =
-          Map.put(
-            group_meta(group),
-            :url,
-            unverified_url(HuddlzWeb.Endpoint, group_page_path(group, tab, page))
-          )
-
         socket =
           socket
-          |> subscribe_to_membership_changes(group)
-          |> assign(:page_title, group.name)
-          |> assign(:meta, meta)
-          |> assign(
-            :canonical_url,
-            if(group.is_public && is_nil(group.archived_at), do: meta.url)
-          )
+          |> follow_group_and_huddlz(group)
           |> assign_join_source(slug)
           |> assign(:active_tab, tab)
           |> assign(:past_page, page)
@@ -109,14 +103,15 @@ defmodule HuddlzWeb.GroupLive.Show do
   end
 
   @impl true
-  def handle_info(
-        {:group_membership_changed, group_id},
-        %{assigns: %{group: %{id: group_id}}} = socket
-      ) do
-    {:noreply, refresh_membership_state(socket)}
+  def handle_info({:huddl_changed, _huddl_id}, socket) do
+    skip_waiting_huddl_changes()
+    {:noreply, refresh_huddlz(socket)}
   end
 
-  def handle_info({:group_membership_changed, _group_id}, socket), do: {:noreply, socket}
+  def handle_info({change, _group_id}, socket)
+      when change in [:group_changed, :group_membership_changed] do
+    {:noreply, refresh_group(socket)}
+  end
 
   # Decided once, as the page loads: a page that stays open keeps its source
   # however long the person takes. JoinSourceTag explains the session side.
@@ -137,19 +132,17 @@ defmodule HuddlzWeb.GroupLive.Show do
     URI.to_string(%{uri | query: Query.encode(query)})
   end
 
-  defp subscribe_to_membership_changes(socket, group) do
-    if connected?(socket) and socket.assigns.subscribed_group_id != group.id do
-      :ok = MembershipEvents.subscribe(group.id)
-      assign(socket, :subscribed_group_id, group.id)
-    else
-      socket
-    end
-  end
+  defp refresh_group(socket) do
+    %{group: shown, current_user: user} = socket.assigns
 
-  defp refresh_membership_state(socket) do
-    case get_group_by_slug(socket.assigns.group.slug, socket.assigns.current_user) do
+    case Communities.get_visible_group(shown.id, actor: user, load: @group_loads) do
+      {:ok, group} when group.slug != shown.slug or group.archived_at != shown.archived_at ->
+        socket
+        |> refresh_sidebar_groups()
+        |> push_patch(to: current_path(socket.assigns, group), replace: true)
+
       {:ok, group} ->
-        socket |> assign_group(group) |> assign(:leave_dialog_open, false)
+        assign_group(socket, group)
 
       {:error, error} ->
         if unavailable?(error), do: group_not_found(socket), else: socket
@@ -162,16 +155,23 @@ defmodule HuddlzWeb.GroupLive.Show do
     membership = current_user_membership(group, user)
     open? = is_nil(group.archived_at)
     in_group = %{group_id: group.id}
+    can_leave? = can_leave?(membership, user)
+    path = group_page_path(group, socket.assigns.active_tab, socket.assigns.past_page)
+    meta = %{group_meta(group) | url: unverified_url(HuddlzWeb.Endpoint, path)}
 
     socket
     |> assign(:group, group)
+    |> assign(:page_title, group.name)
+    |> assign(:meta, meta)
+    |> assign(:canonical_url, if(group.is_public && open?, do: meta.url))
     |> assign(:is_member, !is_nil(membership))
     |> assign(:can_edit_group, open? && Ash.can?({group, :update_details}, user))
     |> assign(:can_manage_locations, open? && Ash.can?({GroupLocation, :create, in_group}, user))
     |> assign(:can_create_huddl, open? && Ash.can?({Huddl, :create, in_group}, user))
     |> assign(:can_join_group, open? && Ash.can?({GroupMember, :join_group, in_group}, user))
-    |> assign(:can_leave_group, can_leave?(membership, user))
-    |> assign(:watch, user && is_nil(membership) && get_watch(group, user))
+    |> assign(:can_leave_group, can_leave?)
+    |> assign(:leave_dialog_open, can_leave? && socket.assigns.leave_dialog_open)
+    |> assign(:watch, get_watch(group, user, membership))
     |> assign_member_grid(membership && get_members(group, user))
     |> refresh_huddlz()
   end
@@ -629,6 +629,16 @@ defmodule HuddlzWeb.GroupLive.Show do
   defp group_page_path(group, "past", _page), do: ~p"/groups/#{group.slug}?#{[tab: "past"]}"
   defp group_page_path(group, _tab, _page), do: ~p"/groups/#{group.slug}"
 
+  # Where the page stays when its group changes address or is archived.
+  defp current_path(%{active_tab: "calendar", open_day: nil} = assigns, group),
+    do: calendar_path(group, assigns.month, assigns.today)
+
+  defp current_path(%{active_tab: "calendar"} = assigns, group),
+    do: calendar_day_path(group, assigns.month, assigns.open_day)
+
+  defp current_path(assigns, group),
+    do: group_page_path(group, assigns.active_tab, assigns.past_page)
+
   # Only the days on show can be open.
   defp open_day(param, month) do
     day = parse_date(param)
@@ -659,7 +669,7 @@ defmodule HuddlzWeb.GroupLive.Show do
         {:noreply,
          socket
          |> put_flash(:info, "You're in! Welcome to the group.")
-         |> refresh_membership_state()}
+         |> refresh_group()}
 
       {:error, _} ->
         {:noreply,
@@ -698,7 +708,7 @@ defmodule HuddlzWeb.GroupLive.Show do
   def handle_event("unwatch_group", _, socket), do: {:noreply, socket}
 
   def handle_event("show_all_members", _, socket),
-    do: {:noreply, socket |> assign(:all_members?, true) |> refresh_membership_state()}
+    do: {:noreply, socket |> assign(:all_members?, true) |> refresh_group()}
 
   def handle_event("open_leave_dialog", _, %{assigns: %{can_leave_group: true}} = socket) do
     {:noreply, assign(socket, :leave_dialog_open, true)}
@@ -718,7 +728,7 @@ defmodule HuddlzWeb.GroupLive.Show do
         {:noreply,
          socket
          |> put_flash(:info, "You left the group.")
-         |> refresh_membership_state()}
+         |> refresh_group()}
 
       {:error, _} ->
         {:noreply,
@@ -727,13 +737,6 @@ defmodule HuddlzWeb.GroupLive.Show do
   end
 
   def handle_event("leave_group", _, socket), do: {:noreply, socket}
-
-  @group_loads [
-    :current_image_url,
-    :member_count,
-    :viewer_role,
-    owner: [:current_profile_picture_url]
-  ]
 
   defp group_tab(%{archived_at: nil}, %{"tab" => tab}) when tab in ~w(past calendar), do: tab
   defp group_tab(%{archived_at: nil}, _params), do: "upcoming"
@@ -796,8 +799,10 @@ defmodule HuddlzWeb.GroupLive.Show do
     end
   end
 
-  defp get_watch(group, user),
+  defp get_watch(group, %{} = user, nil),
     do: Communities.get_group_watch!(group.id, actor: user, not_found_error?: false)
+
+  defp get_watch(_group, _user, _membership), do: nil
 
   defp role_pill(%{group: group}), do: HuddlzWeb.GroupRole.label(group.viewer_role)
 

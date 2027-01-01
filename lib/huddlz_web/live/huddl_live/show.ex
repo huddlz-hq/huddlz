@@ -5,6 +5,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.ListingCards, only: [member_count_label: 1]
+  import HuddlzWeb.GroupUpdates, only: [follow_group: 2]
   import HuddlzWeb.HuddlLive.Chat, only: [assign_chat: 2, chat: 1, chat_dialog: 1, chat_paused: 1]
   import HuddlzWeb.HuddlLive.CheckedWriting, only: [agreement_dialog: 1]
 
@@ -96,7 +97,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
           ~p"/groups/#{group_slug}/huddlz/#{id}"
         )
 
-        {:noreply, assign_huddl(socket, huddl)}
+        {:noreply, socket |> follow_group(huddl.group) |> assign_huddl(huddl)}
 
       _ ->
         not_found!()
@@ -1336,6 +1337,11 @@ defmodule HuddlzWeb.HuddlLive.Show do
     {:noreply, refresh_attendance(socket, huddl, socket.assigns.current_user)}
   end
 
+  def handle_info({change, _group_id}, socket)
+      when change in [:group_changed, :group_membership_changed] do
+    {:noreply, refresh_attendance(socket, socket.assigns.huddl, socket.assigns.current_user)}
+  end
+
   def handle_info({:huddl_ended, _id}, socket), do: {:noreply, socket}
 
   # Nothing is written when a huddl ends, so no change is broadcast. A page
@@ -1362,7 +1368,9 @@ defmodule HuddlzWeb.HuddlLive.Show do
   defp refresh_attendance(socket, huddl, user) do
     case Communities.get_huddl(huddl.id, load: @huddl_loads, actor: user) do
       {:ok, %{group: %{slug: slug}}} when slug != huddl.group.slug ->
-        push_patch(socket, to: ~p"/groups/#{slug}/huddlz/#{huddl.id}", replace: true)
+        socket
+        |> HuddlzWeb.LiveUserAuth.refresh_sidebar_groups()
+        |> push_patch(to: ~p"/groups/#{slug}/huddlz/#{huddl.id}", replace: true)
 
       {:ok, %{group: %{slug: _slug}} = reloaded} ->
         assign_huddl(socket, reloaded)
