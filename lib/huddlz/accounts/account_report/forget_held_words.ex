@@ -13,7 +13,7 @@ defmodule Huddlz.Accounts.AccountReport.ForgetHeldWords do
   def perform(%Oban.Job{}) do
     AccountReport
     |> Ash.Query.filter(not is_nil(held_words) and expires_at <= now())
-    |> Ash.bulk_destroy!(:forget, %{}, authorize?: false, strategy: :atomic)
+    |> Ash.bulk_destroy!(:forget, %{}, authorize?: false, strategy: :atomic, notify?: true)
 
     :ok
   end

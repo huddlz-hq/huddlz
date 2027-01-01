@@ -21,7 +21,8 @@ defmodule Huddlz.Accounts.User do
     notifiers: [
       Huddlz.Accounts.SuspensionEvents,
       Huddlz.Accounts.AccessEvents,
-      Huddlz.Communities.ChatEvents
+      Huddlz.Communities.ChatEvents,
+      Ash.Notifier.PubSub
     ],
     extensions: [AshPaperTrail.Resource, AshAuthentication, AshGraphql.Resource, AshRateLimiter],
     data_layer: AshPostgres.DataLayer
@@ -77,40 +78,6 @@ defmodule Huddlz.Accounts.User do
                                per: :timer.minutes(5)
                              )
 
-  paper_trail do
-    change_tracking_mode :snapshot
-    store_action_name? true
-    reference_source? false
-    sensitive_attributes :ignore
-
-    ignore_actions [:forget_held_inbox]
-
-    ignore_attributes [
-      :inserted_at,
-      :updated_at,
-      :email,
-      :display_name,
-      :hashed_password,
-      :confirmed_at,
-      :pending_email_change,
-      :email_change_resends,
-      :confirmation_resends,
-      :home_location,
-      :home_latitude,
-      :home_longitude,
-      :home_time_zone,
-      :legal_terms_accepted_at,
-      :legal_documents_version
-    ]
-
-    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
-    metadata :impersonation_id, :uuid
-    metadata :impersonator_id, :uuid
-    metadata :automatic?, :boolean
-    version_extensions authorizers: [Ash.Policy.Authorizer]
-    mixin {Huddlz.Audit.Version, :mixin, []}
-  end
-
   authentication do
     add_ons do
       log_out_everywhere do
@@ -158,6 +125,40 @@ defmodule Huddlz.Accounts.User do
         api_key_hash_attribute :api_key_hash
       end
     end
+  end
+
+  paper_trail do
+    change_tracking_mode :snapshot
+    store_action_name? true
+    reference_source? false
+    sensitive_attributes :ignore
+
+    ignore_actions [:forget_held_inbox]
+
+    ignore_attributes [
+      :inserted_at,
+      :updated_at,
+      :email,
+      :display_name,
+      :hashed_password,
+      :confirmed_at,
+      :pending_email_change,
+      :email_change_resends,
+      :confirmation_resends,
+      :home_location,
+      :home_latitude,
+      :home_longitude,
+      :home_time_zone,
+      :legal_terms_accepted_at,
+      :legal_documents_version
+    ]
+
+    belongs_to_actor :actor, Huddlz.Accounts.User, domain: Huddlz.Accounts, on_delete: :nilify
+    metadata :impersonation_id, :uuid
+    metadata :impersonator_id, :uuid
+    metadata :automatic?, :boolean
+    version_extensions authorizers: [Ash.Policy.Authorizer]
+    mixin {Huddlz.Audit.Version, :mixin, []}
   end
 
   postgres do
@@ -1042,6 +1043,17 @@ defmodule Huddlz.Accounts.User do
       description "People change only their own account"
       authorize_if expr(id == ^actor(:id))
     end
+  end
+
+  pub_sub do
+    module Phoenix.PubSub
+    name Huddlz.PubSub
+    prefix "user"
+    transform fn notification -> {:account_changed, notification.data.id} end
+
+    # The admin pages are about everyone.
+    publish_all :create, "all"
+    publish_all :update, "all"
   end
 
   changes do
