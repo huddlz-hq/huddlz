@@ -104,7 +104,7 @@ defmodule HuddlzWeb.AdminLive.UsersTest do
     test "narrows the list by email", %{admin_conn: conn, regular_user: regular_user} do
       conn
       |> visit(~p"/admin/users")
-      |> fill_in("Search by email", with: "regular_user")
+      |> fill_in("Search by name or email", with: "regular_user")
       |> click_button("Search")
       |> assert_has(".member-row", text: regular_user.display_name)
       |> refute_has(".member-row", text: "Verified User")
@@ -115,7 +115,7 @@ defmodule HuddlzWeb.AdminLive.UsersTest do
     test "says when nobody matches", %{admin_conn: conn} do
       conn
       |> visit(~p"/admin/users")
-      |> fill_in("Search by email", with: "nobody@nowhere.example")
+      |> fill_in("Search by name or email", with: "nobody@nowhere.example")
       |> click_button("Search")
       |> assert_has("*", text: "No accounts match.")
     end
@@ -137,6 +137,53 @@ defmodule HuddlzWeb.AdminLive.UsersTest do
       conn
       |> visit(~p"/admin/users")
       |> refute_has("[role='menu'][aria-label='Options for Admin User']")
+    end
+  end
+
+  describe "pages" do
+    setup %{conn: conn, admin_user: admin_user} do
+      for n <- 1..48, do: generate(user(display_name: "Person #{n}"))
+
+      %{conn: login(conn, admin_user)}
+    end
+
+    test "counts everyone in the headings, not only this page", %{conn: conn} do
+      conn
+      |> visit(~p"/admin/users")
+      |> assert_has("section[aria-labelledby='role-admins-heading'] .count",
+        text: "1",
+        exact: true
+      )
+      |> assert_has("section[aria-labelledby='role-people-heading'] .count",
+        text: "50",
+        exact: true
+      )
+    end
+
+    test "shows the last page when the address asks for one past it", %{conn: conn} do
+      conn
+      |> visit(~p"/admin/users?page=9")
+      |> assert_has(".member-row", count: 1)
+      |> assert_has(".member-row", text: "Verified User")
+    end
+
+    test "falls back to the page before when the last one empties", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/admin/users?page=2")
+      render_click(view, "open_action", %{"id" => ctx.verified_user.id, "action" => "suspend"})
+
+      html = render_click(view, "confirm_action", %{"form" => %{"reason" => "Spam"}})
+
+      assert html =~ "Verified User is suspended"
+      assert html =~ "Regular User"
+      refute html =~ "No accounts match."
+    end
+
+    test "keeps the search from page to page", %{conn: conn} do
+      conn
+      |> visit(~p"/admin/users?q=@")
+      |> click_link("Next")
+      |> assert_path(~p"/admin/users", query_params: %{"q" => "@", "page" => "2"})
+      |> assert_has("input[name=query][value='@']")
     end
   end
 

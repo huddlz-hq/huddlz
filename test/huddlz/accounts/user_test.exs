@@ -48,7 +48,7 @@ defmodule Huddlz.Accounts.UserTest do
   end
 
   describe "user policies" do
-    test "admin users can search by email" do
+    test "admin users can search for users" do
       admin_user = generate(user(email: "admin-search-unique@example.com", role: :admin))
       regular_user = generate(user(email: "regular-search-unique@example.com", role: :user))
 
@@ -57,9 +57,9 @@ defmodule Huddlz.Accounts.UserTest do
       assert regular_user.id != nil
 
       # Test that our permission check works correctly using Ash's generated functions
-      assert Accounts.can_search_by_email?(admin_user, "test@example.com")
-      # All users can now search by email
-      assert Accounts.can_search_by_email?(regular_user, "test@example.com")
+      assert Accounts.can_search_users?(admin_user, "test@example.com")
+      # All users can now search
+      assert Accounts.can_search_users?(regular_user, "test@example.com")
     end
 
     test "non-admin users cannot update roles" do

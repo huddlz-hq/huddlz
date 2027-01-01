@@ -314,10 +314,10 @@ defmodule Huddlz.Accounts.User do
       filter expr(email == ^arg(:email))
     end
 
-    read :search_by_email do
-      description "Searches for users by partial email match"
+    read :search do
+      description "Searches for users by part of their name or email, in any case"
 
-      argument :email, :string do
+      argument :query, :ci_string do
         constraints allow_empty?: true
         default ""
       end
@@ -328,16 +328,19 @@ defmodule Huddlz.Accounts.User do
       end
 
       filter expr(
-               contains(email, ^arg(:email)) and is_nil(suspended_at) == not (^arg(:suspended))
+               (contains(email, ^arg(:query)) or contains(display_name, ^arg(:query))) and
+                 is_nil(suspended_at) == not (^arg(:suspended))
              )
+
+      pagination offset?: true, countable: true, required?: false, default_limit: 50
 
       prepare Huddlz.Accounts.User.Preparations.AdminOnlySearch
     end
 
-    action :count_by_email, :integer do
+    action :count_search, :integer do
       description "Count the accounts matching an administrator's search"
 
-      argument :email, :string do
+      argument :query, :ci_string do
         allow_nil? false
         constraints allow_empty?: true
         default ""
@@ -347,7 +350,7 @@ defmodule Huddlz.Accounts.User do
 
       run fn input, context ->
         __MODULE__
-        |> Ash.Query.for_read(:search_by_email, input.arguments, actor: context.actor)
+        |> Ash.Query.for_read(:search, input.arguments, actor: context.actor)
         |> Ash.count()
       end
     end
@@ -972,11 +975,11 @@ defmodule Huddlz.Accounts.User do
              :public_profile,
              :get_by_subject,
              :get_by_email,
-             :search_by_email
+             :search
            ]) do
       description """
       Anyone can look a person up. The actions decide what comes back:
-      `:read_for_others` neutralizes suspended accounts and `:search_by_email`
+      `:read_for_others` neutralizes suspended accounts and `:search`
       finds nobody for someone who is not an administrator.
       """
 
@@ -998,7 +1001,7 @@ defmodule Huddlz.Accounts.User do
       authorize_if expr(id == ^actor(:id))
     end
 
-    policy action(:count_by_email) do
+    policy action(:count_search) do
       authorize_if actor_attribute_equals(:role, :admin)
     end
 

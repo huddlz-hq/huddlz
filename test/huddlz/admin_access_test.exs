@@ -80,7 +80,7 @@ defmodule Huddlz.AdminAccessTest do
              Huddlz.Admin.review_account(ctx.owner.id, actor: ctx.owner)
 
     assert {:error, %Ash.Error.Forbidden{}} =
-             Huddlz.Accounts.count_users_by_email("", false, actor: ctx.owner)
+             Huddlz.Accounts.count_users("", false, actor: ctx.owner)
 
     review = Huddlz.Admin.review_account!(ctx.owner.id, actor: ctx.admin)
     assert review.user.id == ctx.owner.id
