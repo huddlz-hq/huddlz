@@ -15,7 +15,7 @@ defmodule HuddlzWeb.WatchLiveTest do
     group = generate(group(owner_id: owner.id, actor: owner))
     Communities.watch_group!(group.id, actor: watcher)
 
-    %{conn: login(conn, watcher), group: group}
+    %{conn: login(conn, watcher), group: group, watcher: watcher}
   end
 
   for {words, sentence, age, days_ago} <- [
@@ -111,17 +111,30 @@ defmodule HuddlzWeb.WatchLiveTest do
     refute has_element?(view, "#watching-#{group.id}", first.title)
   end
 
-  test "a huddl someone is waitlisted for says so", %{conn: conn, group: group} do
-    watcher = generate(user())
-    Communities.watch_group!(group.id, actor: watcher)
+  test "a huddl someone is waitlisted for says so",
+       %{conn: conn, group: group, watcher: watcher} do
     huddl = held(group, 3) |> Ash.Seed.update!(%{max_attendees: 1})
     Communities.rsvp_huddl!(huddl, actor: generate(user()))
     Communities.join_waitlist_huddl!(huddl, actor: watcher)
 
-    {:ok, view, _html} = conn |> login(watcher) |> live(~p"/watch")
+    {:ok, view, _html} = live(conn, ~p"/watch")
 
     assert has_element?(view, "#neighborhood", "1 going. You're on the waitlist.")
     assert has_element?(view, "#watching-#{group.id}", "You're on the waitlist")
+  end
+
+  test "a dark house does not say you're going on the day picked",
+       %{conn: conn, group: group, watcher: watcher} do
+    Communities.rsvp_huddl!(held(group, 3), actor: watcher)
+    other = generate(group(owner_id: group.owner_id))
+    Communities.watch_group!(other.id, actor: watcher)
+    day = held(other, 5) |> HuddlzWeb.HuddlSchedule.local_starts_at() |> DateTime.to_date()
+    {:ok, view, _html} = live(conn, ~p"/watch")
+
+    assert has_element?(view, "#house-#{group.id}", "You're going")
+    view |> element("#neighborhood button[phx-value-day='#{day}']") |> render_click()
+
+    refute has_element?(view, "#house-#{group.id}", "You're going")
   end
 
   test "viewing as someone does not count as them using it", %{group: group} do

@@ -369,7 +369,9 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
   def handle_event("keydown", %{"key" => "ArrowDown"}, socket) do
     max_idx = length(socket.assigns.suggestions) - 1
     idx = min(socket.assigns.suggestion_index + 1, max_idx)
-    {:noreply, assign(socket, suggestion_index: idx)}
+    # Opens a list that was closed with Escape.
+    open? = socket.assigns.show_suggestions or idx >= 0
+    {:noreply, assign(socket, suggestion_index: idx, show_suggestions: open?)}
   end
 
   def handle_event("keydown", %{"key" => "ArrowUp"}, socket) do

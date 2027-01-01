@@ -426,7 +426,7 @@ defmodule HuddlzWeb.WatchLive do
         you?={@out != nil and @out.attendance_state == "confirmed"}
         asleep={@asleep}
       />
-      <.plate group={@group} plan={@out || @group.next_huddl} />
+      <.plate group={@group} plan={@out || @group.next_huddl} day={@day} />
     </a>
     """
   end
@@ -435,7 +435,7 @@ defmodule HuddlzWeb.WatchLive do
     ~H"""
     <div id={"house-#{@group.id}"} class="lot is-plan">
       <.house group={@group} />
-      <.plate group={@group} plan={@group.next_huddl} link />
+      <.plate group={@group} plan={@group.next_huddl} day={@day} link />
       <.button
         class="lot-watch"
         phx-click={JS.focus(to: "#hood-title") |> JS.push("watch_group")}
@@ -450,6 +450,7 @@ defmodule HuddlzWeb.WatchLive do
 
   attr :group, :map, required: true
   attr :plan, :map, required: true
+  attr :day, :any, required: true, doc: "the date picked, or nil for any day"
   attr :link, :boolean, default: false
 
   defp plate(assigns) do
@@ -459,7 +460,7 @@ defmodule HuddlzWeb.WatchLive do
       <.link :if={@link} navigate={~p"/groups/#{@group.slug}"}>{@group.name}</.link>
       <span :if={@plan}>{day_name(@plan)}: {@plan.title}</span>
       <span :if={!@plan}>Nothing public planned</span>
-      <strong :if={@plan && yours(@plan)}>{yours(@plan)}</strong>
+      <strong :if={@plan && @day in [nil, day_of(@plan)] && yours(@plan)}>{yours(@plan)}</strong>
     </span>
     """
   end
