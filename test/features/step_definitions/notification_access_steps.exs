@@ -231,7 +231,7 @@ defmodule NotificationAccessSteps do
   step "{string} follows the link in that reminder to stop getting it",
        %{args: [email]} = context do
     context = deliver_queued(context)
-    [%{text_body: body}] = emails(context, email, ["Tomorrow: "])
+    [%{text_body: body}] = emails(context, email, ["Tomorrow: ", "Starting soon: "])
     [path] = Regex.run(~r{/unsubscribe/\S+}, body)
 
     session = Phoenix.ConnTest.build_conn() |> visit(path) |> click_button("Unsubscribe")

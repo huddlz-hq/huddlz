@@ -67,6 +67,8 @@ Feature: Reminders for the people who are going
     When "Board Games" is 1 hour away and reminders go out
     Then "theo+reminders@example.com" is emailed these reminders:
       | Starting soon: Board Games |
+    When "theo+reminders@example.com" follows the link in that reminder to stop getting it
+    Then they are told they won't get "Reminder 1 hour before a huddl I'm going to"
 
   Scenario: A time that had passed before someone RSVPd is skipped
     Given "june+reminders@example.com" chose to be reminded 1 day and 1 hour before

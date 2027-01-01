@@ -61,6 +61,13 @@ defmodule NotificationPreferencesSteps do
     in_list(context, list, &(&1 |> open_picker() |> click_button(time)))
   end
 
+  # The page that was already open doesn't know.
+  step "I add {string} to {string} on another device", %{args: [time, list]} = context do
+    other = visit(session(context), "/profile/notifications")
+    in_list(%{session: other}, list, &(&1 |> open_picker() |> click_button(time)))
+    context
+  end
+
   step "I add {int} {string} to {string}", %{args: [number, unit, list]} = context do
     in_list(context, list, fn page ->
       page

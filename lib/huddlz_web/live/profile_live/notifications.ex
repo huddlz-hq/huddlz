@@ -110,16 +110,15 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
   def handle_event("add", %{"list" => list} = params, socket) do
     {field, trigger} = Map.fetch!(@lists, list)
     minutes = minutes(params)
-    times = Enum.sort([minutes | Map.fetch!(socket.assigns.current_user, field)], :desc)
+    saved = Triggers.preference_key({trigger, minutes})
 
-    {:noreply, choose(socket, field, times, Triggers.preference_key({trigger, minutes}))}
+    {:noreply, choose(socket, field, &Enum.sort([minutes | &1], :desc), saved)}
   end
 
   def handle_event("remove", %{"list" => list, "minutes" => minutes}, socket) do
     {field, _trigger} = Map.fetch!(@lists, list)
-    times = Map.fetch!(socket.assigns.current_user, field) -- [String.to_integer(minutes)]
 
-    {:noreply, choose(socket, field, times, nil)}
+    {:noreply, choose(socket, field, &(&1 -- [String.to_integer(minutes)]), nil)}
   end
 
   defp minutes(%{"minutes" => minutes}), do: String.to_integer(minutes)
@@ -131,16 +130,23 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
     end
   end
 
-  defp choose(socket, field, times, saved) do
-    user = socket.assigns.current_user
+  defp choose(socket, field, change, saved) do
+    user = with_latest_times(socket.assigns.current_user)
+    times = user |> Map.fetch!(field) |> change.()
 
     case Accounts.choose_times(user, %{field => times}, actor: user) do
       {:ok, user} ->
         socket |> assign(adding: nil, time_error: nil) |> answer(user, saved: saved, failed: nil)
 
       {:error, %{errors: [%{message: message} | _]}} ->
-        assign(socket, :time_error, message)
+        assign(socket, current_user: user, time_error: message)
     end
+  end
+
+  # Someone can change their times on another device while this page is open.
+  defp with_latest_times(user) do
+    latest = Ash.reload!(user, actor: user)
+    Map.merge(user, Map.take(latest, [:coming_up_times, :reminder_times]))
   end
 
   defp answer(socket, user, outcome) do

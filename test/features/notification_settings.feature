@@ -61,6 +61,13 @@ Feature: Notification preferences
     Then "New huddlz in your groups" lists "When it's announced"
     And "Reminders" lists "1 day before, 1 hour before"
 
+  Scenario: A time added on another device stays
+    Given I am signed in as "devices@example.com" with password "Password123!"
+    When I visit "/profile/notifications"
+    And I add "2 days" to "Reminders" on another device
+    And I remove "1 hour before" from "Reminders"
+    Then "Reminders" lists "2 days before, 1 day before"
+
   Scenario: A time that is too close is refused
     Given I am signed in as "close@example.com" with password "Password123!"
     When I visit "/profile/notifications"
