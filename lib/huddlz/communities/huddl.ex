@@ -184,22 +184,13 @@ defmodule Huddlz.Communities.Huddl do
 
   oban do
     triggers do
-      trigger :send_24h_reminder do
-        action :send_24h_reminder
-        read_action :due_for_24h_reminder
+      trigger :send_reminders do
+        action :send_reminders
+        read_action :due_for_reminders
         scheduler_cron "*/2 * * * *"
         queue :notifications
-        worker_module_name Huddlz.Notifications.Workers.HuddlReminder24h
-        scheduler_module_name Huddlz.Notifications.Workers.HuddlReminder24hScheduler
-      end
-
-      trigger :send_1h_reminder do
-        action :send_1h_reminder
-        read_action :due_for_1h_reminder
-        scheduler_cron "*/2 * * * *"
-        queue :notifications
-        worker_module_name Huddlz.Notifications.Workers.HuddlReminder1h
-        scheduler_module_name Huddlz.Notifications.Workers.HuddlReminder1hScheduler
+        worker_module_name Huddlz.Notifications.Workers.HuddlReminders
+        scheduler_module_name Huddlz.Notifications.Workers.HuddlRemindersScheduler
       end
 
       trigger :suggest_joining do
@@ -215,7 +206,7 @@ defmodule Huddlz.Communities.Huddl do
 
   paper_trail do
     # Delivery stamps are bookkeeping, not history.
-    ignore_actions [:send_24h_reminder, :send_1h_reminder, :suggest_joining]
+    ignore_actions [:send_reminders, :suggest_joining]
     ignore_attributes [:inserted_at, :updated_at, :virtual_link, :thumbnail_url]
     metadata :copied_from_id, :uuid
     metadata :copied_source_ends_at, :utc_datetime_usec
@@ -507,8 +498,7 @@ defmodule Huddlz.Communities.Huddl do
       change Huddlz.Communities.Huddl.Changes.DefaultLocationFromGroup
       change Huddlz.Communities.Huddl.Changes.EnforceCapacityFloor
       change Huddlz.Communities.Huddl.Changes.TrackScheduleHistory
-      change set_attribute(:reminder_24h_sent_at, nil), where: changing(:starts_at)
-      change set_attribute(:reminder_1h_sent_at, nil), where: changing(:starts_at)
+      change set_attribute(:reminded_at, &DateTime.utc_now/0), where: changing(:starts_at)
       change Huddlz.Communities.Huddl.Changes.NotifyMeaningfulUpdate
       change Huddlz.Communities.Huddl.Changes.PromoteOnCapacityIncrease
       change Huddlz.Communities.Huddl.Changes.PlanSocialPosts
@@ -825,42 +815,50 @@ defmodule Huddlz.Communities.Huddl do
       change Huddlz.Communities.Huddl.Changes.JoinWaitlist
     end
 
-    read :due_for_24h_reminder do
-      description "Huddlz starting in the next 24 hours that have not yet had a 24h reminder sent. One scheduled for less than two hours from now gets the 1h reminder alone."
-
-      pagination keyset?: true, required?: false, default_limit: 100
-
-      filter expr(
-               published and not cancelled and starts_at > from_now(2, :hour) and
-                 starts_at < from_now(24, :hour) and
-                 is_nil(reminder_24h_sent_at)
-             )
-    end
-
-    read :due_for_1h_reminder do
-      description "Huddlz starting in the next hour that have not yet had a 1h reminder sent."
+    read :due_for_reminders do
+      description "Huddlz where the time came that someone chose to hear about them: a person going, or a member of the group. `SendReminders` settles who is told."
 
       pagination keyset?: true, required?: false, default_limit: 100
 
       filter expr(
                published and not cancelled and starts_at > now() and
-                 starts_at < from_now(1, :hour) and
-                 is_nil(reminder_1h_sent_at)
+                 (exists(
+                    attendees,
+                    fragment(
+                      "EXISTS (SELECT FROM unnest(?) AS minutes WHERE ? - make_interval(mins => minutes::int) BETWEEN ? AND now() AT TIME ZONE 'utc')",
+                      user.reminder_times,
+                      parent(starts_at),
+                      parent(reminded_at)
+                    )
+                  ) or
+                    exists(
+                      group.group_members,
+                      fragment(
+                        "EXISTS (SELECT FROM unnest(?) AS minutes WHERE ? - make_interval(mins => minutes::int) BETWEEN ? AND now() AT TIME ZONE 'utc')",
+                        user.coming_up_times,
+                        parent(starts_at),
+                        parent(reminded_at)
+                      )
+                    ))
              )
     end
 
     read :still_worth_reminding do
-      description "Internal check at delivery: the huddl a queued reminder is about, while it is still ahead at the time the reminder gives and the person is still going."
+      description "Internal check at delivery: the huddl a queued reminder is about, while it is still ahead at the time the reminder gives and the person is still going, or still has no spot and isn't waiting for one."
 
       get? true
       argument :id, :uuid, allow_nil?: false
       argument :user_id, :uuid, allow_nil?: false
       argument :starts_at, :utc_datetime_usec, allow_nil?: false
+      argument :going, :boolean, allow_nil?: false
 
       filter expr(
                id == ^arg(:id) and published and not cancelled and
                  starts_at == ^arg(:starts_at) and starts_at > now() and
-                 exists(attendees, user_id == ^arg(:user_id) and is_nil(waitlisted_at))
+                 exists(
+                   attendees,
+                   user_id == ^arg(:user_id) and (not (^arg(:going)) or is_nil(waitlisted_at))
+                 ) == ^arg(:going)
              )
     end
 
@@ -901,18 +899,11 @@ defmodule Huddlz.Communities.Huddl do
       change Huddlz.Communities.Huddl.Changes.SuggestJoining
     end
 
-    update :send_24h_reminder do
-      description "Mark and fan out the 24-hour reminder for this huddl. Invoked by the AshOban scheduler."
+    update :send_reminders do
+      description "Send the reminders people chose that have come due for this huddl. Invoked by the AshOban scheduler."
       require_atomic? false
 
-      change {Huddlz.Communities.Huddl.Changes.SendReminder, kind: :h24}
-    end
-
-    update :send_1h_reminder do
-      description "Mark and fan out the 1-hour reminder for this huddl. Invoked by the AshOban scheduler."
-      require_atomic? false
-
-      change {Huddlz.Communities.Huddl.Changes.SendReminder, kind: :h1}
+      change Huddlz.Communities.Huddl.Changes.SendReminders
     end
   end
 
@@ -957,11 +948,9 @@ defmodule Huddlz.Communities.Huddl do
 
     # Background reminder and suggestion actions run through AshOban with no actor.
     policy action([
-             :due_for_24h_reminder,
-             :due_for_1h_reminder,
+             :due_for_reminders,
              :due_for_join_suggestions,
-             :send_24h_reminder,
-             :send_1h_reminder,
+             :send_reminders,
              :suggest_joining
            ]) do
       description "Scheduled huddl maintenance runs from background workers only"
@@ -1215,13 +1204,16 @@ defmodule Huddlz.Communities.Huddl do
       description "Stamped when the join suggestion has gone out to this ended huddl's drop-ins. Huddlz that ended before the suggestion worked were stamped by migrations, so nobody is emailed about them."
     end
 
-    attribute :reminder_24h_sent_at, :utc_datetime_usec do
-      description "Stamped when the 24-hour reminder has been sent for this huddl. Reset to nil when starts_at changes."
+    attribute :reminded_at, :utc_datetime_usec do
+      description "Reminders due by this time are out, or were never sent because the huddl was drafted or moved after it. Later ones are still to come."
+      allow_nil? false
+      default &DateTime.utc_now/0
     end
 
-    attribute :reminder_1h_sent_at, :utc_datetime_usec do
-      description "Stamped when the 1-hour reminder has been sent for this huddl. Reset to nil when starts_at changes."
-    end
+    # Not used since people choose their own reminders. To be dropped once no
+    # running release reads them.
+    attribute :reminder_24h_sent_at, :utc_datetime_usec
+    attribute :reminder_1h_sent_at, :utc_datetime_usec
 
     create_timestamp :inserted_at, public?: true
     update_timestamp :updated_at

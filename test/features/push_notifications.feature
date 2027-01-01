@@ -15,7 +15,7 @@ Feature: Push notifications in the huddlz app
     And Maya is also emailed "Starting soon: Board Games"
 
   Scenario: Turning one kind off on the phone leaves its email on
-    Given Maya turns off "1-hour reminder for a huddl I'm going to" in the app
+    Given Maya turns off "Reminder 1 hour before a huddl I'm going to" in the app
     When the one-hour reminder for "Board Games" goes out
     Then Maya's phone stays quiet
     And Maya is also emailed "Starting soon: Board Games"
@@ -49,11 +49,24 @@ Feature: Push notifications in the huddlz app
 
   Scenario: What the app offers to begin with
     Then these are on in the app:
-      | 1-hour reminder for a huddl I'm going to       |
-      | 24-hour reminder for a huddl I'm going to      |
-      | New huddl scheduled in a group I'm in          |
-      | Someone RSVPd to a huddl I organize            |
+      | Reminder 1 hour before a huddl I'm going to |
+      | Reminder 1 day before a huddl I'm going to  |
+      | New huddl scheduled in a group I'm in       |
+      | Someone RSVPd to a huddl I organize         |
     And these are off in the app:
-      | Confirmation when I RSVP to a huddl            |
-      | Suggestion to join a group I've dropped in on  |
+      | Confirmation when I RSVP to a huddl                  |
+      | Suggestion to join a group I've dropped in on        |
+      | Reminder 1 week before a huddl I haven't RSVPd to    |
     And the app does not mention "Password changed"
+
+  Scenario: A time added on the website reaches the phone and has its own switch there
+    Given Maya chose to be reminded 5 hours before
+    When "Board Games" is 5 hours away and its reminders go out
+    Then Maya's phone shows "Today: Board Games"
+    And the app has a switch for "Reminder 5 hours before a huddl I'm going to"
+
+  Scenario: Choosing on the website to get one reminder by email only
+    Given Maya turns off the phone "1 hour before" a huddl she's going to on the website
+    When the one-hour reminder for "Board Games" goes out
+    Then Maya's phone stays quiet
+    And Maya is also emailed "Starting soon: Board Games"

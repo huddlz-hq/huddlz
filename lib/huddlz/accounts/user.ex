@@ -162,6 +162,7 @@ defmodule Huddlz.Accounts.User do
 
   postgres do
     table "users"
+    migration_defaults coming_up_times: "[10_080]", reminder_times: "[1440, 60]"
     repo Huddlz.Repo
     identity_wheres_to_sql unique_email: "email IS NOT NULL"
 
@@ -600,6 +601,15 @@ defmodule Huddlz.Accounts.User do
              end)
     end
 
+    update :choose_times do
+      description "Choose how long before a huddl to hear about it, in minutes: before RSVPing and after."
+      accept [:coming_up_times, :reminder_times]
+      require_atomic? false
+
+      validate {Huddlz.Accounts.User.Validations.TimesAhead, attribute: :coming_up_times}
+      validate {Huddlz.Accounts.User.Validations.TimesAhead, attribute: :reminder_times}
+    end
+
     update :change_email do
       description "Request an email change requiring approval from both inboxes."
       require_atomic? false
@@ -1014,6 +1024,7 @@ defmodule Huddlz.Accounts.User do
              :update_home_location,
              :update_notification_preferences,
              :update_push_preferences,
+             :choose_times,
              :update_theme_preference,
              :set_password,
              :change_password,
@@ -1159,6 +1170,18 @@ defmodule Huddlz.Accounts.User do
       description "Per-trigger push opt-in/out, on every phone. Missing keys fall back to the trigger's default."
       allow_nil? false
       default %{}
+    end
+
+    attribute :coming_up_times, {:array, :integer} do
+      description "How many minutes before a huddl in their groups to tell them it's coming up, if they haven't RSVPd"
+      allow_nil? false
+      default [7 * 24 * 60]
+    end
+
+    attribute :reminder_times, {:array, :integer} do
+      description "How many minutes before a huddl they're going to to remind them"
+      allow_nil? false
+      default [24 * 60, 60]
     end
 
     attribute :rules_check_agreed_at, :utc_datetime_usec do

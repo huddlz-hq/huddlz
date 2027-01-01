@@ -14,12 +14,13 @@ defmodule Huddlz.Notifications.Footer do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.Triggers
 
   @activity_reason "You're receiving this email because of your huddlz notification settings."
   @account_reason "You're receiving this email because it concerns your huddlz account."
 
-  @spec activity(User.t(), atom()) :: Notifications.Layout.footer()
-  def activity(%User{} = user, trigger) when is_atom(trigger) do
+  @spec activity(User.t(), Triggers.t()) :: Notifications.Layout.footer()
+  def activity(%User{} = user, trigger) do
     token = Notifications.unsubscribe_token(user, trigger)
 
     %{

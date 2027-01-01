@@ -13,6 +13,7 @@ defmodule Huddlz.Notifications.Push.Message do
 
   alias Huddlz.Notifications.DateTimeFormatter
   alias Huddlz.Notifications.Summary
+  alias Huddlz.Notifications.Triggers
   alias HuddlzWeb.Endpoint
 
   @enforce_keys [:title, :body]
@@ -26,7 +27,6 @@ defmodule Huddlz.Notifications.Push.Message do
           opens: %{optional(:huddl_id | :group_id | :url) => String.t()}
         }
 
-  @reminders [:huddl_reminder_24h, :huddl_reminder_1h]
   # The app has no page for these, or the person can no longer open it.
   @opens_nothing [:account_role_changed, :group_member_removed, :group_archived]
   @opens_website [
@@ -42,7 +42,7 @@ defmodule Huddlz.Notifications.Push.Message do
   @title_limits {120, 1000}
   @body_limits {300, 2500}
 
-  @spec build(atom(), map(), DateTime.t()) :: t()
+  @spec build(Triggers.t(), map(), DateTime.t()) :: t()
   def build(trigger, payload, now \\ DateTime.utc_now()) do
     {title, body} = words(trigger, payload, now)
 
@@ -67,31 +67,17 @@ defmodule Huddlz.Notifications.Push.Message do
     end
   end
 
-  # A huddl published less than a day ahead gets this reminder straight away,
-  # so it can be about today.
-  defp headline(:huddl_reminder_24h, %{"huddl_title" => huddl} = payload, now),
-    do: "#{day(payload, now)}: #{huddl}"
-
-  defp headline(:huddl_reminder_1h, %{"huddl_title" => huddl}, _now),
-    do: "Starting soon: #{huddl}"
+  defp headline({:huddl_reminder, _minutes}, %{"huddl_title" => huddl} = payload, now) do
+    {lead, _starts} = DateTimeFormatter.countdown(starts_at(payload), payload["time_zone"], now)
+    "#{lead}: #{huddl}"
+  end
 
   defp headline(:waitlist_promoted, %{"huddl_title" => huddl}, _now), do: "You're in: #{huddl}"
   defp headline(_trigger, _payload, _now), do: nil
 
-  defp day(%{"starts_at_iso" => iso, "time_zone" => zone}, now) do
-    with {:ok, starts_at, _offset} <- DateTime.from_iso8601(iso),
-         day when is_binary(day) <- DateTimeFormatter.day_word(starts_at, zone, now) do
-      String.capitalize(day)
-    else
-      _ -> "Reminder"
-    end
-  end
-
-  defp day(_payload, _now), do: "Reminder"
-
   # The inbox gives these a date alone. A phone has room for the time as well.
   defp details(trigger, payload, _description)
-       when trigger in [:huddl_new, :rsvp_confirmation | @reminders],
+       when trigger in [:huddl_new, :rsvp_confirmation] or is_tuple(trigger),
        do: when_and_who(payload)
 
   defp details(:waitlist_promoted, payload, _description),
@@ -113,15 +99,14 @@ defmodule Huddlz.Notifications.Push.Message do
 
   defp when_and_who(_payload), do: nil
 
-  # A reminder is no use once the huddl has started.
-  defp expires_at(trigger, %{"starts_at_iso" => iso}) when trigger in @reminders do
-    case DateTime.from_iso8601(iso) do
-      {:ok, starts_at, _offset} -> starts_at
-      _ -> nil
-    end
-  end
-
+  # What goes out ahead of a huddl is no use once it has started.
+  defp expires_at(trigger, payload) when is_tuple(trigger), do: starts_at(payload)
   defp expires_at(_trigger, _payload), do: nil
+
+  defp starts_at(%{"starts_at_iso" => iso}) do
+    {:ok, starts_at, _offset} = DateTime.from_iso8601(iso)
+    starts_at
+  end
 
   defp opens(trigger, _payload) when trigger in @opens_nothing, do: %{}
 

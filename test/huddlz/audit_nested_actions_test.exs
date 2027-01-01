@@ -102,23 +102,13 @@ defmodule Huddlz.AuditNestedActionsTest do
   test "notification delivery does not create resource audit snapshots", ctx do
     huddl = generate(huddl(group_id: ctx.group.id, actor: ctx.owner))
 
-    for action <- [:send_24h_reminder, :send_1h_reminder] do
-      updated = Ash.update!(huddl, %{}, action: action, authorize?: false)
-
-      assert Map.fetch!(
-               updated,
-               if(action == :send_24h_reminder,
-                 do: :reminder_24h_sent_at,
-                 else: :reminder_1h_sent_at
-               )
-             )
-    end
+    updated = Ash.update!(huddl, %{}, action: :send_reminders, authorize?: false)
+    assert DateTime.after?(updated.reminded_at, huddl.reminded_at)
 
     rows =
       Huddl.Version
       |> Ash.Query.filter(
-        version_source_id == ^huddl.id and
-          version_action_name in [:send_24h_reminder, :send_1h_reminder]
+        version_source_id == ^huddl.id and version_action_name == :send_reminders
       )
       |> Ash.read!(authorize?: false)
 

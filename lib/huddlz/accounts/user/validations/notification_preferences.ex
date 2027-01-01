@@ -6,10 +6,9 @@ defmodule Huddlz.Accounts.User.Validations.NotificationPreferences do
 
   @impl true
   def validate(changeset, _opts, _context) do
-    known_keys = Enum.map(Map.keys(Triggers.all()), &Triggers.preference_key/1)
     preferences = Ash.Changeset.get_argument(changeset, :preferences)
 
-    if Enum.all?(preferences, fn {key, value} -> key in known_keys and is_boolean(value) end) do
+    if Enum.all?(preferences, fn {key, value} -> known?(key) and is_boolean(value) end) do
       :ok
     else
       {:error,
@@ -17,4 +16,6 @@ defmodule Huddlz.Accounts.User.Validations.NotificationPreferences do
        message: "must contain only known notification preference keys with boolean values"}
     end
   end
+
+  defp known?(key), do: match?({:ok, _trigger}, Triggers.from_key(to_string(key)))
 end

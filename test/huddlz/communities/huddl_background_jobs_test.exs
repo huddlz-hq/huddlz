@@ -16,10 +16,10 @@ defmodule Huddlz.Communities.HuddlBackgroundJobsTest do
 
   alias Huddlz.Communities.Huddl
   alias Huddlz.ObanTriggers
+  alias Huddlz.Test.Helpers.HuddlTime
 
   @stamps %{
-    send_24h_reminder: :reminder_24h_sent_at,
-    send_1h_reminder: :reminder_1h_sent_at,
+    send_reminders: :reminded_at,
     suggest_joining: :join_suggestions_sent_at
   }
 
@@ -40,7 +40,8 @@ defmodule Huddlz.Communities.HuddlBackgroundJobsTest do
       huddl = due_for(unquote(trigger), context)
 
       assert [{:ok, %Huddl{}}] = ObanTriggers.run!(Huddl, unquote(trigger))
-      assert %DateTime{} = Map.fetch!(reload(huddl), unquote(stamp))
+      stamped = Map.fetch!(reload(huddl), unquote(stamp))
+      assert DateTime.diff(DateTime.utc_now(), stamped) < 60
 
       # A worker replay after the stamp committed must also skip the fan-out.
       replay = AshOban.build_trigger(huddl, unquote(trigger)) |> Oban.insert!() |> Repo.reload!()
@@ -86,19 +87,12 @@ defmodule Huddlz.Communities.HuddlBackgroundJobsTest do
              |> Ash.update()
   end
 
-  defp due_for(:send_24h_reminder, context), do: starting_in(context, 3)
-  defp due_for(:send_1h_reminder, context), do: starting_in(context, 1 / 2)
+  defp due_for(:send_reminders, %{owner: owner, group: group}) do
+    huddl(group_id: group.id, creator_id: owner.id) |> generate() |> HuddlTime.arrive(60)
+  end
 
   defp due_for(:suggest_joining, %{owner: owner, group: group}) do
     generate(past_huddl(group_id: group.id, creator_id: owner.id, is_private: false))
-  end
-
-  defp starting_in(%{owner: owner, group: group}, hours) do
-    starts_at = DateTime.add(DateTime.utc_now(), round(hours * 3600), :second)
-
-    huddl(group_id: group.id, creator_id: owner.id)
-    |> generate()
-    |> Ash.Seed.update!(%{starts_at: starts_at, ends_at: DateTime.add(starts_at, 1, :hour)})
   end
 
   defp reload(huddl), do: Ash.get!(Huddl, huddl.id, authorize?: false)

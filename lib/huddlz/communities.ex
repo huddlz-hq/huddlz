@@ -57,7 +57,7 @@ defmodule Huddlz.Communities do
 
       define :get_huddl_still_worth_reminding,
         action: :still_worth_reminding,
-        args: [:id, :user_id, :starts_at],
+        args: [:id, :user_id, :starts_at, :going],
         not_found_error?: false
 
       define :get_huddl_still_on, action: :still_on, args: [:id], not_found_error?: false

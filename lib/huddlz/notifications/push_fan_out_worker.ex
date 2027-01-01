@@ -23,7 +23,7 @@ defmodule Huddlz.Notifications.PushFanOutWorker do
   require Ash.Query
 
   @doc "Queue a notification for every phone of every person in `deliveries`, a list of `{user_id, payload}`."
-  @spec enqueue([{Ecto.UUID.t(), map()}], atom()) :: :ok | {:error, term()}
+  @spec enqueue([{Ecto.UUID.t(), map()}], Triggers.t()) :: :ok | {:error, term()}
   def enqueue(deliveries, trigger) do
     if Triggers.push(trigger) != :never and Notifications.push_configured?(),
       do: insert_each(deliveries, trigger),
@@ -35,7 +35,11 @@ defmodule Huddlz.Notifications.PushFanOutWorker do
     deliveries
     |> Enum.group_by(fn {_user_id, payload} -> payload end, fn {user_id, _payload} -> user_id end)
     |> Enum.reduce_while(:ok, fn {payload, user_ids}, :ok ->
-      %{user_ids: Enum.sort(user_ids), trigger: trigger, payload: payload}
+      %{
+        user_ids: Enum.sort(user_ids),
+        trigger: Triggers.preference_key(trigger),
+        payload: payload
+      }
       |> new()
       |> Oban.insert()
       |> case do

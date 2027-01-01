@@ -148,7 +148,7 @@ defmodule HuddlzWeb.SitemapControllerTest do
 
     huddl =
       huddl
-      |> Ash.Changeset.for_update(:send_24h_reminder, %{})
+      |> Ash.Changeset.for_update(:send_reminders, %{})
       |> Ash.update!(authorize?: false)
 
     assert {:ok, :ok} = Sitemaps.refresh()

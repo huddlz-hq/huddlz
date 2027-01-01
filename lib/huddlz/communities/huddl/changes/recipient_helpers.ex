@@ -7,6 +7,7 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
 
   require Ash.Query
 
+  alias Huddlz.Accounts.User
   alias Huddlz.Communities
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
@@ -41,6 +42,19 @@ defmodule Huddlz.Communities.Huddl.Changes.RecipientHelpers do
     for spot <- Communities.list_huddl_notification_recipients!([huddl_id], authorize?: false),
         is_nil(spot.waitlisted_at),
         do: spot.user_id
+  end
+
+  @doc "The members of the huddl's group who hear about it: not whoever made it, nor anyone who blocked them."
+  @spec members_to_tell(Huddl.t()) :: [User.t()]
+  def members_to_tell(huddl) do
+    %{organizer_blocks: blocks} = Ash.load!(huddl, :organizer_blocks, authorize?: false)
+    left_out = [huddl.creator_id | Enum.map(blocks, & &1.blocker_id)]
+
+    GroupMember
+    |> Ash.Query.filter(group_id == ^huddl.group_id and user_id not in ^left_out)
+    |> Ash.Query.load(:user)
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.user)
   end
 
   @doc """

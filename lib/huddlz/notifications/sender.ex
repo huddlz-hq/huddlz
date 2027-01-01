@@ -26,7 +26,7 @@ defmodule Huddlz.Notifications.Sender do
   `user`. Without a title it is headed by its subject, and without a footer it
   gets the one its trigger's category calls for.
   """
-  @spec email(User.t(), atom(), map()) :: Swoosh.Email.t()
+  @spec email(User.t(), Triggers.t(), map()) :: Swoosh.Email.t()
   def email(user, trigger, spec) do
     footer =
       if Triggers.fetch!(trigger).category == :activity,
@@ -41,7 +41,8 @@ defmodule Huddlz.Notifications.Sender do
   recipient may see now, with the live calendar file attached. `spec` is
   called with the huddl and the address of its page.
   """
-  @spec huddl_email(User.t(), atom(), map(), (struct(), String.t() -> map())) :: Swoosh.Email.t()
+  @spec huddl_email(User.t(), Triggers.t(), map(), (struct(), String.t() -> map())) ::
+          Swoosh.Email.t()
   def huddl_email(user, trigger, %{"huddl_id" => id}, spec) when is_binary(id) do
     huddl = HuddlAccess.for_recipient!(id, user)
     huddl_url = url(~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}")
@@ -53,7 +54,8 @@ defmodule Huddlz.Notifications.Sender do
   end
 
   def huddl_email(_user, trigger, _payload, _spec) do
-    raise ArgumentError, "#{trigger} requires payload key \"huddl_id\" with a binary UUID"
+    raise ArgumentError,
+          "#{inspect(trigger)} requires payload key \"huddl_id\" with a binary UUID"
   end
 
   @doc "Attaches the calendar file `Huddlz.Notifications.ICS` made."

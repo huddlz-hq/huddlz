@@ -281,7 +281,7 @@ defmodule Huddlz.Notifications do
   defp queue(user_id, trigger, payload) do
     Application.fetch_env!(:huddlz, :notification_queue).enqueue(%{
       user_id: user_id,
-      trigger: Atom.to_string(trigger),
+      trigger: Triggers.preference_key(trigger),
       payload: payload
     })
   end
@@ -310,7 +310,7 @@ defmodule Huddlz.Notifications do
       :create,
       %{
         user_id: user_id,
-        trigger: Atom.to_string(trigger),
+        trigger: Triggers.preference_key(trigger),
         payload: payload,
         title: summary.title,
         description: summary.description,
@@ -333,12 +333,16 @@ defmodule Huddlz.Notifications do
       entry = Triggers.fetch!(actual)
       ensure_sender_implemented!(actual, entry.sender)
 
-      case JobMail.deliver(entry.sender.build(user, payload), job) do
+      case JobMail.deliver(entry.sender.build(user, sent_as(actual, payload)), job) do
         {:ok, _result} -> :sent
         other -> other
       end
     end
   end
+
+  # The link that stops a message people chose a time for names that time.
+  defp sent_as({_trigger, minutes}, payload), do: Map.put(payload, "minutes_before", minutes)
+  defp sent_as(_trigger, payload), do: payload
 
   @doc false
   # What a queued push says by the time it is sent, if this person should still
@@ -384,12 +388,13 @@ defmodule Huddlz.Notifications do
 
   # A retry can come after the huddl was called off or moved, which raises a
   # notification of its own, or after the person gave up their spot.
-  defp still_relevant?(user, trigger, %{"huddl_id" => huddl_id, "starts_at_iso" => iso})
-       when trigger in [:huddl_reminder_24h, :huddl_reminder_1h] do
+  defp still_relevant?(user, {trigger, _minutes}, payload) do
+    %{"huddl_id" => huddl_id, "starts_at_iso" => iso} = payload
     {:ok, starts_at, _offset} = DateTime.from_iso8601(iso)
+    going? = trigger == :huddl_reminder
 
     not is_nil(
-      Huddlz.Communities.get_huddl_still_worth_reminding!(huddl_id, user.id, starts_at,
+      Huddlz.Communities.get_huddl_still_worth_reminding!(huddl_id, user.id, starts_at, going?,
         authorize?: false
       )
     )
@@ -534,7 +539,7 @@ defmodule Huddlz.Notifications do
   Resolved boolean preference for `user` + `trigger`. Falls back to the
   registry default if no explicit preference is set.
   """
-  @spec preference_for(User.t(), atom()) :: boolean()
+  @spec preference_for(User.t(), Triggers.t()) :: boolean()
   def preference_for(user, trigger) do
     entry = Triggers.fetch!(trigger)
     key = Triggers.preference_key(trigger)
@@ -550,7 +555,7 @@ defmodule Huddlz.Notifications do
   registry starts it, and an essential one is always sent. Unlike activity
   email it does not wait for a confirmed address: the phone is signed in.
   """
-  @spec push_preference_for(User.t(), atom()) :: boolean()
+  @spec push_preference_for(User.t(), Triggers.t()) :: boolean()
   def push_preference_for(user, trigger) do
     case Triggers.push(trigger) do
       :always -> true
@@ -590,9 +595,9 @@ defmodule Huddlz.Notifications do
   to the user id and trigger so it cannot be reused for another user or
   another category.
   """
-  @spec unsubscribe_token(User.t(), atom()) :: String.t()
-  def unsubscribe_token(%User{id: user_id}, trigger) when is_atom(trigger) do
-    Phoenix.Token.sign(Endpoint, @unsubscribe_salt, {user_id, trigger})
+  @spec unsubscribe_token(User.t(), Triggers.t()) :: String.t()
+  def unsubscribe_token(%User{id: user_id}, trigger) do
+    Phoenix.Token.sign(Endpoint, @unsubscribe_salt, {user_id, Triggers.preference_key(trigger)})
   end
 
   @doc """
@@ -600,8 +605,16 @@ defmodule Huddlz.Notifications do
   token is valid and not expired. Otherwise `{:error, reason}`.
   """
   @spec verify_unsubscribe_token(String.t()) ::
-          {:ok, {Ecto.UUID.t(), atom()}} | {:error, atom()}
+          {:ok, {Ecto.UUID.t(), Triggers.t()}} | {:error, atom()}
   def verify_unsubscribe_token(token) when is_binary(token) do
-    Phoenix.Token.verify(Endpoint, @unsubscribe_salt, token, max_age: @unsubscribe_max_age)
+    with {:ok, {user_id, name}} <-
+           Phoenix.Token.verify(Endpoint, @unsubscribe_salt, token, max_age: @unsubscribe_max_age),
+         # Links sent before January 2027 carry the name as an atom.
+         {:ok, trigger} <- Triggers.from_key(to_string(name)) do
+      {:ok, {user_id, trigger}}
+    else
+      {:error, reason} -> {:error, reason}
+      :error -> {:error, :invalid}
+    end
   end
 end

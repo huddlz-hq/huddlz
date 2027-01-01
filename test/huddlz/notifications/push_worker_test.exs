@@ -13,6 +13,7 @@ defmodule Huddlz.Notifications.PushWorkerTest do
   alias Huddlz.Notifications.Apns
   alias Huddlz.Notifications.PushDevice
   alias Huddlz.Notifications.PushWorker
+  alias Huddlz.Test.Helpers.HuddlTime
 
   setup do
     user = generate(user())
@@ -179,8 +180,8 @@ defmodule Huddlz.Notifications.PushWorkerTest do
 
     setup %{huddl: huddl, user: user} do
       Communities.rsvp_huddl!(huddl, actor: user)
-      huddl = starting_in(huddl, 30)
-      Huddlz.ObanTriggers.run!(Huddl, :send_1h_reminder)
+      huddl = HuddlTime.arrive(huddl, 60)
+      Huddlz.ObanTriggers.run!(Huddl, :send_reminders)
 
       {:ok, huddl: huddl}
     end

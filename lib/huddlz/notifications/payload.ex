@@ -20,6 +20,11 @@ defmodule Huddlz.Notifications.Payload do
   @spec huddl(struct(), [atom()]) :: map()
   def huddl(huddl, details \\ []), do: Map.merge(base(huddl), details(huddl, details))
 
+  @doc "The huddl (its group must be loaded) for someone who may want to RSVP."
+  @spec announcement(struct()) :: map()
+  def announcement(huddl),
+    do: huddl(huddl, [:starts_at, :ends_at, :time_zone, :event_type, :physical_location])
+
   @doc """
   A huddl for someone who had a spot and can no longer open it, as it was when
   they could: its title, its group (which must be loaded) and the attributes in

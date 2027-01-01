@@ -1,8 +1,8 @@
 defmodule Huddlz.Communities.Huddl.Changes.NotifyNewInGroup do
   @moduledoc """
   Tells a group's members about a new huddl (C1, `huddl_new`), once it is
-  published. Everyone hears except the person who published it and the person
-  who created it.
+  published. Everyone hears except the person who published it, the person who
+  created it and anyone who has blocked them.
 
   A series is announced once, by its first huddl, which says that it repeats.
   Its generated dates never announce themselves: dates added to a series later
@@ -11,9 +11,6 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyNewInGroup do
 
   use Ash.Resource.Change
 
-  require Ash.Query
-
-  alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.Changes.RecipientHelpers
   alias Huddlz.Notifications
@@ -71,20 +68,12 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyNewInGroup do
   defp announce(huddl, actor_id, details) do
     huddl = Ash.load!(huddl, [:group], authorize?: false)
 
-    user_ids =
-      GroupMember
-      |> Ash.Query.filter(group_id == ^huddl.group_id)
-      |> Ash.Query.select([:user_id])
-      |> Ash.read!(authorize?: false)
-      |> Enum.map(& &1.user_id)
-      |> Enum.uniq()
-      |> Enum.reject(&(&1 in [actor_id, huddl.creator_id]))
+    user_ids = Enum.map(RecipientHelpers.members_to_tell(huddl), & &1.id) -- [actor_id]
 
-    payload =
-      huddl
-      |> Payload.huddl([:starts_at, :ends_at, :time_zone, :event_type, :physical_location])
-      |> Map.merge(details)
-
-    Notifications.deliver_many(user_ids, :huddl_new, payload)
+    Notifications.deliver_many(
+      user_ids,
+      :huddl_new,
+      Map.merge(Payload.announcement(huddl), details)
+    )
   end
 end

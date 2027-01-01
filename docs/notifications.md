@@ -51,7 +51,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
-| C1 | New huddl published in a group | All group members, except whoever published it and whoever created it | Activity | Default ON. Body links to settings page. A series is announced once, by its first huddl, and says how often it repeats; dates of a drafted series are announced as each is published. Dates added to a series later share one message with the number of them, linked to the first. |
+| C1 | New huddl published in a group | All group members, except whoever published it, whoever created it, and anyone who blocked its creator | Activity | Default ON. Body links to settings page. A series is announced once, by its first huddl, and says how often it repeats; dates of a drafted series are announced as each is published. Dates added to a series later share one message with the number of them, linked to the first. |
 | C2 | Huddl details meaningfully changed | All current RSVPs | Activity | "Meaningful" = `starts_at`, `ends_at`, `time_zone`, `physical_location`, `virtual_link`, `title`, or `privacy`. A new `capacity` is named beside another change and sends nothing alone: it takes nobody's spot. Includes an updated `.ics` attachment for the people going; the waitlist gets the news without one. Skip cosmetic and no-op edits. |
 | C3 | Huddl cancelled / deleted | All current RSVPs | Transactional | Highest priority. People may have travel plans. Also sent to everyone going when an owner deletes their account, which cancels their groups' huddlz. |
 | C4 | Recurring series modified | Deduplicated RSVPs across retained upcoming instances | Activity | Not sent for a new `capacity` alone, nor when dates are only added (C1 tells the group). One summary per person, linked to their next retained RSVP. One calendar attachment per active RSVP on a published future huddl, preserving each instance UID; waitlisted and cancelled huddlz get no attachment. |
@@ -63,11 +63,16 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
-| D1 | Huddl starts in 24 hours | Everyone going | Activity | Most important reminder. Includes `.ics`. A huddl scheduled later than that gets it straight away and it says "today" when it is; one less than two hours off gets D2 alone, once it is an hour away. |
-| D2 | Huddl starts in 1 hour | Everyone going | Activity | Make virtual link prominent. Includes `.ics`. Says "starts soon", since a huddl scheduled later than that gets it straight away. |
+| D1 | A huddl is coming up (`huddl_reminder`) | Everyone going, at the times each of them chose | Activity | Starts as 1 day and 1 hour before. Includes `.ics`. Opens with the date, or "Tomorrow", "Today" or "Starting soon" when it is, going by the moment it is sent and not by the time chosen. When there is a virtual link, "Starting soon" has it as the button; otherwise the button opens the huddl. |
+| D2 | A huddl in a group is coming up and they haven't RSVPd (`huddl_coming_up`) | Group members without an RSVP or waitlist spot, at the times each of them chose, except the people C1 leaves out | Activity | Starts as 1 week before, with email on and push off. Every date of a series counts on its own, so this is how the group hears about the dates C1 doesn't announce. |
 | D3 | Huddl ended (post-event) | RSVPs who attended | Digest | Recap, photos, "rate this huddl". Not in v1. |
 
-Reminder jobs must be (a) scheduled when a huddl is created or rescheduled, (b) cancelled when a huddl is cancelled. Resolve recipients (RSVPs) at job run time, not at schedule time, so RSVPs added after creation still get the reminder.
+People pick their own times on the notifications page, up to five in each list, from 10 minutes to 4 weeks before. The organizer doesn't choose.
+
+- A time that has already gone by when the huddl is published or moved, or when the person RSVPs, is skipped: they have just heard.
+- Someone with two times due at once hears once, for the later one.
+- A time more than an hour past is skipped, so adding "1 week" to a huddl three days away sends nothing.
+- Each time has its own email and push switch, and its own unsubscribe link.
 
 ### E. RSVPs
 
@@ -110,7 +115,7 @@ Apply to every trigger:
 
 1. **Actor exclusion** — never email the person who triggered the action. If you RSVP, the organizer gets the email, not you.
 2. **Owner + organizers** — for group-leadership emails (B1, E1, E2), notify both, deduped.
-3. **Dynamic RSVP set** — for huddl emails (C2, C3, D1, D2), recipients are the RSVPs *at send time*, not at huddl creation time. The waitlist hears about changes and cancellations (C2, C3) and gets no reminders (D1, D2).
+3. **Dynamic RSVP set** — for huddl emails (C2, C3, D1, D2), recipients are worked out *at send time*, not at huddl creation time. The waitlist hears about changes and cancellations (C2, C3) and gets no reminders (D1, D2).
 4. **Skip unconfirmed users** — don't email until `confirmed_at` is set (except A1).
 5. **Skip soft-deleted users**.
 6. **Only people who can open the huddl** — a notification whose payload names a huddl (`huddl_id`, and each `calendar_huddlz` entry of C4) reaches only a person who can open that huddl's page: the huddl and the group that hosts it, both visible to that person. An RSVP or waitlist row is not enough: a membership ends, a role changes, a huddl becomes members-only. The notification domain checks before writing the in-app row and job. Fan-out checks the candidate recipients and named huddlz together. `deliver_now/3` checks again when the email is sent, so every trigger is covered and triggers do not check for themselves. Someone who cannot open the huddl hears nothing more about it, with two exceptions for people who had a spot and might turn up: E5 tells them it closed to them, naming only what they could read before, and C3 is not checked again when it is sent, so a group that closes right after a cancellation doesn't stop the word getting out. Three triggers also decide earlier, because of what comes after: C3 narrows its recipients to the people who could open the huddl just before it was cancelled, since a cancelled huddl is readable by everyone with RSVP history; C4 picks each person's summary from the dates that are still on and that they can open; B8 leaves out a drop-in who cannot open the huddl before claiming their one suggestion.
@@ -120,27 +125,30 @@ Apply to every trigger:
 
 Locked for v1, no re-litigation:
 
-1. C1 audience = every group member except its publisher and creator. Mitigated by the settings page.
+1. C1 audience = every group member except its publisher, its creator and people who blocked its creator. Mitigated by the settings page.
 2. E1/E2 volume = per-RSVP, no cap. Daily digest is a v2 idea.
-3. C4 = one email per affected person about their next retained RSVP, with a separate calendar attachment for every active RSVP on a published future huddl. This retains one summary email instead of sending one update email per instance. Reminders (D1/D2) remain unchanged.
-4. `.ics` attachments ship in v1 on C2, E3, D1, D2.
+3. C4 = one email per affected person about their next retained RSVP, with a separate calendar attachment for every active RSVP on a published future huddl. This retains one summary email instead of sending one update email per instance. Reminders (D1, D2) still go out for each date.
+4. `.ics` attachments ship in v1 on C2, E3, D1.
 5. Defaults: Activity ON, Digest OFF, Transactional always on.
+6. D2 is on for everyone at 1 week before, members from before it existed included, except anyone who had turned C1's email off.
 
 ## Notifications page
 
-Lives under profile (`lib/huddlz_web/live/profile_live.ex`) or a new `/profile/notifications` route. One toggle per item below, stored in `User.notification_preferences` (JSONB map keyed by trigger code, e.g. `"huddl_new"`, `"huddl_reminder_24h"`, `"rsvp_received"`).
+Lives under profile (`lib/huddlz_web/live/profile_live.ex`) or a new `/profile/notifications` route. Switches are stored in `User.notification_preferences` (JSONB map keyed by trigger code, e.g. `"huddl_new"`, `"huddl_reminder_24h"`, `"rsvp_received"`).
 
-Toggles (and the trigger they map to):
+Two lists come first. Each row has an email button, and a phone button for people with notifications on in the app. Times can be added and removed:
+
+- New huddlz in your groups: when it's announced (C1), then the times in `User.coming_up_times` (D2)
+- Reminders: the times in `User.reminder_times` (D1)
+
+One toggle per item below (and the trigger it maps to):
 
 - Account security alerts (A3, A4 — always on, shown disabled for transparency)
-- New huddl scheduled in a group I'm in (C1)
 - A huddl I'm going to or waiting for was updated (C2)
 - An organizer sent an update about a huddl I'm going to (C5)
 - Someone reported a message in the chat of a huddl I organize (C7)
 - A huddl I'm going to or waiting for was cancelled (C3 — always on, shown disabled)
 - I lost my spot because a huddl became members only (E5 — always on, shown disabled)
-- 24-hour reminder (D1)
-- 1-hour reminder (D2)
 - Someone RSVPd to a huddl I organize (E1)
 - Someone cancelled an RSVP to a huddl I organize (E2)
 - RSVP confirmations to me (E3)
@@ -158,7 +166,7 @@ The iOS app shows the same triggers as email, through the Apple Push Notificatio
 |---|---|
 | Always sent, no switch | Transactional triggers |
 | Switch, starts ON | Activity triggers |
-| Switch, starts OFF | RSVP confirmation (E3), because the phone already said so; join suggestion (B8), because Apple requires an opt-in for a push that promotes something |
+| Switch, starts OFF | RSVP confirmation (E3), because the phone already said so; join suggestion (B8) and a huddl they haven't RSVPd to (D2), because Apple requires an opt-in for a push that promotes something |
 | Never pushed | A3, A4 and suspension, because the account's phones are signed out or the email is the point; digests, which have no senders |
 
 A trigger follows its category unless its registry entry sets `:push`; `Triggers.push/1` is the one place that decides. A new trigger appears in the app's settings without an app release.
@@ -167,7 +175,7 @@ A trigger follows its category unless its registry entry sets `:push`; `Triggers
 - **Per person** — `User.push_preferences` holds the switches, read at send time and shared by every phone. `GET` and `PATCH /api/json/push_settings` give the app the switches with their labels, and the kinds that are always sent.
 - **Signing out everywhere** — a new password, a suspension and an account deletion forget the person's phones in the same transaction (`ForgetPushDevices`), and turn away a phone that was still registering (`HoldAccount`, which checks that the session it signed in with still stands). A session that merely expires does neither.
 - **Sending** — `Huddlz.Notifications` queues a `PushFanOutWorker` job next to the email job. That job finds the phones and queues one `PushWorker` job for each, so trouble with phones never undoes the change being announced. `PushWorker` runs the same checks as email when it is sent (recipient rules 5 and 6, and the stale news rule below). It looks the phone up last, so one that has moved to someone else shows nothing. Rule 4 does not apply: the person is signed in on the phone. A trigger that writes only the inbox row stays off the phone too.
-- **Stale news** — a retry can go out late, after the news has changed, so what a message says is checked again when it is sent, by email too. A new huddl (C1), an update (C2), an RSVP confirmation (E3) and a promotion from the waitlist are dropped once the huddl is cancelled or over, and the last two also once the person has given up their spot. A reminder (D1, D2) is dropped once the huddl is cancelled, moved or started, or the person is no longer going.
+- **Stale news** — a retry can go out late, after the news has changed, so what a message says is checked again when it is sent, by email too. A new huddl (C1), an update (C2), an RSVP confirmation (E3) and a promotion from the waitlist are dropped once the huddl is cancelled or over, and the last two also once the person has given up their spot. A reminder (D1, D2) is dropped once the huddl is cancelled, moved or started. D1 is dropped once the person is no longer going, and D2 once they are going or on the waitlist.
 - **Words** — `Push.Message` reuses the in-app copy, except for reminders and promotions, which speak of now ("Today", "Tomorrow", "Starting soon"). It names one destination: `huddl_id`, `group_id`, or a website `url` for what the app has no page for.
 - **Apple's answers** — a phone Apple says is gone is forgotten. Trouble at Apple is retried after 15 minutes, as Apple asks, and a dropped connection within the minute. Anything else, such as a key that Apple does not accept or that cannot be read, is logged as an error and dropped.
 
@@ -181,9 +189,10 @@ Android would add a platform to `PushDevice` and a sender beside `Apns`.
 - **Sender modules** — one per email under `lib/huddlz/notifications/senders/` (or colocated under `lib/huddlz/accounts/user/senders/` to match AshAuthentication). Each sender: build email, check preferences, deliver.
 - **Huddl schedule payloads** — payloads that include `starts_at_iso` also include the huddl's canonical `time_zone`, so email and in-app summaries render in the huddl's local time. C2 additionally requires `ends_at_iso` and `changed_fields` to build the updated calendar attachment and change summary. C4 carries recipient-scoped `calendar_huddlz` with these schedule payloads. Attachments use the existing iCalendar export format and stable per-instance UIDs, with UTC start/end times and a generation timestamp. They are files to open/import, not iTIP meeting requests or a subscribed calendar feed; automatic replacement depends on the calendar client.
 - **Ash notifiers** — most action-driven emails (B1, B3, C1, C3, E1, E2, E3) attach as `Ash.Notifier` modules on the resource. Avoids scattering side-effects across LiveViews.
-- **Reminder scheduling (D1, D2)** — when a huddl is created, schedule two Oban jobs (`scheduled_at: starts_at - 24h` and `starts_at - 1h`). On huddl update, cancel + reschedule. On RSVP create/destroy, do *not* touch the huddl-level job — the job resolves recipients at run time.
+- **Reminder scheduling (D1, D2)** — the `:send_reminders` AshOban trigger on `Huddl` looks every two minutes for huddlz with a chosen time that came due since `reminded_at`, and finds the people then. Nothing is queued ahead, so a changed time, RSVP or start needs no rescheduling. `reminded_at` starts over when the huddl is published or moved.
+- **Names of times** — a time is part of its trigger's name, as in `{:huddl_reminder, 1440}` and `"huddl_reminder_24h"`. `Triggers.preference_key/1` and `from_key/1` convert. The name is what the switches, unsubscribe links and inbox rows store.
 - **Unsubscribe** — `Phoenix.Token` signed payload `{user_id, category}`, route at `/unsubscribe/:token`. GET shows confirmation; POST flips the preference and redirects to the settings page.
-- **`.ics` generation** — one shared helper module, used by C2, E3, D1, D2.
+- **`.ics` generation** — one shared helper module, used by C2, E3, D1.
 
 ### Existing infrastructure to build on
 
@@ -263,7 +272,7 @@ The suspension notice deliberately omits the display name. Its sender test verif
 
 - One sender test per trigger in `test/huddlz/notifications/`, using `Swoosh.Adapters.Test`.
 - One feature test per trigger in `test/features/`, performing the action and asserting the email.
-- D1/D2 worker: `Oban.Testing` unit test with a mocked clock.
+- D1/D2: scenarios in `test/features/huddl_reminders.feature` that move a huddl closer and run the scheduler.
 - Manual: dev run, perform every flow, check `/dev/mailbox`.
 - `mix precommit` clean throughout.
 

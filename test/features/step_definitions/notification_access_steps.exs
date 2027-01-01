@@ -15,9 +15,9 @@ defmodule NotificationAccessSteps do
   alias Huddlz.Notifications
   alias Huddlz.Notifications.DateTimeFormatter
   alias Huddlz.Test.Helpers.Authentication
+  alias Huddlz.Test.Helpers.HuddlTime
 
   @update_triggers ["huddl_updated", "huddl_series_updated"]
-  @reminder_triggers ["huddl_reminder_24h", "huddl_reminder_1h"]
 
   # ===== Arranging and acting =====
 
@@ -194,27 +194,57 @@ defmodule NotificationAccessSteps do
     context
   end
 
-  step "{string} is a day away and reminders go out", %{args: [title]} = context do
-    starts_in(title, 20 * 60)
-    Huddlz.ObanTriggers.run!(Huddl, :send_24h_reminder)
+  step "{string} is {int} {word} away", %{args: [title, count, unit]} = context do
+    pass_time(context, title, count, unit)
+  end
+
+  step "reminders go out", context do
+    Huddlz.ObanTriggers.run!(Huddl, :send_reminders)
+    Map.put(context, :emails, [])
+  end
+
+  step "{string} is {int} {word} away and reminders go out",
+       %{args: [title, count, unit]} = context do
+    context = pass_time(context, title, count, unit)
+    Huddlz.ObanTriggers.run!(Huddl, :send_reminders)
+    Map.put(context, :emails, [])
+  end
+
+  step "{string} chose to be reminded {int} week, {int} hours and {int} hour before",
+       %{args: [email, weeks, hours, hour]} = context do
+    choose_reminders(email, [weeks * 10_080, hours * 60, hour * 60])
     context
   end
 
-  step "{string} starts in {int} minutes and every due reminder goes out",
-       %{args: [title, minutes]} = context do
-    starts_in(title, minutes)
-    send_due_reminders()
+  step "{string} chose to be reminded {int} minutes and {int} hour before",
+       %{args: [email, minutes, hours]} = context do
+    choose_reminders(email, [minutes, hours * 60])
     context
   end
 
-  step "{string} starts later today and every due reminder goes out",
-       %{args: [title]} = context do
-    starts_in(title, 6 * 60)
-    send_due_reminders()
+  step "{string} chose to be reminded {int} day and {int} hour before",
+       %{args: [email, days, hours]} = context do
+    choose_reminders(email, [days * 1440, hours * 60])
+    context
+  end
+
+  step "{string} follows the link in that reminder to stop getting it",
+       %{args: [email]} = context do
+    context = deliver_queued(context)
+    [%{text_body: body}] = emails(context, email, ["Tomorrow: ", "Starting soon: "])
+    [path] = Regex.run(~r{/unsubscribe/\S+}, body)
+
+    session = Phoenix.ConnTest.build_conn() |> visit(path) |> click_button("Unsubscribe")
+    Map.put(context, :session, session)
+  end
+
+  step "they are told they won't get {string}", %{args: [label]} = context do
+    PhoenixTest.assert_has(context.session, "p", text: "won't get “#{label}” emails any more")
     context
   end
 
   step "the owner moves {string} an hour later", %{args: [title]} = context do
+    context = deliver_queued(context)
     huddl = find_huddl(title)
     local = DateTime.shift_zone!(huddl.starts_at, huddl.time_zone)
 
@@ -228,12 +258,6 @@ defmodule NotificationAccessSteps do
       actor: owner_of(huddl)
     )
 
-    context
-  end
-
-  step "{string} is an hour away and reminders go out", %{args: [title]} = context do
-    starts_in(title, 30)
-    Huddlz.ObanTriggers.run!(Huddl, :send_1h_reminder)
     context
   end
 
@@ -376,7 +400,7 @@ defmodule NotificationAccessSteps do
   step "{string} gets no reminder about any huddl", %{args: [email]} = context do
     context = deliver_queued(context)
 
-    assert notifications(email, @reminder_triggers) == []
+    assert notifications(email, ["huddl_reminder_24h", "huddl_reminder_1h"]) == []
     assert reminders(context, email) == []
     context
   end
@@ -391,7 +415,9 @@ defmodule NotificationAccessSteps do
   step "{string} is emailed these reminders:", %{args: [email]} = context do
     context = deliver_queued(context)
 
-    assert reminders(context, email) == List.flatten(context.datatable.raw)
+    assert context |> reminders(email) |> Enum.map(&without_date/1) ==
+             List.flatten(context.datatable.raw)
+
     context
   end
 
@@ -489,29 +515,18 @@ defmodule NotificationAccessSteps do
     )
   end
 
-  # Reminders say "today" and "tomorrow" in the huddl's time zone, so the huddl
-  # is put where it is midday now: the words don't depend on when the tests run.
-  defp starts_in(title, minutes) do
-    now = DateTime.utc_now()
-    starts_at = DateTime.add(now, minutes, :minute)
-
-    title
-    |> find_huddl()
-    |> Ash.Seed.update!(%{
-      starts_at: starts_at,
-      ends_at: DateTime.add(starts_at, 1, :hour),
-      time_zone: midday_zone(now)
-    })
+  defp choose_reminders(email, times) do
+    user = find_user(email)
+    Huddlz.Accounts.choose_times!(user, %{reminder_times: times}, actor: user)
   end
 
-  # Zones named "Etc/GMT+5" are five hours behind UTC.
-  defp midday_zone(%DateTime{hour: 12}), do: "Etc/UTC"
-  defp midday_zone(%DateTime{hour: hour}) when hour > 12, do: "Etc/GMT+#{hour - 12}"
-  defp midday_zone(%DateTime{hour: hour}), do: "Etc/GMT-#{12 - hour}"
-
-  defp send_due_reminders do
-    for trigger <- [:send_24h_reminder, :send_1h_reminder],
-        do: Huddlz.ObanTriggers.run!(Huddl, trigger)
+  # Whatever was on its way has arrived by then.
+  defp pass_time(context, title, count, unit) do
+    context = deliver_queued(context)
+    title |> find_huddl() |> HuddlTime.arrive(HuddlTime.minutes(count, unit))
+    # The same email twice within a minute is taken for an accident.
+    Huddlz.Repo.update_all(Oban.Job, set: [inserted_at: ~U[2020-01-01 00:00:00.000000Z]])
+    context
   end
 
   defp assert_told_of_release(context, email, title) do
@@ -548,10 +563,12 @@ defmodule NotificationAccessSteps do
   end
 
   defp reminders(context, email) do
-    context
-    |> emails(email, ["Today: ", "Tomorrow: ", "Starting soon: "])
-    |> Enum.map(& &1.subject)
+    for %{subject: subject} <- emails(context, email, [""]),
+        subject =~ ~r/^(Today|Tomorrow|Starting soon|\w{3} \w{3} \d+): /,
+        do: subject
   end
+
+  defp without_date(subject), do: String.replace(subject, ~r/^\w{3} \w{3} \d+: /, "(its date): ")
 
   defp subjects(context, email), do: context |> emails(email, [""]) |> Enum.map(& &1.subject)
 

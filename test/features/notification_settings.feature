@@ -41,3 +41,55 @@ Feature: Notification preferences
     And I click "Email settings" in the sidebar
     Then I should see "Choose which emails huddlz sends you"
     And the sidebar marks "Email settings" as the current page
+
+  Scenario: Choosing when to be reminded
+    Given I am signed in as "times@example.com" with password "Password123!"
+    When I visit "/profile/notifications"
+    Then "Reminders" lists "1 day before, 1 hour before"
+    When I add "1 week" to "Reminders"
+    And I add 45 "minutes" to "Reminders"
+    And I remove "1 hour before" from "Reminders"
+    Then "Reminders" lists "1 week before, 1 day before, 45 minutes before"
+    When I visit "/profile/notifications"
+    Then "Reminders" lists "1 week before, 1 day before, 45 minutes before"
+
+  Scenario: Choosing when to hear about new huddlz again
+    Given I am signed in as "before@example.com" with password "Password123!"
+    When I visit "/profile/notifications"
+    Then "New huddlz in your groups" lists "When it's announced, 1 week before"
+    When I remove "1 week before" from "New huddlz in your groups"
+    Then "New huddlz in your groups" lists "When it's announced"
+    And "Reminders" lists "1 day before, 1 hour before"
+
+  Scenario: A time added on another device stays
+    Given I am signed in as "devices@example.com" with password "Password123!"
+    When I visit "/profile/notifications"
+    And I add "2 days" to "Reminders" on another device, with its email off
+    And I remove "1 hour before" from "Reminders"
+    Then "Reminders" lists "2 days before, 1 day before"
+    And the email "2 days before" a huddl I'm going to is off
+
+  Scenario: A time that is too close is refused
+    Given I am signed in as "close@example.com" with password "Password123!"
+    When I visit "/profile/notifications"
+    And I add 5 "minutes" to "Reminders"
+    Then I should see "Choose a time between 10 minutes and 4 weeks before"
+    And "Reminders" lists "1 day before, 1 hour before"
+
+  Scenario: Five times are the most
+    Given I am signed in as "many@example.com" with password "Password123!"
+    When I visit "/profile/notifications"
+    And I add "2 weeks" to "Reminders"
+    And I add "1 week" to "Reminders"
+    And I add "2 days" to "Reminders"
+    Then I can't add another time to "Reminders"
+
+  Scenario: Turning off the email for one reminder
+    Given I am signed in as "one@example.com" with password "Password123!"
+    When I visit "/profile/notifications"
+    Then the email "1 day before" a huddl I'm going to is on
+    And nothing on the page mentions a phone
+    When I turn off the email "1 day before" a huddl I'm going to
+    And I visit "/profile/notifications"
+    Then the email "1 day before" a huddl I'm going to is off
+    And the email "1 hour before" a huddl I'm going to is on

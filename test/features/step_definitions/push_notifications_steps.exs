@@ -7,12 +7,15 @@ defmodule PushNotificationsSteps do
 
   import ExUnit.Assertions
   import Huddlz.Generator
+  import Huddlz.Test.Helpers.Authentication, only: [login: 2]
   import HuddlzWeb.ApiCase, only: [authenticated_conn: 2]
   import Phoenix.ConnTest, only: [build_conn: 0, dispatch: 5, json_response: 2, response: 2]
+  import PhoenixTest, only: [click_button: 3, visit: 2, within: 3]
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
   alias Huddlz.Notifications.Apns
+  alias Huddlz.Test.Helpers.HuddlTime
 
   @phone_token String.duplicate("a1b2", 16)
 
@@ -113,11 +116,37 @@ defmodule PushNotificationsSteps do
   end
 
   step "the one-hour reminder for {string} goes out", %{args: [title]} = context do
-    remind(context, title, 30, :send_1h_reminder)
+    remind(context, title, 60)
   end
 
   step "the 24-hour reminder for {string} goes out", %{args: [title]} = context do
-    remind(context, title, 20 * 60, :send_24h_reminder)
+    remind(context, title, 24 * 60)
+  end
+
+  step "{string} is {int} hours away and its reminders go out",
+       %{args: [title, hours]} = context do
+    remind(context, title, hours * 60)
+  end
+
+  step "Maya chose to be reminded {int} hours before", %{args: [hours]} = context do
+    Huddlz.Accounts.choose_times!(context.maya, %{reminder_times: [hours * 60]},
+      actor: context.maya
+    )
+
+    context
+  end
+
+  step "Maya turns off the phone {string} a huddl she's going to on the website",
+       %{args: [time]} = context do
+    build_conn()
+    |> login(context.maya)
+    |> visit("/profile/notifications")
+    |> within(
+      "[aria-labelledby=reminder_times-title]",
+      &click_button(&1, "[aria-label='Phone: #{time}']", "Phone")
+    )
+
+    context
   end
 
   step "the organizer cancels {string}", %{args: [title]} = context do
@@ -165,6 +194,11 @@ defmodule PushNotificationsSteps do
              do: email.subject
            )
 
+    context
+  end
+
+  step "the app has a switch for {string}", %{args: [label]} = context do
+    assert context.maya |> push_settings() |> switch(label)
     context
   end
 
@@ -228,15 +262,11 @@ defmodule PushNotificationsSteps do
 
   # ===== Delivery =====
 
-  defp remind(context, title, minutes_away, trigger) do
+  defp remind(context, title, minutes) do
     assert context.huddl.title == title
-    starts_at = DateTime.add(DateTime.utc_now(), minutes_away, :minute)
 
-    Huddl
-    |> Ash.get!(context.huddl.id, authorize?: false)
-    |> Ash.Seed.update!(%{starts_at: starts_at, ends_at: DateTime.add(starts_at, 1, :hour)})
-
-    Huddlz.ObanTriggers.run!(Huddl, trigger)
+    HuddlTime.arrive(context.huddl, minutes)
+    Huddlz.ObanTriggers.run!(Huddl, :send_reminders)
     deliver_queued(context)
   end
 
