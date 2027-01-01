@@ -1,5 +1,7 @@
 defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
   @moduledoc """
+  For updating a huddl, or publishing it, on its own or with its whole series.
+
   The update checks whether the source belongs to a series of its group.
   A one-off takes the single-date update path. For a series edit,
   `RequireActiveGroup` first locks that group with `FOR NO KEY UPDATE`.
@@ -30,7 +32,7 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
       members_only? = Ash.Changeset.fetch_change(changeset, :is_private) == {:ok, true}
 
       cond do
-        Ash.Changeset.get_argument(changeset, :edit_type) == "all" ->
+        whole_series?(changeset) ->
           hold_series(changeset.data, members_only?)
 
         members_only? ->
@@ -42,6 +44,11 @@ defmodule Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder do
 
       changeset
     end)
+  end
+
+  defp whole_series?(changeset) do
+    Ash.Changeset.get_argument(changeset, :edit_type) == "all" or
+      Ash.Changeset.get_argument(changeset, :whole_series) == true
   end
 
   defp hold_series(%{id: id, group_id: group_id}, members_only?) do

@@ -260,6 +260,35 @@ defmodule HuddlzWeb.Api.Json.HuddlTest do
       assert repeated["attributes"]["status"] == "upcoming"
     end
 
+    test "owner can publish every date of a drafted series", %{conn: conn} do
+      owner = generate(user())
+      group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
+
+      draft =
+        generate(
+          huddl(
+            group_id: group.id,
+            creator_id: owner.id,
+            actor: owner,
+            draft: true,
+            date: Date.add(Date.utc_today(), 2),
+            is_recurring: true,
+            frequency: "weekly",
+            repeat_until: Date.add(Date.utc_today(), 17)
+          )
+        )
+
+      Oban.drain_queue(queue: :default)
+
+      conn = lifecycle_patch(conn, owner, draft, "publish", %{"whole_series" => true})
+      assert json_response(conn, 200)
+
+      assert [_, _, _] =
+               dates = Ash.read!(Huddlz.Communities.Huddl, actor: owner, load: [:status])
+
+      assert Enum.all?(dates, &(&1.status == :upcoming))
+    end
+
     test "regular user cannot publish a draft", %{conn: conn} do
       owner = generate(user())
       stranger = generate(user())

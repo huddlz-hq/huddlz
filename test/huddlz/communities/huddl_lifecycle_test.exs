@@ -1,5 +1,6 @@
 defmodule Huddlz.Communities.HuddlLifecycleTest do
   use Huddlz.DataCase, async: true
+  use Oban.Testing, repo: Huddlz.Repo
 
   import Huddlz.Generator
 
@@ -8,6 +9,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.HuddlAttendee
   alias Huddlz.Communities.HuddlTemplate
+  alias Huddlz.Communities.Workers.RegenerateRecurringSeries
   alias Huddlz.Notifications.Notification
 
   require Ash.Query
@@ -219,6 +221,81 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
     assert notification_count(context.member.id, "huddl_new") == 1
   end
 
+  @tag :requires_huddl_template
+  test "only an organizer can publish a whole series, and every date says who did", context do
+    draft = create_draft_series(context)
+    Oban.drain_queue(queue: :default)
+
+    assert {:error, %Ash.Error.Forbidden{}} =
+             Communities.publish_huddl(draft, %{whole_series: true}, actor: context.member)
+
+    Communities.publish_huddl!(draft, %{whole_series: true}, actor: context.owner)
+
+    dates = Ash.read!(Huddl, actor: context.member)
+    assert length(dates) == 3
+    assert Enum.all?(dates, &(&1.published_by_id == context.owner.id))
+    assert notification_count(context.member.id, "huddl_new") == 1
+  end
+
+  @tag :requires_huddl_template
+  test "a whole series is announced by the date that is first by then", context do
+    opened_first = create_draft_series(context)
+    Oban.drain_queue(queue: :default)
+
+    Communities.update_huddl!(
+      opened_first,
+      %{date: Date.add(Date.utc_today(), 30), start_time: ~T[18:00:00], duration_minutes: 60},
+      actor: context.owner
+    )
+
+    Communities.publish_huddl!(opened_first, %{whole_series: true}, actor: context.owner)
+
+    [now_first, _second, moved] =
+      Huddl |> Ash.read!(actor: context.member) |> Enum.sort_by(& &1.starts_at, DateTime)
+
+    assert moved.id == opened_first.id
+
+    assert [%{payload: %{"huddl_id" => announced}}] =
+             Notification
+             |> Ash.Query.filter(user_id == ^context.member.id and trigger == "huddl_new")
+             |> Ash.read!(authorize?: false)
+
+    assert announced == now_first.id
+  end
+
+  @tag :requires_huddl_template
+  test "a series that lost its first draft is still not published until its dates are added",
+       context do
+    first = create_draft_series(context)
+    [job] = all_enqueued(worker: RegenerateRecurringSeries)
+
+    # Dates exist, and the job that adds them has not finished.
+    assert :ok = RegenerateRecurringSeries.perform(job)
+    Communities.destroy_huddl!(first, actor: context.owner)
+    [second | _] = Ash.read!(Huddl, actor: context.owner)
+
+    assert {:error, %Ash.Error.Invalid{errors: [%{field: :whole_series}]}} =
+             Communities.publish_huddl(second, %{whole_series: true}, actor: context.owner)
+
+    Oban.drain_queue(queue: :default)
+    Communities.publish_huddl!(second, %{whole_series: true}, actor: context.owner)
+    assert Huddl |> Ash.read!(actor: context.member) |> length() == 2
+  end
+
+  @tag :requires_huddl_template
+  test "a job queued by an earlier release, which named no series, holds it back too", context do
+    first = create_draft_series(context)
+    [job] = all_enqueued(worker: RegenerateRecurringSeries)
+    Repo.update!(Ecto.Changeset.change(job, args: %{"huddl_id" => first.id}))
+
+    assert :ok = RegenerateRecurringSeries.perform(job)
+    Communities.destroy_huddl!(first, actor: context.owner)
+    [second | _] = Ash.read!(Huddl, actor: context.owner)
+
+    assert {:error, %Ash.Error.Invalid{errors: [%{field: :whole_series}]}} =
+             Communities.publish_huddl(second, %{whole_series: true}, actor: context.owner)
+  end
+
   @tag :huddl_lifecycle
   test "published and cancelled huddlz cannot be hard-deleted", context do
     published = generate(huddl(group_id: context.group.id, creator_id: context.owner.id))
@@ -306,6 +383,21 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
         group_id: context.group.id,
         creator_id: context.owner.id,
         draft: true
+      )
+    )
+  end
+
+  defp create_draft_series(context) do
+    generate(
+      huddl(
+        group_id: context.group.id,
+        creator_id: context.owner.id,
+        actor: context.owner,
+        draft: true,
+        date: Date.add(Date.utc_today(), 2),
+        is_recurring: true,
+        frequency: "weekly",
+        repeat_until: Date.add(Date.utc_today(), 17)
       )
     )
   end

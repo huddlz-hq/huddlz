@@ -36,6 +36,20 @@ defmodule Huddlz.Communities.Workers.RegenerateRecurringSeries do
       reraise exception, __STACKTRACE__
   end
 
+  @doc "Whether dates are still being added to the series with this template."
+  def pending?(huddl_template_id) do
+    # A job queued by an earlier release doesn't name its series, so it may be
+    # for this one. To be dropped once none of those are left.
+    Repo.exists?(
+      from j in Oban.Job,
+        where: j.worker == ^Oban.Worker.to_string(__MODULE__),
+        where: j.state not in ["completed", "cancelled", "discarded"],
+        where:
+          j.args["huddl_template_id"] == ^huddl_template_id or
+            is_nil(j.args["huddl_template_id"])
+    )
+  end
+
   defp current_series(huddl_id) do
     Huddl
     |> Ash.Query.for_read(:get_for_recurrence, %{id: huddl_id})

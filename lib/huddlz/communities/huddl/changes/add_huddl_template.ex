@@ -49,7 +49,7 @@ defmodule Huddlz.Communities.Huddl.Changes.AddHuddlTemplate do
   # request transaction, so defer it to Oban once the parent huddl commits. The
   # job insert is transactional, so it is rolled back if the create fails.
   defp enqueue_generation(_changeset, huddl) do
-    %{huddl_id: huddl.id}
+    %{huddl_id: huddl.id, huddl_template_id: huddl.huddl_template_id}
     |> RegenerateRecurringSeries.new()
     |> Oban.insert!()
 

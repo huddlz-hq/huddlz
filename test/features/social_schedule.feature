@@ -110,6 +110,40 @@ Feature: Huddlz are posted on each connection's social schedule
     When I publish the second "Hack night"
     Then "#general" receives nothing
 
+  Scenario: A draft series posts once when it is published as a whole
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I have drafted "Hack night" every Thursday at 6:00 PM for four weeks
+    When I publish the whole series from the second "Hack night"
+    Then "#general" receives one post saying "Every Thursday at 6:00 PM" and linking to the first "Hack night"
+
+  Scenario: A draft series published after its first date has started posts the next date
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I have drafted "Hack night" every Thursday at 6:00 PM for four weeks
+    And the first "Hack night" started 10 minutes ago
+    When I publish the whole series from the second "Hack night"
+    Then "#general" receives one post saying "Every Thursday at 6:00 PM" and linking to the second "Hack night"
+
+  Scenario: A draft series is posted by what its dates are when it is published
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I have drafted "Hack night" for members only every Thursday at 6:00 PM for four weeks
+    And I have opened the first "Hack night"
+    But someone else makes the first "Hack night" public
+    When I publish the whole series from the "Hack night" I opened
+    Then "#general" receives one post saying "Every Thursday at 6:00 PM" and linking to the first "Hack night"
+
+  Scenario: A first date published after it started leaves the series to be announced
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I have drafted "Hack night" every Thursday at 6:00 PM for four weeks
+    And the first "Hack night" started 10 minutes ago
+    When I publish the first "Hack night"
+    Then "#general" receives nothing
+    When I publish the whole series from the second "Hack night"
+    Then "#general" receives one post saying "Every Thursday at 6:00 PM" and linking to the second "Hack night"
+
   Scenario: Publishing February preserves a monthly series' 31st pattern
     Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
     And I am signed in as "owner@example.com"

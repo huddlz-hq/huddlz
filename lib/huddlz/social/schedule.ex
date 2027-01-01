@@ -64,14 +64,15 @@ defmodule Huddlz.Social.Schedule do
   @doc """
   Post a huddl that has just gone public, straight away, on every posting
   connection that posts when a huddl is published: as itself, or as the
-  first huddl of a new series (`:series`).
+  first huddl of a new series (`:series`). One that has started is not
+  posted, which leaves its series for the next date to announce.
   """
   @spec announce(Huddl.t(), :when_published | :series) :: :ok
   def announce(%Huddl{} = huddl, occasion) when occasion in [:when_published, :series] do
     huddl = Ash.load!(huddl, [:group], authorize?: false)
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
-    if postable?(huddl) do
+    if postable?(huddl) and DateTime.after?(huddl.starts_at, now) do
       announced = announced_series(huddl, occasion)
 
       huddl.group_id

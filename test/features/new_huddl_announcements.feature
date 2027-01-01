@@ -18,6 +18,47 @@ Feature: Hearing about new huddlz in a group
     Then the member gets one email, about 3 more dates
     And that email opens the first of the new dates
 
+  Scenario: Publishing a whole drafted series sends one message
+    Given the owner drafted a weekly series
+    When the owner publishes the whole series from its second date
+    Then members can see every date of the series
+    And the member gets one email, about a new huddl that repeats every week
+    And that email opens the first date of the series
+    And the member's notifications say once that the new huddl repeats every week
+
+  Scenario: Publishing the rest of a drafted series sends one message
+    Given the owner drafted a weekly series
+    And the owner published only its first date
+    When the owner publishes the whole series from its second date
+    Then members can see every date of the series
+    And the member gets one email, about the 2 dates that were still drafts
+
+  Scenario: The message about the rest of a series counts a date that is under way
+    Given the owner drafted a weekly series
+    And the owner published only its second date
+    And its first date is under way
+    When the owner publishes the whole series from its last date
+    Then the member gets one email, about the 2 dates that were still drafts
+
+  Scenario: Publishing a whole series after giving its later dates another time adds no date
+    Given the owner drafted a weekly series
+    And the owner moved its last date to 8:00 PM
+    When the owner publishes the whole series from its second date
+    Then members can see every date of the series
+
+  Scenario: A series is not published as a whole while its dates are still being added
+    Given the owner drafted a weekly series whose dates are still being added
+    When the owner tries to publish the whole series
+    Then the owner is asked to try again in a moment
+    And the series is still a draft
+
+  Scenario: Publishing a whole series leaves a cancelled date cancelled
+    Given the owner drafted a weekly series
+    And the owner published only its first date
+    And the owner cancelled that date
+    When the owner publishes the whole series from its second date
+    Then the first date is still cancelled
+
   Scenario: The person who made a huddl isn't told about it when someone else publishes it
     Given the organizer drafted a huddl
     When the owner publishes the draft

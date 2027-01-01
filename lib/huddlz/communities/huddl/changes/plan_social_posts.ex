@@ -32,6 +32,10 @@ defmodule Huddlz.Communities.Huddl.Changes.PlanSocialPosts do
       not published_now?(changeset, huddl) ->
         :ok
 
+      # `PublishSeries` announces the series once all its dates are public.
+      Map.has_key?(changeset.context, :whole_series?) ->
+        :ok
+
       one_off?(huddl) ->
         Schedule.announce(huddl, :when_published)
 

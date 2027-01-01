@@ -47,6 +47,112 @@ defmodule NewHuddlAnnouncementsSteps do
     Map.put(context, :emails, emails_since())
   end
 
+  step "the owner drafted a weekly series", context do
+    context = schedule_series(context, "Save as draft")
+    assert context.emails == []
+    context
+  end
+
+  step "the owner drafted a weekly series whose dates are still being added", context do
+    fill_in_series(context, "Save as draft")
+    context
+  end
+
+  step "the owner tries to publish the whole series", context do
+    Map.put(context, :session, context |> open_date(0) |> click_button("Publish all dates"))
+  end
+
+  step "the owner is asked to try again in a moment", context do
+    assert_has(context.session, "#flash-error", text: "Try again in a moment.")
+    context
+  end
+
+  step "the series is still a draft", context do
+    assert Enum.all?(dates(context), &Huddl.draft?/1)
+    context
+  end
+
+  step "the owner published only its {word} date", %{args: [which]} = context do
+    context |> open_date(index(which)) |> click_button("Publish this date")
+    emails_since()
+    context
+  end
+
+  # Seeded, since nobody can draft a date that has started.
+  step "its first date is under way", context do
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+
+    context
+    |> dates()
+    |> hd()
+    |> Ecto.Changeset.change(
+      starts_at: DateTime.add(now, -10, :minute),
+      ends_at: DateTime.add(now, 50, :minute)
+    )
+    |> Huddlz.Repo.update!()
+
+    context
+  end
+
+  # As an edit of this date and every later one, so the series has another time.
+  step "the owner moved its last date to 8:00 PM", context do
+    moved =
+      context
+      |> dates()
+      |> List.last()
+      |> Communities.update_huddl!(
+        %{
+          date: ~D[2030-09-22],
+          start_time: ~T[20:00:00],
+          duration_minutes: 60,
+          edit_type: "all",
+          frequency: "weekly",
+          repeat_until: ~D[2030-09-23]
+        },
+        actor: context.owner
+      )
+
+    assert moved.starts_at == ~U[2030-09-23 00:00:00Z]
+    context
+  end
+
+  step "the owner cancelled that date", context do
+    context |> dates() |> hd() |> Communities.cancel_huddl!(nil, actor: context.owner)
+    emails_since()
+    context
+  end
+
+  step "the owner publishes the whole series from its {word} date",
+       %{args: [which]} = context do
+    context
+    |> open_date(index(which))
+    |> click_button("Publish all dates")
+    |> assert_has("#flash-info", text: "All draft dates that haven't ended are published.")
+
+    Map.put(context, :emails, emails_since())
+  end
+
+  step "members can see every date of the series", context do
+    assert [~D[2030-09-08], ~D[2030-09-15], ~D[2030-09-22]] =
+             Huddl
+             |> Ash.read!(actor: context.member)
+             |> Enum.map(
+               &(&1.starts_at
+                 |> DateTime.shift_zone!(&1.time_zone)
+                 |> DateTime.to_date())
+             )
+             |> Enum.sort(Date)
+
+    context
+  end
+
+  step "the first date is still cancelled", context do
+    assert [first, second, third] = dates(context)
+    assert Huddl.cancelled?(first)
+    refute Enum.any?([second, third], &(Huddl.cancelled?(&1) or Huddl.draft?(&1)))
+    context
+  end
+
   step "the organizer drafted a huddl", context do
     Map.put(context, :draft, schedule(context, context.organizer, draft: true))
   end
@@ -112,6 +218,12 @@ defmodule NewHuddlAnnouncementsSteps do
     context
   end
 
+  step "that email opens the first date of the series", context do
+    [email] = to(context.emails, context.member)
+    assert email.text_body =~ "/huddlz/#{hd(dates(context)).id}"
+    context
+  end
+
   step "the member's notifications say once that the new huddl repeats every week", context do
     context.conn
     |> login(context.member)
@@ -126,6 +238,12 @@ defmodule NewHuddlAnnouncementsSteps do
     assert [email] = to(context.emails, context.member)
     assert email.subject == "3 more dates in Board Gamers: Catan"
     Map.put(context, :email, email)
+  end
+
+  step "the member gets one email, about the 2 dates that were still drafts", context do
+    assert [email] = to(context.emails, context.member)
+    assert email.subject == "2 more dates in Board Gamers: Catan"
+    context
   end
 
   step "that email opens the first of the new dates", context do
@@ -165,7 +283,24 @@ defmodule NewHuddlAnnouncementsSteps do
     context
   end
 
-  defp schedule_series(context) do
+  defp index("first"), do: 0
+  defp index("second"), do: 1
+  defp index("last"), do: -1
+
+  defp open_date(context, index) do
+    date = Enum.at(dates(context), index)
+
+    context.conn
+    |> login(context.owner)
+    |> visit("/groups/#{context.group.slug}/huddlz/#{date.id}")
+  end
+
+  defp schedule_series(context, button \\ "Schedule huddl") do
+    fill_in_series(context, button)
+    Map.put(context, :emails, emails_since())
+  end
+
+  defp fill_in_series(context, button) do
     context.conn
     |> login(context.owner)
     |> visit("/groups/#{context.group.slug}/huddlz/new")
@@ -177,10 +312,8 @@ defmodule NewHuddlAnnouncementsSteps do
     |> check("Recurring huddl")
     |> select("Frequency", option: "Weekly")
     |> fill_in("Repeat until", with: "2030-09-23")
-    |> click_button("Schedule huddl")
+    |> click_button(button)
     |> assert_path("/groups/#{context.group.slug}/huddlz/*")
-
-    Map.put(context, :emails, emails_since())
   end
 
   defp schedule(context, creator, opts) do
