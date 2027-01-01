@@ -348,6 +348,48 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
       |> assert_has("#repeat-summary", text: "Repeats every week, from")
     end
 
+    test "says so when the series is changed from another of its dates", %{
+      conn: conn,
+      owner: owner,
+      group: group
+    } do
+      until = Date.add(Date.utc_today(), 60)
+      conn = login(conn, owner)
+
+      for changes <- [
+            %{repeat_until: Date.add(until, 30)},
+            %{repeat_until: until, start_time: ~T[21:15:00], duration_minutes: 60}
+          ] do
+        huddl = create_recurring_huddl(owner, group, title: "Weekly walk", repeat_until: until)
+        path = ~p"/groups/#{group.slug}/huddlz/#{huddl.id}/edit?edit_type=all"
+        {:ok, view, _html} = live(conn, path)
+        refute has_element?(view, "#huddl-changed-notice")
+
+        another = huddl |> load_series_huddlz(owner) |> Enum.find(&(&1.id != huddl.id))
+
+        Huddlz.Communities.update_huddl!(
+          another,
+          Map.merge(changes, %{
+            edit_type: "all",
+            frequency: "weekly",
+            date: DateTime.to_date(another.starts_at)
+          }),
+          actor: owner
+        )
+
+        {:ok, latest, _html} =
+          view
+          |> element("#huddl-changed-notice a", "Show the latest and start over")
+          |> render_click()
+          |> follow_redirect(conn)
+
+        assert has_element?(
+                 latest,
+                 "input[name='form[repeat_until]'][value='#{changes.repeat_until}']"
+               )
+      end
+    end
+
     test "whole-series editing preserves an every-two-weeks cadence", %{
       conn: conn,
       owner: owner,
