@@ -1175,13 +1175,18 @@ body .flash-close:hover { background: color-mix(in srgb, currentColor 18%, trans
   body .flash-group { top: 68px; right: 12px; width: calc(100vw - 24px); }
 }
 
+/* With no room beside the words, the actions drop to a line below them. */
 body .page-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 24px;
+  gap: 16px 24px;
   margin-bottom: 24px;
 }
+
+body .page-head > :first-child { flex: 1 1 340px; min-width: 0; }
+body .page-head :is(.btn-primary, .btn-secondary) { white-space: nowrap; }
 
 body .page-head h1 {
   margin: 0 0 8px;
@@ -1255,6 +1260,11 @@ body .filter-bar {
   margin-bottom: 28px;
 }
 body .filter-bar .filter-group + .filter-group { padding-left: 12px; border-left: 1.5px solid var(--line); }
+
+/* The groups wrap onto lines of their own, where a divider has nothing to divide. */
+@media (max-width: 1000px) {
+  body .filter-bar .filter-group + .filter-group { padding-left: 0; border-left: 0; }
+}
 
 body .filter-group {
   display: flex;
@@ -1570,6 +1580,8 @@ body .group-cover-signal {
   letter-spacing: -0.06em;
   line-height: 1;
 }
+
+body .group-cover--hero .group-cover-signal { font-size: clamp(72px, 14vw, 180px); }
 
 body .cover-image {
   background-position: center;
@@ -3831,23 +3843,38 @@ body .org-list-more .muted { font-size: 14px; }
 
 body .btn-sm { height: 32px; padding: 0 12px; font-size: 14px; }
 
-@media (max-width: 760px) {
+/* The RSVPs and buttons move under the words, side by side while they fit. */
+@container cal-agenda (max-width: 1000px) {
+  body .org-huddl { grid-template-columns: 112px minmax(0, 1fr) auto; gap: 10px 18px; }
+  body .org-huddl-thumb { grid-row: span 2; }
+  body .org-huddl-body { grid-column: 2 / -1; }
+  body .org-huddl-actions .org-huddl-edit-series { flex-basis: auto; }
+}
+
+@container cal-agenda (max-width: 740px) {
   body .org-huddl {
     grid-template-columns: 80px minmax(0, 1fr);
     gap: 8px 12px;
     padding: 12px 14px;
   }
+  body .org-huddl-thumb { grid-row: auto; }
   body .org-huddl .org-huddl-rsvps,
   body .org-huddl .org-huddl-actions { grid-column: 2; justify-self: start; }
-  body .org-huddl-actions { justify-content: flex-start; max-width: none; }
+  body .org-huddl-actions { justify-content: flex-start; }
+}
+
+@media (max-width: 760px) {
   body .org-huddl-actions .btn-sm { height: 44px; }
-  body .org-huddl-actions .org-huddl-edit-series { flex-basis: auto; text-align: left; }
 }
 
 /* Agenda: the month's huddlz grouped by day. A date rail on the left, one
    horizontal card per huddl on the right. Today is always drawn as the
-   anchor between what has passed and what is next; past days go quiet. */
+   anchor between what has passed and what is next; past days go quiet.
+   The list and the month grid lay themselves out by their own width, not the
+   window's: the sidebar takes a good part of a half-width window. */
+body .cal-month { container: cal-month / inline-size; }
 body .cal-agenda {
+  container: cal-agenda / inline-size;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
@@ -4247,6 +4274,38 @@ body .cal-legend-note { margin-left: auto; font-size: 13px; }
   body .cal-toolbar { gap: 12px; margin-bottom: 16px; }
   body .cal-view-tabs { margin-left: 0; flex: 1 1 100%; }
   body .cal-view-tabs .scope-tab { flex: 1 1 0; justify-content: center; }
+  body .cal-legend-note { margin-left: 0; flex: 1 1 100%; }
+
+  /* The day panel becomes a bottom sheet with a grab handle. */
+  body .cal-day-panel {
+    top: auto;
+    right: 0;
+    left: 0;
+    width: auto;
+    max-height: 78%;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    animation-name: cal-day-rise;
+  }
+  body .cal-day-panel::before {
+    content: "";
+    flex: 0 0 auto;
+    width: 36px;
+    height: 4px;
+    margin: 10px auto 0;
+    border-radius: var(--radius-pill);
+    background: var(--line-strong);
+  }
+  body .cal-day-head { padding: 12px 56px 14px 16px; }
+  body .cal-day-head .modal-close { top: 6px; right: 10px; }
+  body .cal-agenda-day-title { font-size: 20px; }
+  body .cal-day-body .cal-agenda-entry { padding: 12px 16px; }
+  body .cal-day-body .cal-agenda-quiet { padding: 20px 16px; }
+  body .cal-day-foot { padding: 12px 16px 20px; }
+}
+
+@container cal-month (max-width: 740px) {
   body .cal-cell { height: 64px; }
   body .cal-cell-content {
     min-height: 64px;
@@ -4259,7 +4318,7 @@ body .cal-legend-note { margin-left: auto; font-size: 13px; }
   body .cal-day-name { height: 32px; padding: 0; font-size: 12px; text-align: center; }
   /* Too narrow for words: a dot for each huddl, in the legend's colors. Only
      the dot is visible, so the day stays the one link to tab to. */
-  body .cal-pill { visibility: hidden; padding: 0; border: 0; }
+  body .cal-pill { visibility: hidden; padding: 0; border: 0; pointer-events: none; }
   body .cal-pill > * { display: none; }
   body .cal-pill::before {
     content: "";
@@ -4277,8 +4336,14 @@ body .cal-legend-note { margin-left: auto; font-size: 13px; }
   body .cal-day-num { width: 28px; height: 28px; font-size: 15px; }
   body .cal-day-heading { flex: 0 0 100%; justify-content: center; }
   body .cal-day-context { display: none; }
-  body .cal-legend-note { margin-left: 0; flex: 1 1 100%; }
   body .cal-touch-agenda { display: block; }
+
+  /* The whole cell opens the day. */
+  body .cal-cell-content { position: relative; }
+  body a.cal-day-num::after { content: ""; position: absolute; inset: 0; }
+}
+
+@container cal-agenda (max-width: 740px) {
   body .cal-agenda-day { grid-template-columns: minmax(0, 1fr); }
   body .cal-agenda-rail {
     flex-direction: row;
@@ -4309,38 +4374,6 @@ body .cal-legend-note { margin-left: auto; font-size: 13px; }
     gap: 6px 10px;
   }
   body .cal-agenda-quiet { min-height: 60px; padding: 12px 14px; }
-
-  /* The whole cell opens the day. */
-  body .cal-cell-content { position: relative; }
-  body a.cal-day-num::after { content: ""; position: absolute; inset: 0; }
-
-  /* The day panel becomes a bottom sheet with a grab handle. */
-  body .cal-day-panel {
-    top: auto;
-    right: 0;
-    left: 0;
-    width: auto;
-    max-height: 78%;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-    border-radius: 16px 16px 0 0;
-    animation-name: cal-day-rise;
-  }
-  body .cal-day-panel::before {
-    content: "";
-    flex: 0 0 auto;
-    width: 36px;
-    height: 4px;
-    margin: 10px auto 0;
-    border-radius: var(--radius-pill);
-    background: var(--line-strong);
-  }
-  body .cal-day-head { padding: 12px 56px 14px 16px; }
-  body .cal-day-head .modal-close { top: 6px; right: 10px; }
-  body .cal-agenda-day-title { font-size: 20px; }
-  body .cal-day-body .cal-agenda-entry { padding: 12px 16px; }
-  body .cal-day-body .cal-agenda-quiet { padding: 20px 16px; }
-  body .cal-day-foot { padding: 12px 16px 20px; }
 }
 
 @media (hover: none) and (pointer: coarse) {
@@ -4804,9 +4837,6 @@ body .group-hero .hero-media {
 
 body .huddl-hero .hero-img { object-fit: cover; }
 
-/* Without a photo the cover is a short band, so the title stays in view. */
-body .huddl-hero .hero-media:not(:has(.cover-image)) { aspect-ratio: auto; height: clamp(112px, 16vw, 168px); }
-
 body .huddl-hero .hero-fallback {
   position: absolute;
   inset: 0;
@@ -4817,7 +4847,7 @@ body .huddl-hero .hero-fallback {
 
 body .huddl-hero .hero-fallback span {
   color: var(--on-picked);
-  font-size: clamp(56px, 8vw, 88px);
+  font-size: clamp(72px, 14vw, 180px);
   font-weight: 900;
   font-stretch: 125%;
   letter-spacing: -0.06em;
@@ -4852,13 +4882,6 @@ body .hero:not(.group-hero):not(.huddl-hero)::after {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, 0.72) 100%);
-}
-
-body .group-cover--hero .group-cover-signal {
-  width: 96px;
-  height: 96px;
-  border-radius: 24px;
-  font-size: 32px;
 }
 
 body .hero-content {
@@ -6987,8 +7010,9 @@ body .event-type-grid {
   gap: 12px;
 }
 
-@media (max-width: 760px) {
+body .huddl-format-fieldset { container: huddl-format / inline-size; }
 
+@container huddl-format (max-width: 600px) {
   body .event-type-grid { grid-template-columns: 1fr; }
 }
 
@@ -7655,6 +7679,7 @@ body .page-nav:disabled {
   body.is-signed-out .content-actions > a { padding: 0 13px; font-size: 14px; }
   body .content-body { padding: 18px 12px 56px; }
   body .page-head { flex-direction: column; align-items: stretch; gap: 16px; margin-bottom: 20px; }
+  body .page-head > :first-child { flex: none; }
   body .page-head h1 { font-size: 26px; }
   body .page-head .actions { flex-wrap: wrap; }
   body .hero:not(.huddl-hero):not(.group-hero) { height: 200px; }
@@ -7700,7 +7725,6 @@ body .page-nav:disabled {
   body .filter-distance-value { min-width: 78px; white-space: nowrap; }
   body .filter-bar { flex-direction: column; gap: 8px; margin-bottom: 16px; }
   body .filter-bar .filter-group { gap: 8px; }
-  body .filter-bar .filter-group + .filter-group { padding-left: 0; border-left: 0; }
   body .filter-bar .chip { padding: 0 14px; }
   body .chip-group .chip { white-space: nowrap; }
   body .discover-meta { margin-bottom: 14px; }
