@@ -17,12 +17,13 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   the cover it has. A source without a cover changes nothing. `opts` are the
   options for saving the cover records.
 
-  Copies several at a time: a long series has to fit in one save.
+  Copies several at a time: the page waits 30 seconds for a save, and a series
+  can have a hundred dates.
   """
   def copy_current(source_id, huddl_ids, opts) do
     with {:ok, [image | _]} <- Communities.list_huddl_cover_images(source_id, authorize?: false),
          {:ok, covers} <- duplicate_all(image, huddl_ids) do
-      save_copies(covers, fn -> replace_all(covers, huddl_ids, opts) end)
+      replace_all(covers, huddl_ids, opts)
     else
       {:ok, []} -> :ok
       {:error, error} -> {:error, error}
@@ -78,16 +79,13 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   defp with_copy(nil, _huddl_id, _destination, save), do: save.(nil)
 
   defp with_copy(image, huddl_id, destination, save) do
-    with {:ok, cover} <- duplicate(image, huddl_id, destination) do
-      save_copies([cover], fn -> save.(cover) end)
-    end
+    with {:ok, cover} <- duplicate(image, huddl_id, destination), do: save_copy(cover, save)
   end
 
   defp duplicate_all(image, huddl_ids) do
     {copied, failed} =
       huddl_ids
-      |> Task.async_stream(&duplicate(image, &1, &1), max_concurrency: 8, timeout: :infinity)
-      |> Enum.map(fn {:ok, result} -> result end)
+      |> several_at_a_time(&duplicate(image, &1, &1))
       |> Enum.split_with(&match?({:ok, _cover}, &1))
 
     covers = Enum.map(copied, fn {:ok, cover} -> cover end)
@@ -95,9 +93,15 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
     if failed == [] do
       {:ok, covers}
     else
-      Enum.each(covers, &discard/1)
+      several_at_a_time(covers, &discard/1)
       hd(failed)
     end
+  end
+
+  defp several_at_a_time(items, fun) do
+    items
+    |> Task.async_stream(fun, max_concurrency: 8, timeout: :infinity)
+    |> Enum.map(fn {:ok, result} -> result end)
   end
 
   defp duplicate(image, huddl_id, destination) do
@@ -105,18 +109,18 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
          do: {:ok, Map.put(attrs, :huddl_id, huddl_id)}
   end
 
-  defp save_copies(covers, save) do
-    case save.() do
+  defp save_copy(attrs, save) do
+    case save.(attrs) do
       :ok ->
         :ok
 
       other ->
-        Enum.each(covers, &discard/1)
+        discard(attrs)
         other
     end
   rescue
     error ->
-      Enum.each(covers, &discard/1)
+      discard(attrs)
       reraise error, __STACKTRACE__
   end
 

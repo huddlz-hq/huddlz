@@ -36,7 +36,7 @@ Feature: Editing a whole series
     When they save it
     Then every date shows the new cover
     And the third date is still cancelled, with its own cover
-    And the visitor gets no email
+    And nobody gets an email
 
   Scenario: A new cover for the series that can't be saved
     Given its second date has a cover of its own

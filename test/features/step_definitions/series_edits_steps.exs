@@ -336,6 +336,11 @@ defmodule SeriesEditsSteps do
     context
   end
 
+  step "nobody gets an email", context do
+    assert context.emails == []
+    context
+  end
+
   step "the member gets one email, about 2 more dates", context do
     assert [%{subject: "2 more dates in Board Gamers: Catan"}] =
              to(context.emails, context.member)

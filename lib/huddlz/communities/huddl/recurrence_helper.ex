@@ -111,14 +111,16 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
         &insert_instance!(source, template, &1, Ash.UUID.generate(), create_opts)
       )
 
-    Enum.each(obsolete_existing, &remove_instance!(&1, opts))
-
-    GeneratedDate.record(template.id, [source.starts_at | Enum.map(desired, &elem(&1, 0))])
-
-    NotifyNewInGroup.announce_more_dates(added, edit.actor)
-
     kept = if edit.new_cover?, do: Enum.map(retained, &elem(&1, 0)), else: []
-    copy_cover(source, added ++ kept, create_opts)
+
+    # Before anything is removed: a dropped draft's picture files don't come back.
+    with :ok <- copy_cover(source, added ++ kept, create_opts) do
+      Enum.each(obsolete_existing, &remove_instance!(&1, opts))
+
+      GeneratedDate.record(template.id, [source.starts_at | Enum.map(desired, &elem(&1, 0))])
+
+      NotifyNewInGroup.announce_more_dates(added, edit.actor)
+    end
   end
 
   # `Huddlz.Storage` logs what went wrong. Saving again is all an organizer can do.
