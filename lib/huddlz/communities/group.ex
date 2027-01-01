@@ -570,6 +570,10 @@ defmodule Huddlz.Communities.Group do
 
     has_many :huddlz, Huddlz.Communities.Huddl
 
+    has_many :recent_and_upcoming_huddlz, Huddlz.Communities.Huddl do
+      read_action :recent_and_upcoming
+    end
+
     has_many :group_images, Huddlz.Communities.GroupImage
 
     has_many :group_locations, Huddlz.Communities.GroupLocation

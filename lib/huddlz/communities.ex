@@ -168,6 +168,13 @@ defmodule Huddlz.Communities do
       define :get_drop_in_reminder, action: :for_group, args: [:group_id], get?: true
     end
 
+    resource Huddlz.Communities.GroupWatch do
+      define :watch_group, action: :watch, args: [:group_id]
+      define :unwatch_group, action: :destroy
+      define :get_group_watch, action: :read, get_by: [:group_id]
+      define :list_group_watches, action: :current
+    end
+
     resource Huddlz.Communities.GroupInvitation do
       define :invite_to_group,
         action: :invite,

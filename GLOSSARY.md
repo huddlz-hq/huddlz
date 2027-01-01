@@ -75,6 +75,10 @@ _Avoid_: Mute, ban
 **Group**:
 A community that organizes huddlz and has a home location.
 
+**Watch**:
+A person's private choice to keep an eye on a public group they have not joined, to see how it is doing before deciding. Their **Neighborhood watch** says so in words, from huddlz and RSVP counts anyone can see. Nobody else is told, the group's organizers included, and watching sends nothing. Joining the group ends it.
+_Avoid_: Follow, favorite, star, subscribe
+
 **Archived group**:
 A reversibly closed group whose memberships and history are preserved for existing members. Archival is distinct from permanent deletion and moderation suspension.
 _Avoid_: Deleted group, suspended group

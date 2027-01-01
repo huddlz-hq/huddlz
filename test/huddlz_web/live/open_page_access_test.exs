@@ -85,7 +85,7 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       %{user: user}
     end
 
-    for path <- ["/agenda", "/profile", "/profile/api-keys", "/groups"] do
+    for path <- ["/agenda", "/profile", "/profile/api-keys", "/groups", "/watch"] do
       test "sends an open #{path} back through its own door", %{user: user} do
         conn = login(build_conn(), user)
         {:ok, view, _html} = live(conn, unquote(path))

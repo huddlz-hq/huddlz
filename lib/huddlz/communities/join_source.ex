@@ -11,6 +11,7 @@ defmodule Huddlz.Communities.JoinSource do
       :huddl_page,
       :groups_page,
       :group_page,
+      :watch_page,
       :join_suggestion_email,
       :join_suggestion_notification,
       :rsvp_confirmation_email

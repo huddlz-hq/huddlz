@@ -2535,6 +2535,7 @@ body .row.organizer-group-row {
 }
 
 body .organizer-group-row .group-cover--thumb,
+body .watch-row .group-cover--thumb,
 body .group-row .group-cover--thumb {
   position: relative;
   inset: auto;
@@ -2553,6 +2554,21 @@ body .group-cover--thumb .group-cover-signal {
 
 body .organizer-group-copy { min-width: 0; }
 body .organizer-group-copy .row-title { overflow-wrap: anywhere; }
+
+/* Watch page: one row for each group a person is watching. */
+body .row.watch-row { grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; }
+body .watch-copy h2 { margin: 0; }
+body .watch-copy p { margin: 4px 0 0; line-height: 1.5; color: var(--soft); }
+body .watch-copy strong { color: var(--text); }
+body .watch-copy a { color: var(--text); text-decoration: none; }
+body .watch-copy a:hover { color: var(--accent-ink); }
+body .watch-copy p a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+body .watch-actions { display: flex; gap: 8px; }
+
+@media (max-width: 1024px) {
+  body .row.watch-row { grid-template-columns: 48px minmax(0, 1fr); }
+  body .watch-actions { grid-column: 2; flex-wrap: wrap; }
+}
 
 /* Members-by-role sections inside the OrganizeLive members panel. */
 body .role-section { margin-top: 18px; }
@@ -4149,6 +4165,8 @@ body .side-actions > .side-actions-primary { height: 44px; font-size: 15px; }
 
 body .side-actions-row { display: flex; gap: 8px; }
 body .side-actions-row > .btn-secondary { flex: 1 1 auto; justify-content: center; padding-inline: 12px; white-space: nowrap; }
+body .side-actions-note { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+body .side-actions-note a { color: var(--text); font-weight: 600; text-underline-offset: 3px; text-decoration: underline; }
 
 /* Share section: two buttons to a row. Share… is hidden where the browser
    has no share sheet, and Copy link then takes the whole first row. The
