@@ -19,12 +19,11 @@ defmodule Huddlz.Storage.PictureAccess do
     "profile_pictures" => ProfilePicture
   }
 
-  def resolve(kind, directory, filename, actor) do
-    path = "/uploads/#{kind}/#{directory}/#{filename}"
+  def resolve(kind, segments, actor) do
+    path = Enum.join(["/uploads", kind | segments], "/")
 
     with {:ok, resource} <- Map.fetch(@pictures, kind),
-         true <- Regex.match?(~r/\A[a-zA-Z0-9_-]+\z/, directory),
-         true <- Regex.match?(~r/\A[a-zA-Z0-9_-]+\.(?:jpg|jpeg|png|webp)\z/, filename),
+         true <- Regex.match?(~r/\A(?:\/[a-zA-Z0-9_-]+)+\.(?:jpg|jpeg|png|webp)\z/, path),
          {:ok, %{} = picture} <- find_picture(resource, path, actor),
          access when access in [:private, :public] <- visibility(picture, actor) do
       type = if picture.thumbnail_path == path, do: "image/jpeg", else: picture.content_type

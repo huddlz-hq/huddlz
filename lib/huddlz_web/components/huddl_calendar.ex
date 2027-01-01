@@ -73,7 +73,10 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
     """
   end
 
-  @doc "A month of huddlz: a grid of days, and on touch screens the same huddlz as a list below it."
+  @doc """
+  A month of huddlz: a grid of days, and on touch screens or where the grid is
+  narrow, the same huddlz as a list below it.
+  """
   attr :focus_month, Date, required: true
   attr :entries, :list, required: true, doc: "the entries on the days of `month_grid_window/1`"
   attr :today, Date, required: true
@@ -88,7 +91,7 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
       )
 
     ~H"""
-    <div>
+    <div class="cal-month">
       <div class="cal-calendar-panel">
         <table id="month-calendar" class="cal-calendar">
           <caption class="sr-only">
@@ -331,17 +334,15 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
       data-ended={@entry.huddl.status == :completed}
     >
       <div class="cal-agenda-thumb">
-        <%= if @entry.huddl.group && @entry.huddl.display_image_url do %>
-          <.cover_image
-            id={"#{@id}-cover"}
-            class="cal-agenda-thumb-img"
-            image_url={@entry.huddl.display_image_url}
-          />
-        <% else %>
-          <.cover_fallback name={
-            if @entry.huddl.group, do: @entry.huddl.group.name, else: @entry.huddl.title
-          } />
-        <% end %>
+        <.cover_fallback name={
+          if @entry.huddl.group, do: @entry.huddl.group.name, else: @entry.huddl.title
+        } />
+        <.cover_image
+          :if={@entry.huddl.group && @entry.huddl.display_image_url}
+          id={"#{@id}-cover"}
+          class="cal-agenda-thumb-img"
+          image_url={@entry.huddl.display_image_url}
+        />
       </div>
       <div class="cal-agenda-body">
         <time class="cal-agenda-time" datetime={DateTime.to_iso8601(@entry.huddl.starts_at)}>

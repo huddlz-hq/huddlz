@@ -1024,15 +1024,13 @@ defmodule HuddlzWeb.OrganizeLive do
   defp organizer_thumb(assigns) do
     ~H"""
     <div class="org-huddl-thumb">
-      <%= if @huddl.display_image_url do %>
-        <.cover_image
-          id={"organize-huddl-cover-#{@huddl.id}"}
-          class="org-huddl-thumb-img"
-          image_url={@huddl.display_image_url}
-        />
-      <% else %>
-        <.cover_fallback name={@group.name} />
-      <% end %>
+      <.cover_fallback name={@group.name} />
+      <.cover_image
+        :if={@huddl.display_image_url}
+        id={"organize-huddl-cover-#{@huddl.id}"}
+        class="org-huddl-thumb-img"
+        image_url={@huddl.display_image_url}
+      />
     </div>
     """
   end

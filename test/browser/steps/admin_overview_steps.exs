@@ -10,7 +10,16 @@ defmodule BrowserAdminOverviewSteps do
   step "I have the admin overview open on a phone", context do
     owner = generate(user(role: :user))
     group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
-    generate(huddl(title: "Night walk", group_id: group.id, is_private: false, actor: owner))
+
+    generate(
+      huddl(
+        title: "Night walk",
+        group_id: group.id,
+        is_private: false,
+        date: Date.add(eastern_today(), 3),
+        actor: owner
+      )
+    )
 
     conn =
       context.conn

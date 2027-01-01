@@ -31,6 +31,7 @@ The command builds the actual app assets, starts the test endpoint and Chromium,
 | Share links | Copy link writes the page address and confirms success on huddl and group pages, including when direct clipboard access is unavailable or rejects |
 | Overview cards | The Show rate card is as tall as its neighbours before turnout is recorded and after recording it in place |
 | Admin overview | On a phone, the chart and the rows someone opened stay open when they look at another period, and letting go of a picked day leaves the keyboard with the list |
+| Half-width window | At 864px, beside the sidebar: a long name and address in the organizer's list and in the agenda read in full with nothing over them, and Edit and Copy can be clicked. A real click on a huddl's dot in the month calendar opens its day |
 | Sidebar scroll | A 1280×520 window: the aside is the one scroll region, Tab reaches Sign out with it scrolled into view, and scrolling the account area moves the same content |
 | Home location | ArrowDown/Enter select a suggestion without a native form submission |
 | Landing search | Enter in the landing page's search opens the results in Discover, and Back returns to the question. Test browsers have no graphics card, so this is the page without its crowd |
@@ -44,6 +45,7 @@ The command builds the actual app assets, starts the test endpoint and Chromium,
 | Profile picture | Real file upload and image decode; removal button hit testing and pointer confirmation; dialog Tab containment, Escape, and focus restoration |
 | Mobile navigation | 320px drawer, native focus wrapping, inert background, dismissal and navigation |
 | Group cover | Valid, missing, and failed images; long details fit at 320px and on desktop |
+| Huddl cover | When a huddl's cover cannot be loaded, the group's initials show in its place in the organizer's list, on the group's page, in the agenda and on the huddl's page |
 | Keyboard focus | The skip link is the first Tab stop on app, auth and landing pages and focuses the main content landmark; failed saves focus their invalid fields, including registration's agreement, group location pickers, address creation, invitations, turnout and social schedules; a clean save leaves focus on the button |
 | Crop on upload | The crop sheet opens on choosing a picture, real pointer drags move it, and the upload is the 16:9 crop that was chosen; full-screen sheet at 320px |
 | Refused copy | A copy that can no longer be made leaves for the group's empty new huddl page: characters and a save already on their way are dropped, and moving on with Tab is not undone. A reconnect puts back what was typed into a copy that is still allowed and nothing into the form left after its huddl is deleted |

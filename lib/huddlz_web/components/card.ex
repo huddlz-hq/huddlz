@@ -106,9 +106,9 @@ defmodule HuddlzWeb.Components.Card do
   end
 
   @doc """
-  Renders the neutral cover shown when a huddl has no image: a 16:9 tile in
-  `panel-2` carrying the group's initials (used inside a `<:cover>` slot of
-  `card`).
+  Renders the neutral cover a huddl's image is laid over, and that shows when
+  the image is absent or cannot be loaded: a 16:9 tile carrying the group's
+  initials (used inside a `<:cover>` slot of `card`).
   """
   attr :name, :string, required: true, doc: "group name the initials are taken from"
 

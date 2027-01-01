@@ -87,7 +87,6 @@ defmodule HuddlzWeb.HuddlLiveTest do
       |> assert_has("#{bare_card} .card-cover-fallback", text: "PE", exact: true)
       |> refute_has("#{bare_card} .cover-image")
       |> assert_has("#{pictured_card} #huddl-card-cover-#{pictured.id}.cover-image")
-      |> refute_has("#{pictured_card} .card-cover-fallback")
     end
 
     test "searches huddlz by title", %{conn: conn, host: host, public_group: public_group} do
