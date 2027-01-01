@@ -18,7 +18,7 @@ defmodule HuddlzWeb.Components.Headings do
   attr :title, :string, required: true
   attr :class, :any, default: nil
 
-  slot :inner_block, required: true, doc: "the line under the title"
+  slot :inner_block, doc: "the line under the title"
   slot :actions
 
   def page_head(assigns) do
@@ -26,7 +26,7 @@ defmodule HuddlzWeb.Components.Headings do
     <div class={["page-head", @class]}>
       <div>
         <h1>{@title}</h1>
-        <p>{render_slot(@inner_block)}</p>
+        <p :if={@inner_block != []}>{render_slot(@inner_block)}</p>
       </div>
       <div :if={@actions != []} class="actions">{render_slot(@actions)}</div>
     </div>

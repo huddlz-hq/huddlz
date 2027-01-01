@@ -13,6 +13,7 @@ defmodule AdminDropInsSteps do
   alias Huddlz.Communities.{Group, Huddl, HuddlAttendee}
 
   @panel "#drop-ins"
+  @suggestions "#suggestions"
 
   step "{int} people RSVPd to a huddl of {string} without joining the group",
        %{args: [count, group_name]} = context do
@@ -110,8 +111,25 @@ defmodule AdminDropInsSteps do
   step "the Drop-ins panel does not offer a breakdown", context do
     refute_has(context.session, @panel, text: "What they did next")
     refute_has(context.session, @panel, text: "joins came from")
-    refute_has(context.session, @panel, text: "suggestion to join was emailed")
-    refute_has(context.session, @panel, text: "suggestions to join were emailed")
+    context
+  end
+
+  step "the Drop-ins panel does not say {string}", %{args: [text]} = context do
+    refute_has(context.session, @panel, text: text)
+    context
+  end
+
+  step "the Suggestions panel says {string}", %{args: [text]} = context do
+    assert_has(context.session, @suggestions, text: text)
+    context
+  end
+
+  step "the Suggestions panel shows {int} for {string}", %{args: [count, label]} = context do
+    assert_has(context.session, "#{@suggestions} output[aria-label=\"#{label}\"]",
+      text: "#{count}",
+      exact: true
+    )
+
     context
   end
 
