@@ -19,6 +19,7 @@ defmodule HuddlzWeb.OrganizeLive do
   import HuddlzWeb.Components.SignupChart
   import HuddlzWeb.Components.TurnoutChart
   import HuddlzWeb.GroupUpdates
+  import HuddlzWeb.Moments
   import HuddlzWeb.OrganizeLive.Workspace, only: [member_name: 1]
   import HuddlzWeb.ReportAccount, only: [report_menu_item: 1, report_account_dialog: 1]
 
@@ -70,7 +71,8 @@ defmodule HuddlzWeb.OrganizeLive do
     {:ok,
      socket
      |> assign(:page_title, "Organizer workspace")
-     |> assign(:today, DateTime.now!(time_zone) |> DateTime.to_date())
+     |> assign(:time_zone, time_zone)
+     |> assign(:today, today(time_zone))
      |> assign(:group, nil)
      |> assign(:owned_groups, [])
      |> assign(:huddlz_list, [])
@@ -149,9 +151,12 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   defp load_section(socket, :overview, group, user) do
+    stats = Communities.group_overview!(group.id, socket.assigns.period, actor: user)
+
     socket
-    |> assign(:turnout_nudge, Communities.latest_uncounted_huddl!(group.id, actor: user))
-    |> assign(:stats, Communities.group_overview!(group.id, socket.assigns.period, actor: user))
+    |> wake_at(starts_and_ends(upcoming(stats.next_huddl)))
+    |> assign(:turnout_nudge, turnout_nudge(socket.assigns, group, user))
+    |> assign(:stats, stats)
     |> assign(:activity, Communities.list_group_activity!(group.id, @activity_limit, actor: user))
   end
 
@@ -165,21 +170,36 @@ defmodule HuddlzWeb.OrganizeLive do
         &{&1, Communities.count_organizer_huddlz!(group.id, &1, actor: user)}
       )
 
+    # Whichever rows are listed, a huddl that ends moves between them.
+    upcoming =
+      if state == :published, do: huddlz, else: list_group_huddlz(group, :published, user)
+
+    time_zone = socket.assigns.time_zone
+
     socket
+    |> wake_at([end_of_day(time_zone) | starts_and_ends(upcoming)])
+    |> assign(:today, today(time_zone))
     |> assign(:huddlz_list, huddlz)
     |> assign(:huddlz_counts, counts)
   end
 
   defp load_section(socket, :members, group, user) do
-    members = list_group_members(group, user)
-    invitations = list_group_invitations(group, user)
-
     socket
-    |> assign_members(members)
+    |> follow(invitations: group.id)
+    |> assign_members(list_group_members(group, user))
     |> assign_new(:invitation_form, fn -> invitation_form(user) end)
-    |> assign(:invitation_count, length(invitations))
-    |> stream(:invitations, invitations, reset: true)
+    |> refresh_invitations(group, user)
   end
+
+  # A turnout being written down keeps its place when another huddl ends.
+  defp turnout_nudge(%{turnout_editor: editor, turnout_nudge: nudge}, group, user) do
+    if editing?(editor, nudge),
+      do: nudge,
+      else: Communities.latest_uncounted_huddl!(group.id, actor: user)
+  end
+
+  defp upcoming(nil), do: []
+  defp upcoming(next), do: [next | next.others]
 
   # The huddl a turnout event names: the nudge's, or one of the listed rows.
   defp turnout_subject(%{assigns: %{group: %{archived_at: archived_at}}}, _id)
@@ -270,8 +290,15 @@ defmodule HuddlzWeb.OrganizeLive do
 
     socket
     |> assign(:invitation_count, length(invitations))
+    |> update(:revoking, &still_pending(&1, invitations))
     |> stream(:invitations, invitations, reset: true)
   end
+
+  # One that was answered meanwhile can't be taken back any more.
+  defp still_pending(nil, _invitations), do: nil
+
+  defp still_pending(%{id: id}, invitations),
+    do: Enum.find(invitations, &match?(%{id: ^id, status: :pending}, &1))
 
   defp invitation_form(user) do
     Huddlz.Communities.GroupInvitation
@@ -446,7 +473,8 @@ defmodule HuddlzWeb.OrganizeLive do
             <div class="organizer-group-copy">
               <div class="row-title">{group.name}</div>
               <div class="meta">
-                {member_label(group.member_count)} · {visibility_label(group.is_public)}
+                <span data-live-count>{member_label(group.member_count)}</span>
+                · {visibility_label(group.is_public)}
               </div>
             </div>
             <.icon name="hero-chevron-right" class="size-5 row-arrow" />
@@ -527,7 +555,7 @@ defmodule HuddlzWeb.OrganizeLive do
     <div class="kpis" aria-describedby="overview-summary-scope">
       <div id="kpi-members" class="kpi">
         <div class="label">Members</div>
-        <div class="value">{@stats.members.count}</div>
+        <div class="value" data-live-count>{@stats.members.count}</div>
         <div class={["delta", @stats.members.joined_this_month == 0 && "muted"]}>
           {members_delta(@stats.members)}
         </div>
@@ -535,7 +563,7 @@ defmodule HuddlzWeb.OrganizeLive do
       </div>
       <div id="kpi-rsvps" class="kpi">
         <div class="label">RSVPs</div>
-        <div class="value">{@stats.rsvps.count}</div>
+        <div class="value" data-live-count>{@stats.rsvps.count}</div>
         <div class={["delta", rsvps_delta_class(@stats.rsvps)]}>
           {rsvps_delta(@stats.rsvps, @period)}
         </div>
@@ -558,7 +586,7 @@ defmodule HuddlzWeb.OrganizeLive do
       </div>
       <div id="kpi-waitlist" class="kpi">
         <div class="label">Waitlisted now</div>
-        <div class="value">{@stats.waitlist.count}</div>
+        <div class="value" data-live-count>{@stats.waitlist.count}</div>
         <div class={["delta", waitlist_delta_class(@stats.waitlist)]}>
           {waitlist_delta(@stats.waitlist)}
         </div>
@@ -616,7 +644,7 @@ defmodule HuddlzWeb.OrganizeLive do
           <div class={["next-huddl-body", @next.others != [] && "has-others"]}>
             <div class="next-huddl-chart">
               <div class="stat">
-                <span class="big">{signups_figure(@next)}</span>
+                <span class="big" data-live-count>{signups_figure(@next)}</span>
                 <span class="cmp">{published_ago(@next.days)}{expectation(@next)}</span>
               </div>
               <p :if={@next.not_members > 0} id="next-huddl-not-members" class="panel-sub">
@@ -698,8 +726,13 @@ defmodule HuddlzWeb.OrganizeLive do
         <p :if={@activity == []} class="muted">
           Nothing yet. Joins, RSVPs and cancellations will show here as they happen.
         </p>
-        <ol :if={@activity != []} class="feed">
-          <li :for={entry <- @activity} class="item" data-kind={entry.kind}>
+        <ol :if={@activity != []} class="feed" data-live-list>
+          <li
+            :for={entry <- @activity}
+            id={"activity-#{entry.id}"}
+            class="item"
+            data-kind={entry.kind}
+          >
             <.person_mark user={entry.user} />
             <span class="what">
               <i class={["kind", activity_tone(entry.kind)]}></i>
@@ -893,7 +926,7 @@ defmodule HuddlzWeb.OrganizeLive do
         </div>
       </div>
     <% else %>
-      <div id="organize-huddlz-list" class="cal-agenda org-list">
+      <div id="organize-huddlz-list" class="cal-agenda org-list" data-live-list>
         <div
           :for={day <- @days}
           id={"organize-day-#{Date.to_iso8601(day.date)}"}
@@ -901,7 +934,7 @@ defmodule HuddlzWeb.OrganizeLive do
           data-today={day.today? || nil}
         >
           <.day_rail day={day} month="%b %Y" />
-          <div class="cal-agenda-entries">
+          <div class="cal-agenda-entries" data-live-list>
             <.organizer_huddl_row
               :for={huddl <- day.huddlz}
               group={@group}
@@ -1023,7 +1056,7 @@ defmodule HuddlzWeb.OrganizeLive do
   defp organizer_rsvps(assigns) do
     ~H"""
     <div class="org-huddl-rsvps">
-      <span class="n">{HuddlCardHelpers.rsvp_label(@huddl)}</span>
+      <span class="n" data-live-count>{HuddlCardHelpers.rsvp_label(@huddl)}</span>
       <div
         :if={is_integer(@huddl.max_attendees) and @huddl.max_attendees > 0}
         class={["bar", @huddl.rsvp_count >= @huddl.max_attendees && "warn"]}
@@ -1445,7 +1478,7 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   def handle_event("cancel_turnout", _params, socket) do
-    {:noreply, assign(socket, :turnout_editor, nil)}
+    {:noreply, socket |> assign(:turnout_editor, nil) |> refresh_huddlz()}
   end
 
   def handle_event("validate_turnout", %{"turnout" => params}, socket) do
@@ -1563,6 +1596,20 @@ defmodule HuddlzWeb.OrganizeLive do
     skip_waiting_huddl_changes()
     {:noreply, refresh_huddlz(socket)}
   end
+
+  def handle_info(:moment_passed, socket), do: {:noreply, refresh_huddlz(socket)}
+
+  def handle_info({:invitation_changed, _id}, %{assigns: %{live_action: :members}} = socket) do
+    %{group: group, current_user: user} = socket.assigns
+    {:noreply, refresh_invitations(socket, group, user)}
+  end
+
+  def handle_info({:invitation_changed, _id}, socket), do: {:noreply, socket}
+
+  def handle_info({:organizer_access_changed, _id}, %{assigns: %{live_action: :index}} = socket),
+    do: {:noreply, load_action(socket, :index, %{}, socket.assigns.current_user)}
+
+  def handle_info({:organizer_access_changed, _id}, socket), do: {:noreply, socket}
 
   def handle_info({change, _group_id}, %{assigns: %{live_action: :index}} = socket)
       when change in [:group_changed, :group_membership_changed] do

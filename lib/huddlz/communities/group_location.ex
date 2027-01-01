@@ -10,6 +10,7 @@ defmodule Huddlz.Communities.GroupLocation do
     domain: Huddlz.Communities,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
+    notifiers: [Ash.Notifier.PubSub],
     extensions: [AshJsonApi.Resource, AshGraphql.Resource],
     fragments: [Huddlz.Audit.Trail, Huddlz.Accounts.ConfirmedWrites]
 
@@ -96,6 +97,17 @@ defmodule Huddlz.Communities.GroupLocation do
     policy action_type([:read, :update, :destroy]) do
       authorize_if Huddlz.Communities.Checks.OrganizesGroup
     end
+  end
+
+  pub_sub do
+    module Phoenix.PubSub
+    name Huddlz.PubSub
+    prefix "group_location"
+    transform fn notification -> {:locations_changed, notification.data.group_id} end
+
+    publish_all :create, ["group", :group_id]
+    publish_all :update, ["group", :group_id]
+    publish_all :destroy, ["group", :group_id]
   end
 
   changes do

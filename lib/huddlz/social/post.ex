@@ -12,7 +12,8 @@ defmodule Huddlz.Social.Post do
 
   A new series is announced once, by its first huddl: the when line names
   the pattern ("Every Thursday at 6:00 PM") and the spots line is left out,
-  since each date has its own.
+  since each date has its own. When that huddl is at another time than the
+  pattern, the line gives the huddl's time instead: the series' dates differ.
   """
 
   alias Huddlz.Communities.SocialConnection.Moment
@@ -93,6 +94,10 @@ defmodule Huddlz.Social.Post do
     huddl.starts_at |> DateTime.shift_zone!(huddl.time_zone) |> Calendar.strftime("%a, %b %-d")
   end
 
+  defp start_time(huddl) do
+    huddl.starts_at |> DateTime.shift_zone!(huddl.time_zone) |> Calendar.strftime("%-I:%M %p")
+  end
+
   defp format_local(at, time_zone, zone?) do
     local = DateTime.shift_zone!(at, time_zone)
     text = Calendar.strftime(local, "%a, %b %-d at %-I:%M %p")
@@ -112,9 +117,9 @@ defmodule Huddlz.Social.Post do
   end
 
   defp when_line(huddl, :series, %{interval: interval, unit: unit, starts_at_local: anchor}) do
-    time = Calendar.strftime(anchor, "%-I:%M %p")
     day = Calendar.strftime(anchor, "%A")
     first = start_day(huddl)
+    time = start_time(huddl)
 
     pattern =
       case {interval, unit} do
@@ -125,18 +130,16 @@ defmodule Huddlz.Social.Post do
         {n, :month} -> "Every #{n} months on the #{ordinal(anchor.day)}"
       end
 
-    "#{pattern} at #{time}, starting #{first}"
+    if time == Calendar.strftime(anchor, "%-I:%M %p"),
+      do: "#{pattern} at #{time}, starting #{first}",
+      else: "#{pattern}, starting #{first} at #{time}"
   end
 
   defp when_line(huddl, moment, _series), do: when_line(huddl, moment)
 
   defp when_line(huddl, moment) do
-    local = DateTime.shift_zone!(huddl.starts_at, huddl.time_zone)
-    time = Calendar.strftime(local, "%-I:%M %p")
-
-    if moment in @day_of,
-      do: "Today at #{time}",
-      else: "#{Calendar.strftime(local, "%a, %b %-d")} at #{time}"
+    time = start_time(huddl)
+    if moment in @day_of, do: "Today at #{time}", else: "#{start_day(huddl)} at #{time}"
   end
 
   defp where_line(%{event_type: :virtual}), do: "Online"

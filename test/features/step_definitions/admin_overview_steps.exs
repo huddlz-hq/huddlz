@@ -16,7 +16,12 @@ defmodule AdminOverviewSteps do
 
   step "the platform {string} figure shows {string}",
        %{args: [figure, value], session: session} = context do
-    assert_has(session, "output[aria-label='#{figure}']", text: value, exact: true)
+    assert_has(session, "output[aria-label='#{figure}']",
+      text: value,
+      exact: true,
+      timeout: 1_000
+    )
+
     context
   end
 

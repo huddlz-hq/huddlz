@@ -23,6 +23,7 @@ defmodule HuddlzWeb.CalendarLive do
 
   import HuddlzWeb.Components.HuddlCalendar
   import HuddlzWeb.GroupUpdates
+  import HuddlzWeb.Moments
 
   alias Huddlz.Communities
   alias HuddlzWeb.Layouts
@@ -44,19 +45,15 @@ defmodule HuddlzWeb.CalendarLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    time_zone = BrowserTimeZone.for_socket(socket)
-    today = DateTime.now!(time_zone) |> DateTime.to_date()
-
     {:ok,
      socket
-     |> assign(:time_zone, time_zone)
-     |> assign(:today, today)
+     |> assign(:time_zone, BrowserTimeZone.for_socket(socket))
      |> follow(rsvps: socket.assigns.current_user.id)}
   end
 
   @impl true
   def handle_params(params, _uri, socket) do
-    today = socket.assigns.today
+    today = today(socket.assigns.time_zone)
     view_mode = socket.assigns.live_action
     focus_week = parse_week(params["week"], today)
 
@@ -70,6 +67,8 @@ defmodule HuddlzWeb.CalendarLive do
 
     {:noreply,
      socket
+     |> assign(:params, params)
+     |> assign(:today, today)
      |> assign(:page_title, page_title(view_mode))
      |> assign(:focus_month, focus_month)
      |> assign(:focus_week, focus_week)
@@ -97,6 +96,10 @@ defmodule HuddlzWeb.CalendarLive do
     skip_waiting_huddl_changes()
     {:noreply, load_huddlz(socket)}
   end
+
+  # A huddl started or ended, or it is tomorrow and the same address means
+  # another day.
+  def handle_info(:moment_passed, socket), do: handle_params(socket.assigns.params, nil, socket)
 
   defp load_huddlz(socket) do
     %{
@@ -131,6 +134,7 @@ defmodule HuddlzWeb.CalendarLive do
 
     socket
     |> follow_groups(Enum.map(own, & &1.huddl.group_id), @news)
+    |> wake_at([end_of_day(time_zone) | countdowns(everything)])
     |> assign(:day_entries, Enum.filter(all, &(&1.calendar_date == open_day)))
     # What each scope would show in the current view, so a chip's count
     # answers "how many here", not "how many ever".
@@ -244,7 +248,10 @@ defmodule HuddlzWeb.CalendarLive do
 
   defp put_calendar_time(entry, time_zone) do
     datetime = DateTime.shift_zone!(entry.huddl.starts_at, time_zone)
-    Map.merge(entry, %{calendar_starts_at: datetime, calendar_date: DateTime.to_date(datetime)})
+
+    entry
+    |> Map.merge(%{calendar_starts_at: datetime, calendar_date: DateTime.to_date(datetime)})
+    |> put_countdown()
   end
 
   # The page's own URL, from the current state (`@nav`) with anything in

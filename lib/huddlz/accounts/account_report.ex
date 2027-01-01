@@ -27,7 +27,7 @@ defmodule Huddlz.Accounts.AccountReport do
     domain: Huddlz.Accounts,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
-    notifiers: [Huddlz.Communities.ChatEvents],
+    notifiers: [Huddlz.Communities.ChatEvents, Ash.Notifier.PubSub],
     extensions: [AshGraphql.Resource, AshJsonApi.Resource]
 
   alias Huddlz.Accounts.User
@@ -251,6 +251,17 @@ defmodule Huddlz.Accounts.AccountReport do
       description "Only administrators see or handle reports"
       authorize_if actor_attribute_equals(:role, :admin)
     end
+  end
+
+  pub_sub do
+    module Phoenix.PubSub
+    name Huddlz.PubSub
+    prefix "account_report"
+    transform fn notification -> {:report_changed, notification.data.id} end
+
+    publish_all :create, "all"
+    publish_all :update, "all"
+    publish_all :destroy, "all"
   end
 
   attributes do

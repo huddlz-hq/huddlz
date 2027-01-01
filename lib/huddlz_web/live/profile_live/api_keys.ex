@@ -109,6 +109,13 @@ defmodule HuddlzWeb.ProfileLive.ApiKeys do
     end
   end
 
+  @impl true
+  def handle_info({:api_keys_changed, _user_id}, %{assigns: %{mode: :list}} = socket),
+    do: {:noreply, load_keys(socket)}
+
+  # The list is read again on the way back to it.
+  def handle_info({:api_keys_changed, _user_id}, socket), do: {:noreply, socket}
+
   defp destroy(socket, key) do
     case Ash.destroy(key, actor: socket.assigns.current_user) do
       :ok ->

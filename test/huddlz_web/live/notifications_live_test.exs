@@ -777,6 +777,23 @@ defmodule HuddlzWeb.NotificationsLiveTest do
       |> assert_has(".notif-row")
     end
 
+    test "a last page that empties while it is open gives way to the one before", ctx do
+      %{invitation: oldest, owner: owner} = invite_group_invitation(ctx.user)
+      for _ <- 1..20, do: invite_group_invitation(ctx.user)
+
+      session =
+        ctx.conn
+        |> login(ctx.user)
+        |> visit("/notifications?filter=invites&page=2")
+        |> assert_has("#invitation-#{oldest.id}")
+
+      Communities.revoke_group_invitation!(oldest, actor: owner)
+
+      session
+      |> assert_has(".invitation-row", count: 20, timeout: 1_000)
+      |> assert_path("/notifications", query_params: %{"filter" => "invites"}, timeout: 1_000)
+    end
+
     test "out-of-range ?page= clamps to last valid page", %{conn: conn, user: user} do
       conn
       |> login(user)

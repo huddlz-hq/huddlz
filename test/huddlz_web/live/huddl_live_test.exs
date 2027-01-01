@@ -5,6 +5,8 @@ defmodule HuddlzWeb.HuddlLiveTest do
   import Mox
   import Phoenix.LiveViewTest
 
+  alias AshPostgres.DataLayer
+
   setup :verify_on_exit!
 
   describe "Huddl listing" do
@@ -582,6 +584,78 @@ defmodule HuddlzWeb.HuddlLiveTest do
     end
   end
 
+  describe "while the page is open" do
+    test "a full page keeps every card when a new huddl sorts before them", %{conn: conn} do
+      host = generate(user())
+      group = generate(group(is_public: true, owner_id: host.id, actor: host))
+      publish = &generate(huddl(group_id: group.id, actor: host, title: &1, date: &2))
+      today = eastern_today()
+      for n <- 1..20, do: publish.("Walk no. #{n}", Date.add(today, 5 + n))
+
+      {:ok, view, _html} = live(conn, ~p"/discover")
+      shown = view |> render() |> card_titles()
+      assert length(shown) == 20
+
+      new = publish.("Early walk", Date.add(today, 1))
+      send(view.pid, {:huddl_changed, new.id})
+
+      assert has_element?(view, "button", "Show 1 new huddl")
+      assert view |> render() |> card_titles() == shown
+    end
+
+    test "the next huddl takes the place of one that leaves a full page", %{conn: conn} do
+      host = generate(user())
+      group = generate(group(is_public: true, owner_id: host.id, actor: host))
+      today = eastern_today()
+
+      [first, second | _] =
+        for n <- 1..21,
+            do:
+              generate(
+                huddl(
+                  group_id: group.id,
+                  actor: host,
+                  title: "Walk no. #{n}",
+                  date: Date.add(today, n)
+                )
+              )
+
+      {:ok, view, _html} = live(conn, ~p"/discover")
+      refute has_element?(view, ".card-title", "Walk no. 21")
+
+      Huddlz.Communities.cancel_huddl!(first, "It rains", actor: host)
+
+      titles = view |> render() |> card_titles()
+      assert length(titles) == 20
+      assert [hd(titles), List.last(titles)] == [to_string(second.title), "Walk no. 21"]
+    end
+
+    test "the last page still leads back once its huddl would fit on the first", %{conn: conn} do
+      host = generate(user())
+      group = generate(group(is_public: true, owner_id: host.id, actor: host))
+
+      walks =
+        for n <- 1..21,
+            do:
+              generate(
+                huddl(
+                  group_id: group.id,
+                  actor: host,
+                  title: "Walk no. #{n}",
+                  date: Date.add(eastern_today(), n)
+                )
+              )
+
+      {:ok, view, _html} = live(conn, ~p"/discover?page=2")
+      Huddlz.Communities.cancel_huddl!(hd(walks), "It rains", actor: host)
+      Huddlz.Communities.update_huddl!(List.last(walks), %{title: "Last walk"}, actor: host)
+      assert view |> render() |> card_titles() == ["Last walk"]
+
+      view |> element("#discovery-pagination-previous") |> render_click()
+      assert view |> render() |> card_titles() |> length() == 20
+    end
+  end
+
   describe "live navigation" do
     setup do
       host = generate(user(role: :user))
@@ -647,12 +721,36 @@ defmodule HuddlzWeb.HuddlLiveTest do
       refute has_element?(view, ".card-title", huddl.title)
     end
 
+    test "a search that crashes on arrival leaves a page that fills with the next news", %{
+      conn: conn,
+      huddl: huddl
+    } do
+      hold_background_queries()
+      {:ok, view, _html} = live_navigate(conn, ~p"/discover")
+      assert_receive {:held, search}, 5_000
+
+      Mimic.stub(DataLayer, :run_query, fn query, resource ->
+        if self() == search, do: raise("the search crashed")
+        Mimic.call_original(DataLayer, :run_query, [query, resource])
+      end)
+
+      send(search, :continue)
+
+      render_async(view, 5_000)
+      send(view.pid, {:huddl_changed, huddl.id})
+      assert has_element?(view, ".card-title", huddl.title)
+    end
+
     test "a full page load keeps the results in the first render", %{conn: conn, huddl: huddl} do
       {:ok, _view, html} = live(conn, ~p"/discover")
 
       assert html =~ huddl.title
       refute html =~ "grid-skeleton"
     end
+  end
+
+  defp card_titles(html) do
+    html |> Floki.parse_document!() |> Floki.find("h3.card-title") |> Enum.map(&Floki.text/1)
   end
 
   # Holds the search a page runs in the background at its first query, until

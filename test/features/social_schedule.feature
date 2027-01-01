@@ -21,6 +21,13 @@ Feature: Huddlz are posted on each connection's social schedule
     When the morning of "Hack night" arrives
     Then "#general" receives a post saying "Hack night" is today at 6:00 PM
 
+  Scenario: An open Social tab lists the posts of a huddl as it is published
+    Given "Elixir Nashville" posts to the Slack channel "#general" the morning of
+    And I am signed in as "owner@example.com"
+    And I open the Social tab of "Elixir Nashville"
+    When the owner publishes "Hack night" in "Elixir Nashville"
+    Then the page I have open says "Hack night"
+
   Scenario: The opening line leads the post
     Given "Elixir Nashville" posts to the Slack channel "#general" the morning of, opening with "This week at Elixir Nashville:"
     And "Elixir Nashville" has a public huddl "Hack night" in ten days at 6:00 PM
@@ -116,6 +123,14 @@ Feature: Huddlz are posted on each connection's social schedule
     And I have drafted "Hack night" every Thursday at 6:00 PM for four weeks
     When I publish the whole series from the second "Hack night"
     Then "#general" receives one post saying "Every Thursday at 6:00 PM" and linking to the first "Hack night"
+
+  Scenario: The post about a draft series gives the time of the date it opens
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I have drafted "Hack night" every Thursday at 6:00 PM for four weeks
+    And I have moved the last "Hack night" and any after it to 8:00 PM
+    When I publish the whole series from the second "Hack night"
+    Then "#general" receives one post saying "at 6:00 PM" and linking to the first "Hack night"
 
   Scenario: A draft series published after its first date has started posts the next date
     Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published

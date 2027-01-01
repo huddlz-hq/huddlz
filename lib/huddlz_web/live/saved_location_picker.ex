@@ -14,7 +14,6 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
     {:ok,
      assign(socket,
        search_text: "",
-       filtered_locations: [],
        show_dropdown: false,
        group_locations: [],
        selected_location: nil,
@@ -29,12 +28,7 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
 
     cond do
       !socket.assigns.initialized ->
-        {:ok,
-         assign(socket,
-           selected_location: selected,
-           filtered_locations: assigns.group_locations,
-           initialized: true
-         )}
+        {:ok, assign(socket, selected_location: selected, initialized: true)}
 
       # Parent assigns are canonical. If the parent swaps to a fresh selection
       # (e.g., after the "Add new address" modal saves), drop any stashed
@@ -61,6 +55,10 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
       assigns
       |> assign(:field_invalid?, error_ids != [])
       |> assign(:field_describedby, Enum.join(error_ids, " "))
+      |> assign(
+        :filtered_locations,
+        filter_locations(assigns.group_locations, assigns.search_text)
+      )
 
     ~H"""
     <div
@@ -175,20 +173,11 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
 
   def handle_event("search", params, socket) do
     text = params[socket.assigns.id <> "_search"] || ""
-    filtered = filter_locations(socket.assigns.group_locations, text)
-
-    {:noreply,
-     assign(socket,
-       search_text: text,
-       filtered_locations: filtered,
-       show_dropdown: true
-     )}
+    {:noreply, assign(socket, search_text: text, show_dropdown: true)}
   end
 
-  def handle_event("show_dropdown", _params, socket) do
-    filtered = filter_locations(socket.assigns.group_locations, socket.assigns.search_text)
-    {:noreply, assign(socket, show_dropdown: true, filtered_locations: filtered)}
-  end
+  def handle_event("show_dropdown", _params, socket),
+    do: {:noreply, assign(socket, show_dropdown: true)}
 
   def handle_event("select", %{"id" => id}, socket),
     do: {:noreply, pick(socket, Enum.find(socket.assigns.group_locations, &(&1.id == id)))}
@@ -199,7 +188,6 @@ defmodule HuddlzWeb.Live.SavedLocationPicker do
        previous_location: socket.assigns.selected_location,
        selected_location: nil,
        search_text: "",
-       filtered_locations: socket.assigns.group_locations,
        show_dropdown: true
      )}
   end

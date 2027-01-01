@@ -295,6 +295,7 @@ defmodule HuddlzWeb.Layouts do
                 :if={@unread_notification_count > 0}
                 id="notification-nav-badge"
                 class="notification-badge"
+                data-live-count
                 aria-hidden="true"
               >
                 {compact_notification_count(@unread_notification_count)}

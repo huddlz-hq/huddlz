@@ -6,6 +6,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
   import HuddlzWeb.Components.HuddlForm
   import HuddlzWeb.Components.UploadComponents
+  import HuddlzWeb.GroupUpdates, only: [follow: 2, skip_waiting_huddl_changes: 0]
   import HuddlzWeb.HuddlLive.FormHelpers
 
   alias Huddlz.Communities
@@ -64,6 +65,8 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
       socket =
         socket
+        |> follow(huddlz: huddl.group_id, locations: huddl.group_id)
+        |> assign(:changed?, false)
         |> assign_edit_form(huddl, group_slug, user)
         |> assign(:group_locations, group_locations)
         |> assign(
@@ -154,7 +157,8 @@ defmodule HuddlzWeb.HuddlLive.Edit do
         <div>
           <h1>Editing {@huddl.title}</h1>
           <p id="attendee-notification-explanation">
-            {if @huddl.status == :draft, do: "This is a draft, so only organizers can see it."} Updates to the title, time, location, or privacy will notify affected people who RSVPd or are on the waitlist.
+            {if @huddl.status == :draft and not @changed?,
+              do: "This is a draft, so only organizers can see it."} Updates to the title, time, location, or privacy will notify affected people who RSVPd or are on the waitlist.
           </p>
         </div>
       </div>
@@ -255,6 +259,15 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
         <.capacity_panel form={@form} is_public={@huddl.group.is_public} />
 
+        <div role="status">
+          <.changed_notice
+            :if={@changed?}
+            path={
+              ~p"/groups/#{@group_slug}/huddlz/#{@huddl.id}/edit?#{%{edit_type: edit_type_value(@form)}}"
+            }
+          />
+        </div>
+
         <div class="form-foot is-flush">
           <.button variant={:primary} type="submit" phx-disable-with="Saving…">
             Save changes
@@ -272,6 +285,23 @@ defmodule HuddlzWeb.HuddlLive.Edit do
         cancel_path={~p"/groups/#{@group_slug}/huddlz/#{@huddl.id}/edit"}
       />
     </Layouts.app>
+    """
+  end
+
+  attr :path, :string, required: true
+
+  defp changed_notice(assigns) do
+    ~H"""
+    <div id="huddl-changed-notice" class="copy-notice">
+      <span class="copy-notice-icon" aria-hidden="true">
+        <.icon name="hero-arrow-path" class="size-5" />
+      </span>
+      <div>
+        <h2>This huddl was changed while you had it open</h2>
+        <p>If you save now, you may undo some of it.</p>
+        <.link navigate={@path} class="btn-secondary mt-3">Show the latest and start over</.link>
+      </div>
+    </div>
     """
   end
 
@@ -407,6 +437,17 @@ defmodule HuddlzWeb.HuddlLive.Edit do
      )}
   end
 
+  def handle_info({:locations_changed, group_id}, socket),
+    do: {:noreply, refresh_group_locations(socket, group_id)}
+
+  # What is typed here stays. Other dates of a series can change the series, and
+  # an RSVP is news of the huddl too but changes nothing on this page.
+  def handle_info({:huddl_changed, _id}, %{assigns: %{huddl: huddl}} = socket) do
+    skip_waiting_huddl_changes()
+    latest = get_huddl(huddl.id, socket.assigns.group_slug, socket.assigns.current_user)
+    {:noreply, update(socket, :changed?, &(&1 or edited?(huddl, latest)))}
+  end
+
   def handle_info(:address_book_location_failed, socket) do
     {:noreply, put_flash(socket, :error, "We couldn't save that location. Please try again.")}
   end
@@ -415,6 +456,29 @@ defmodule HuddlzWeb.HuddlLive.Edit do
   def handle_info({:saved_location_selected, "saved-location-picker", location}, socket) do
     {:noreply, put_saved_location(socket, location)}
   end
+
+  @edited [
+    :title,
+    :description,
+    :starts_at,
+    :ends_at,
+    :event_type,
+    :physical_location,
+    :group_location_id,
+    :virtual_link,
+    :max_attendees,
+    :is_private,
+    :published_at,
+    :cancelled_at
+  ]
+
+  defp edited?(huddl, {:ok, latest}), do: shown(huddl) != shown(latest)
+  defp edited?(_huddl, {:error, :not_found}), do: true
+
+  @schedule [:starts_at_local, :ends_at_local, :time_zone, :interval, :unit, :repeat_until]
+
+  defp shown(%{huddl_template: series} = huddl),
+    do: {Map.take(huddl, @edited), Map.take(series || %{}, @schedule)}
 
   defp get_huddl(id, group_slug, user) do
     case Communities.get_huddl(id,

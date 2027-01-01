@@ -55,7 +55,7 @@ defmodule Huddlz.Social.PostTest do
 
   describe "a new series" do
     test "names the pattern and where it starts, without a spots line" do
-      huddl = huddl_like(~D[2026-10-09], ~T[19:00:00], title: "Hack night", max_attendees: 20)
+      huddl = huddl_like(~D[2026-10-09], ~T[18:00:00], title: "Hack night", max_attendees: 20)
 
       assert Post.lines(huddl,
                moment: :series,
@@ -67,6 +67,16 @@ defmodule Huddlz.Social.PostTest do
                "123 Main St, Anytown, USA",
                @link
              ]
+    end
+
+    test "gives the time of its first huddl when that is not the pattern's" do
+      huddl = huddl_like(~D[2026-10-09], ~T[19:00:00], title: "Hack night")
+
+      assert "Every Thursday, starting Fri, Oct 9 at 7:00 PM" in Post.lines(huddl,
+               moment: :series,
+               series: %{interval: 1, unit: :week, starts_at_local: ~N[2026-10-01 18:00:00]},
+               link: @link
+             )
     end
 
     test "says every other week and the day of the month" do
