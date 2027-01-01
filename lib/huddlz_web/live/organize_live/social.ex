@@ -2,6 +2,8 @@ defmodule HuddlzWeb.OrganizeLive.Social do
   @moduledoc "The organizer workspace for a group's social connections and scheduled posts."
   use HuddlzWeb, :live_view
 
+  import HuddlzWeb.GroupUpdates, only: [skip_waiting_huddl_changes: 0]
+
   alias Huddlz.Communities
   alias Huddlz.Communities.SocialConnection
   alias Huddlz.Communities.SocialConnection.Kind
@@ -58,8 +60,14 @@ defmodule HuddlzWeb.OrganizeLive.Social do
     end
   end
 
+  # A huddl brings its posts with it.
+  def handle_info({:huddl_changed, _id}, socket) do
+    skip_waiting_huddl_changes()
+    {:noreply, load_connections(socket)}
+  end
+
   def handle_info({change, _id}, socket)
-      when change in [:group_membership_changed, :group_changed, :huddl_changed],
+      when change in [:group_membership_changed, :group_changed],
       do: {:noreply, socket}
 
   defp update_address(%{assigns: %{group: %{slug: slug}}} = socket, slug), do: socket

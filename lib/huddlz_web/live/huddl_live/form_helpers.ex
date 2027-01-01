@@ -131,6 +131,13 @@ defmodule HuddlzWeb.HuddlLive.FormHelpers do
     """
   end
 
+  @doc "Reads the address book again. The chosen place stays chosen, under the name it has now."
+  def refresh_group_locations(%{assigns: %{selected_location: chosen}} = socket, group_id) do
+    locations = load_group_locations(group_id, socket.assigns.current_user)
+    chosen = chosen && Enum.find(locations, chosen, &(&1.id == chosen.id))
+    assign(socket, group_locations: locations, selected_location: chosen)
+  end
+
   def load_group_locations(group_id, user) do
     case Huddlz.Communities.list_group_locations(group_id, actor: user) do
       {:ok, locations} -> locations

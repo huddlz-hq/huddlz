@@ -153,6 +153,10 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
     Map.merge(user, latest)
   end
 
+  @impl true
+  def handle_info({:account_changed, _id}, socket),
+    do: {:noreply, assign(socket, :form, preferences_form(socket.assigns.current_user))}
+
   defp answer(socket, user, outcome) do
     socket
     |> assign(:current_user, user)

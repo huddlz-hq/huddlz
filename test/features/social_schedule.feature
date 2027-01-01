@@ -21,6 +21,13 @@ Feature: Huddlz are posted on each connection's social schedule
     When the morning of "Hack night" arrives
     Then "#general" receives a post saying "Hack night" is today at 6:00 PM
 
+  Scenario: An open Social tab lists the posts of a huddl as it is published
+    Given "Elixir Nashville" posts to the Slack channel "#general" the morning of
+    And I am signed in as "owner@example.com"
+    And I open the Social tab of "Elixir Nashville"
+    When the owner publishes "Hack night" in "Elixir Nashville"
+    Then the page I have open says "Hack night"
+
   Scenario: The opening line leads the post
     Given "Elixir Nashville" posts to the Slack channel "#general" the morning of, opening with "This week at Elixir Nashville:"
     And "Elixir Nashville" has a public huddl "Hack night" in ten days at 6:00 PM

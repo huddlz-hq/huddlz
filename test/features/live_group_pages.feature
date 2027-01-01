@@ -145,14 +145,16 @@ Feature: Group pages keep up while they are open
     And I open the organizer roster for "Live Page Hikers"
     When I choose "Remove from group" from the menu for "Member Maya"
     And the owner renames the group "Live Page Hikers" to "Live Page Walkers"
-    Then the page I have open is at "/organize/live-page-walkers/members"
+    Then the page I have open says "Live Page Walkers"
+    And the page I have open is at "/organize/live-page-walkers/members"
     And I should see "Remove Member Maya?"
 
   Scenario: Other pages I open from a renamed group's page still work
     Given I am signed in as "owner-live@example.com"
     And I visit the group page for "Live Page Hikers"
     When the owner renames the group "Live Page Hikers" to "Live Page Walkers"
-    Then the page I have open is at "/groups/live-page-walkers"
+    Then the page I have open says "Live Page Walkers"
+    And the page I have open is at "/groups/live-page-walkers"
     When I open "Live Page Walkers" from the groups I organize
     Then I should see "Recent activity"
 

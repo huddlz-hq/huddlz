@@ -406,13 +406,17 @@ defmodule HuddlzWeb.LiveUserAuth do
     |> Ash.update()
     |> case do
       {:ok, updated} ->
-        socket
-        |> assign(:current_user, %{user | theme_preference: updated.theme_preference})
-        |> Phoenix.LiveView.push_event("theme", %{theme: Atom.to_string(updated.theme_preference)})
+        put_theme(socket, updated.theme_preference)
 
       {:error, _changeset} ->
         Phoenix.LiveView.put_flash(socket, :error, "Could not save appearance")
     end
+  end
+
+  defp put_theme(%{assigns: %{current_user: user}} = socket, theme) do
+    socket
+    |> assign(:current_user, %{user | theme_preference: theme})
+    |> Phoenix.LiveView.push_event("theme", %{theme: Atom.to_string(theme)})
   end
 
   defp maybe_load_user_details(%{assigns: %{current_user: user}} = socket)
@@ -468,6 +472,7 @@ defmodule HuddlzWeb.LiveUserAuth do
   # topbar's appearance menu, which lives in the layout.
   defp follow_account(%{assigns: %{current_user: %User{id: user_id} = user}} = socket) do
     if Phoenix.LiveView.connected?(socket) do
+      :ok = Phoenix.PubSub.subscribe(Huddlz.PubSub, "user:#{user_id}")
       :ok = MembershipEvents.subscribe_to_user(user_id)
       :ok = Notifications.subscribe_to_unread_count(user)
     end
@@ -485,6 +490,17 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp follow_account(socket), do: socket
 
+  @pages_about_accounts [
+    HuddlzWeb.AdminLive,
+    HuddlzWeb.AdminLive.Reports,
+    HuddlzWeb.AdminLive.Users,
+    HuddlzWeb.ProfileLive,
+    HuddlzWeb.ProfileLive.Notifications
+  ]
+
+  # A link in an email works once, so visiting again would say it is used up.
+  @pages_behind_links [HuddlzWeb.AuthLive.ConfirmEmail, HuddlzWeb.EmailChangeLive]
+
   defp hear(:access_changed, socket), do: {:halt, revisit(socket)}
 
   # A visit starts the page over, and what someone was writing goes with it.
@@ -498,6 +514,21 @@ defmodule HuddlzWeb.LiveUserAuth do
   defp hear(:account_suspended, socket),
     do: {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/account-suspended?signed_out=1")}
 
+  # Changed from another tab, or by a link in an email. Loading the details
+  # reads the whole account again. An address confirmed just now opens up what
+  # other pages kept closed, so they visit themselves again.
+  defp hear(:account_changed, %{view: view, assigns: %{current_user: before}} = socket) do
+    socket = maybe_load_user_details(socket)
+    user = socket.assigns.current_user
+    confirmed? = is_nil(before.confirmed_at) and not is_nil(user.confirmed_at)
+
+    if confirmed? and view not in (@pages_about_accounts ++ @pages_behind_links),
+      do: {:halt, revisit(socket)},
+      else: socket |> put_theme(user.theme_preference) |> pass_on(@pages_about_accounts)
+  end
+
+  defp hear(:api_keys_changed, socket), do: pass_on(socket, [HuddlzWeb.ProfileLive.ApiKeys])
+
   defp hear(:notification_unread_count_changed, socket) do
     socket
     |> assign(:unread_notification_count, load_unread_notification_count(socket))
@@ -505,11 +536,9 @@ defmodule HuddlzWeb.LiveUserAuth do
   end
 
   defp hear(:organizer_access_changed, socket) do
-    socket = refresh_sidebar_groups(socket)
-
     socket
-    |> maybe_assign_picker_groups(socket.assigns.sidebar_owned_groups)
-    |> pass_on([HuddlzWeb.CalendarLive, HuddlzWeb.GroupsLive])
+    |> refresh_sidebar_groups()
+    |> pass_on([HuddlzWeb.CalendarLive, HuddlzWeb.GroupsLive, HuddlzWeb.OrganizeLive])
   end
 
   defp hear(_news, socket), do: {:cont, socket}
@@ -528,11 +557,4 @@ defmodule HuddlzWeb.LiveUserAuth do
   # Few pages show more of the news than the topbar and sidebar around them.
   defp pass_on(%{view: view} = socket, pages),
     do: {if(view in pages, do: :cont, else: :halt), socket}
-
-  defp maybe_assign_picker_groups(%{assigns: %{owned_groups: _}} = socket, groups) do
-    groups = Ash.load!(groups, :current_image_url, actor: socket.assigns.current_user)
-    assign(socket, :owned_groups, groups)
-  end
-
-  defp maybe_assign_picker_groups(socket, _groups), do: socket
 end

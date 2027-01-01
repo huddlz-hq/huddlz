@@ -3,6 +3,7 @@ defmodule Huddlz.Test.Helpers.Authentication do
   Test helper functions for user authentication in tests.
   """
 
+  alias AshAuthentication.AddOn.Confirmation
   alias Huddlz.Accounts
   alias Huddlz.Accounts.User
 
@@ -37,6 +38,15 @@ defmodule Huddlz.Test.Helpers.Authentication do
     Mimic.stub(Joken.CurrentTime.OS, :current_time, fn ->
       System.system_time(:second) + seconds
     end)
+  end
+
+  @doc "Follows the link in the email that asks someone to confirm their address."
+  def confirm_address(user) do
+    strategy = AshAuthentication.Info.strategy!(User, :confirm_new_user)
+    changeset = Ash.Changeset.for_update(user, :confirm, %{email: user.email})
+    {:ok, token} = Confirmation.confirmation_token(strategy, changeset, user)
+    {:ok, _user} = AshAuthentication.Strategy.action(strategy, :confirm, %{"confirm" => token})
+    :ok
   end
 
   def create_user(opts \\ []) do

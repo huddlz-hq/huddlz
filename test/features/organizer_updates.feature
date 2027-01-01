@@ -103,7 +103,7 @@ Feature: Updates from the organizers
     And I am signed in as "olive@example.com"
     And I visit the huddl "Winter supper"
     When "olive@example.com" takes their agreement back in another session
-    And I send the update "The side door is open."
+    And I click "Write an update"
     Then I'm told who reads my words and what they keep
     And nobody has been asked to check anything
     And no update has been sent

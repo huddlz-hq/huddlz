@@ -1600,6 +1600,11 @@ defmodule HuddlzWeb.OrganizeLive do
 
   def handle_info({:invitation_changed, _id}, socket), do: {:noreply, socket}
 
+  def handle_info({:organizer_access_changed, _id}, %{assigns: %{live_action: :index}} = socket),
+    do: {:noreply, load_action(socket, :index, %{}, socket.assigns.current_user)}
+
+  def handle_info({:organizer_access_changed, _id}, socket), do: {:noreply, socket}
+
   def handle_info({change, _group_id}, %{assigns: %{live_action: :index}} = socket)
       when change in [:group_changed, :group_membership_changed] do
     {:noreply, load_picker(socket)}
