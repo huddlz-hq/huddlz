@@ -15,6 +15,7 @@ defmodule JoinSourceSteps do
   @sources %{
     "the huddl page" => :huddl_page,
     "the groups page" => :groups_page,
+    "the Watch page" => :watch_page,
     "the group page" => :group_page,
     "the join suggestion email" => :join_suggestion_email,
     "the join suggestion notification" => :join_suggestion_notification,

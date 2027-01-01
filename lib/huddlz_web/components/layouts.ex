@@ -109,6 +109,9 @@ defmodule HuddlzWeb.Layouts do
           <.sb_item to={~p"/groups"} label="Groups" on={@active == "groups"}>
             <.stroke_icon name="users" />
           </.sb_item>
+          <.sb_item to={~p"/watch"} label="Watch" on={@active == "watch"}>
+            <.icon name="hero-home" class="sb-icon" />
+          </.sb_item>
 
           <div class="sb-orgs">
             <p :if={@sidebar_owned_groups != []} class="sb-heading">Groups you run</p>

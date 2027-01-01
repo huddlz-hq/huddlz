@@ -487,6 +487,7 @@ defmodule HuddlzWeb.AdminLive do
 
   defp join_source_label(:huddl_page), do: "The huddl page"
   defp join_source_label(:groups_page), do: "The groups page"
+  defp join_source_label(:watch_page), do: "The Watch page"
   defp join_source_label(:group_page), do: "The group page"
   defp join_source_label(:join_suggestion_email), do: "The join suggestion email"
 

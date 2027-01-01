@@ -39,6 +39,9 @@ erDiagram
 | Remove members       |   ✓   |   ✓   |     ✓     |   -    |      -      |   -   |
 | Join public group    |   ✓   |   -   |     -     |   -    |      ✓      |   -   |
 | Leave group          |   ✓   |   -   |     ✓     |   ✓    |      -      |   -   |
+| Watch public group   |   ✓*  |   -   |     -     |   -    |      ✓*     |   -   |
+
+\* Only the person watching can read their watch. The group is not told.
 
 ## Huddl Permissions
 

@@ -26,7 +26,7 @@ defmodule HuddlzWeb.GroupLive.Show do
 
   on_mount {HuddlzWeb.LiveUserAuth, :app}
   on_mount HuddlzWeb.ReportAccount
-  on_mount {HuddlzWeb.LiveUserAuth, {:participation, ~w(join_group leave_group)}}
+  on_mount {HuddlzWeb.LiveUserAuth, {:participation, ~w(join_group leave_group watch_group)}}
 
   @member_grid_visible 7
   @huddlz_per_page 10
@@ -171,6 +171,7 @@ defmodule HuddlzWeb.GroupLive.Show do
     |> assign(:can_create_huddl, open? && Ash.can?({Huddl, :create, in_group}, user))
     |> assign(:can_join_group, open? && Ash.can?({GroupMember, :join_group, in_group}, user))
     |> assign(:can_leave_group, can_leave?(membership, user))
+    |> assign(:watch, user && is_nil(membership) && get_watch(group, user))
     |> assign_member_grid(membership && get_members(group, user))
     |> refresh_huddlz()
   end
@@ -298,6 +299,22 @@ defmodule HuddlzWeb.GroupLive.Show do
                 >
                   Join group
                 </.button>
+                <%= if !@is_member and @can_join_group do %>
+                  <.button
+                    id="watch-button"
+                    variant={:secondary}
+                    phx-click={if @watch, do: "unwatch_group", else: "watch_group"}
+                  >
+                    <.icon :if={!@watch} name="hero-home" class="size-4" />
+                    {if @watch, do: "Stop watching", else: "Watch"}
+                  </.button>
+                  <p :if={!@watch} class="side-actions-note">
+                    Not sure yet? Watch to see how the group is doing. They won't know.
+                  </p>
+                  <p :if={@watch} class="side-actions-note">
+                    See how it's doing in your <.link navigate={~p"/watch"}>Neighborhood watch</.link>.
+                  </p>
+                <% end %>
                 <.button
                   :if={@can_leave_group}
                   variant={:muted}
@@ -650,6 +667,36 @@ defmodule HuddlzWeb.GroupLive.Show do
     end
   end
 
+  def handle_event("watch_group", _, socket) do
+    group = socket.assigns.group
+
+    case Communities.watch_group(group.id, actor: socket.assigns.current_user) do
+      {:ok, watch} ->
+        {:noreply,
+         socket
+         |> assign(:watch, watch)
+         |> put_flash(:info, "You're watching #{group.name}.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "We couldn't save that. Please try again.")}
+    end
+  end
+
+  def handle_event("unwatch_group", _, %{assigns: %{watch: %{} = watch}} = socket) do
+    case Communities.unwatch_group(watch, actor: socket.assigns.current_user) do
+      :ok ->
+        {:noreply,
+         socket
+         |> assign(:watch, nil)
+         |> put_flash(:info, "You stopped watching #{socket.assigns.group.name}.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "We couldn't save that. Please try again.")}
+    end
+  end
+
+  def handle_event("unwatch_group", _, socket), do: {:noreply, socket}
+
   def handle_event("show_all_members", _, socket),
     do: {:noreply, socket |> assign(:all_members?, true) |> refresh_membership_state()}
 
@@ -748,6 +795,9 @@ defmodule HuddlzWeb.GroupLive.Show do
         {:error, :not_a_member}
     end
   end
+
+  defp get_watch(group, user),
+    do: Communities.get_group_watch!(group.id, actor: user, not_found_error?: false)
 
   defp role_pill(%{group: group}), do: HuddlzWeb.GroupRole.label(group.viewer_role)
 

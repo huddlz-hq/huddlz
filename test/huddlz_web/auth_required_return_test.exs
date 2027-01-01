@@ -8,6 +8,7 @@ defmodule HuddlzWeb.AuthRequiredReturnTest do
     for path <- [
           "/agenda",
           "/groups",
+          "/watch",
           "/calendar/week",
           "/calendar/month",
           "/notifications",
