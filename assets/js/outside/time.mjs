@@ -29,12 +29,15 @@ export const halfYears = end => {
     all.push(t)
   }
 }
-export const clock = t => {
-  const m = (Math.round((hourOf(t) * 60) / 5) * 5) % 1440
+export const clock = (t, step = 1) => {
+  const minute = Math.floor(hourOf(t) * 60 + 0.01) // 7:20 can come out a hair under
+  const m = minute - (minute % step)
   const h = Math.floor(m / 60)
   const rest = m % 60
   return `${h % 12 || 12}${rest ? `:${String(rest).padStart(2, "0")}` : ""}\u00a0${h < 12 ? "am" : "pm"}`
 }
+// The moving sun goes by fives.
+export const roughly = t => clock(t, 5)
 
 // The sun keeps its own hours. This turns the time on the wall into the hour
 // the light is at, where it rises at 6:30 and sets at 7:30 all year round.

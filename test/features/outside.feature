@@ -17,9 +17,11 @@ Feature: Outside
       | title           | where                                | starts in days |
       | Morning Cowork  | Pour Mike's, County Road 210         | 3              |
       | Evening Talks   | DOS Coffee & Wine, San Marco Avenue  | -12            |
+      | Movie Night     | Boat Drinks over two lines           | -5             |
     When I open Outside
     Then "Morning Cowork" is listed as coming up at "Pour Mike's, County Road 210"
     And "Evening Talks" is listed as over at "DOS Coffee & Wine, St. Augustine"
+    And "Movie Night" is listed as over at "Boat Drinks, St. Augustine"
     When I click link "Morning Cowork"
     Then I should see "Morning Cowork" as the page heading
 
@@ -29,12 +31,14 @@ Feature: Outside
       | Open House      | DOS Coffee & Wine, San Marco Avenue  | 2              | anyone  |
       | Members Dinner  | DOS Coffee & Wine, San Marco Avenue  | 2              | members |
       | Called Off      | DOS Coffee & Wine, San Marco Avenue  | 2              | nobody  |
+      | Still a Draft   | DOS Coffee & Wine, San Marco Avenue  | 2              | drafts  |
       | Far Away Hike   | Marfa                                | 2              | anyone  |
     And I am signed in as the owner of "First Coast Coders"
     When I open Outside
     Then "Open House" is listed as coming up at "DOS Coffee & Wine, St. Augustine"
     And I should not see "Members Dinner"
     And I should not see "Called Off"
+    And I should not see "Still a Draft"
     And I should not see "Far Away Hike"
 
   Scenario: An online huddl has no spot in town
@@ -64,5 +68,6 @@ Feature: Outside
     Then I can email support about Outside
 
   Scenario: Only administrators read what people said
-    Given I am signed in as "sam@example.com"
+    Given "nora@example.com" would change "More benches" about Outside
+    And I am signed in as "sam@example.com"
     Then I cannot open what people said about Outside

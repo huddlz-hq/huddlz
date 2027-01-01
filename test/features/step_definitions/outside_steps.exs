@@ -12,6 +12,7 @@ defmodule OutsideSteps do
   @places %{
     "Pour Mike's, County Road 210" => {30.07008, -81.49119},
     "DOS Coffee & Wine, San Marco Avenue" => {29.91994, -81.32391},
+    "Boat Drinks over two lines" => {29.89506, -81.31454},
     "Marfa" => {30.3095, -104.0206}
   }
 
@@ -101,9 +102,16 @@ defmodule OutsideSteps do
     context
   end
 
+  step "{string} would change {string} about Outside", %{args: [email, words]} = context do
+    person = Accounts.get_by_email!(email, authorize?: false)
+    Accounts.give_outside_feedback!(true, words, actor: person)
+    context
+  end
+
   step "I cannot open what people said about Outside", context do
     session = visit(context.session, "/admin/outside")
     refute_has(session, "h1", text: "What people say about Outside")
+    refute_has(session, "p", text: "More benches")
     context
   end
 
@@ -123,13 +131,14 @@ defmodule OutsideSteps do
         group_id: group.id,
         creator_id: owner.id,
         title: row["title"],
-        physical_location: row["where"],
+        physical_location: String.replace(row["where"], " over two lines", "\n123 San Marco Ave"),
         latitude: latitude,
         longitude: longitude,
         starts_at: starts_at,
         ends_at: DateTime.add(starts_at, 2, :hour),
         is_private: row["kept to"] == "members",
-        cancelled_at: if(row["kept to"] == "nobody", do: DateTime.utc_now())
+        cancelled_at: if(row["kept to"] == "nobody", do: DateTime.utc_now()),
+        draft: row["kept to"] == "drafts"
       )
     )
   end

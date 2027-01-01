@@ -225,6 +225,12 @@ export const createWorld = ({ui, atlas, on, calm}) => {
         if (e > 0) h.tick?.(time)
         else if (!live) {
           root.remove(h.group3d)
+          // Only what is written on is its own. The rest is shared.
+          h.group3d.traverse(({material}) => {
+            if (!material?.map) return
+            material.map.dispose()
+            material.dispose()
+          })
           h.group3d = null
         }
       }
@@ -403,7 +409,7 @@ export const createWorld = ({ui, atlas, on, calm}) => {
   const goTo = (t, seconds) => {
     t = clamp(t, 0, END)
     const days = Math.abs(t - clock) / 24
-    if (calm || days < 0.004) {
+    if (calm || paused || days < 0.004) {
       before = clock = t
       trip = null
       if (paused) still()
@@ -573,7 +579,7 @@ export const createWorld = ({ui, atlas, on, calm}) => {
       const h = s.on || s.huddlz.find(o => o.start > clock && o.start - clock < 3)
       const wanted = calmly && (h || s.met > 0 || s.huddlz.some(o => o.start - clock < WEEK))
       if (wanted) {
-        if (h && !fast()) write(s, h.title, h.rsvps ? `${s.name}, ${h.rsvps}\u00a0RSVPd` : s.name)
+        if (h && !fast()) write(s, h.title, h.rsvps ? `${h.where}, ${h.rsvps}\u00a0RSVPd` : h.where)
         else write(s, s.name, s.met ? plural(s.met) : "First huddl this week")
       }
       put(s, wanted, wanted ? onScreen(s.x, s.on ? 74 : 8, s.z - (s.on ? s.on.rz * 0.7 : 0)) : [0, 0, false])
@@ -856,7 +862,8 @@ export const createWorld = ({ui, atlas, on, calm}) => {
         if (paused) still()
         return
       }
-      const end = met.filter(h => h.spot === met.reduce((a, b) => (a.spot.huddlz.length >= b.spot.huddlz.length ? a : b)).spot).at(-1)
+      const {spot: busiest} = met.reduce((a, b) => (a.spot.huddlz.length >= b.spot.huddlz.length ? a : b))
+      const end = met.findLast(h => h.spot === busiest)
       const moment = end.start + 0.45
       aim = overview()
       if (calm || seen) {
@@ -874,10 +881,11 @@ export const createWorld = ({ui, atlas, on, calm}) => {
         setTimeout(() => {
           if (over.signal.aborted) return
           if (mode !== "roam" || flight) return (rushing = false)
-          goTo(moment, 8.5)
-          rushing = false
           aim = rise
           ease = 4.5
+          if (paused) rushing = false
+          goTo(moment, 8.5)
+          rushing = false
         }, 1100)
       }
     },

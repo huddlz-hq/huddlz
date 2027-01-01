@@ -44,6 +44,11 @@ defmodule Huddlz.Accounts.OutsideFeedback do
       authorize_if relates_to_actor_via(:user)
       authorize_if actor_attribute_equals(:role, :admin)
     end
+
+    policy action_type(:destroy) do
+      description "Only with the account it belongs to"
+      forbid_if always()
+    end
   end
 
   attributes do

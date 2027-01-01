@@ -2,7 +2,7 @@
 // and wherever it is, that is what time it is in the city. Under them lies
 // every week there has been, as a row of bars you can run a finger along.
 import {clamp} from "../plaza/math.mjs"
-import {clock, dayName, dayOfMonth, fullDate, halfYears, hourOf, monthOf, sunHour, WEEK, weekOf} from "./time.mjs"
+import {dayName, dayOfMonth, fullDate, halfYears, hourOf, monthOf, roughly, sunHour, WEEK, weekOf} from "./time.mjs"
 
 const SVG = "http://www.w3.org/2000/svg"
 const make = (name, attributes, parent) => {
@@ -141,7 +141,7 @@ export const createDial = ({hills, year, end, today, onScrub, onDrop, onRush, on
     const hour = sunHour(t)
     sun.classList.toggle("is-moon", hour < 6 || hour > 19.7)
     hills.setAttribute("aria-valuenow", Math.round(s))
-    hills.setAttribute("aria-valuetext", `${dayName(t)} ${clock(t)}`)
+    hills.setAttribute("aria-valuetext", `${dayName(t)} ${roughly(t)}`)
     year.setAttribute("aria-valuenow", week)
     year.setAttribute("aria-valuetext", fullDate(t))
   }

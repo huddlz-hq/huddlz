@@ -33,7 +33,7 @@ export const openAtlas = async data => {
     let spot = place.spots.find(s => Math.hypot(s.x - h.x, s.z - h.z) < SAME_SPOT)
     if (!spot) place.spots.push((spot = {place, name: h.spot, x: h.x, z: h.z, huddlz: []}))
     const start = hoursUntil(h.day, h.hour)
-    const huddl = {title, group, rsvps, path, joined: going, spot, start, end: start + h.hours}
+    const huddl = {title, group, rsvps, path, joined: going, spot, where: h.spot, start, end: start + h.hours}
     spot.huddlz.push(huddl)
     place.huddlz.push(huddl)
     return huddl

@@ -37,6 +37,12 @@ defmodule HuddlzWeb.OutsideLive do
     }
   ]
 
+  # All of them lie between these, so the rest of the world stays in the database.
+  {latitudes, longitudes} = @places |> Enum.map(& &1.at) |> Enum.unzip()
+  @latitudes Enum.min_max(latitudes)
+  @longitudes Enum.min_max(longitudes)
+  @margin 0.05
+
   @weeks_ahead 8
 
   @impl true
@@ -44,8 +50,8 @@ defmodule HuddlzWeb.OutsideLive do
     user = socket.assigns.current_user
     now = DateTime.utc_now()
 
-    {over, coming} =
-      user |> pins(now) |> Enum.split_with(&DateTime.before?(&1.huddl.ends_at, now))
+    pins = pins(user, now)
+    {over, coming} = Enum.split_with(pins, &DateTime.before?(&1.huddl.ends_at, now))
 
     {:ok,
      socket
@@ -55,21 +61,17 @@ defmodule HuddlzWeb.OutsideLive do
        "Paper models of real neighborhoods that take on color where people have met at huddlz."
      )
      |> assign(coming: coming, over: Enum.reverse(over), thanked: false)
+     |> assign(:model, %{
+       coast: ~p"/neighborhoods/coast.json",
+       places: Enum.map(@places, &place/1),
+       huddlz: Enum.map(pins, &huddl/1)
+     })
      |> assign(:feedback, user && Accounts.get_outside_feedback!(user.id, actor: user))}
   end
 
   # The model asks for what it shows once it has loaded.
   @impl true
-  def handle_event("open", _params, socket) do
-    %{over: over, coming: coming} = socket.assigns
-
-    {:reply,
-     %{
-       coast: ~p"/neighborhoods/coast.json",
-       places: Enum.map(@places, &place/1),
-       huddlz: Enum.map(Enum.reverse(over) ++ coming, &huddl/1)
-     }, socket}
-  end
+  def handle_event("open", _params, socket), do: {:reply, socket.assigns.model, socket}
 
   def handle_event("like", %{"likes" => likes}, socket) do
     words = socket.assigns.feedback && socket.assigns.feedback.words
@@ -96,6 +98,8 @@ defmodule HuddlzWeb.OutsideLive do
   # Every public huddl with a spot in one of the neighborhoods, oldest first.
   # An online one has its group's coordinates, which is nowhere to go.
   defp pins(user, now) do
+    {south, north} = @latitudes
+    {west, east} = @longitudes
     until = DateTime.add(now, @weeks_ahead * 7, :day)
 
     Communities.search_huddlz!("", :all, nil, nil, nil, nil, nil, %{},
@@ -105,7 +109,8 @@ defmodule HuddlzWeb.OutsideLive do
         filter: [
           is_publicly_visible: true,
           event_type: [not_eq: :virtual],
-          latitude: [is_nil: false],
+          latitude: [greater_than: south - @margin, less_than: north + @margin],
+          longitude: [greater_than: west - @margin, less_than: east + @margin],
           starts_at: [less_than: until]
         ],
         sort: [starts_at: :asc]
@@ -127,13 +132,21 @@ defmodule HuddlzWeb.OutsideLive do
   end
 
   defp place(%{file: file, name: name, at: {latitude, longitude}, reach: reach}) do
-    %{name: name, lat: latitude, lon: longitude, reach: reach, map: map_path(file)}
+    %{
+      file: file,
+      name: name,
+      lat: latitude,
+      lon: longitude,
+      reach: reach,
+      map: map_path(file)
+    }
   end
 
   defp map_path(file), do: static_path(HuddlzWeb.Endpoint, "/neighborhoods/#{file}.json")
 
   defp huddl(%{huddl: huddl, place: place} = pin) do
     starts_at = HuddlSchedule.local_starts_at(huddl)
+    ends_at = DateTime.shift_zone!(huddl.ends_at, huddl.time_zone)
 
     %{
       place: place.name,
@@ -144,7 +157,7 @@ defmodule HuddlzWeb.OutsideLive do
       group: huddl.group.name,
       day: DateTime.to_date(starts_at),
       hour: starts_at.hour + starts_at.minute / 60,
-      hours: DateTime.diff(huddl.ends_at, huddl.starts_at) / 3600,
+      hours: NaiveDateTime.diff(ends_at, starts_at) / 3600,
       rsvps: huddl.rsvp_count,
       going: huddl.attendance_state == "confirmed",
       path: huddl_path(huddl)
@@ -154,7 +167,7 @@ defmodule HuddlzWeb.OutsideLive do
   defp huddl_path(huddl), do: ~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}"
 
   # What people call it: an address starts with the name of the place.
-  defp spot(huddl), do: huddl.physical_location |> String.split([",", " · "]) |> hd()
+  defp spot(huddl), do: huddl.physical_location |> String.split([",", " · ", "\n"]) |> hd()
 
   @impl true
   def render(assigns) do
@@ -167,10 +180,20 @@ defmodule HuddlzWeb.OutsideLive do
       sidebar_owned_groups={@sidebar_owned_groups}
       active="outside"
     >
-      <div id="outside" class="outside" phx-hook="Outside">
+      <%!-- Other huddlz are another model, also when the page reconnects. --%>
+      <div
+        id={"outside-#{:erlang.phash2(@model)}"}
+        class="outside"
+        phx-hook="Outside"
+        phx-mounted={JS.ignore_attributes("class")}
+      >
         <h1 class="sr-only">Outside</h1>
 
-        <div id="outside-world" class="outside-world" phx-update="ignore">
+        <div
+          id={"outside-world-#{:erlang.phash2(@model)}"}
+          class="outside-world"
+          phx-update="ignore"
+        >
           <canvas
             aria-label="A paper model of a real neighborhood. The same huddlz are in the list."
             data-canvas

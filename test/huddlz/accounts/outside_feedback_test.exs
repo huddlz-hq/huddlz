@@ -16,6 +16,14 @@ defmodule Huddlz.Accounts.OutsideFeedbackTest do
     assert [] = Accounts.list_outside_feedback!()
   end
 
+  test "nobody deletes an answer on its own", %{person: person} do
+    answer = Accounts.give_outside_feedback!(true, "More benches", actor: person)
+
+    for actor <- [person, generate(user()), generate(user(role: :admin))] do
+      assert {:error, %Ash.Error.Forbidden{}} = Ash.destroy(answer, actor: actor)
+    end
+  end
+
   test "the last answer counts", %{person: person} do
     Accounts.give_outside_feedback!(true, nil, actor: person)
     Accounts.give_outside_feedback!(false, "Too slow", actor: person)

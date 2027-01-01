@@ -1,7 +1,7 @@
 // What the page says around the world, and what you can press.
 import {openAtlas} from "./atlas.mjs"
 import {createDial} from "./dial.mjs"
-import {clock, dateOf, dayName, fullDate, monthOf} from "./time.mjs"
+import {clock, dateOf, dayName, fullDate, monthOf, roughly} from "./time.mjs"
 import {createWorld} from "./world.mjs"
 
 const plural = n => `${n} ${n === 1 ? "huddl" : "huddlz"}`
@@ -58,7 +58,7 @@ export const openPage = async (el, data, calm) => {
     const on = here.find(h => t >= h.start && t < h.end)
     if (on) return on.end < world.today ? `${on.group} met here` : on.start > world.today ? `Planned by ${on.group}` : `On now, with ${on.group}`
     const next = here.find(h => h.start > t)
-    if (next) return `Quiet until ${moment(next, t)} at ${next.spot.name}`
+    if (next) return `Quiet until ${moment(next, t)} at ${next.where}`
     if (world.lights && t % 24 > 18) return "No huddl tonight, but the winter lights are on"
     return t < world.today ? "No huddl here right now" : "Nothing planned here yet"
   }
@@ -67,7 +67,7 @@ export const openPage = async (el, data, calm) => {
     const done = h.end < world.today
     text("card-when", done ? "This already happened" : h.start > world.today ? "Coming up" : "On now")
     text("card-title", h.title)
-    text("card-where", `${fullDate(h.start)}, ${clock(h.start)} at ${h.spot.name}, with ${h.group}`)
+    text("card-where", `${fullDate(h.start)}, ${clock(h.start)} at ${h.where}, with ${h.group}`)
     text("card-going", h.joined ? "You RSVPd to this one." : h.rsvps ? `${people(h.rsvps)} RSVPd.` : done ? "" : "No RSVPs yet. Be the first.")
     $("link").href = h.path
     text("link", done || h.joined ? "See this huddl" : "See it and RSVP")
@@ -89,7 +89,7 @@ export const openPage = async (el, data, calm) => {
         dial.fast(world.fast)
         text("when", when(t))
         text("day", world.fast ? monthOf(t) : dateOf(t))
-        text("hour", world.fast ? "" : clock(t))
+        text("hour", world.fast ? "" : roughly(t))
         text("status", status(t))
         $("over").hidden = world.fast || world.flying || world.mode === "near"
       },

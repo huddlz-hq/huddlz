@@ -59,7 +59,7 @@ export const createStreets = data => {
 
   // From every corner in the city, the next street to take toward `goal`.
   const routesTo = goal => {
-    const dist = new Float32Array(count).fill(Infinity)
+    const dist = new Float64Array(count).fill(Infinity)
     const via = new Array(count).fill(null)
     const heap = [[0, goal]]
     dist[goal] = 0
