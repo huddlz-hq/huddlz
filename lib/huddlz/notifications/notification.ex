@@ -41,7 +41,7 @@ defmodule Huddlz.Notifications.Notification do
     create :create do
       description "System-only: persist a triggered notification for a user."
 
-      accept [:trigger, :payload, :title, :description, :source_url]
+      accept [:trigger, :payload, :title, :description, :source_url, :read_at]
 
       argument :user_id, :uuid do
         allow_nil? false

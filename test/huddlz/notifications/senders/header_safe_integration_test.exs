@@ -37,13 +37,6 @@ defmodule Huddlz.Notifications.Senders.HeaderSafeIntegrationTest do
     Code.ensure_loaded?(sender) and function_exported?(sender, :build, 2)
   end
 
-  defp payload_variants(:email_changed, _huddl) do
-    [
-      {"new",
-       Map.merge(malicious_payload(), %{"audience" => "new", "old_email" => "old@example.com"})}
-    ]
-  end
-
   defp payload_variants(:group_ownership_transferred, _huddl) do
     [
       {"previous_owner", Map.put(malicious_payload(), "role", "previous_owner")},

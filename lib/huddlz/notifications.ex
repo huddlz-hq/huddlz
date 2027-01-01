@@ -304,6 +304,7 @@ defmodule Huddlz.Notifications do
 
   defp create_in_app_notification(user_id, trigger, payload) do
     summary = Summary.summarize(trigger, payload)
+    if is_tuple(trigger), do: mark_earlier_reminders_read(user_id, payload["huddl_id"])
 
     Notification
     |> Ash.Changeset.for_create(
@@ -314,11 +315,24 @@ defmodule Huddlz.Notifications do
         payload: payload,
         title: summary.title,
         description: summary.description,
-        source_url: summary.source_url
+        source_url: summary.source_url,
+        # Someone who just RSVPd knows.
+        read_at: if(trigger == :rsvp_confirmation, do: DateTime.utc_now())
       },
       authorize?: false
     )
     |> Ash.create()
+  end
+
+  # The newest reminder about a huddl says it all.
+  defp mark_earlier_reminders_read(user_id, huddl_id) do
+    Notification
+    |> Ash.Query.filter(
+      user_id == ^user_id and is_nil(read_at) and
+        fragment("? ->> 'huddl_id'", payload) == ^huddl_id and
+        fragment("? ~ '^huddl_(reminder|coming_up)_'", trigger)
+    )
+    |> Ash.bulk_update!(:mark_all_read, %{}, authorize?: false)
   end
 
   @doc false

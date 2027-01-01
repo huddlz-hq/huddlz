@@ -34,6 +34,8 @@ Feature: Notification preferences
     When I visit "/profile/notifications"
     Then the always-sent list names "Password changed"
     And "Password changed" has no switch
+    And I should see "A group I belong to was archived or deleted"
+    But I should not see "Email address changed"
 
   Scenario: User can reach notification preferences from the sidebar
     Given I am signed in as "linknav@example.com" with password "Password123!"

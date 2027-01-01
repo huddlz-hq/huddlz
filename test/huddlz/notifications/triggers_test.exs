@@ -20,7 +20,6 @@ defmodule Huddlz.Notifications.TriggersTest do
       expected =
         MapSet.new([
           :password_changed,
-          :email_changed,
           :account_role_changed,
           :group_member_joined,
           :group_member_added,

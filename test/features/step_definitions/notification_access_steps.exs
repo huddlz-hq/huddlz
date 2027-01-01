@@ -245,18 +245,27 @@ defmodule NotificationAccessSteps do
 
   step "the owner moves {string} an hour later", %{args: [title]} = context do
     context = deliver_queued(context)
-    huddl = find_huddl(title)
-    local = DateTime.shift_zone!(huddl.starts_at, huddl.time_zone)
+    move_an_hour_later(find_huddl(title), find_huddl(title))
+    context
+  end
 
-    Communities.update_huddl!(
-      huddl,
-      %{
-        date: DateTime.to_date(local),
-        start_time: local |> DateTime.to_time() |> Time.add(1, :hour) |> Time.truncate(:second),
-        duration_minutes: 60
-      },
-      actor: owner_of(huddl)
-    )
+  step "the owner opens {string} to edit it", %{args: [title]} = context do
+    Map.put(context, :opened_huddl, find_huddl(title))
+  end
+
+  step "the owner moves it an hour later from the page they have open", context do
+    context = deliver_queued(context)
+    move_an_hour_later(context.opened_huddl, find_huddl(to_string(context.opened_huddl.title)))
+    context
+  end
+
+  step "the bell shows {string} one unread notification, {string}",
+       %{args: [email, title]} = context do
+    context.conn
+    |> Authentication.login(find_user(email))
+    |> visit("/notifications")
+    |> PhoenixTest.assert_has(".filters .chip", text: "Inbox 1 unread")
+    |> PhoenixTest.assert_has("[aria-label='Mark #{title} as read']")
 
     context
   end
@@ -512,6 +521,21 @@ defmodule NotificationAccessSteps do
         frequency: "weekly",
         repeat_until: Date.add(eastern_today(), 16)
       )
+    )
+  end
+
+  # `opened` is the huddl as the page has it, which can be older than `current`.
+  defp move_an_hour_later(opened, current) do
+    local = DateTime.shift_zone!(current.starts_at, current.time_zone)
+
+    Communities.update_huddl!(
+      opened,
+      %{
+        date: DateTime.to_date(local),
+        start_time: local |> DateTime.to_time() |> Time.add(1, :hour) |> Time.truncate(:second),
+        duration_minutes: 60
+      },
+      actor: owner_of(opened)
     )
   end
 

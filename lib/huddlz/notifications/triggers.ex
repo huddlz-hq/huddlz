@@ -26,7 +26,6 @@ defmodule Huddlz.Notifications.Triggers do
   @registry [
     # A — Authentication & account
     password_changed: {:transactional, Senders.PasswordChanged, "Password changed"},
-    email_changed: {:transactional, Senders.EmailChanged, "Email address changed"},
     account_suspended: {:transactional, Senders.AccountSuspended, "Your account was suspended"},
     account_role_changed: {:activity, Senders.AccountRoleChanged, "Your account role changed"},
 
@@ -40,7 +39,8 @@ defmodule Huddlz.Notifications.Triggers do
     group_member_removed:
       {:transactional, Senders.GroupMemberRemoved, "I was removed from a group"},
     group_role_changed: {:activity, Senders.GroupRoleChanged, "Your group role changed"},
-    group_archived: {:transactional, Senders.GroupArchived, "A group I belong to was archived"},
+    group_archived:
+      {:transactional, Senders.GroupArchived, "A group I belong to was archived or deleted"},
     group_ownership_transferred:
       {:transactional, Senders.GroupOwnershipTransferred, "Group ownership transferred"},
     social_connection_stopped:
@@ -108,7 +108,6 @@ defmodule Huddlz.Notifications.Triggers do
   @push %{
     # A new password signs every phone out, so none is left to tell.
     password_changed: :never,
-    email_changed: :never,
     account_suspended: :never,
     # Apple asks for an explicit opt-in before a push that promotes something.
     group_join_suggestion: :off,

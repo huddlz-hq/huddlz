@@ -37,7 +37,6 @@ defmodule Huddlz.Notifications.Summary do
 
   # Authentication / account
   defp title(:password_changed, _), do: "Password changed"
-  defp title(:email_changed, _), do: "Email address changed"
   defp title(:account_suspended, _), do: "Account suspended"
   defp title(:account_role_changed, %{"new_role" => role}), do: "Account role changed to #{role}"
   defp title(:account_role_changed, _), do: "Account role changed"
@@ -62,7 +61,11 @@ defmodule Huddlz.Notifications.Summary do
 
   defp title(:group_member_removed, %{"group_name" => group}), do: "Removed from #{group}"
   defp title(:group_role_changed, %{"group_name" => group}), do: "Role changed in #{group}"
-  defp title(:group_archived, %{"group_name" => group}), do: "Archived: #{group}"
+
+  defp title(:group_archived, %{"group_name" => group, "archived_at" => _}),
+    do: "Archived: #{group}"
+
+  defp title(:group_archived, %{"group_name" => group}), do: "Deleted: #{group}"
 
   defp title(:group_ownership_transferred, %{"group_name" => group, "role" => "previous_owner"}),
     do: "Ownership transferred: #{group}"
@@ -162,6 +165,9 @@ defmodule Huddlz.Notifications.Summary do
        when is_binary(reason) and reason != "",
        do: reason
 
+  defp description(:group_member_removed, _),
+    do: "You've lost access to its members-only huddlz, and any RSVPs you had to them."
+
   defp description(:spot_released, %{"group_name" => group} = payload) do
     members_only = "Only members of #{group} can go now."
 
@@ -253,7 +259,6 @@ defmodule Huddlz.Notifications.Summary do
     do: "/invitations/#{id}"
 
   defp source_url(:password_changed, _), do: "/profile"
-  defp source_url(:email_changed, _), do: "/profile"
   defp source_url(:account_role_changed, _), do: "/profile"
   defp source_url(_trigger, _payload), do: nil
 end

@@ -37,9 +37,8 @@ defmodule Huddlz.Notifications.PushWorkerTest do
 
     test "what is email only never reaches a phone", %{user: user} do
       Notifications.deliver(user, :password_changed, %{})
-      Notifications.deliver(user, :email_changed, %{})
 
-      assert [_, _] = all_enqueued(queue: :notifications)
+      assert [_] = all_enqueued(queue: :notifications)
       refute_enqueued(queue: :push)
     end
 

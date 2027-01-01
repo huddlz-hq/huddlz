@@ -185,7 +185,7 @@ defmodule HuddlzWeb.NotificationsLiveTest do
 
     test "Inbox count reflects only unread notifications", %{conn: conn, user: user} do
       deliver!(user, :password_changed, %{})
-      deliver!(user, :email_changed, %{"old_email" => "a@b.com"})
+      deliver!(user, :group_role_changed, %{})
 
       read_one = seed_notification(user, :account_role_changed, %{})
       {:ok, _} = Notifications.mark_read(read_one, actor: user)
