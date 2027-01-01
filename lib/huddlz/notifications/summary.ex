@@ -166,7 +166,7 @@ defmodule Huddlz.Notifications.Summary do
        do: reason
 
   defp description(:group_member_removed, _),
-    do: "You've lost access to its members-only huddlz, and any RSVPs you had to them."
+    do: "You've lost access to its members-only huddlz, and any RSVPs you had to upcoming ones."
 
   defp description(:spot_released, %{"group_name" => group} = payload) do
     members_only = "Only members of #{group} can go now."

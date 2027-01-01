@@ -24,7 +24,7 @@ defmodule Huddlz.Notifications.Senders.GroupMemberRemoved do
         [
           "Hi #{user.display_name}, you have been removed from ",
           {:strong, group},
-          " on huddlz. You've lost access to its members-only huddlz, and any RSVPs you had to them."
+          " on huddlz. You've lost access to its members-only huddlz, and any RSVPs you had to upcoming ones."
         ],
         "If you think this was a mistake, reach out to the group's owner directly."
       ],

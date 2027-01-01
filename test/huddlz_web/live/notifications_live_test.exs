@@ -473,6 +473,23 @@ defmodule HuddlzWeb.NotificationsLiveTest do
       |> refute_has("#notification-#{notification.id}-open")
     end
 
+    test "a stored notification of a kind that is gone keeps its words", %{conn: conn, user: user} do
+      Ash.Seed.seed!(Notifications.Notification, %{
+        user_id: user.id,
+        trigger: "email_changed",
+        title: "Email address changed",
+        source_url: "/profile",
+        payload: %{"audience" => "new", "old_email" => "before@example.com"}
+      })
+
+      conn
+      |> login(user)
+      |> visit("/notifications")
+      |> assert_has(".notif-row .row-title", text: "Email address changed")
+      |> click_link("Open Email address changed")
+      |> assert_path("/profile")
+    end
+
     test "archived group lifecycle notifications render a resolved state", %{
       conn: conn,
       user: user

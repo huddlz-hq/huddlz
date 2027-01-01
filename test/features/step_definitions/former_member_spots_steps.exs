@@ -29,7 +29,7 @@ defmodule FormerMemberSpotsSteps do
 
   step "{string} is told they were removed from {string} and lost their RSVPs",
        %{args: [email, group]} = context do
-    lost = "lost access to its members-only huddlz, and any RSVPs you had to them."
+    lost = "lost access to its members-only huddlz, and any RSVPs you had to upcoming ones."
     user = Accounts.get_by_email!(email, authorize?: false)
 
     Oban.drain_queue(queue: :notifications)

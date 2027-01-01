@@ -39,7 +39,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 |---|---|---|---|---|
 | B1 | User joins a public group | Group owner + organizers | Activity | One email per join. Cap at N/day if a group goes viral. |
 | B2 | User added to a private group | The added user | Activity | "You're now a member of X" |
-| B3 | User removed from a group | The removed user | Transactional | They lose access, and any RSVPs they had to its members-only huddlz. It says both. |
+| B3 | User removed from a group | The removed user | Transactional | They lose access, and any RSVPs they had to its upcoming members-only huddlz. It says both. |
 | B4 | User's role changed (member ↔ organizer, etc.) | The user | Activity | |
 | B5 | User leaves a group on their own | — | None | They did it themselves |
 | B6 | Group deleted/archived | All members | Transactional | They lose access to data they care about. Neither is possible while the group has upcoming huddlz, so everyone going hears of each cancellation (C3) first. |
