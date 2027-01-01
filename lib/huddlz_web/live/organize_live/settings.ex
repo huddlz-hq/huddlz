@@ -1,10 +1,12 @@
-defmodule HuddlzWeb.GroupLive.Edit do
+defmodule HuddlzWeb.OrganizeLive.Settings do
   @moduledoc """
-  LiveView for editing an existing group's details.
+  Everything about a group that is its owner's to change: its details, cover
+  image and visibility, who owns it, and whether it is archived.
   """
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.UploadComponents
+  import HuddlzWeb.OrganizeLive.Workspace, only: [member_name: 1]
 
   import HuddlzWeb.HuddlLive.FormHelpers,
     only: [
@@ -19,6 +21,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
   alias Huddlz.Storage.GroupImages
   alias HuddlzWeb.Layouts
   alias HuddlzWeb.Live.Helpers.ImageUploadPipeline
+  alias HuddlzWeb.OrganizeLive.Workspace
   alias Phoenix.LiveView.JS
 
   on_mount {HuddlzWeb.LiveUserAuth, :live_user_required}
@@ -26,18 +29,18 @@ defmodule HuddlzWeb.GroupLive.Edit do
   on_mount {HuddlzWeb.LiveUserAuth, :confirmed_user_required}
 
   @impl true
-  def mount(%{"slug" => slug}, _session, socket) do
-    user = socket.assigns.current_user
+  def mount(%{"group_slug" => slug}, _session, socket) do
+    user_id = socket.assigns.current_user.id
 
-    with {:ok, group} <- get_group_by_slug(slug, user),
-         :ok <- authorize({group, :unarchive}, user) do
-      {:ok, assign_edit_form(socket, group)}
-    else
-      {:error, :not_authorized} ->
-        {:ok, not_authorized(socket, "edit this group", ~p"/groups/#{slug}")}
+    case Workspace.open(socket, slug) do
+      {:ok, %{assigns: %{group: %{owner_id: ^user_id} = group}} = socket} ->
+        {:ok, socket |> assign_edit_form(group) |> assign_ownership()}
 
-      {:error, _not_found} ->
-        {:ok, group_not_found(socket)}
+      {:ok, socket} ->
+        {:ok, not_authorized(socket, "change this group's settings", ~p"/organize/#{slug}")}
+
+      {:error, socket} ->
+        {:ok, socket}
     end
   end
 
@@ -51,8 +54,6 @@ defmodule HuddlzWeb.GroupLive.Edit do
       |> to_form()
 
     socket
-    |> assign(:page_title, "Edit group")
-    |> assign(:group, group)
     |> assign(:form, form)
     |> assign(:original_slug, group.slug)
     |> assign(:slug_changed, false)
@@ -61,6 +62,27 @@ defmodule HuddlzWeb.GroupLive.Edit do
     |> assign(:selected_location_data, build_initial_location_data(group))
     |> ImageUploadPipeline.allow_cover(:group_image, group.id)
   end
+
+  defp assign_ownership(socket) do
+    socket
+    |> assign_new_owners()
+    |> assign(:new_owner_form, to_form(%{"member_id" => ""}, as: :new_owner))
+    |> assign(:new_owner, nil)
+    |> assign(:transfer_form, transfer_form())
+  end
+
+  defp assign_new_owners(%{assigns: %{group: group, current_user: user}} = socket) do
+    members =
+      Communities.get_by_group!(group.id,
+        actor: user,
+        load: [:user],
+        query: [sort: [created_at: :asc]]
+      )
+
+    assign(socket, :new_owners, Enum.reject(members, &(&1.role == :owner)))
+  end
+
+  defp transfer_form(params \\ %{"confirmation" => ""}), do: to_form(params, as: :transfer)
 
   @impl true
   def handle_async(:prepare_cover, result, socket),
@@ -87,9 +109,25 @@ defmodule HuddlzWeb.GroupLive.Edit do
       active_group_slug={@group.slug}
       active_organize_section={:settings}
     >
-      <.page_head title="Edit group">
-        Change what people see, and who can find this group.
+      <.page_head title="Group settings">
+        What people see of {@group.name}, who can find it, and who owns it.
       </.page_head>
+
+      <section :if={@group.archived_at} id="group-archived" class="panel" role="status">
+        <.panel_head title="This group is archived" />
+        <p class="muted">
+          Members keep access to its history. New activity is closed until you restore it.
+        </p>
+        <.button
+          id="restore-group"
+          variant={:primary}
+          class="mt-4"
+          phx-click="restore_group"
+          phx-disable-with="Restoring..."
+        >
+          Restore group
+        </.button>
+      </section>
 
       <.form
         :if={is_nil(@group.archived_at)}
@@ -255,44 +293,107 @@ defmodule HuddlzWeb.GroupLive.Edit do
         </div>
       </.form>
 
-      <section id="group-archive-settings" class="panel mt-6">
-        <h2>{if @group.archived_at, do: "Archived group", else: "Close this group"}</h2>
-        <p>
-          Archiving removes this group from discovery and closes new activity. Members keep their history and memberships. You can restore it later.
+      <section
+        id="group-danger-zone"
+        class="panel mt-6 border-error/40"
+        aria-labelledby="group-danger-zone-title"
+      >
+        <.panel_head id="group-danger-zone-title" title="Danger zone" />
+
+        <h3 class="font-bold">Transfer ownership</h3>
+        <p class="muted">
+          {if @new_owners == [],
+            do: "Add a member before transferring ownership.",
+            else: "Give someone final control of this group. You will remain an organizer."}
         </p>
-        <.button
-          :if={is_nil(@group.archived_at)}
-          id="archive-group"
-          variant={:secondary}
-          phx-click={JS.push_focus() |> JS.push("open_archive_dialog")}
-        >Archive group</.button>
-        <.button
-          :if={@group.archived_at}
-          id="restore-group"
-          variant={:primary}
-          phx-click="restore_group"
-          phx-disable-with="Restoring..."
-        >Restore group</.button>
-        <.link
-          :if={@group.archived_at}
-          navigate={~p"/organize/#{@group.slug}/settings"}
-          class="btn-secondary"
-        >Manage ownership</.link>
+        <.form
+          :if={@new_owners != []}
+          for={@new_owner_form}
+          id="new-owner-form"
+          phx-change="choose_new_owner"
+          class="mt-4"
+        >
+          <.select
+            field={@new_owner_form[:member_id]}
+            label="New owner"
+            prompt="Choose an existing member"
+            options={Enum.map(@new_owners, &{member_name(&1), &1.id})}
+          />
+          <.button
+            id="open-transfer-ownership"
+            variant={:destructive}
+            class="mt-4"
+            phx-click={JS.push_focus() |> JS.push("open_transfer_dialog")}
+          >
+            Transfer group ownership
+          </.button>
+        </.form>
+
+        <div :if={is_nil(@group.archived_at)} class="mt-6 border-t border-(--line) pt-6">
+          <h3 class="font-bold">Archive this group</h3>
+          <p class="muted">
+            It leaves discovery and closes to new activity. Members keep their history and memberships. You can restore it later.
+          </p>
+          <.button
+            id="archive-group"
+            variant={:destructive}
+            class="mt-4"
+            phx-click={JS.push_focus() |> JS.push("open_archive_dialog")}
+          >
+            Archive group
+          </.button>
+        </div>
       </section>
 
-      <.modal
+      <.confirm_dialog
+        :if={@new_owner}
+        id="transfer-ownership-dialog"
+        title={"Transfer ownership to #{member_name(@new_owner)}?"}
+        on_cancel="close_transfer_dialog"
+        cancel_id="cancel-transfer-ownership"
+        cancel_label="Keep ownership"
+        confirm_id="confirm-transfer-ownership"
+        confirm_label="Transfer ownership"
+        phx-click="transfer_ownership"
+        phx-disable-with="Transferring..."
+        disabled={@transfer_form[:confirmation].value != to_string(@group.name)}
+      >
+        <p>
+          The selected member becomes the owner of {@group.name}. You will become an organizer. You cannot reverse this transfer without the new owner’s cooperation.
+        </p>
+        <:details>
+          <.form
+            for={@transfer_form}
+            id="transfer-ownership-form"
+            class="mt-4"
+            phx-change="confirm_transfer"
+            phx-submit="transfer_ownership"
+          >
+            <.input
+              field={@transfer_form[:confirmation]}
+              label={"Type #{@group.name} to confirm"}
+              autocomplete="off"
+              help="Ownership transfer changes who controls the group immediately."
+            />
+          </.form>
+        </:details>
+      </.confirm_dialog>
+
+      <.confirm_dialog
         :if={@archive_dialog_open}
         id="archive-group-dialog"
-        show
-        on_cancel={JS.push("close_archive_dialog")}
+        icon="hero-archive-box"
+        title={"Archive #{@group.name}?"}
+        on_cancel="close_archive_dialog"
+        cancel_label="Keep group open"
+        confirm_label="Yes, archive group"
+        phx-click="archive_group"
+        phx-disable-with="Archiving..."
       >
-        <h2>Archive {@group.name}?</h2>
         <p>
           Members keep access to the group's history and will be notified that it is archived. New activity is closed until you restore it.
         </p>
-        <.button variant={:secondary} phx-click="close_archive_dialog">Keep group open</.button>
-        <.button variant={:destructive} phx-click="archive_group" phx-disable-with="Archiving...">Yes, archive group</.button>
-      </.modal>
+      </.confirm_dialog>
 
       <.confirm_dialog
         :if={@remove_image_dialog_open}
@@ -319,6 +420,38 @@ defmodule HuddlzWeb.GroupLive.Edit do
   end
 
   @impl true
+  def handle_event("choose_new_owner", %{"new_owner" => params}, socket),
+    do: {:noreply, assign(socket, :new_owner_form, to_form(params, as: :new_owner))}
+
+  def handle_event("open_transfer_dialog", _params, socket) do
+    case new_owner(socket, socket.assigns.new_owner_form[:member_id].value) do
+      nil ->
+        {:noreply, put_flash(socket, :error, "Choose who to hand the group to first.")}
+
+      member ->
+        {:noreply, assign(socket, new_owner: member, transfer_form: transfer_form())}
+    end
+  end
+
+  def handle_event("close_transfer_dialog", _params, socket),
+    do: {:noreply, assign(socket, :new_owner, nil)}
+
+  def handle_event("confirm_transfer", %{"transfer" => params}, socket),
+    do: {:noreply, assign(socket, :transfer_form, transfer_form(params))}
+
+  def handle_event("transfer_ownership", _params, %{assigns: %{new_owner: nil}} = socket),
+    do: {:noreply, socket}
+
+  def handle_event("transfer_ownership", _params, socket) do
+    %{group: group, new_owner: new_owner, transfer_form: form} = socket.assigns
+
+    if form[:confirmation].value == to_string(group.name),
+      do: transfer(socket, group, new_owner),
+      else:
+        {:noreply,
+         put_flash(socket, :error, "Type the group name exactly to transfer ownership.")}
+  end
+
   def handle_event("open_archive_dialog", _, socket),
     do: {:noreply, assign(socket, :archive_dialog_open, true)}
 
@@ -333,11 +466,14 @@ defmodule HuddlzWeb.GroupLive.Edit do
          |> put_flash(:info, "Group archived")
          |> push_navigate(to: ~p"/groups/#{socket.assigns.group.slug}")}
 
-      {:error, error} ->
+      {:error, %{errors: [%{message: message} | _]}} ->
+        {:noreply, socket |> assign(:archive_dialog_open, false) |> put_flash(:error, message)}
+
+      {:error, _error} ->
         {:noreply,
          socket
          |> assign(:archive_dialog_open, false)
-         |> put_flash(:error, Ash.Error.to_error_class(error) |> Exception.message())}
+         |> put_flash(:error, "Unable to archive this group.")}
     end
   end
 
@@ -454,6 +590,32 @@ defmodule HuddlzWeb.GroupLive.Edit do
   def handle_info({:location_cleared, "group-location"}, socket),
     do: {:noreply, put_group_location(socket, nil)}
 
+  # Whoever is about to become the owner may have left.
+  def handle_info({:group_membership_changed, _group_id}, socket) do
+    socket = assign_new_owners(socket)
+    {:noreply, update(socket, :new_owner, &(&1 && new_owner(socket, &1.id)))}
+  end
+
+  defp new_owner(socket, id), do: Enum.find(socket.assigns.new_owners, &(&1.id == id))
+
+  defp transfer(socket, group, new_owner) do
+    case Communities.transfer_group_ownership(group, new_owner.user_id,
+           actor: socket.assigns.current_user
+         ) do
+      {:ok, _group} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Ownership transferred to #{member_name(new_owner)}.")
+         |> push_navigate(to: ~p"/organize/#{group.slug}")}
+
+      {:error, _error} ->
+        {:noreply,
+         socket
+         |> assign(:new_owner, nil)
+         |> put_flash(:error, "Ownership could not be transferred. Please try again.")}
+    end
+  end
+
   defp soft_delete_all_group_images(group, user) do
     case Huddlz.Communities.list_group_images(group.id, actor: user) do
       {:ok, images} ->
@@ -506,12 +668,4 @@ defmodule HuddlzWeb.GroupLive.Edit do
   defp visibility_consequence(false, true),
     do:
       "When you save, this group and otherwise-public huddlz will become discoverable again. Current members keep their memberships."
-
-  defp get_group_by_slug(slug, actor) do
-    Communities.get_visible_group_by_slug(slug,
-      actor: actor,
-      load: [:owner, :current_image_url],
-      not_found_error?: true
-    )
-  end
 end

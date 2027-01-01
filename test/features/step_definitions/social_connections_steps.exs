@@ -141,7 +141,7 @@ defmodule SocialConnectionsSteps do
   step "the owner makes the group private in another session", context do
     build_conn()
     |> Authentication.login(context.current_user)
-    |> visit("/groups/#{context.group.slug}/edit")
+    |> visit("/organize/#{context.group.slug}/settings")
     |> uncheck("Public group")
     |> click_button("Save changes")
     |> assert_path("/groups/#{context.group.slug}")
@@ -170,7 +170,7 @@ defmodule SocialConnectionsSteps do
        %{args: [slug]} = context do
     build_conn()
     |> Authentication.login(context.current_user)
-    |> visit("/groups/#{context.group.slug}/edit")
+    |> visit("/organize/#{context.group.slug}/settings")
     |> fill_in("Web address", with: slug)
     |> click_button("Save changes")
     |> assert_path("/groups/#{slug}")

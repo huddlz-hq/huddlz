@@ -5,16 +5,6 @@ defmodule OrganizeWorkspaceSteps do
 
   require Ash.Query
 
-  step "the page should link {string} to its edit screen",
-       %{args: [name]} = context do
-    session = context[:session] || context[:conn]
-    group = lookup_group(name)
-
-    assert_has(session, "a[href='/groups/#{group.slug}/edit']", text: name)
-
-    context
-  end
-
   step "the past huddl {string} exists in group {string} hosted by {string}",
        %{args: [title, group_name, host_email]} = context do
     host = lookup_user(host_email)

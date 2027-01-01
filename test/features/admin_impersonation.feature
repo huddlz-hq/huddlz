@@ -16,7 +16,7 @@ Feature: Administrators troubleshoot as a user instead of editing as one
 
   Scenario: An administrator cannot edit a group they do not organize
     Given I am signed in as "admin554@example.com"
-    When I visit "/groups/impersonation-portland-elixir/edit"
+    When I visit "/organize/impersonation-portland-elixir/settings"
     Then I am told I cannot edit "Impersonation Portland Elixir"
     And "admin554@example.com" cannot rename "Impersonation Portland Elixir" through the API
 
@@ -38,7 +38,7 @@ Feature: Administrators troubleshoot as a user instead of editing as one
 
   Scenario: The impersonated session has only the member's rights
     Given I am viewing huddlz as "member554@example.com"
-    When I visit "/groups/impersonation-portland-elixir/edit"
+    When I visit "/organize/impersonation-portland-elixir/settings"
     Then I am told I cannot edit "Impersonation Portland Elixir"
 
   Scenario: Viewing as a member grants access only in that browser session

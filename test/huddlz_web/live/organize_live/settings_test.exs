@@ -1,11 +1,11 @@
-defmodule HuddlzWeb.GroupLive.EditTest do
+defmodule HuddlzWeb.OrganizeLive.SettingsTest do
   use HuddlzWeb.ConnCase, async: true
 
   import Huddlz.Generator
   import Huddlz.Test.Helpers.LocationSelection
   import Phoenix.LiveViewTest
 
-  describe "Edit group" do
+  describe "Group settings" do
     setup do
       owner = generate(user(role: :user))
       non_owner = generate(user(role: :user))
@@ -28,8 +28,8 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     test "owner can access edit page", %{conn: conn, owner: owner, group: group} do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
-      |> assert_has("h1", text: "Edit group")
+      |> visit(~p"/organize/#{group.slug}/settings")
+      |> assert_has("h1", text: "Group settings")
       |> assert_has("input[name='form[name]'][value='Group Edit Test Group']")
       |> assert_has("input[name='form[slug]'][value='group-edit-test-group']")
       |> assert_has("#group-visibility-current", text: "Public")
@@ -47,7 +47,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     } do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> assert_has("aside.sidebar")
       |> assert_has(".panel:nth-of-type(1) h2", text: "The basics")
       |> assert_has(".panel:nth-of-type(2) h2", text: "Cover image")
@@ -58,15 +58,17 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     test "non-owner cannot access edit page", %{conn: conn, non_owner: non_owner, group: group} do
       conn
       |> login(non_owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
-      |> assert_has("div[role='alert']", text: "You don't have permission to edit this group")
+      |> visit(~p"/organize/#{group.slug}/settings")
+      |> assert_has("div[role='alert']",
+        text: "That group doesn't exist, or you don't organize it."
+      )
     end
 
     test "owner can update group details", %{conn: conn, owner: owner, group: group} do
       session =
         conn
         |> login(owner)
-        |> visit(~p"/groups/#{group.slug}/edit")
+        |> visit(~p"/organize/#{group.slug}/settings")
         |> fill_in("Group name", with: "Updated Group Name")
         |> fill_in("Description", with: "Updated description", exact: false)
 
@@ -91,7 +93,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     } do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> fill_in("Group name", with: "ab")
       |> assert_has(
         "input[name='form[name]'][aria-invalid='true'][aria-describedby='form_name-error-0']"
@@ -106,7 +108,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     } do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> uncheck("Public group")
       |> assert_has("#group-visibility-current", text: "Public")
       |> assert_has("#group-visibility-selection", text: "Private group")
@@ -139,7 +141,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
 
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{private_group.slug}/edit")
+      |> visit(~p"/organize/#{private_group.slug}/settings")
       |> assert_has("#group-visibility-current", text: "Private")
       |> assert_has(
         "#group-is-public[role='switch'][aria-labelledby='group-public-toggle-label']:not(:checked)"
@@ -163,7 +165,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     } do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> uncheck("Public group")
       |> click_button("Save changes")
       |> assert_has(
@@ -179,10 +181,10 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     } do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> uncheck("Public group")
       |> click_link("Cancel")
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> assert_has("#group-visibility-current", text: "Public")
       |> assert_has("#group-visibility-selection", text: "Public group")
     end
@@ -190,7 +192,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     test "slug change shows warning", %{conn: conn, owner: owner, group: group} do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> fill_in("Web address", with: "new-slug")
       |> assert_has("h3", text: "Old links will stop working")
       |> assert_has(".slug-warn p",
@@ -207,7 +209,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     } do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> refute_has("input[name='form[slug]'][pattern]")
       |> fill_in("Web address", with: "Not A Valid Slug")
       |> assert_has(
@@ -222,7 +224,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
     test "updating slug redirects to new URL", %{conn: conn, owner: owner, group: group} do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> fill_in("Web address", with: "new-group-slug")
       |> click_button("Save changes")
       |> assert_has("div[role='alert']", text: "Group updated.")
@@ -238,19 +240,19 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       session =
         conn
         |> login(owner)
-        |> visit(~p"/groups/#{group.slug}/edit")
+        |> visit(~p"/organize/#{group.slug}/settings")
 
       session
       |> select_location(display_text: String.duplicate("x", 501), main_text: "Too Long")
       |> click_button("Save changes")
-      |> assert_path(~p"/groups/#{group.slug}/edit")
+      |> assert_path(~p"/organize/#{group.slug}/settings")
       |> assert_has("p.form-error", text: "length must be less than or equal to 500")
     end
 
     test "cancel button returns to group page", %{conn: conn, owner: owner, group: group} do
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> click_link("Cancel")
       |> assert_has("h1", text: "Group Edit Test Group")
     end
@@ -269,7 +271,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
 
       conn
       |> login(owner)
-      |> visit(~p"/groups/#{group.slug}/edit")
+      |> visit(~p"/organize/#{group.slug}/settings")
       |> assert_has("label", text: "Location")
       |> assert_has("span", text: "Original location")
       # Should NOT have a SavedLocationPicker dropdown
@@ -284,7 +286,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       {:ok, _view, html} =
         conn
         |> login(owner)
-        |> live(~p"/groups/#{group.slug}/edit")
+        |> live(~p"/organize/#{group.slug}/settings")
 
       refute html =~ "Save address"
       refute html =~ "Location Name"
@@ -294,7 +296,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       session =
         conn
         |> login(owner)
-        |> visit(~p"/groups/#{group.slug}/edit")
+        |> visit(~p"/organize/#{group.slug}/settings")
 
       session
       |> select_location()
