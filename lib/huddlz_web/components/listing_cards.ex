@@ -17,15 +17,13 @@ defmodule HuddlzWeb.Components.ListingCards do
     ~H"""
     <.card navigate={~p"/groups/#{@huddl.group.slug}/huddlz/#{@huddl.id}"} {@rest}>
       <:cover>
-        <%= if @huddl.display_image_url do %>
-          <.cover_image
-            id={@cover_id}
-            class="card-cover-img"
-            image_url={@huddl.display_image_url}
-          />
-        <% else %>
-          <.cover_fallback name={@huddl.group.name} />
-        <% end %>
+        <.cover_fallback name={@huddl.group.name} />
+        <.cover_image
+          :if={@huddl.display_image_url}
+          id={@cover_id}
+          class="card-cover-img"
+          image_url={@huddl.display_image_url}
+        />
         <.date_stamp month={huddl_month(@huddl)} day={huddl_day(@huddl)} />
         <div class="card-tags">
           <.card_tag :if={@huddl.status == :in_progress} variant={:live}>Live now</.card_tag>

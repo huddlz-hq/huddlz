@@ -1,4 +1,4 @@
-@async @database @recurring_generation
+@async @database @conn @recurring_generation
 Feature: Reliable recurring huddl generation
   As a group organizer
   I want every recurring occurrence to retain the series details
@@ -9,6 +9,12 @@ Feature: Reliable recurring huddl generation
     When its recurring occurrences are generated
     Then two future occurrences should exist
     And every occurrence should retain the virtual huddl details and cover image
+
+  Scenario: The cover image shows on every date of a new series
+    Given a weekly recurring virtual huddl with a cover image
+    When its recurring occurrences are generated in the background
+    Then two future occurrences should exist
+    And the organizer sees the cover image on every date
 
   Scenario: Weekly hybrid huddlz retain both locations
     Given a weekly recurring hybrid huddl
