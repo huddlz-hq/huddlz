@@ -5,16 +5,12 @@ defmodule Huddlz.Communities.Huddl.Changes.PublishSeries do
 
   The group and its social channels hear once about all of them, not once per
   date: as a new series, or as more dates when some were published before.
-
-  The dates of a new series are added in the background. Until they are all
-  there the action refuses, so none is left behind as a draft.
   """
 
   use Ash.Resource.Change
 
   alias Huddlz.Communities.Huddl
   alias Huddlz.Communities.Huddl.Changes.NotifyNewInGroup
-  alias Huddlz.Communities.Workers.RegenerateRecurringSeries
   alias Huddlz.Social.Schedule
 
   require Ash.Query
@@ -24,19 +20,7 @@ defmodule Huddlz.Communities.Huddl.Changes.PublishSeries do
     if Ash.load!(changeset.data, :in_series, authorize?: false).in_series do
       changeset
       |> Ash.Changeset.put_context(:whole_series?, true)
-      |> Ash.Changeset.before_action(&require_every_date/1)
       |> Ash.Changeset.after_action(&publish_rest(&1, &2, context.actor))
-    else
-      changeset
-    end
-  end
-
-  defp require_every_date(%{data: huddl} = changeset) do
-    if RegenerateRecurringSeries.pending?(huddl.huddl_template_id) do
-      Ash.Changeset.add_error(changeset,
-        field: :whole_series,
-        message: "The dates of this series are still being added. Try again in a moment."
-      )
     else
       changeset
     end

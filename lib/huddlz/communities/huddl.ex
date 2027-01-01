@@ -368,16 +368,23 @@ defmodule Huddlz.Communities.Huddl do
 
     update :publish do
       change Huddlz.Communities.Changes.RequireActiveGroup
-      description "Publish a draft huddl. Repeated publication is a no-op."
+
+      description "Publish a draft huddl. Repeated publication is a no-op. Refused while the dates of its new series are still being added."
+
       require_atomic? false
 
       argument :whole_series, :boolean do
         default false
 
-        description "Publish every draft date of the huddl's series that has not ended, not just this one. Refused while the dates of a new series are still being added."
+        description "Publish every draft date of the huddl's series that has not ended, not just this one."
       end
 
       change Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder
+
+      validate Huddlz.Communities.Huddl.Validations.EveryDateAdded do
+        where attribute_equals(:published_at, nil)
+        before_action? true
+      end
 
       change {Huddlz.Communities.Huddl.Changes.TransitionLifecycle, to: :published}
 

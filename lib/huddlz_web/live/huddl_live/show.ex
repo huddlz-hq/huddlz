@@ -1447,7 +1447,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
          |> put_flash(:info, message)
          |> push_navigate(to: ~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}")}
 
-      {:error, %{errors: [%{field: :whole_series, message: message} | _]}} ->
+      {:error, %Ash.Error.Invalid{errors: [%{message: message} | _]}} ->
         {:noreply, put_flash(socket, :error, message)}
 
       {:error, _error} ->
