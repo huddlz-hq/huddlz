@@ -169,7 +169,7 @@ The organizer summary for one group: how membership, RSVPs and turnout are movin
 _Avoid_: Dashboard, analytics, stats page
 
 **Platform overview**:
-The administrator summary of growth, huddlz and participation across huddlz as a whole.
+The administrator summary of huddlz as a whole: what the next 30 days hold, then growth, huddlz and participation over a chosen period.
 _Avoid_: Dashboard, analytics, stats page
 
 **Who's going**:

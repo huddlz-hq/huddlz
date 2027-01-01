@@ -111,7 +111,7 @@ defmodule ActivePeopleSteps do
     assert active.count == count
     assert active.previous == nil
     assert active.measured_from == Date.add(Date.utc_today(), -days)
-    assert Enum.any?(active.spark, &is_nil/1)
+    assert Enum.any?(active.over_time, &is_nil/1)
     context
   end
 

@@ -26,10 +26,13 @@ Feature: Admin platform overview
     And I am signed in as "admin553@example.com"
     When I visit "/admin"
     Then the platform "Active people" figure shows "1"
-    And the platform "Groups" figure shows "2" and "2 held a huddl"
+    And the platform "Groups that held a huddl" figure shows "2" and "2 groups now"
     And the platform "Huddlz held" figure shows "2"
-    And the platform "RSVPs" figure shows "6"
-    And the platform "Show rate" figure shows "75%" and "1 of 2 past huddlz counted"
+    And the platform "RSVPs made" figure shows "6"
+    And the platform "Show rate" figure shows "75%" and "From 1 counted huddl"
+    And the platform "Counted" figure shows "1"
+    And the platform "Skipped it" figure shows "0"
+    And the platform "Didn't answer" figure shows "1"
 
   Scenario: Private group content is excluded without membership
     Given a private group "Quiet Club" exists with owner "owner553@example.com"
@@ -37,15 +40,15 @@ Feature: Admin platform overview
     And I am signed in as "admin553@example.com"
     When I visit "/admin"
     Then the platform "Huddlz held" figure shows "0"
-    And the platform "RSVPs" figure shows "0"
+    And the platform "RSVPs made" figure shows "0"
 
   Scenario: Figures move with the period
-    Given the in-person huddl "Old" in "Admin Overview Portland Elixir" ended 60 days ago with 5 RSVPs
+    Given the in-person huddl "Old" in "Admin Overview Portland Elixir" ended 45 days ago with 5 RSVPs
     And I am signed in as "admin553@example.com"
     When I visit "/admin"
     Then the platform "Huddlz held" figure shows "1"
     When I click "30 days"
-    Then the platform "Huddlz held" figure shows "0" and "Nothing in this period"
+    Then the platform "Huddlz held" figure shows "0" and "1 in the 30 days before"
 
   Scenario: Groups are ranked by the activity they carried
     Given the in-person huddl "Kickoff" in "Admin Overview Portland Elixir" ended 10 days ago with 4 RSVPs
@@ -77,7 +80,9 @@ Feature: Admin platform overview
   Scenario: A quiet platform says so
     Given I am signed in as "admin553@example.com"
     When I visit "/admin"
-    Then the platform "People" figure shows "3" and "+3 recorded in 90 days"
+    Then the platform "People" figure shows "3"
+    And the platform "Joined" figure shows "3" and "was 0"
+    And the platform "Deleted accounts" figure shows "0" and "was 0"
     And the platform "Show rate" figure shows "—" and "No turnout recorded yet"
     And I should see "No group held a huddl in this period."
     And I should see "Nothing scheduled in the next 30 days."
@@ -86,8 +91,24 @@ Feature: Admin platform overview
     Given the in-person huddl "Next week" in "Admin Overview Portland Elixir" is upcoming with 3 RSVPs
     And I am signed in as "admin553@example.com"
     When I visit "/admin"
-    Then the Coming up panel shows "1" huddl and "3" RSVPs
-    And the Coming up panel lists "Next week"
+    Then the next 30 days show 1 huddl and 3 RSVPs
+    And the next 30 days list "Next week"
+
+  Scenario: Picking a day in the next 30 days shows what's on
+    Given the huddl "Story swap" in "Founder Coffee" starts in 2 days with room for 8 and 3 RSVPs
+    And the huddl "Chess night" in "Founder Coffee" starts in 9 days with room for 20 and 1 RSVPs
+    And the huddl "Too far off" in "Founder Coffee" starts in 30 days with room for 20 and 1 RSVPs
+    And I am signed in as "admin553@example.com"
+    When I visit "/admin"
+    Then the next 30 days show 2 huddlz and 4 RSVPs
+    And the next 30 days list "Story swap"
+    And the next 30 days list "3 of 8 going"
+    And the next 30 days list "Chess night"
+    When I pick the day 9 days from now
+    Then the next 30 days list "Chess night"
+    And the next 30 days do not list "Story swap"
+    When I click "Back to up next"
+    Then the next 30 days list "Story swap"
 
   @dashboard_overview
   Scenario: Platform figures are available through the dashboard only
@@ -96,6 +117,31 @@ Feature: Admin platform overview
     Then the API refuses the platform overview
     When "owner553@example.com" reads the platform overview for "90d" through GraphQL
     Then the API refuses the platform overview
+
+  Scenario: Someone who deletes their account is counted and leaves the total
+    Given the account "member553@example.com" has been deleted
+    And I am signed in as "admin553@example.com"
+    When I visit "/admin"
+    Then the platform "People" figure shows "2"
+    And the platform "Joined" figure shows "3"
+    And the platform "Deleted accounts" figure shows "1" and "was 0"
+    And the last bar of the "Joined and deleted" chart reads "3 joined, 1 deleted"
+
+  Scenario: The chart can show active people instead
+    Given usage measurement began 200 days ago
+    And "member553@example.com" used huddlz 1 day ago
+    And I am signed in as "admin553@example.com"
+    When I visit "/admin?period=30d"
+    And I select "Active people" from "Chart"
+    Then the last bar of the "Active people" chart reads "2"
+
+  Scenario: Open reports are one step away
+    Given "member553@example.com" is a member of "Founder Coffee"
+    And "member553@example.com" has reported "owner553@example.com" for "spam"
+    And I am signed in as "admin553@example.com"
+    When I visit "/admin"
+    And I click link "1 open report"
+    Then I should see "Owner Olive"
 
   Scenario: User management lives under Users
     Given I am signed in as "admin553@example.com"
@@ -120,5 +166,7 @@ Feature: Admin platform overview
     And the sign-up date for "member553@example.com" was estimated from migration
     And I am signed in as "admin553@example.com"
     When I visit "/admin"
-    Then the platform "People" figure shows "3" and "+1 recorded in 90 days"
-    And I should see "2 accounts have estimated sign-up dates, excluded from growth."
+    Then the platform "People" figure shows "3"
+    And the platform "Joined" figure shows "1"
+    And the platform "Joined" figure is not compared with the period before
+    And I should see "2 accounts signed up before we recorded dates, so they aren't counted as joined."

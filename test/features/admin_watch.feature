@@ -32,6 +32,7 @@ Feature: The admin overview shows how much the Neighborhood watch is used
     When I visit "/admin"
     Then the Watch panel shows 2 for "People watching now"
     And the Watch panel says "people are watching 1 group now"
+    And the Watch panel says "3 new watches"
     And the Watch panel shows 1 for "Joined the group"
     And the Watch panel shows 1 for "RSVPd without joining"
     And the Watch panel shows 1 for "Still watching"
@@ -52,18 +53,18 @@ Feature: The admin overview shows how much the Neighborhood watch is used
     And I am signed in as "admin.w@example.com"
     When I visit "/admin?period=30d"
     Then the Watch panel shows 1 for "People who opened it"
-    And the Watch panel says "2 in the previous 30 days"
+    And the Watch panel says "2 people opened it in the 30 days before"
 
   Scenario: A period that starts before anyone used it says so
     Given "wren.w@example.com" opened the Neighborhood watch 10 days ago
     And I am signed in as "admin.w@example.com"
     When I visit "/admin?period=90d"
     Then the Watch panel says "Measured since"
-    And the Watch panel does not say "in the previous"
+    And the Watch panel does not say "days before"
 
   Scenario: Nobody has used it yet
     Given I am signed in as "admin.w@example.com"
     When I visit "/admin"
     Then the Watch panel shows 0 for "People who opened it"
     And the Watch panel says "Nobody started watching a group in this period"
-    And the Watch panel does not say "in the previous"
+    And the Watch panel does not say "days before"
