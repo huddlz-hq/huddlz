@@ -29,6 +29,21 @@ defmodule HuddlzWeb.CanonicalURLTest do
     end
   end
 
+  test "every month of a group's calendar has the group's own canonical", %{conn: conn} do
+    group = generate(group(actor: generate(user())))
+    path = ~p"/groups/#{group.slug}"
+
+    document =
+      conn
+      |> get(path <> "?tab=calendar&month=2030-05&day=2030-05-04")
+      |> html_response(200)
+      |> Floki.parse_document!()
+
+    expected = [HuddlzWeb.Endpoint.url() <> path]
+    assert Floki.attribute(document, "head link[rel=canonical]", "href") == expected
+    assert Floki.attribute(document, "head meta[property='og:url']", "content") == expected
+  end
+
   test "discovery retains meaningful filters and pagination in initial HTML", %{conn: conn} do
     owner = generate(user())
     group = generate(group(actor: owner))

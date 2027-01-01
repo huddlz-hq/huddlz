@@ -2,6 +2,7 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
   use HuddlzWeb.ConnCase, async: true
 
   import Huddlz.Test.Helpers.Authentication
+  import Phoenix.LiveViewTest, only: [put_connect_params: 2]
 
   alias Huddlz.Communities
 
@@ -289,6 +290,59 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       |> visit(~p"/groups/#{group.slug}")
       |> refute_has("button", text: "Leave group")
       |> refute_has("#leave-group-dialog")
+    end
+  end
+
+  describe "calendar" do
+    test "the address of a day names its month, which may be another for who follows it", %{
+      conn: conn
+    } do
+      group = generate(group(actor: generate(user())))
+      today = eastern_today()
+
+      conn
+      |> visit(~p"/groups/#{group.slug}?tab=calendar")
+      |> click_link("#calendar-day-link-#{today}", to_string(today.day))
+      |> assert_path(~p"/groups/#{group.slug}",
+        query_params: %{
+          tab: "calendar",
+          month: Calendar.strftime(today, "%Y-%m"),
+          day: to_string(today)
+        }
+      )
+      |> click_link("Close")
+      |> assert_path(~p"/groups/#{group.slug}", query_params: %{tab: "calendar"})
+    end
+
+    test "a far-off huddl is dated by the day it is under, not by the viewer's day", %{
+      conn: conn
+    } do
+      owner = generate(user())
+      group = generate(group(actor: owner))
+      day = Date.add(eastern_today(), 60)
+      # Past midnight in New York.
+      starts_at =
+        day |> DateTime.new!(~T[22:30:00], "America/Phoenix") |> DateTime.shift_zone!("Etc/UTC")
+
+      huddl =
+        generate(
+          past_huddl(
+            group_id: group.id,
+            creator_id: owner.id,
+            is_private: false,
+            starts_at: starts_at,
+            ends_at: DateTime.add(starts_at, 1, :hour),
+            time_zone: "America/Phoenix"
+          )
+        )
+
+      query = %{tab: "calendar", month: Calendar.strftime(day, "%Y-%m"), day: to_string(day)}
+
+      conn
+      |> put_connect_params(%{"timezone" => "America/New_York"})
+      |> visit(~p"/groups/#{group.slug}?#{query}")
+      |> assert_has("[role=dialog] a", text: to_string(huddl.title))
+      |> assert_has("[role=dialog] a", text: Calendar.strftime(day, "%b %d, %Y"))
     end
   end
 

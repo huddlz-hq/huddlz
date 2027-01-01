@@ -2,7 +2,8 @@
 
 `/sitemap.xml` is a sitemap index. Its children are root-level
 `/sitemap-<sha256>.xml` documents. `robots.txt` advertises the index using the
-configured endpoint origin, also used by canonical and Open Graph URLs.
+configured endpoint origin, also used by canonical and Open Graph URLs, and
+keeps crawlers out of [group calendars](crawlable-links.md).
 
 ## Generation and scale
 

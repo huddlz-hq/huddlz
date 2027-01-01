@@ -139,6 +139,9 @@ _Avoid_: User time zone, home time zone
 **Calendar time zone**:
 The viewer's browser-reported time zone, used to arrange and display the personal calendar. The calendar identifies this time zone to the viewer.
 
+**Group calendar**:
+A group's published huddlz laid out by month on the group's page, over or not, for anyone who can open them. Cancelled huddlz are left out. Each is on the day it happens where it happens, unlike on the personal calendar.
+
 ## Organizing
 
 **Turnout**:

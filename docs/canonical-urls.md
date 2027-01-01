@@ -9,6 +9,10 @@ with `&page=N` for pages after the first. These archive URLs have matching
 self-referencing canonical and Open Graph URLs; unrelated parameters are
 omitted. Invalid page values use page one, and out-of-range pages redirect to
 the last page. Archive navigation is available in initial anonymous HTML.
+A group's calendar (`?tab=calendar`, with `&month=YYYY-MM` and
+`&day=YYYY-MM-DD`) keeps the base URL as its canonical and Open Graph URL: it
+shows huddlz already listed elsewhere, and its months never end. `robots.txt`
+asks crawlers to stay out of it for the same reason.
 
 Discovery uses a self-referencing `/discover` URL retaining every query
 parameter, including scope, search, location, date, sort, and pagination. This

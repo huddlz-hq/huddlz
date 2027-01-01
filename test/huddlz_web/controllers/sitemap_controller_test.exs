@@ -25,6 +25,11 @@ defmodule HuddlzWeb.SitemapControllerTest do
     assert {"*/15 * * * *", Huddlz.Sitemaps.Refresh} in cron[:crontab]
   end
 
+  test "robots keeps crawlers out of the endless months of a group's calendar" do
+    assert build_conn() |> get("/robots.txt") |> response(200) =~
+             "\nDisallow: /groups/*tab=calendar\n"
+  end
+
   test "an ungenerated index asks crawlers to retry without starting a scan" do
     conn = get(build_conn(), "/sitemap.xml")
     assert response(conn, 503) =~ "prepared"

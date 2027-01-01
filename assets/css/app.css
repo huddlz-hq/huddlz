@@ -3166,9 +3166,19 @@ body .cal-view-tabs {
    paint either nothing or the page background, so nothing pokes past the
    rounded corners. */
 body .cal-calendar-panel {
-  border: 1px solid var(--line);
+  position: relative;
   border-radius: var(--radius);
   background: var(--panel);
+}
+
+/* Over the cells, or their background hides the rounded corners. */
+body .cal-calendar-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 body .cal-calendar {
@@ -3342,6 +3352,7 @@ body .cal-pill.open {
   background: transparent;
   color: var(--soft);
 }
+body .cal-pill.plain { border: 1px solid var(--line-strong); background: transparent; color: var(--text); }
 body .cal-pill.tentative { background: var(--warn-soft); color: var(--warn); }
 body .cal-pill.cancelled { background: var(--danger-soft); color: var(--danger); }
 body .cal-pill.cancelled .cal-pill-title { text-decoration: line-through; }
@@ -4008,7 +4019,7 @@ body .cal-legend-note { margin-left: auto; font-size: 13px; }
   body .cal-pill.tentative::before { background: var(--warn); }
   body .cal-pill.cancelled::before { background: var(--danger); }
   body .cal-pill.past::before { background: var(--line-strong); }
-  body .cal-pill.open::before { border: 1.5px solid var(--muted); background: transparent; }
+  body .cal-pill:is(.open, .plain)::before { border: 1.5px solid var(--muted); background: transparent; }
   body .cal-day-num { width: 28px; height: 28px; font-size: 15px; }
   body .cal-day-heading { flex: 0 0 100%; justify-content: center; }
   body .cal-day-context { display: none; }
@@ -4791,6 +4802,11 @@ body .group-huddlz {
   gap: 20px;
   padding-top: 32px;
   border-top: 1px solid var(--line);
+}
+
+/* A month needs the full width for its seven columns to be readable. */
+@media (min-width: 1101px) {
+  body .group-frame:has(.cal-calendar) { grid-template-areas: "intro side" "rest rest"; }
 }
 
 body .list-head {

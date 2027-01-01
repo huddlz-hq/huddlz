@@ -21,39 +21,14 @@ defmodule HuddlzWeb.CalendarLive do
   """
   use HuddlzWeb, :live_view
 
-  import HuddlzWeb.Components.ListingCards, only: [day_rail: 1]
+  import HuddlzWeb.Components.HuddlCalendar
 
   alias Huddlz.Communities
-  alias HuddlzWeb.HuddlSchedule
-  alias HuddlzWeb.HuddlStatus
   alias HuddlzWeb.Layouts
   alias HuddlzWeb.Live.Helpers.BrowserTimeZone
-  alias HuddlzWeb.Live.Helpers.HuddlCardHelpers
-  alias Phoenix.LiveView.JS
   require Logger
 
   @card_loads [:status, :group, :display_image_url]
-
-  # What an entry says about the person's part in it, and in what order the
-  # legend lists it.
-  @statuses %{
-    hosting_going: %{key: "hosting-going", label: "Hosting & going", variant: :violet, rank: 0},
-    hosting: %{key: "hosting", label: "Hosting", variant: :violet, rank: 1},
-    going: %{key: "going", label: "Going", variant: :sun, rank: 2},
-    waitlisted: %{key: "waitlist", label: "Waitlist", variant: :warn, rank: 3},
-    open: %{key: "open", label: "No RSVP", variant: :outline, rank: 9}
-  }
-  @past_statuses %{
-    hosting_going: %{
-      key: "past-hosting-attended",
-      label: "Hosted & attended",
-      variant: :muted,
-      rank: 4
-    },
-    hosting: %{key: "past-hosting", label: "Hosted", variant: :muted, rank: 5},
-    going: %{key: "past-attended", label: "Attended", variant: :muted, rank: 6},
-    waitlisted: %{key: "past-waitlisted", label: "Waitlisted", variant: :muted, rank: 7}
-  }
 
   # How many days with huddlz the agenda shows after today before pointing
   # at the month view for the rest.
@@ -70,8 +45,7 @@ defmodule HuddlzWeb.CalendarLive do
     {:ok,
      socket
      |> assign(:time_zone, time_zone)
-     |> assign(:today, today)
-     |> stream_configure(:legend_items, dom_id: &"calendar-legend-item-#{&1.key}")}
+     |> assign(:today, today)}
   end
 
   @impl true
@@ -108,8 +82,6 @@ defmodule HuddlzWeb.CalendarLive do
         :agenda -> Enum.flat_map(agenda_days, & &1.entries)
       end
 
-    legend_items = legend_items(visible, today)
-
     {:noreply,
      socket
      |> assign(:page_title, page_title(view_mode))
@@ -132,31 +104,13 @@ defmodule HuddlzWeb.CalendarLive do
        mine: count_in_view(view_mode, own, window),
        groups: count_in_view(view_mode, everything, window)
      })
-     |> assign(:grid, grid)
      |> assign(:entries, entries)
-     |> assign(:entries_by_day, entries_by_day)
      |> assign(:first_run?, all == [])
      |> assign(:agenda_days, agenda_days)
      |> assign(:agenda_more, agenda_more)
      |> assign(:week_days, week_days)
-     |> assign(:legend_empty?, legend_items == [])
-     |> stream(:legend_items, legend_items, reset: true)}
+     |> assign(:legend_items, legend_items(visible, today))}
   end
-
-  defp parse_date(value) when is_binary(value) do
-    case Date.from_iso8601(value) do
-      {:ok, date} -> date
-      _ -> nil
-    end
-  end
-
-  defp parse_date(_), do: nil
-
-  # `YYYY-MM`. Anything unreadable means this month.
-  defp parse_month(<<_::binary-size(7)>> = value, today),
-    do: Date.beginning_of_month(parse_date(value <> "-01") || today)
-
-  defp parse_month(_, today), do: Date.beginning_of_month(today)
 
   # Any date in the week names it; the week runs Sunday to Saturday, like
   # the month grid. Anything unreadable means this week.
@@ -181,12 +135,6 @@ defmodule HuddlzWeb.CalendarLive do
 
   defp parse_scope("groups"), do: :groups
   defp parse_scope(_), do: :mine
-
-  # Six weeks, starting on the Sunday on or before the first of the month.
-  defp month_grid_window(month_first) do
-    first = Date.beginning_of_week(month_first, :sunday)
-    Date.range(first, Date.add(first, 41))
-  end
 
   # Every huddl the person hosts, attends or waits on, in calendar time,
   # soonest first. The search already fetches them all, so the month grid,
@@ -289,10 +237,6 @@ defmodule HuddlzWeb.CalendarLive do
   defp page_path(:week, params), do: ~p"/calendar/week?#{params}"
   defp page_path(:month, params), do: ~p"/calendar/month?#{params}"
 
-  defp month_param(month, today) do
-    if month != Date.beginning_of_month(today), do: Calendar.strftime(month, "%Y-%m")
-  end
-
   defp week_param(week, today) do
     if week != Date.beginning_of_week(today, :sunday), do: Date.to_iso8601(week)
   end
@@ -306,129 +250,6 @@ defmodule HuddlzWeb.CalendarLive do
 
     Calendar.strftime(start, start_format) <> " – " <> Calendar.strftime(finish, finish_format)
   end
-
-  defp format_month(month), do: Calendar.strftime(month, "%B %Y")
-
-  defp format_count(count), do: ngettext("1 huddl", "%{count} huddlz", count)
-
-  defp in_month?(day, month_first), do: Date.beginning_of_month(day) == month_first
-
-  defp format_full_date(%Date{} = day), do: Calendar.strftime(day, "%A, %B %-d, %Y")
-
-  defp day_accessible_label(day, focus_month, today) do
-    [
-      format_full_date(day),
-      day == today && "today",
-      !in_month?(day, focus_month) && "outside the selected month"
-    ]
-    |> Enum.filter(& &1)
-    |> Enum.join(", ")
-  end
-
-  defp pill_class_for(entry, day, focus_month, today) do
-    base = base_pill_class(entry, today)
-    if in_month?(day, focus_month), do: base, else: base <> " out-of-month-pill"
-  end
-
-  defp base_pill_class(entry, today) do
-    case entry_status(entry, today).variant do
-      :muted -> "cal-pill past"
-      :warn -> "cal-pill tentative waitlisted"
-      :danger -> "cal-pill cancelled"
-      :violet -> "cal-pill hosting"
-      :sun -> "cal-pill going"
-      :outline -> "cal-pill open"
-    end
-  end
-
-  defp format_pill_tooltip(%{huddl: %{title: title}} = entry, today) do
-    times = Enum.join([HuddlSchedule.start_time(entry.huddl) | your_time(entry)], " · ")
-    "#{times} · #{title} · #{entry_status(entry, today).label}"
-  end
-
-  defp format_calendar_link_label(entry, today) do
-    local = HuddlCardHelpers.local_starts_at(entry.huddl)
-    date_and_time = Calendar.strftime(local, "%A, %B %-d, %Y at %-I:%M %p %Z")
-
-    [entry.huddl.title, calendar_status_label(entry, today), date_and_time | your_date(entry)]
-    |> Enum.join(", ")
-  end
-
-  defp your_time(entry), do: for(time <- List.wrap(local_start(entry)), do: "#{time} your time")
-
-  # A huddl late in the day can fall on another date for the person looking.
-  defp your_date(%{huddl: huddl, calendar_starts_at: mine} = entry) do
-    same_date? = DateTime.to_date(mine) == DateTime.to_date(HuddlSchedule.local_starts_at(huddl))
-
-    for time <- your_time(entry),
-        do: if(same_date?, do: time, else: Calendar.strftime(mine, "%A, %B %-d at ") <> time)
-  end
-
-  # How a screen reader hears the status; the label on the page is shorter.
-  defp calendar_status_label(entry, today) do
-    waitlisted? = :waitlisted in entry.roles
-
-    case entry_status(entry, today) do
-      %{key: "past-hosting-attended"} ->
-        "Hosted and attended, past"
-
-      %{key: "past-hosting"} ->
-        if waitlisted?, do: "Hosted and waitlisted, past", else: "Hosted, past"
-
-      %{key: "past-waitlisted"} ->
-        "Waitlisted, past"
-
-      %{key: "past-attended"} ->
-        "Attended, past"
-
-      %{label: label} ->
-        label
-    end
-  end
-
-  attr :huddl, :map, required: true
-  attr :rest, :global
-  slot :inner_block, required: true
-
-  defp calendar_entry(%{huddl: %{group: nil}} = assigns) do
-    ~H"""
-    <div role="group" {@rest}>{render_slot(@inner_block)}</div>
-    """
-  end
-
-  defp calendar_entry(assigns) do
-    ~H"""
-    <.link navigate={~p"/groups/#{@huddl.group.slug}/huddlz/#{@huddl.id}"} {@rest}>
-      {render_slot(@inner_block)}
-    </.link>
-    """
-  end
-
-  defp entry_status(%{huddl: %{status: status}} = entry, %Date{} = today) do
-    past? = status != :in_progress and Date.before?(entry.calendar_date, today)
-    statuses = if past?, do: @past_statuses, else: @statuses
-    HuddlStatus.contextual_override(status) || Map.fetch!(statuses, relationship(entry.roles))
-  end
-
-  # Hosting comes first, and going is named beside it.
-  defp relationship(roles) do
-    cond do
-      :hosting in roles and :attending in roles -> :hosting_going
-      :hosting in roles -> :hosting
-      :waitlisted in roles -> :waitlisted
-      :attending in roles -> :going
-      true -> :open
-    end
-  end
-
-  defp legend_items(entries, today) do
-    entries
-    |> Enum.map(&entry_status(&1, today))
-    |> Enum.uniq_by(& &1.key)
-    |> Enum.sort_by(& &1.rank)
-  end
-
-  defp legend_swatch_class(%{variant: variant}), do: ["cal-legend-swatch", variant]
 
   @impl true
   def render(assigns) do
@@ -513,12 +334,10 @@ defmodule HuddlzWeb.CalendarLive do
         <% :month -> %>
           <.month_grid
             entries={@entries}
-            entries_by_day={@entries_by_day}
             focus_month={@focus_month}
-            grid={@grid}
             today={@today}
-            nav={@nav}
             open_day={@open_day}
+            day_path={&calendar_path(@nav, day: &1)}
           />
           <.first_run_empty :if={@first_run?} />
         <% :week -> %>
@@ -538,26 +357,19 @@ defmodule HuddlzWeb.CalendarLive do
         day={@open_day}
         entries={@day_entries}
         today={@today}
-        nav={@nav}
-      />
-
-      <div
-        :if={!@legend_empty?}
-        id="calendar-legend"
-        class="cal-legend"
-        aria-label="Calendar statuses"
-        phx-update="stream"
+        close={calendar_path(@nav)}
       >
-        <span
-          :for={{id, item} <- @streams.legend_items}
-          id={id}
-          class="cal-legend-item"
-          data-status={item.key}
-        >
-          <span class={legend_swatch_class(item)} aria-hidden="true"></span>
-          {item.label}
-        </span>
-      </div>
+        <:foot>
+          <.link
+            id="calendar-day-week"
+            patch={calendar_path(@nav, view: :week, week: Date.beginning_of_week(@open_day, :sunday))}
+          >
+            Open this week <.icon name="hero-arrow-right" class="size-4" />
+          </.link>
+        </:foot>
+      </.day_panel>
+
+      <.calendar_legend items={@legend_items} />
     </Layouts.app>
     """
   end
@@ -566,159 +378,6 @@ defmodule HuddlzWeb.CalendarLive do
     do: "The huddlz you're hosting, going to, or on the waitlist for."
 
   defp scope_blurb(:groups), do: "Your huddlz, plus everything coming up in your groups."
-
-  # Previous / Today / Next for the month and week views. The labels are
-  # visually hidden text rather than aria-labels so a test can click them
-  # by name the way a person reads them.
-  attr :previous, :string, required: true
-  attr :today, :string, required: true
-  attr :next, :string, required: true
-  attr :unit, :string, required: true
-
-  defp period_nav(assigns) do
-    ~H"""
-    <div class="cal-nav">
-      <.link patch={@previous} class="cal-nav-btn">
-        <.icon name="hero-chevron-left" class="size-4" />
-        <span class="sr-only">Previous {@unit}</span>
-      </.link>
-      <.link patch={@today} class="cal-nav-today">
-        Today
-      </.link>
-      <.link patch={@next} class="cal-nav-btn">
-        <.icon name="hero-chevron-right" class="size-4" />
-        <span class="sr-only">Next {@unit}</span>
-      </.link>
-    </div>
-    """
-  end
-
-  attr :focus_month, Date, required: true
-  attr :grid, Date.Range, required: true
-  attr :entries, :list, required: true
-  attr :entries_by_day, :map, required: true
-  attr :today, Date, required: true
-  attr :nav, :map, required: true
-  attr :open_day, :any, required: true
-
-  defp month_grid(assigns) do
-    ~H"""
-    <div>
-      <div class="cal-calendar-panel">
-        <table id="month-calendar" class="cal-calendar">
-          <caption class="sr-only">
-            Month calendar for {format_month(@focus_month)}
-          </caption>
-          <thead>
-            <tr>
-              <th :for={day <- Enum.take(@grid, 7)} scope="col" class="cal-day-name">
-                <abbr title={Calendar.strftime(day, "%A")}>{Calendar.strftime(day, "%a")}</abbr>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={week <- Enum.chunk_every(@grid, 7)}>
-              <td
-                :for={day <- week}
-                class={cell_class(day, @focus_month, @open_day)}
-                aria-label={day_accessible_label(day, @focus_month, @today)}
-                aria-current={if day == @today, do: "date"}
-              >
-                <div class="cal-cell-content">
-                  <div class="cal-day-heading">
-                    <.link
-                      id={"calendar-day-link-#{Date.to_iso8601(day)}"}
-                      patch={calendar_path(@nav, day: day)}
-                      class={day_num_class(day, @today)}
-                      aria-label={open_day_label(day, @entries_by_day)}
-                    >
-                      {day.day}
-                    </.link>
-                    <span
-                      :if={day == @today}
-                      class="cal-day-context"
-                      aria-hidden="true"
-                    >
-                      Today
-                    </span>
-                    <span
-                      :if={!in_month?(day, @focus_month)}
-                      class="cal-day-context"
-                      aria-hidden="true"
-                    >
-                      {Calendar.strftime(day, "%b")}
-                    </span>
-                  </div>
-                  <.calendar_entry
-                    :for={entry <- Map.get(@entries_by_day, day, [])}
-                    id={"calendar-entry-#{entry.huddl.id}"}
-                    huddl={entry.huddl}
-                    class={pill_class_for(entry, day, @focus_month, @today)}
-                    aria-label={format_calendar_link_label(entry, @today)}
-                    aria-describedby={"calendar-entry-tooltip-#{entry.huddl.id}"}
-                    data-status={entry_status(entry, @today).key}
-                  >
-                    <span class="cal-pill-primary" aria-hidden="true">
-                      <time
-                        class="cal-pill-time"
-                        datetime={DateTime.to_iso8601(entry.huddl.starts_at)}
-                      >
-                        {HuddlSchedule.start_time(entry.huddl)}
-                      </time>
-                      <span :for={time <- your_time(entry)} class="cal-pill-yours">{time}</span>
-                      <span class="cal-pill-separator">·</span>
-                      <span class="cal-pill-title">{entry.huddl.title}</span>
-                    </span>
-                    <span class="cal-pill-status" aria-hidden="true">
-                      {entry_status(entry, @today).label}
-                    </span>
-                    <span
-                      id={"calendar-entry-tooltip-#{entry.huddl.id}"}
-                      class="cal-pill-tooltip"
-                      role="tooltip"
-                    >
-                      {format_pill_tooltip(entry, @today)}
-                    </span>
-                  </.calendar_entry>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <section
-        :if={@entries != []}
-        id="calendar-touch-agenda"
-        class="cal-touch-agenda"
-        aria-labelledby="calendar-touch-agenda-title"
-      >
-        <div class="cal-touch-agenda-heading">
-          <p class="cal-touch-agenda-kicker">Calendar details</p>
-          <h2 id="calendar-touch-agenda-title">huddlz shown above</h2>
-        </div>
-        <.agenda_list
-          id="calendar-touch-agenda-list"
-          entry_prefix="calendar-touch-entry"
-          days={agenda_days(@entries, @focus_month, @today, anchor_today: false)}
-          today={@today}
-        />
-      </section>
-    </div>
-    """
-  end
-
-  defp cell_class(day, focus_month, open_day) do
-    [
-      "cal-cell",
-      !in_month?(day, focus_month) && "out-of-month",
-      day == open_day && "is-open"
-    ]
-  end
-
-  defp day_num_class(day, today) do
-    if day == today, do: "cal-day-num is-today", else: "cal-day-num"
-  end
 
   # The first run: no huddl in any month. Says what the page holds and
   # offers the action that fills it. The agenda is the signed-in home, so
@@ -760,85 +419,6 @@ defmodule HuddlzWeb.CalendarLive do
     """
   end
 
-  # One day's huddlz over the month grid: a side panel on wide screens and
-  # a bottom sheet on phones. Everything about it is in the URL (`?day=`),
-  # so closing it is a patch, Escape and the scrim do the same, and the
-  # browser's back button reopens it after a visit to a huddl.
-  attr :day, Date, required: true
-  attr :entries, :list, required: true
-  attr :today, Date, required: true
-  attr :nav, :map, required: true
-
-  defp day_panel(assigns) do
-    assigns =
-      assigns
-      |> assign(:close, calendar_path(assigns.nav))
-      |> assign(:return_focus, "#calendar-day-link-#{Date.to_iso8601(assigns.day)}")
-      |> assign(:today?, assigns.day == assigns.today)
-
-    ~H"""
-    <div
-      id="calendar-day-layer"
-      class="cal-day-layer"
-      phx-window-keydown={close_day(@close, @return_focus)}
-      phx-key="escape"
-      phx-mounted={JS.focus_first(to: "#calendar-day-panel")}
-    >
-      <div class="cal-day-scrim" phx-click={close_day(@close, @return_focus)} aria-hidden="true">
-      </div>
-      <.focus_wrap
-        id="calendar-day-panel"
-        class="cal-day-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="calendar-day-panel-title"
-        data-today={@today? || nil}
-      >
-        <div class="cal-day-head">
-          <span class="cal-day-kicker">
-            {Calendar.strftime(@day, "%A")}
-            <span :if={@today?} class="cal-day-kicker-today">· Today</span>
-          </span>
-          <h2 id="calendar-day-panel-title" class="cal-agenda-day-title">
-            {Calendar.strftime(@day, "%B %-d")}
-          </h2>
-          <span class="cal-day-count">{format_count(length(@entries))}</span>
-          <.link
-            id="calendar-day-close"
-            patch={@close}
-            phx-click={JS.focus(to: @return_focus)}
-            class="modal-close"
-          >
-            <.icon name="hero-x-mark" class="size-5" />
-            <span class="sr-only">Close</span>
-          </.link>
-        </div>
-        <div class="cal-day-body">
-          <.agenda_entry
-            :for={entry <- @entries}
-            id={"calendar-day-entry-#{entry.huddl.id}"}
-            entry={entry}
-            today={@today}
-          />
-          <p :if={@entries == []} class="cal-agenda-quiet">Nothing on this day.</p>
-        </div>
-        <div class="cal-day-foot">
-          <.link
-            id="calendar-day-week"
-            patch={calendar_path(@nav, view: :week, week: Date.beginning_of_week(@day, :sunday))}
-          >
-            Open this week <.icon name="hero-arrow-right" class="size-4" />
-          </.link>
-        </div>
-      </.focus_wrap>
-    </div>
-    """
-  end
-
-  defp close_day(path, return_focus) do
-    JS.patch(path) |> JS.focus(to: return_focus)
-  end
-
   attr :days, :list, required: true
   attr :more, :any, required: true, doc: "first day with huddlz beyond the window, or nil"
   attr :today, Date, required: true
@@ -875,120 +455,6 @@ defmodule HuddlzWeb.CalendarLive do
     """
   end
 
-  # The agenda list: one group per day with a date rail on the left and
-  # the day's huddlz on the right, in time order. The next row is the next
-  # thing, so an empty today says no more than that.
-  attr :id, :string, required: true
-  attr :entry_prefix, :string, required: true
-  attr :days, :list, required: true
-  attr :today, Date, required: true
-
-  defp agenda_list(assigns) do
-    ~H"""
-    <div id={@id} class="cal-agenda">
-      <div
-        :for={day <- @days}
-        id={"#{@id}-day-#{Date.to_iso8601(day.date)}"}
-        class="cal-agenda-day"
-        data-today={day.today? || nil}
-        data-past={day.past? || nil}
-        data-blank={day.blank? || nil}
-      >
-        <.day_rail day={day} month="%b" />
-        <div class="cal-agenda-entries">
-          <.agenda_entry
-            :for={entry <- day.entries}
-            id={"#{@entry_prefix}-#{entry.huddl.id}"}
-            entry={entry}
-            today={@today}
-          />
-          <p :if={day.entries == [] && !day.blank?} class="cal-agenda-quiet">Nothing today.</p>
-        </div>
-      </div>
-    </div>
-    """
-  end
-
-  attr :id, :string, required: true
-  attr :entry, :map, required: true
-  attr :today, Date, required: true
-
-  defp agenda_entry(assigns) do
-    assigns = assign(assigns, :status, entry_status(assigns.entry, assigns.today))
-
-    ~H"""
-    <.calendar_entry
-      id={@id}
-      huddl={@entry.huddl}
-      class="cal-agenda-entry"
-      data-status={@status.key}
-      data-ended={@entry.huddl.status == :completed}
-    >
-      <div class="cal-agenda-thumb">
-        <%= if @entry.huddl.group && @entry.huddl.display_image_url do %>
-          <.cover_image
-            id={"#{@id}-cover"}
-            class="cal-agenda-thumb-img"
-            image_url={@entry.huddl.display_image_url}
-          />
-        <% else %>
-          <.cover_fallback name={
-            if @entry.huddl.group, do: @entry.huddl.group.name, else: @entry.huddl.title
-          } />
-        <% end %>
-      </div>
-      <div class="cal-agenda-body">
-        <time class="cal-agenda-time" datetime={DateTime.to_iso8601(@entry.huddl.starts_at)}>
-          {HuddlSchedule.start_time(@entry.huddl)}
-          <span :if={local = local_start(@entry)} class="cal-agenda-local">{local} your time</span>
-        </time>
-        <span class="cal-agenda-title">{@entry.huddl.title}</span>
-        <span :if={@entry.huddl.group} class="cal-agenda-meta">
-          <span>{@entry.huddl.group.name}</span>
-          <span class="dot" aria-hidden="true"></span>
-          <span>{HuddlCardHelpers.place_label(@entry.huddl)}</span>
-        </span>
-      </div>
-      <div class="cal-agenda-side">
-        <.card_tag :if={@entry.huddl.status == :in_progress} variant={:live}>Happening now</.card_tag>
-        <.pill
-          :if={@status.variant != :outline}
-          variant={@status.variant}
-          class="cal-entry-status"
-          data-status={@status.key}
-        >
-          {@status.label}
-        </.pill>
-        <span
-          :if={countdown?(@status) and @entry.huddl.status != :in_progress}
-          class="cal-agenda-relative"
-        >
-          {HuddlCardHelpers.relative_time(@entry.huddl,
-            time_zone: @entry.calendar_starts_at.time_zone
-          )}
-        </span>
-      </div>
-    </.calendar_entry>
-    """
-  end
-
-  # On a phone the day is the only link in its cell, so it says what's inside.
-  defp open_day_label(day, entries_by_day) do
-    case length(Map.get(entries_by_day, day, [])) do
-      0 -> "Open " <> format_full_date(day)
-      1 -> "Open #{format_full_date(day)}, 1 huddl"
-      count -> "Open #{format_full_date(day)}, #{count} huddlz"
-    end
-  end
-
-  # When a huddl starts on the clock of the person looking, if theirs differs.
-  defp local_start(%{huddl: huddl, calendar_starts_at: mine}) do
-    theirs = HuddlSchedule.local_starts_at(huddl)
-
-    if NaiveDateTime.compare(DateTime.to_naive(mine), DateTime.to_naive(theirs)) != :eq,
-      do: Calendar.strftime(mine, "%-I:%M %p")
-  end
-
   # The agenda window: today, then the next @agenda_days days that have
   # huddlz, whatever month they fall in. Returns the day groups and the
   # first day with huddlz beyond the window, if any.
@@ -1008,31 +474,6 @@ defmodule HuddlzWeb.CalendarLive do
   defp current_or_future?(entry, today),
     do: not Date.before?(entry.calendar_date, today)
 
-  # Groups entries by calendar day, in date order. With `anchor_today: true`
-  # the list always gets a row for today, with or without a huddl on it, so
-  # it reads as today, then what is next. Days outside `reference_month`
-  # name their month on the rail.
-  defp agenda_days(entries, reference_month, today, anchor_today: anchor?) do
-    grouped = Enum.group_by(entries, & &1.calendar_date)
-    grouped = if anchor?, do: Map.put_new(grouped, today, []), else: grouped
-
-    grouped
-    |> Enum.sort_by(fn {date, _entries} -> date end, Date)
-    |> Enum.map(fn {date, entries} ->
-      agenda_day(date, entries, today, other_month?: !in_month?(date, reference_month))
-    end)
-  end
-
-  defp agenda_day(date, entries, today, marks) do
-    Enum.into(marks, %{
-      date: date,
-      entries: entries,
-      today?: date == today,
-      past?: Date.before?(date, today),
-      blank?: false
-    })
-  end
-
   # The seven days of the week starting on `week_start`, every one drawn.
   # An empty day that is not today is blank: a rail with nothing beside
   # it. The rail names the month only where it changes mid-week; the
@@ -1047,10 +488,4 @@ defmodule HuddlzWeb.CalendarLive do
       )
     end
   end
-
-  # A countdown only makes sense for something still going ahead: not for
-  # the past, and not for a cancelled huddl.
-  defp countdown?(%{variant: :muted}), do: false
-  defp countdown?(%{key: "cancelled"}), do: false
-  defp countdown?(_status), do: true
 end
