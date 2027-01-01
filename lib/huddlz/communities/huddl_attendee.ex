@@ -236,6 +236,11 @@ defmodule Huddlz.Communities.HuddlAttendee do
     transform fn notification -> {:huddl_changed, notification.data.huddl_id} end
 
     publish :cancel_rsvp, [:huddl_id]
+
+    # A person's own agenda follows every spot they take, are given or lose.
+    publish_all :create, ["attendee", :user_id]
+    publish_all :update, ["attendee", :user_id]
+    publish_all :destroy, ["attendee", :user_id]
   end
 
   attributes do
