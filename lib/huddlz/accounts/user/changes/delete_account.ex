@@ -34,7 +34,8 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     GroupWatch,
     Huddl,
     HuddlMessage,
-    ReleaseSpots
+    ReleaseSpots,
+    WatchDay
   }
 
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
@@ -84,6 +85,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     destroy_chat_messages(user, opts)
     destroy_all(Notification, user)
     destroy_all(GroupWatch, user)
+    destroy_all(WatchDay, user)
     destroy_all(Sticker, user)
     destroy_invitations(user, changeset.data.email, opts)
 

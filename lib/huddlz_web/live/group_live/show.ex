@@ -315,10 +315,10 @@ defmodule HuddlzWeb.GroupLive.Show do
                     {if @watch, do: "Stop watching", else: "Watch"}
                   </.button>
                   <p :if={!@watch} class="side-actions-note">
-                    Not sure yet? Watch to see how the group is doing. They won't know.
+                    Not sure yet? Watch to see what they've got coming up. They won't know.
                   </p>
                   <p :if={@watch} class="side-actions-note">
-                    See how it's doing in your <.link navigate={~p"/watch"}>Neighborhood watch</.link>.
+                    See what's coming up in your <.link navigate={~p"/watch"}>Neighborhood watch</.link>.
                   </p>
                 <% end %>
                 <.button

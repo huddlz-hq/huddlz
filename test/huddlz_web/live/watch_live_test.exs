@@ -60,7 +60,7 @@ defmodule HuddlzWeb.WatchLiveTest do
     {:ok, view, _html} = live(conn, ~p"/watch")
 
     assert has_element?(view, "#watching-#{group.id}", "Now and then")
-    assert has_element?(view, "#watching-#{group.id}", "Next:")
+    refute has_element?(view, "#watching-#{group.id}", "Nothing public planned")
   end
 
   test "a huddl that has started says so", %{conn: conn, group: group} do
@@ -77,8 +77,53 @@ defmodule HuddlzWeb.WatchLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/watch")
 
-    assert has_element?(view, "#watching-#{group.id}", "Happening now:")
+    assert has_element?(view, "#watching-#{group.id}", "Happening now")
   end
+
+  test "a group with its next huddl further off still has its lights on",
+       %{conn: conn, group: group} do
+    huddl = held(group, 60)
+
+    {:ok, view, _html} = live(conn, ~p"/watch")
+
+    assert has_element?(view, "#watching-#{group.id}", huddl.title)
+    assert has_element?(view, "#house-#{group.id}", huddl.title)
+    refute has_element?(view, "#neighborhood button", "Any day")
+  end
+
+  test "only the first few plans are listed", %{conn: conn, group: group} do
+    for days <- 1..5, do: held(group, days)
+
+    {:ok, view, _html} = live(conn, ~p"/watch")
+
+    assert has_element?(view, "#watching-#{group.id}", "2 more in the next 4 weeks")
+  end
+
+  test "picking a day lists a huddl that is further down", %{conn: conn, group: group} do
+    [first, _second, _third, last] = for days <- [2, 4, 6, 8], do: held(group, days)
+    {:ok, view, _html} = live(conn, ~p"/watch")
+    day = last |> HuddlzWeb.HuddlSchedule.local_starts_at() |> DateTime.to_date()
+
+    refute has_element?(view, "#watching-#{group.id}", last.title)
+    view |> element("#neighborhood button[phx-value-day='#{day}']") |> render_click()
+
+    assert has_element?(view, "#watching-#{group.id}", last.title)
+    refute has_element?(view, "#watching-#{group.id}", first.title)
+  end
+
+  test "viewing as someone does not count as them using it", %{group: group} do
+    admin = generate(user(role: :admin))
+    watcher = generate(user())
+    Communities.watch_group!(group.id, actor: watcher)
+    conn = Phoenix.ConnTest.build_conn() |> login(admin) |> view_as(watcher)
+
+    {:ok, view, _html} = live(conn, ~p"/watch")
+
+    assert has_element?(view, "#watching-#{group.id}")
+    assert Ash.count!(Communities.WatchDay, authorize?: false) == 0
+  end
+
+  defp view_as(conn, person), do: post(conn, ~p"/admin/impersonations/#{person.id}")
 
   defp held(group, days) do
     starts_at = days_from_now(days)

@@ -80,7 +80,7 @@ _Avoid_: Mute, ban
 A community that organizes huddlz and has a home location.
 
 **Watch**:
-A person's private choice to keep an eye on a public group they have not joined, to see how it is doing before deciding. Their **Neighborhood watch** says so in words, from huddlz and RSVP counts anyone can see. Nobody else is told, the group's organizers included, and watching sends nothing. A group they join leaves the list, and returns if they leave it again.
+A person's private choice to keep an eye on a public group they have not joined, to see what it has coming up before deciding. Their **Neighborhood watch** draws each group as a house, lit when something is planned, and says in words what is next and how the group has been doing, from huddlz and RSVP counts anyone can see. Someone watching fewer than three groups is also shown groups near their home search location. Nobody else is told, the group's organizers included, and watching sends nothing. A group they join leaves the list, and returns if they leave it again.
 _Avoid_: Follow, favorite, star, subscribe
 
 **Archived group**:
@@ -141,7 +141,7 @@ The huddlz of one group that repeat weekly, every two weeks or monthly until an 
 The place that anchors a geographic huddl search, including its distance radius and local date boundaries. The radius limits in-person and hybrid huddlz; virtual huddlz are found from every search location. Without a search location, the viewer's browser time zone supplies those boundaries.
 
 **Home search location**:
-A member's saved city or region that serves as their default search location. It is a resolved place with its own local scheduling context, not a street address or personal time-zone preference.
+A member's saved city or region that serves as their default search location. They save it on their profile or on a first visit to their Neighborhood watch. It is a resolved place with its own local scheduling context, not a street address or personal time-zone preference.
 _Avoid_: User time zone, home time zone
 
 **Calendar time zone**:
