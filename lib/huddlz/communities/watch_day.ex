@@ -25,7 +25,7 @@ defmodule Huddlz.Communities.WatchDay do
   end
 
   actions do
-    defaults [:read]
+    defaults [:read, :destroy]
 
     create :record do
       description "Mark the actor as having opened the page that day. A second mark changes nothing."

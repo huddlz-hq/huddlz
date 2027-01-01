@@ -2575,6 +2575,7 @@ body .hood {
   --walk: color-mix(in srgb, var(--rail), #000000 24%);
   --street: color-mix(in srgb, var(--rail), #000000 88%);
   --wood: color-mix(in srgb, var(--rail), #000000 66%);
+  --u: 0.9px; /* the size of everything on the street */
   overflow: hidden;
   margin-bottom: 20px;
   border-radius: var(--radius);
@@ -2600,8 +2601,11 @@ body .hood-say h2:focus { outline: none; }
 body .hood-say p { max-width: 62ch; margin: 10px 0 0; font-size: 17px; font-weight: 550; line-height: 1.4; text-wrap: pretty; }
 body .hood-say :is(h2, p) a { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 body .hood-say h2 a { text-decoration-thickness: 3px; text-underline-offset: 6px; }
+body .hood-say p button { margin-block: -6px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
 body .hood-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-body .hood-city { max-width: 440px; margin-top: 18px; }
+body .hood-city { display: flex; gap: 10px; max-width: 520px; margin-top: 18px; }
+body .hood-city .filter-location-wrap { flex: 1; }
+body .hood-city > button { height: 54px; padding-inline: 20px; }
 body .hood-city .filter-location { height: 54px; padding-left: 20px; border-color: transparent; }
 body .hood-city .filter-location:focus-within { border-color: transparent; box-shadow: 0 0 0 4px var(--rail-text); }
 body .hood-city .filter-location-input { outline: 0; font-size: 18px; font-weight: 600; }
@@ -2618,13 +2622,15 @@ body .hood-street {
 
 /* A hill behind the houses, the sidewalk they stand on, and the street. */
 body .hood-track {
-  --crop: 0px;
+  --crop: 0;
   display: flex;
   justify-content: center;
   width: max-content;
   min-width: 100%;
-  padding: 34px 20px 0;
-  background: linear-gradient(var(--hill) 54px, var(--walk) 54px 102px, var(--street) 102px) 0 calc(244px - var(--crop)) no-repeat;
+  padding: calc(34 * var(--u)) 20px 0;
+  background:
+    linear-gradient(var(--hill) calc(54 * var(--u)), var(--walk) 0 calc(102 * var(--u)), var(--street) 0)
+    0 calc((244 - var(--crop)) * var(--u)) no-repeat;
 }
 
 body .lot {
@@ -2633,7 +2639,7 @@ body .lot {
   flex: 1 0 auto;
   flex-direction: column;
   align-items: center;
-  width: 196px;
+  width: calc(196 * var(--u));
   max-width: 250px;
   padding-bottom: 16px;
   color: #ffffff;
@@ -2641,10 +2647,11 @@ body .lot {
   text-decoration: none;
 }
 
-body .lot:focus-visible { outline-color: #ffd21f; outline-offset: -4px; }
+/* Two rings, one to show on the sky and one on the street. */
+body .lot:focus-visible { outline: 3px solid #ffffff; outline-offset: -6px; box-shadow: inset 0 0 0 3px #1b1503; border-radius: var(--radius-sm); }
 /* Nothing stands tall on a street with no houses. */
-body .hood-track.is-bare { --crop: 130px; }
-body .house { display: block; width: 196px; height: 303px; margin-top: calc(-1 * var(--crop)); flex: none; overflow: visible; }
+body .hood-track.is-bare { --crop: 130; }
+body .house { display: block; width: calc(196 * var(--u)); height: calc(303 * var(--u)); margin-top: calc(-1 * var(--crop) * var(--u)); flex: none; overflow: visible; }
 
 body .lot-plate { display: block; width: 100%; padding: 14px 8px 0; font-size: 14px; font-weight: 500; line-height: 1.3; color: #e8e2f6; overflow-wrap: anywhere; }
 body .lot-plate :is(b, a) { display: block; margin-bottom: 3px; color: #ffffff; font-size: 15px; font-weight: 750; text-wrap: balance; }
@@ -2668,15 +2675,16 @@ body .lot-bubble {
 }
 
 body .house-body { transform-box: view-box; transform-origin: 110px 300px; transition: transform 0.25s var(--spring); }
-body a.lot:hover .house-body { transform: translateY(-4px); }
+body a.lot[href]:hover .house-body { transform: translateY(-4px); }
 body .house .wall { fill: var(--wall); }
-body .house .roof { fill: var(--roof); }
+/* Darker by day and lighter by night, so a navy roof shows in both. */
+body .house .roof { fill: color-mix(in srgb, var(--roof), var(--rail-text) 20%); }
 body .house .trim { fill: var(--trim); }
 body .house .shade { fill: #120a02; opacity: 0.22; }
 body .house .glass { fill: #241c3a; transition: fill 0.45s; }
-body .house .glass.is-lit { fill: #ffec8f; }
+body .house.is-lit .glass { fill: #ffec8f; }
 body .house .bars { fill: none; stroke: var(--trim); stroke-width: 2.5; }
-body .house-glow { fill: #fff1a0; opacity: 0.5; filter: blur(22px); }
+body .house-glow { fill: #fff1a0; opacity: 0.55; filter: blur(18px); }
 body .house-smoke circle { fill: color-mix(in srgb, var(--rail), #ffffff 72%); opacity: 0; transform-box: fill-box; transform-origin: center; animation: house-smoke 4.2s linear infinite; }
 body .house-smoke circle:nth-child(2) { animation-delay: -1.4s; }
 body .house-smoke circle:nth-child(3) { animation-delay: -2.8s; }
@@ -2708,7 +2716,7 @@ body .is-plan .house-body :is(.shade, .bars) { display: none; }
 
 /* Watching it builds the house, then turns the lights on. */
 body .lot.is-new .house-body { animation: house-up 0.75s var(--spring); }
-body .lot.is-new .glass.is-lit { animation: house-lights 1.1s step-end; }
+body .lot.is-new .is-lit .glass { animation: house-lights 1.1s step-end; }
 
 @keyframes house-up { 0% { transform: scale(1.04, 0.72); } 55% { transform: scale(0.98, 1.07); } }
 @keyframes house-lights { from { fill: #241c3a; } }
@@ -2720,7 +2728,9 @@ body .lot.is-new .glass.is-lit { animation: house-lights 1.1s step-end; }
 }
 
 /* The days somebody is meeting. */
-body .hood-days { display: flex; gap: 8px; overflow-x: auto; padding: 14px 20px 18px; background: var(--street); scrollbar-width: none; }
+body .hood-foot { padding: 12px 0 18px; background: var(--street); }
+body .hood-foot p { margin: 0; padding-inline: 32px; color: #e8e2f6; font-size: 15px; font-weight: 500; line-height: 1.4; }
+body .hood-days { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; padding: 4px 28px; scrollbar-width: none; }
 
 body .hood-days button {
   flex: none;
@@ -2773,8 +2783,10 @@ body .watch-actions { display: flex; gap: 8px; }
 @media (max-width: 760px) {
   body .hood-say { padding: 22px 18px 0; }
   body .hood-say p { font-size: 16px; }
+  body .hood { --u: 0.7px; }
   body .hood-track { padding-inline: 8px; }
-  body .hood-days { padding-inline: 12px; }
+  body .hood-foot p { padding-inline: 18px; }
+  body .hood-days { padding-inline: 14px; }
   body .hood-say { min-height: 128px; }
 }
 

@@ -99,6 +99,18 @@ defmodule HuddlzWeb.WatchLiveTest do
     assert has_element?(view, "#watching-#{group.id}", "2 more in the next 4 weeks")
   end
 
+  test "picking a day lists a huddl that is further down", %{conn: conn, group: group} do
+    [first, _second, _third, last] = for days <- [2, 4, 6, 8], do: held(group, days)
+    {:ok, view, _html} = live(conn, ~p"/watch")
+    day = last |> HuddlzWeb.HuddlSchedule.local_starts_at() |> DateTime.to_date()
+
+    refute has_element?(view, "#watching-#{group.id}", last.title)
+    view |> element("#neighborhood button[phx-value-day='#{day}']") |> render_click()
+
+    assert has_element?(view, "#watching-#{group.id}", last.title)
+    refute has_element?(view, "#watching-#{group.id}", first.title)
+  end
+
   test "viewing as someone does not count as them using it", %{group: group} do
     admin = generate(user(role: :admin))
     watcher = generate(user())

@@ -33,6 +33,7 @@ defmodule Huddlz.Admin.WatchStats do
     history = MembershipHistory.load(window.group_ids, Enum.map(watches, & &1.user_id), start)
 
     watching = Enum.reject(watches, &MembershipHistory.member_now?(history, pair(&1)))
+    rsvps = Enum.group_by(rsvps, &pair/1, & &1.rsvped_at)
     begun = Enum.filter(watches, &(DateTime.compare(&1.inserted_at, start) != :lt))
     next = Enum.frequencies_by(begun, &outcome(&1, rsvps, history))
 
@@ -48,19 +49,19 @@ defmodule Huddlz.Admin.WatchStats do
 
   defp watches(%{group_ids: group_ids}) do
     GroupWatch
-    |> Ash.Query.filter(group_id in ^group_ids and is_nil(group.archived_at))
+    |> Ash.Query.filter(group_id in ^group_ids and group.is_public and is_nil(group.archived_at))
     |> Ash.read!(authorize?: false)
   end
 
   defp outcome(watch, rsvps, history) do
+    rsvped = Map.get(rsvps, pair(watch), [])
+
     cond do
       MembershipHistory.join_after(history, pair(watch), watch.inserted_at) -> :joined
-      Enum.any?(rsvps, &(pair(&1) == pair(watch) and after?(&1, watch))) -> :rsvped
+      Enum.any?(rsvped, &DateTime.after?(&1, watch.inserted_at)) -> :rsvped
       true -> :watching
     end
   end
-
-  defp after?(rsvp, watch), do: DateTime.after?(rsvp.rsvped_at, watch.inserted_at)
 
   defp pair(row), do: MembershipHistory.pair(row)
 
@@ -74,6 +75,6 @@ defmodule Huddlz.Admin.WatchStats do
 
   defp distinct(rows, by), do: rows |> Enum.uniq_by(by) |> length()
 
-  defp covered?(nil, _day), do: true
+  defp covered?(nil, _day), do: false
   defp covered?(first_day, day), do: not Date.after?(first_day, day)
 end

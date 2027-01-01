@@ -54,10 +54,22 @@ Feature: Watching a group before joining it
     When I visit "/watch"
     Then my neighborhood says "Nobody near Austin yet."
     When I click the "Change city" button
+    And I click the "Cancel" button
+    Then my neighborhood says "Nobody near Austin yet."
+    When I click the "Change city" button
     And I type "saint" in the location field
     And I select "Saint Augustine" from the location suggestions
     Then my neighborhood says "These groups are near Saint Augustine."
     And my neighborhood says "Watched Tuesday Runners"
+
+  Scenario: Coming back to choose more groups
+    Given a public group "Watched Book Club" exists with owner "owner.w@example.com"
+    And my home location is near "Watched Book Club"
+    When I visit "/watch"
+    And I watch "Watched Tuesday Runners" from my neighborhood
+    And I visit "/watch"
+    And I watch "Watched Book Club" from my neighborhood
+    Then my neighborhood says "Watched Book Club moved in."
 
   Scenario: Seeing who meets on a day
     Given a public group "Watched Book Club" exists with owner "owner.w@example.com"
@@ -68,7 +80,10 @@ Feature: Watching a group before joining it
     When I visit "/watch"
     And I pick the day 5 days from now in my neighborhood
     Then my neighborhood says "First Chapter with Watched Book Club"
-    And my neighborhood does not say "Long Run with Watched Tuesday Runners"
+    And my watch on "Watched Book Club" says "First Chapter"
+    And "Watched Tuesday Runners" is not in my list
+    When I click the "Any day" button
+    Then my watch on "Watched Tuesday Runners" says "Long Run"
 
   Scenario: A huddl published while I'm looking turns the lights on
     Given I am watching "Watched Tuesday Runners"

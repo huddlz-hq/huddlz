@@ -36,7 +36,7 @@ defmodule HuddlzWeb.Components.House do
   ]
 
   attr :group, :map, required: true
-  attr :lit, :integer, default: 0, doc: "how many windows are lit"
+  attr :lit?, :boolean, default: false, doc: "whether the lights are on"
 
   attr :people, :integer,
     default: 0,
@@ -55,14 +55,19 @@ defmodule HuddlzWeb.Components.House do
       )
 
     ~H"""
-    <svg class="house" viewBox="0 0 220 340" style={@paint} aria-hidden="true">
-      <circle :if={@lit > 0} class="house-glow" cx="110" cy="210" r="118" />
+    <svg
+      class={["house", @lit? && "is-lit"]}
+      viewBox="0 0 220 340"
+      style={@paint}
+      aria-hidden="true"
+    >
+      <circle :if={@lit?} class="house-glow" cx="106" cy="212" r="92" />
       <.tree />
       <g class="house-body">
-        <g :if={@lit > 0} class="house-smoke" transform="translate(162 62)">
+        <g :if={@lit?} class="house-smoke" transform="translate(162 62)">
           <circle :for={_puff <- 1..3} r="8" />
         </g>
-        <.walls shape={@shape} lit={@lit} />
+        <.walls shape={@shape} />
         <g class="house-sign" transform="translate(196 208)">
           <circle r="21" />
           <text y="6">{group_initials(@group.name)}</text>
@@ -119,7 +124,6 @@ defmodule HuddlzWeb.Components.House do
   end
 
   attr :shape, :atom, required: true
-  attr :lit, :integer, required: true
 
   defp walls(%{shape: :gable} = assigns) do
     ~H"""
@@ -127,24 +131,24 @@ defmodule HuddlzWeb.Components.House do
     <path class="wall" d="M34 138h152v162H34z" />
     <path class="shade" d="M146 138h40v162h-40z" />
     <path class="roof" d="m16 144 94-86 94 86z" />
-    <.pane n={3} lit={@lit} x={97} y={92} w={26} h={26} r={13} />
-    <.pane n={2} lit={@lit} x={54} y={160} w={34} h={38} />
-    <.pane n={1} lit={@lit} x={132} y={160} w={34} h={38} />
-    <.pane n={4} lit={@lit} x={54} y={228} w={46} h={40} />
+    <.pane x={97} y={92} w={26} h={26} r={13} />
+    <.pane x={54} y={160} w={34} h={38} />
+    <.pane x={132} y={160} w={34} h={38} />
+    <.pane x={54} y={228} w={46} h={40} />
     <.door x={126} y={226} w={40} h={74} />
     """
   end
 
   defp walls(%{shape: :shop} = assigns) do
     ~H"""
-    <path class="roof" d="M152 124V84h20v40z" />
+    <path class="roof" d="M152 124V76h20v48z" />
     <path class="wall" d="M28 124h164v176H28z" />
     <path class="shade" d="M150 124h42v176h-42z" />
     <path class="roof" d="M20 110h180v18H20z" />
-    <.pane n={2} lit={@lit} x={44} y={144} w={30} h={36} />
-    <.pane n={3} lit={@lit} x={95} y={144} w={30} h={36} />
-    <.pane n={4} lit={@lit} x={146} y={144} w={30} h={36} />
-    <.pane n={1} lit={@lit} x={42} y={228} w={82} h={48} />
+    <.pane x={44} y={144} w={30} h={36} />
+    <.pane x={95} y={144} w={30} h={36} />
+    <.pane x={146} y={144} w={30} h={36} />
+    <.pane x={42} y={228} w={82} h={48} />
     <.door x={142} y={226} w={36} h={74} />
     <path class="trim" d="M32 198h156l8 22H24z" />
     <path
@@ -160,12 +164,12 @@ defmodule HuddlzWeb.Components.House do
     <path class="wall" d="M56 100h112v200H56z" />
     <path class="shade" d="M138 100h30v200h-30z" />
     <path class="roof" d="m48 104 14-46q50-14 100 0l14 46z" />
-    <.pane n={4} lit={@lit} x={98} y={70} w={26} h={26} r={12} />
-    <.pane n={2} lit={@lit} x={72} y={120} w={30} h={36} />
-    <.pane n={3} lit={@lit} x={122} y={120} w={30} h={36} />
-    <.pane n={5} lit={@lit} x={72} y={178} w={30} h={36} />
-    <.pane n={6} lit={@lit} x={122} y={178} w={30} h={36} />
-    <.pane n={1} lit={@lit} x={72} y={238} w={30} h={34} />
+    <.pane x={98} y={70} w={26} h={26} r={12} />
+    <.pane x={72} y={120} w={30} h={36} />
+    <.pane x={122} y={120} w={30} h={36} />
+    <.pane x={72} y={178} w={30} h={36} />
+    <.pane x={122} y={178} w={30} h={36} />
+    <.pane x={72} y={238} w={30} h={34} />
     <.door x={120} y={232} w={34} h={68} />
     """
   end
@@ -179,40 +183,38 @@ defmodule HuddlzWeb.Components.House do
       class="roof"
       d="m22 164 20-54 68-46 68 46 20 54-13 4-18-50-57-38-57 38-18 50z"
     />
-    <.pane n={1} lit={@lit} x={94} y={112} w={32} h={34} />
-    <.pane n={2} lit={@lit} x={46} y={190} w={28} h={34} />
-    <.pane n={3} lit={@lit} x={146} y={190} w={28} h={34} />
+    <.pane x={94} y={112} w={32} h={34} />
+    <.pane x={46} y={190} w={28} h={34} />
+    <.pane x={146} y={190} w={28} h={34} />
     <.door x={88} y={214} w={46} h={86} />
     """
   end
 
   defp walls(%{shape: :cottage} = assigns) do
     ~H"""
-    <path class="roof" d="M150 130V86h20v44z" />
+    <path class="roof" d="M150 130V74h20v56z" />
     <path class="wall" d="M30 188h160v112H30z" />
     <path class="shade" d="M150 188h40v112h-40z" />
     <path class="roof" d="M12 200q22-88 98-96 76 8 98 96-98-18-196 0z" />
-    <.pane n={3} lit={@lit} x={95} y={134} w={30} h={34} r={14} />
-    <.pane n={1} lit={@lit} x={46} y={218} w={36} h={38} r={14} />
-    <.pane n={2} lit={@lit} x={142} y={218} w={34} h={38} r={14} />
+    <.pane x={95} y={134} w={30} h={34} r={14} />
+    <.pane x={46} y={218} w={36} h={38} r={14} />
+    <.pane x={142} y={218} w={34} h={38} r={14} />
     <.door x={94} y={222} w={36} h={78} />
     """
   end
 
   defp walls(%{shape: :cabin} = assigns) do
     ~H"""
-    <path class="roof" d="M152 170V90h20v80z" />
+    <path class="roof" d="M152 170V74h20v96z" />
     <path class="wall" d="m110 74 86 226H24z" />
     <path class="shade" d="m110 74 86 226h-54z" />
     <path class="roof" d="m110 44 102 256h-20L110 92 28 300H8z" />
-    <.pane n={2} lit={@lit} x={95} y={142} w={30} h={34} />
-    <.pane n={1} lit={@lit} x={62} y={226} w={34} h={38} />
+    <.pane x={95} y={142} w={30} h={34} />
+    <.pane x={62} y={226} w={34} h={38} />
     <.door x={114} y={220} w={38} h={80} />
     """
   end
 
-  attr :n, :integer, required: true, doc: "windows light up in this order"
-  attr :lit, :integer, required: true
   attr :x, :integer, required: true
   attr :y, :integer, required: true
   attr :w, :integer, required: true
@@ -222,7 +224,7 @@ defmodule HuddlzWeb.Components.House do
   defp pane(assigns) do
     ~H"""
     <rect class="trim" x={@x - 3} y={@y - 3} width={@w + 6} height={@h + 6} rx={@r + 2} />
-    <rect class={["glass", @n <= @lit && "is-lit"]} x={@x} y={@y} width={@w} height={@h} rx={@r} />
+    <rect class="glass" x={@x} y={@y} width={@w} height={@h} rx={@r} />
     <path class="bars" d={"M#{@x + @w / 2} #{@y}v#{@h}M#{@x} #{@y + @h / 2}h#{@w}"} />
     """
   end

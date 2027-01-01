@@ -5,8 +5,8 @@ defmodule HuddlzWeb.WatchLive do
   a group has coming up comes first, how it has been doing second, and both
   come only from huddlz and RSVP counts anyone can see.
 
-  Someone watching nobody yet gives their city, which is saved as their home
-  search location, and picks from the groups near it.
+  Someone new gives their city, which is saved as their home search location,
+  and picks from the groups near it until they are watching a few.
   """
   use HuddlzWeb, :live_view
 
@@ -20,7 +20,7 @@ defmodule HuddlzWeb.WatchLive do
   alias HuddlzWeb.Layouts
 
   @plans_shown 3
-  @every_window 6
+  @a_few 3
   @next_huddl [next_huddl: [:rsvp_count, :status]]
   @group_loads [
                  :current_image_url,
@@ -45,7 +45,8 @@ defmodule HuddlzWeb.WatchLive do
 
   # An administrator viewing huddlz as someone is not that person using it.
   defp record_use(%{assigns: %{current_user: user, impersonation: nil}} = socket) do
-    if connected?(socket), do: Communities.record_watch_day(Date.utc_today(), actor: user)
+    if HuddlzWeb.LiveUserAuth.first_mount?(socket),
+      do: Communities.record_watch_day(Date.utc_today(), actor: user)
   end
 
   defp record_use(_socket), do: :ok
@@ -83,7 +84,8 @@ defmodule HuddlzWeb.WatchLive do
     end
   end
 
-  def handle_event("change_city", _params, socket), do: {:noreply, assign(socket, :asking?, true)}
+  def handle_event("change_city", _params, socket),
+    do: {:noreply, update(socket, :asking?, &(!&1))}
 
   def handle_event("pick_day", params, socket) do
     day = Enum.find(socket.assigns.days, &(Date.to_iso8601(&1) == params["day"]))
@@ -127,8 +129,11 @@ defmodule HuddlzWeb.WatchLive do
       |> Communities.list_group_watches!()
       |> Enum.sort_by(&soonest(&1.group))
 
-    # The groups someone chose from stay on the street until they leave the page.
-    nearby = if watches == [] or socket.assigns.nearby != [], do: nearby(user), else: []
+    # The groups to choose from stay on the street until someone leaves the
+    # page with a few of them.
+    nearby =
+      if length(watches) < @a_few or socket.assigns.nearby != [], do: nearby(user), else: []
+
     coming = Enum.flat_map(watches, & &1.group.coming_huddlz)
     days = coming |> Enum.map(&day_of/1) |> Enum.uniq() |> Enum.sort(Date)
 
@@ -167,7 +172,8 @@ defmodule HuddlzWeb.WatchLive do
       </.page_head>
 
       <section id="neighborhood" class="hood" aria-labelledby="hood-title">
-        <div class="hood-say">
+        <%!-- The city field speaks for itself. --%>
+        <div class="hood-say" aria-live={@topic.about != :city && "polite"}>
           <.say {@topic} user={@current_user} />
         </div>
         <.street
@@ -177,19 +183,25 @@ defmodule HuddlzWeb.WatchLive do
           day={@day}
           moved_in={@moved_in}
         />
-        <div :if={@days != []} class="hood-days" role="group" aria-label="Who's meeting on a day">
-          <button type="button" phx-click="pick_day" aria-pressed={to_string(is_nil(@day))}>
-            Any day
-          </button>
-          <button
-            :for={day <- @days}
-            type="button"
-            phx-click="pick_day"
-            phx-value-day={day}
-            aria-pressed={to_string(day == @day)}
-          >
-            {Calendar.strftime(day, "%a, %b %-d")}
-          </button>
+        <div :if={@watches != []} class="hood-foot">
+          <p>
+            Lights on means something's coming up.
+            <span :if={@days != []}>Pick a day to see who's meeting.</span>
+          </p>
+          <div :if={@days != []} class="hood-days" role="group" aria-label="Who's meeting on a day">
+            <button type="button" phx-click="pick_day" aria-pressed={to_string(is_nil(@day))}>
+              Any day
+            </button>
+            <button
+              :for={day <- @days}
+              type="button"
+              phx-click="pick_day"
+              phx-value-day={day}
+              aria-pressed={to_string(day == @day)}
+            >
+              {Calendar.strftime(day, "%a, %b %-d")}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -197,7 +209,13 @@ defmodule HuddlzWeb.WatchLive do
       <div id="watches" tabindex="-1">
         <.good_to_know :if={@watches == []} />
         <div :if={@watches != []} class="panel row-list">
-          <.watched_group :for={watch <- @watches} watch={watch} group={watch.group} />
+          <.watched_group
+            :for={watch <- @watches}
+            :if={is_nil(@day) or on(plans(watch.group), @day) != []}
+            watch={watch}
+            group={watch.group}
+            day={@day}
+          />
         </div>
       </div>
     </Layouts.app>
@@ -212,11 +230,7 @@ defmodule HuddlzWeb.WatchLive do
   defp topic(%{watches: []}), do: %{about: :choices}
 
   defp topic(%{watches: watches, day: day}) when not is_nil(day),
-    do: %{
-      about: :day,
-      day: day,
-      plans: for(plan <- plans(watches), day_of(plan) == day, do: plan)
-    }
+    do: %{about: :day, day: day, plans: watches |> plans() |> on(day)}
 
   defp topic(%{watches: watches, moved_in: moved_in}) do
     case {Enum.find(watches, &(&1.group_id == moved_in)), plans(watches)} do
@@ -238,13 +252,14 @@ defmodule HuddlzWeb.WatchLive do
     <p>
       Tell us your city and we'll show you groups that meet nearby. We'll save it to your profile, so Discover starts there too.
     </p>
-    <div class="hood-city">
+    <div id="hood-city" class="hood-city" phx-remove={JS.focus(to: "#hood-title")}>
       <.live_component
         module={HuddlzWeb.Live.LocationAutocomplete}
         id="location-autocomplete"
         variant={:filter_pill}
         placeholder="Your city"
       />
+      <.button :if={@user.home_latitude} phx-click="change_city">Cancel</.button>
     </div>
     """
   end
@@ -258,7 +273,7 @@ defmodule HuddlzWeb.WatchLive do
         Browse groups
       </.button>
       <.button navigate={~p"/groups/new"}>Create a group</.button>
-      <.button phx-click="change_city">Change city</.button>
+      <.button phx-click={change_city()}>Change city</.button>
     </div>
     """
   end
@@ -266,25 +281,22 @@ defmodule HuddlzWeb.WatchLive do
   defp say(%{about: :choices} = assigns) do
     ~H"""
     <h2 id="hood-title" tabindex="-1">Who are you curious about?</h2>
-    <p>These groups are near {city(@user)}. Tap Watch and one moves in.</p>
-    <div class="hood-actions">
-      <.button phx-click="change_city">Change city</.button>
-    </div>
+    <p>
+      These groups are near {city(@user)}. Tap Watch and one moves in.
+      <button type="button" phx-click={change_city()}>Change city</button>
+    </p>
     """
   end
 
   defp say(%{about: :moved_in} = assigns) do
-    assigns = assign(assigns, :count, length(assigns.group.coming_huddlz))
-
     ~H"""
     <h2 id="hood-title" tabindex="-1">{@group.name} moved in.</h2>
     <p :if={@group.next_huddl}>
       The lights are on because something's coming up:
       <.plan_link huddl={@group.next_huddl} group={@group} />, {starts(@group.next_huddl)}.
-      <span :if={@count > 1}>More lit windows mean more huddlz planned.</span>
     </p>
     <p :if={!@group.next_huddl}>
-      It's dark because nothing is planned yet. The lights come on when that changes.
+      It's dark because nothing public is planned yet. The lights come on when that changes.
     </p>
     """
   end
@@ -294,7 +306,7 @@ defmodule HuddlzWeb.WatchLive do
     <h2 id="hood-title" tabindex="-1">{Calendar.strftime(@day, "%A, %B %-d")}</h2>
     <p :for={huddl <- @plans}>
       <.plan_link huddl={huddl} group={huddl.group} />
-      with {huddl.group.name}, {clock(huddl)}. {huddl.rsvp_count} going.
+      with {huddl.group.name}, {HuddlSchedule.start_time(huddl)}. {huddl.rsvp_count} going.
     </p>
     """
   end
@@ -317,7 +329,7 @@ defmodule HuddlzWeb.WatchLive do
   defp say(%{about: :quiet} = assigns) do
     ~H"""
     <h2 id="hood-title" tabindex="-1">It's quiet right now.</h2>
-    <p>None of the groups you're watching have anything planned.</p>
+    <p>None of the groups you're watching have anything public planned.</p>
     """
   end
 
@@ -329,6 +341,8 @@ defmodule HuddlzWeb.WatchLive do
     <.link navigate={~p"/groups/#{@group.slug}/huddlz/#{@huddl.id}"}>{@huddl.title}</.link>
     """
   end
+
+  defp change_city, do: JS.focus(to: "#hood-title") |> JS.push("change_city")
 
   # ─── The street ───────────────────────────────────────────────────────
 
@@ -345,8 +359,8 @@ defmodule HuddlzWeb.WatchLive do
     assigns =
       assign(assigns,
         houses:
-          Enum.map(nearby, &{watched[&1.id] || &1, is_map_key(watched, &1.id)}) ++
-            for(%{group: group} <- watches, group.id not in nearby_ids, do: {group, true})
+          for(%{group: group} <- watches, group.id not in nearby_ids, do: {group, true}) ++
+            Enum.map(nearby, &{watched[&1.id] || &1, is_map_key(watched, &1.id)})
       )
 
     ~H"""
@@ -380,22 +394,19 @@ defmodule HuddlzWeb.WatchLive do
   defp lot(%{watched?: true, group: group, day: day} = assigns) do
     plans = plans(group)
     out = Enum.find(plans, &(day_of(&1) == (day || today(&1.time_zone))))
-
-    lit =
-      cond do
-        is_nil(day) -> if(plans == [], do: 0, else: length(plans))
-        out -> @every_window
-        true -> 0
-      end
-
-    assigns = assign(assigns, out: out, lit: lit, asleep: doing(group) == "Gone quiet")
+    lit? = if day, do: out != nil, else: plans != []
+    assigns = assign(assigns, out: out, lit?: lit?, asleep: doing(group) == "Gone quiet")
 
     ~H"""
-    <a id={"house-#{@group.id}"} href={"#watching-#{@group.id}"} class={["lot", @new? && "is-new"]}>
+    <a
+      id={"house-#{@group.id}"}
+      href={(@lit? or is_nil(@day)) && "#watching-#{@group.id}"}
+      class={["lot", @new? && "is-new"]}
+    >
       <span :if={@out} class="lot-bubble">{@out.rsvp_count} going</span>
       <.house
         group={@group}
-        lit={@lit}
+        lit?={@lit?}
         people={if @out, do: @out.rsvp_count, else: 0}
         asleep={@asleep}
       />
@@ -430,8 +441,8 @@ defmodule HuddlzWeb.WatchLive do
     <span class="lot-plate">
       <b :if={!@link}>{@group.name}</b>
       <.link :if={@link} navigate={~p"/groups/#{@group.slug}"}>{@group.name}</.link>
-      <span :if={@plan}>{starts(@plan)}: {@plan.title}</span>
-      <span :if={!@plan}>Nothing planned</span>
+      <span :if={@plan}>{day_name(@plan)}: {@plan.title}</span>
+      <span :if={!@plan}>Nothing public planned</span>
     </span>
     """
   end
@@ -466,9 +477,10 @@ defmodule HuddlzWeb.WatchLive do
 
   attr :watch, :map, required: true
   attr :group, :map, required: true
+  attr :day, :any, required: true, doc: "the date picked, or nil for any day"
 
-  defp watched_group(%{group: group} = assigns) do
-    {shown, more} = group |> plans() |> Enum.split(@plans_shown)
+  defp watched_group(%{group: group, day: day} = assigns) do
+    {shown, more} = group |> plans() |> on(day) |> Enum.split(@plans_shown)
 
     assigns =
       assign(assigns, plans: shown, more: length(more), last: List.first(group.recent_huddlz))
@@ -534,23 +546,23 @@ defmodule HuddlzWeb.WatchLive do
     |> Enum.sort_by(& &1.starts_at, DateTime)
   end
 
+  # Only the ones on the day picked, if a day is picked.
+  defp on(plans, nil), do: plans
+  defp on(plans, day), do: Enum.filter(plans, &(day_of(&1) == day))
+
   defp day_of(huddl), do: huddl |> HuddlSchedule.local_starts_at() |> DateTime.to_date()
 
-  defp starts(huddl) do
+  defp starts(huddl), do: "#{day_name(huddl)} at #{HuddlSchedule.start_time(huddl)}"
+
+  defp day_name(huddl) do
     day = day_of(huddl)
 
-    words =
-      case Date.diff(day, today(huddl.time_zone)) do
-        0 -> "Today"
-        1 -> "Tomorrow"
-        _ -> Calendar.strftime(day, "%a, %b %-d")
-      end
-
-    "#{words} at #{clock(huddl)}"
+    case Date.diff(day, today(huddl.time_zone)) do
+      0 -> "Today"
+      1 -> "Tomorrow"
+      _ -> Calendar.strftime(day, "%a, %b %-d")
+    end
   end
-
-  defp clock(huddl),
-    do: huddl |> HuddlSchedule.local_starts_at() |> Calendar.strftime("%-I:%M %p")
 
   defp city(%{home_location: place}), do: place |> String.split(",") |> hd()
 

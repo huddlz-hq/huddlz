@@ -84,6 +84,21 @@ defmodule WatchGroupsSteps do
     context
   end
 
+  step "my home location is near {string}", %{args: [group_name]} = context do
+    group = find_group(group_name)
+
+    Huddlz.Accounts.update_home_location!(
+      context.current_user,
+      "Saint Augustine, FL, USA",
+      group.latitude,
+      group.longitude,
+      group.time_zone,
+      actor: context.current_user
+    )
+
+    context
+  end
+
   step "I watch {string} from my neighborhood", %{args: [group_name]} = context do
     session = click_button(context.session, "#house-#{find_group(group_name).id} button", "Watch")
     Map.merge(context, %{session: session, conn: session})
@@ -107,8 +122,8 @@ defmodule WatchGroupsSteps do
     context
   end
 
-  step "my neighborhood does not say {string}", %{args: [text]} = context do
-    refute_has(context.session, @neighborhood, text: text)
+  step "{string} is not in my list", %{args: [group_name]} = context do
+    refute_has(context.session, card(group_name))
     context
   end
 

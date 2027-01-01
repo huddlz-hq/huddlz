@@ -36,6 +36,14 @@ Feature: The admin overview shows how much the Neighborhood watch is used
     And the Watch panel shows 1 for "RSVPd without joining"
     And the Watch panel shows 1 for "Still watching"
 
+  Scenario: A group that is no longer public is not counted
+    Given a public group "Watched Book Club" exists with owner "admin.w@example.com"
+    And "wren.w@example.com" is watching "Watched Book Club"
+    And the owner makes "Watched Book Club" private
+    And I am signed in as "admin.w@example.com"
+    When I visit "/admin"
+    Then the Watch panel shows 0 for "People watching now"
+
   Scenario: The panel follows the period and compares it with the one before
     Given "wren.w@example.com" opened the Neighborhood watch 70 days ago
     And "wren.w@example.com" opened the Neighborhood watch 45 days ago
@@ -58,3 +66,4 @@ Feature: The admin overview shows how much the Neighborhood watch is used
     When I visit "/admin"
     Then the Watch panel shows 0 for "People who opened it"
     And the Watch panel says "Nobody started watching a group in this period"
+    And the Watch panel does not say "in the previous"

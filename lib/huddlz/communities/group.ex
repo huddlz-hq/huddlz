@@ -256,7 +256,6 @@ defmodule Huddlz.Communities.Group do
 
       argument :search_latitude, :float, allow_nil?: false, constraints: [min: -90, max: 90]
       argument :search_longitude, :float, allow_nil?: false, constraints: [min: -180, max: 180]
-      argument :distance_miles, :integer, default: 25, constraints: [min: 5, max: 100]
 
       filter expr(is_public and not exists(group_members, user_id == ^actor(:id)))
 

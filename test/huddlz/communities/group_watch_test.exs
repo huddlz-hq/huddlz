@@ -102,15 +102,37 @@ defmodule Huddlz.Communities.GroupWatchTest do
              )
   end
 
-  test "deleting an account removes its watches", %{group: group} do
+  test "groups worth watching are public, open, not joined, and meeting soonest first",
+       %{owner: owner, group: group, watcher: watcher} do
+    open = [owner_id: owner.id, actor: owner]
+    sooner = generate(group(open))
+    generate(huddl(group_id: group.id, creator_id: owner.id, date: days_ahead(5)))
+    generate(huddl(group_id: sooner.id, creator_id: owner.id, date: days_ahead(2)))
+    quiet = generate(group(open))
+    joined = generate(group(open))
+    Communities.join_group!(joined.id, actor: watcher)
+    Communities.archive_group!(generate(group(open)), actor: owner)
+    generate(group(open ++ [is_public: false]))
+
+    found =
+      Communities.groups_worth_watching!(group.latitude, group.longitude, actor: watcher)
+
+    assert Enum.map(found, & &1.id) == [sooner.id, group.id, quiet.id]
+  end
+
+  test "deleting an account removes its watches and the days it opened the page",
+       %{group: group} do
     watcher =
       generate(user_with_password())
       |> Ash.Seed.update!(%{confirmed_at: DateTime.utc_now()})
 
-    watch = Communities.watch_group!(group.id, actor: watcher)
+    Communities.watch_group!(group.id, actor: watcher)
+    Communities.record_watch_day!(Date.utc_today(), actor: watcher)
     Huddlz.Accounts.delete_account!(watcher, "Password123!", actor: watcher)
 
-    assert {:error, _} = Ash.get(Huddlz.Communities.GroupWatch, watch.id, authorize?: false)
+    for resource <- [Communities.GroupWatch, Communities.WatchDay] do
+      assert Ash.count!(resource, authorize?: false) == 0
+    end
   end
 
   defp days_ahead(days), do: Date.add(eastern_today(), days)

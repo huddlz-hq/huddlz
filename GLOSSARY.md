@@ -80,7 +80,7 @@ _Avoid_: Mute, ban
 A community that organizes huddlz and has a home location.
 
 **Watch**:
-A person's private choice to keep an eye on a public group they have not joined, to see what it has coming up before deciding. Their **Neighborhood watch** draws each group as a house, lit when something is planned, and says in words what is next and how the group has been doing, from huddlz and RSVP counts anyone can see. Someone watching nobody is shown groups near their home search location. Nobody else is told, the group's organizers included, and watching sends nothing. A group they join leaves the list, and returns if they leave it again.
+A person's private choice to keep an eye on a public group they have not joined, to see what it has coming up before deciding. Their **Neighborhood watch** draws each group as a house, lit when something is planned, and says in words what is next and how the group has been doing, from huddlz and RSVP counts anyone can see. Someone watching fewer than three groups is also shown groups near their home search location. Nobody else is told, the group's organizers included, and watching sends nothing. A group they join leaves the list, and returns if they leave it again.
 _Avoid_: Follow, favorite, star, subscribe
 
 **Archived group**:
