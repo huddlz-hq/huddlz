@@ -1,0 +1,7 @@
+[out:json][timeout:170][bbox:29.55,-82.05,30.75,-80.95];
+(
+ way["natural"="coastline"];
+ way["highway"~"^(motorway|trunk)$"];
+ relation["natural"="water"]["water"~"river|lake|lagoon"]; way["natural"="water"]["water"~"river|lake|lagoon"];
+);
+out geom;
