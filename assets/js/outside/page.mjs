@@ -6,7 +6,7 @@ import {createWorld} from "./world.mjs"
 
 const plural = n => `${n} ${n === 1 ? "huddl" : "huddlz"}`
 const people = n => `${n} ${n === 1 ? "person" : "people"}`
-const MINE = "huddlz:outside-look" // for someone with no account to keep it in
+const MINE = "huddlz:outside-look" // only for someone with no account to keep it in
 
 // The months fly by once. Someone who comes back from a huddl's page has seen it.
 let seen = false
@@ -226,22 +226,25 @@ const createCloset = form => {
     const {drawn} = i.dataset
     return [i.closest("[data-part]").dataset.part, drawn.startsWith("#") ? drawn : +drawn]
   }))
+  const mine = form.dataset.keep === "browser"
   const keep = () => {
     try {
       localStorage.setItem(MINE, JSON.stringify(picked().map(i => [i.name, i.value])))
     } catch {} // a private window may keep nothing
   }
-  if (form.dataset.saved === "false") {
+  if (mine) {
     try {
-      const mine = JSON.parse(localStorage.getItem(MINE) || "[]")
-      for (const [name, value] of mine) form.querySelector(`[name="${CSS.escape(name)}"][value="${CSS.escape(value)}"]`)?.click()
+      for (const [name, value] of JSON.parse(localStorage.getItem(MINE) || "[]")) {
+        const choice = form.querySelector(`[name="${CSS.escape(name)}"][value="${CSS.escape(value)}"]`)
+        if (choice) choice.checked = true
+      }
     } catch {}
   }
   return {
     look,
     changed(tell, signal) {
       form.addEventListener("input", () => {
-        keep()
+        if (mine) keep()
         tell(look())
       }, {signal})
     },

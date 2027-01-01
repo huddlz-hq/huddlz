@@ -515,6 +515,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
     for (const key in speed) speed[key] = 0
     aim = {...camera}
     setMode("roam")
+    gather() // some may have left a wave here in the meantime
     if (f.h) visit(f.h)
   }
   const wide = () => {

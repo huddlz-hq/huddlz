@@ -31,10 +31,10 @@ defmodule HuddlzWeb.CountVisit do
 
   def on_mount(:huddl, _params, session, socket) do
     came_from =
-      case first_mount?(socket) && page_before(socket) do
+      case connected?(socket) && page_before(socket) do
         page when page in [:outside, :discover] ->
           visitor = visitor(socket, session)
-          count(&Outside.mark_opened/3, page, visitor, socket)
+          if first_mount?(socket), do: count(&Outside.mark_opened/3, page, visitor, socket)
           {page, visitor}
 
         _elsewhere ->

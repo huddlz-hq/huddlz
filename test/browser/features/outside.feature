@@ -10,6 +10,7 @@ Feature: Outside without a model
     Given a public huddl titled "Morning Cowork" is coming up in St. Augustine
     And I have opened Outside in a browser as someone signed in
     When I open "Morning Cowork" from the list of huddlz outside
+    And my connection drops and comes back on the page of "Morning Cowork"
     And I RSVP on the page of "Morning Cowork"
     And I go on to Discover
     Then Outside has 1 visit, 1 huddl opened and 1 RSVP

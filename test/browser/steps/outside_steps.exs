@@ -5,6 +5,7 @@ defmodule BrowserOutsideSteps do
   import Huddlz.Generator
   import Huddlz.Test.BrowserHelpers
   import PhoenixTest
+  import PhoenixTest.Playwright, only: [evaluate: 2]
 
   step "a public huddl titled {string} is coming up in St. Augustine",
        %{args: [title]} = context do
@@ -55,6 +56,19 @@ defmodule BrowserOutsideSteps do
       |> assert_has(".phx-connected")
       |> click_button(".rsvp-state", "RSVP to this huddl")
       |> assert_has(".rsvp-state", text: "You're attending")
+    end)
+  end
+
+  step "my connection drops and comes back on the page of {string}",
+       %{args: [title]} = context do
+    Map.update!(context, :conn, fn conn ->
+      conn
+      |> assert_has("h1", text: title)
+      |> assert_has(".phx-connected")
+      |> evaluate("liveSocket.disconnect()")
+      |> refute_has(".phx-connected")
+      |> evaluate("liveSocket.connect()")
+      |> assert_has(".phx-connected")
     end)
   end
 

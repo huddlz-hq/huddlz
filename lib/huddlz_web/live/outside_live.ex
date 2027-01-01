@@ -89,7 +89,7 @@ defmodule HuddlzWeb.OutsideLive do
   end
 
   def handle_event("dress", %{"look" => look}, socket) do
-    # What someone who can't save it wears stays in their browser.
+    # Someone who hasn't confirmed their email wears it until they leave.
     case Outside.dress(look, actor: socket.assigns.current_user) do
       {:ok, character} -> {:noreply, assign(socket, :character, character)}
       {:error, _reason} -> {:noreply, socket}
@@ -399,7 +399,7 @@ defmodule HuddlzWeb.OutsideLive do
                   <% end %>
                 </div>
               </div>
-              <.look_form look={(@character && @character.look) || %Look{}} saved={@character != nil} />
+              <.look_form look={(@character && @character.look) || %Look{}} user={@current_user} />
             </div>
           </section>
         </div>
@@ -496,19 +496,20 @@ defmodule HuddlzWeb.OutsideLive do
   end
 
   attr :look, :any, required: true
-  attr :saved, :boolean, required: true
+  attr :user, :any, required: true
 
   # Every choice carries what the model draws for it, so that the character
-  # changes before the server has heard.
+  # changes before the server has heard. Without an account there is no server
+  # to tell, and the browser keeps it.
   defp look_form(assigns) do
     ~H"""
     <form
       id="outside-look"
       class="outside-dress"
       aria-label="Your look"
-      phx-change="dress"
+      phx-change={@user && "dress"}
       data-dress
-      data-saved={to_string(@saved)}
+      data-keep={if @user, do: "account", else: "browser"}
       hidden
     >
       <fieldset :for={{field, label, part, choices} <- look_choices()} data-part={part}>
@@ -527,6 +528,10 @@ defmodule HuddlzWeb.OutsideLive do
           <span :if={!color?(drawn)} class="outside-shape">{name}</span>
         </label>
       </fieldset>
+      <Layouts.confirmation_required
+        :if={@user && is_nil(@user.confirmed_at)}
+        action="keep your look"
+      />
       <button type="button" data-dressed>Done</button>
     </form>
     """

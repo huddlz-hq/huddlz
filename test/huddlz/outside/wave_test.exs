@@ -39,6 +39,10 @@ defmodule Huddlz.Outside.WaveTest do
     for actor <- [nil, generate(user()), generate(user(role: :admin))],
         do: assert({:error, %Ash.Error.Forbidden{}} = Outside.take_back_wave(wave, actor: actor))
 
+    viewed = Ash.Resource.put_metadata(person, :impersonation, %Huddlz.Admin.Impersonation{})
+    assert {:error, %Ash.Error.Forbidden{}} = Outside.take_back_wave(wave, actor: viewed)
+    assert {:error, %Ash.Error.Forbidden{}} = Outside.leave_wave(huddl.id, :love, actor: viewed)
+
     assert :ok = Outside.take_back_wave(wave, actor: person)
     assert [] = Outside.list_waves!([huddl.id])
   end

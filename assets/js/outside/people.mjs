@@ -35,7 +35,7 @@ export const createPeople = ({scene, streets, reach, small, since = 0}) => {
   // Fewer where there are fewer streets, so that nobody has to queue.
   const inside = e => Math.hypot(streets.X[e.a], streets.Z[e.a]) < EDGE && Math.hypot(streets.X[e.b], streets.Z[e.b]) < EDGE
   const ground = streets.edges.reduce((n, e) => n + (e.kind >= 2 && streets.open(e.a) && inside(e) ? e.length : 0), 0)
-  const HEADS = Math.round(clamp(ground / (small ? 190 : 125), 60, small ? 300 : 460))
+  const HEADS = ground && Math.round(clamp(ground / (small ? 190 : 125), 60, small ? 300 : 460))
   const crowd = createCrowd(HEADS + 1 + WAVING)
   scene.add(crowd.mesh)
   const {X, Z, links} = streets

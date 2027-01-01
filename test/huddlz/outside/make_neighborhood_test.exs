@@ -70,6 +70,19 @@ defmodule Huddlz.Outside.MakeNeighborhoodTest do
     assert :ok = perform_job(MakeNeighborhood, %{@marfa | "latitude" => 30.312})
   end
 
+  test "a place where nothing has a name still gets one" do
+    Req.Test.stub(OpenStreetMap, fn conn ->
+      town = PaperTown.town({30.31, -104.02}, "Marfa")
+
+      PaperTown.answer(
+        conn,
+        for(piece <- town, do: update_in(piece["tags"], &Map.delete(&1, "name")))
+      )
+    end)
+
+    assert {:ok, %{name: "New neighborhood"}} = perform_job(MakeNeighborhood, @marfa)
+  end
+
   test "nothing is made where there are no streets" do
     Req.Test.stub(OpenStreetMap, &PaperTown.answer(&1, []))
     before = names()

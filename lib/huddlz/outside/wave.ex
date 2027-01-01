@@ -86,7 +86,12 @@ defmodule Huddlz.Outside.Wave do
       authorize_if always()
     end
 
-    policy action([:read, :mine, :take_back]) do
+    policy action(:take_back) do
+      forbid_if Huddlz.Accounts.Checks.ImpersonatedActor
+      authorize_if relates_to_actor_via(:user)
+    end
+
+    policy action([:read, :mine]) do
       authorize_if relates_to_actor_via(:user)
     end
 

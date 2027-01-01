@@ -39,8 +39,7 @@ defmodule OutsideSteps do
   end
 
   step "these huddlz of {string}:", context do
-    for row <- context.datatable.maps, do: add_huddl(context, row)
-    context
+    Map.put(context, :outside_huddlz, Enum.map(context.datatable.maps, &add_huddl(context, &1)))
   end
 
   # It carries the group's own coordinates, as online huddlz do.
@@ -140,6 +139,26 @@ defmodule OutsideSteps do
 
   step "I take back my wave at {string}", %{args: [title]} = context do
     Map.update!(context, :session, &click_button(&1, wave_button(title), "You waved"))
+  end
+
+  step "{string} has waved at {string}", %{args: [email, title]} = context do
+    person = Accounts.get_by_email!(email, authorize?: false)
+    huddl = Enum.find(context.outside_huddlz, &(&1.title == title))
+    Outside.leave_wave!(huddl.id, :hi, actor: person)
+    Map.put(context, :current_user, person)
+  end
+
+  step "an administrator viewing as {string} tries to take back the wave at {string}",
+       %{args: [email, title]} = context do
+    session =
+      context
+      |> open_admin()
+      |> visit("/admin/users")
+      |> click_link("View as #{email}")
+      |> visit("/outside")
+      |> click_button(wave_button(title), "You waved")
+
+    Map.put(context, :session, session)
   end
 
   step "I cannot wave at {string}", %{args: [title]} = context do

@@ -92,6 +92,16 @@ Feature: Outside
     When I take back my wave at "Morning Cowork"
     Then the visitor sees no wave at "Morning Cowork"
 
+  Scenario: An administrator viewing as someone leaves their wave alone
+    Given these huddlz of "First Coast Coders":
+      | title           | where                                | starts in days |
+      | Morning Cowork  | Pour Mike's, County Road 210         | 3              |
+    And "nora@example.com" has waved at "Morning Cowork"
+    When an administrator viewing as "nora@example.com" tries to take back the wave at "Morning Cowork"
+    Then I should see "Couldn't leave that wave. Please try again."
+    When a visitor has Outside open
+    Then the visitor sees "1 wave" at "Morning Cowork", and not whose it is
+
   Scenario: Only people with an account leave waves
     Given these huddlz of "First Coast Coders":
       | title           | where                                | starts in days |

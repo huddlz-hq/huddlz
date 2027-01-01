@@ -51,7 +51,7 @@ defmodule Huddlz.Outside.MakeNeighborhood do
     with {:ok, pieces} <- OpenStreetMap.around(spot, @reach, &Paper.pieces(&1, spot, @reach)),
          %{} = map <- Paper.neighborhood(pieces, @reach),
          {:ok, area} <- area(spot, job) do
-      names = Paper.names(pieces)
+      names = Paper.names(pieces) ++ ["New neighborhood"]
       taken = for %{area_id: id, name: name} <- neighborhoods, id == Map.get(area, :id), do: name
       name = Enum.find(names, hd(names), &(&1 not in taken))
 

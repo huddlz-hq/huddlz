@@ -5,6 +5,9 @@ import {canDraw} from "../plaza/hook.mjs"
 // huddlz are on the page as a list.
 export const createOutsideHook = () => ({
   async mounted() {
+    // Some may come before there is anyone to draw them.
+    const early = []
+    this.handleEvent("outside:waves", ({waves}) => (this.page ? this.page.waves(waves) : early.push(waves)))
     try {
       if (!canDraw()) throw new Error("nothing to draw with")
       const [{openPage}, data] = await Promise.all([
@@ -18,7 +21,7 @@ export const createOutsideHook = () => ({
       })
       if (this.left) return page.close()
       this.page = page
-      this.handleEvent("outside:waves", ({waves}) => page.waves(waves))
+      for (const waves of early) page.waves(waves)
     } catch {
       if (this.left) return
       this.el.classList.add("is-plain")
