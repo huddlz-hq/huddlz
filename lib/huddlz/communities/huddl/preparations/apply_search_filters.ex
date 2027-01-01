@@ -5,9 +5,11 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
   use Ash.Resource.Preparation
   require Ash.Query
 
+  alias Ash.Error.Query.InvalidArgument
   alias Huddlz.TimeZone
 
   @meters_per_mile 1609.344
+  @calendar_periods [:today, :tomorrow, :this_weekend, :this_week, :this_month]
 
   def prepare(query, _opts, context) do
     query
@@ -51,11 +53,14 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
     now = Ash.Query.get_argument(query, :now) || DateTime.utc_now()
     time_zone = Ash.Query.get_argument(query, :search_time_zone)
 
-    if date_filter in [:this_week, :this_month] and not TimeZone.canonical?(time_zone) do
+    if date_filter in @calendar_periods and not TimeZone.canonical?(time_zone) do
       Ash.Query.add_error(
         query,
-        [:search_time_zone],
-        "search time zone must be resolved for calendar-period filters"
+        InvalidArgument.exception(
+          field: :search_time_zone,
+          message: "search time zone must be resolved for calendar-period filters",
+          value: time_zone
+        )
       )
     else
       filter_by_date(query, date_filter, now, time_zone)
@@ -66,42 +71,49 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
   defp filter_by_date(query, :upcoming, now, _time_zone),
     do: Ash.Query.filter(query, ends_at > ^now)
 
-  defp filter_by_date(query, :this_week, now, time_zone) do
-    {_week_start, week_end} = week_boundaries(now, time_zone)
-    Ash.Query.filter(query, ends_at > ^now and starts_at <= ^week_end)
-  end
-
-  defp filter_by_date(query, :this_month, now, time_zone) do
-    {_month_start, month_end} = month_boundaries(now, time_zone)
-    Ash.Query.filter(query, ends_at > ^now and starts_at <= ^month_end)
-  end
-
   defp filter_by_date(query, :past, now, _time_zone),
     do: Ash.Query.filter(query, ends_at < ^now)
 
+  # A huddl is part of every day it is on, but not once it has ended.
+  defp filter_by_date(query, period, now, time_zone) when period in @calendar_periods do
+    today = now |> DateTime.shift_zone!(time_zone) |> DateTime.to_date()
+    {first, last} = days(period, today)
+    from = Enum.max([now, start_of_day(first, time_zone)], DateTime)
+    until = start_of_day(Date.add(last, 1), time_zone)
+
+    Ash.Query.filter(query, ends_at > ^from and starts_at < ^until)
+  end
+
   defp filter_by_date(query, _date_filter, _now, _time_zone), do: query
 
-  defp week_boundaries(now, time_zone) do
-    today = local_date(now, time_zone)
-    sunday = Date.add(today, -rem(Date.day_of_week(today), 7))
+  # The first and last day to look at. Huddlz that have ended are left out
+  # anyway, so a week or month under way can start today.
+  defp days(:today, today), do: {today, today}
 
-    {utc_boundary(sunday, ~T[00:00:00], time_zone),
-     utc_boundary(Date.add(sunday, 6), ~T[23:59:59], time_zone)}
+  defp days(:tomorrow, today) do
+    tomorrow = Date.add(today, 1)
+    {tomorrow, tomorrow}
   end
 
-  defp month_boundaries(now, time_zone) do
-    today = local_date(now, time_zone)
-    first = Date.new!(today.year, today.month, 1)
-    last = Date.end_of_month(first)
-    {utc_boundary(first, ~T[00:00:00], time_zone), utc_boundary(last, ~T[23:59:59], time_zone)}
+  defp days(:this_weekend, today) do
+    sunday = Date.end_of_week(today)
+    {Date.add(sunday, -1), sunday}
   end
 
-  defp local_date(now, time_zone) do
-    now |> DateTime.shift_zone!(time_zone) |> DateTime.to_date()
-  end
+  defp days(:this_week, today), do: {today, Date.end_of_week(today, :sunday)}
+  defp days(:this_month, today), do: {today, Date.end_of_month(today)}
 
-  defp utc_boundary(date, time, time_zone) do
-    date |> DateTime.new!(time, time_zone) |> DateTime.shift_zone!("Etc/UTC")
+  # Where the clocks change at midnight, a day can start an hour later or have
+  # two midnights.
+  defp start_of_day(date, time_zone) do
+    start =
+      case DateTime.new(date, ~T[00:00:00], time_zone) do
+        {:ok, midnight} -> midnight
+        {:ambiguous, first_midnight, _second} -> first_midnight
+        {:gap, _before, just_after} -> just_after
+      end
+
+    DateTime.shift_zone!(start, "Etc/UTC")
   end
 
   defp apply_event_type_filter(query) do

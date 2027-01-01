@@ -579,7 +579,24 @@ defmodule Huddlz.Communities.Huddl do
       argument :date_filter, :atom do
         allow_nil? false
         default :upcoming
-        constraints one_of: [:upcoming, :this_week, :this_month, :past, :all]
+
+        description """
+        Which days to look at: upcoming, today, tomorrow, this_weekend
+        (Saturday and Sunday), this_week (until Saturday night), this_month,
+        past or all. The named days need search_time_zone, and include huddlz
+        still going on from an earlier day but none that have ended.
+        """
+
+        constraints one_of: [
+                      :upcoming,
+                      :today,
+                      :tomorrow,
+                      :this_weekend,
+                      :this_week,
+                      :this_month,
+                      :past,
+                      :all
+                    ]
       end
 
       argument :event_type, :atom do

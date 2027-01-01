@@ -34,6 +34,34 @@ Listings can't be sorted or filtered by them.
 A huddl that is cancelled or over keeps its numbers, and RSVPs to it are
 refused whatever `spots_left` says. Check `status` too.
 
+## Days
+
+`date_filter` (GraphQL: `dateFilter`) says which days to look at:
+
+| Value | Huddlz |
+| --- | --- |
+| `upcoming` | Every huddl that has not ended |
+| `today` | On today |
+| `tomorrow` | On tomorrow |
+| `this_weekend` | On Saturday or Sunday. On those days it is the current weekend, otherwise the next one |
+| `this_week` | Until the end of Saturday |
+| `this_month` | Until the end of the month |
+| `past` | Every huddl that has ended |
+| `all` | All of them |
+
+Days run from midnight to midnight in `search_time_zone`, which every value
+from `today` to `this_month` needs. Without one, or with a zone that is not a
+canonical IANA one, the search is refused with the code `invalid_argument`.
+
+A huddl is part of every day it is on. One from 10 PM on Friday to 1 AM on
+Saturday is found by both days and by the weekend; one that ends at midnight is
+not part of the day that starts then. Huddlz that have ended are left out, and
+ones under way are kept, so `today` gets shorter as the day goes on.
+
+```text
+/api/json/huddlz?date_filter=this_weekend&search_time_zone=America%2FNew_York
+```
+
 ## Huddlz near a place
 
 Send `search_latitude` and `search_longitude` to measure from a place.
@@ -123,12 +151,12 @@ For "everywhere", omit both coordinates; the search API does not implicitly
 apply the profile default. A radius alone does not restrict results. Search
 requests do not update the saved home search location.
 
-`this_week` and `this_month` require a canonical IANA `search_time_zone` for
-local calendar boundaries. Use the chosen search location's zone, including
-when traveling. Without a search location, use the client's local zone (the
-browser zone on the website). If unavailable, ask the user to choose a zone
-or use `upcoming`, which does not require one. A home search location's zone
-is not a general member time-zone preference.
+The named days of [`date_filter`](#days) require a canonical IANA
+`search_time_zone` for local calendar boundaries. Use the chosen search
+location's zone, including when traveling. Without a search location, use the
+client's local zone (the browser zone on the website). If unavailable, ask the
+user to choose a zone or use `upcoming`, which does not require one. A home
+search location's zone is not a general member time-zone preference.
 
 Fetch the profile again at the start of a subsequent session, or when the
 member refreshes their preferences. Each request reads current saved values;

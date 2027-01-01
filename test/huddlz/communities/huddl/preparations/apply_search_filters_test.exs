@@ -431,6 +431,49 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFiltersTest do
     end
   end
 
+  # Santiago's clocks go from 23:59 to 01:00 at the start of September 6, so that
+  # day has no midnight. Havana's go back from 00:59, so November 1 has two.
+  describe "a day whose clocks change at midnight" do
+    for {zone, now, last_of_today, first_of_tomorrow} <- [
+          {"America/Santiago", ~U[2026-09-05 15:00:00Z], ~U[2026-09-06 03:59:00Z],
+           ~U[2026-09-06 04:00:00Z]},
+          {"America/Havana", ~U[2026-10-31 15:00:00Z], ~U[2026-11-01 03:59:00Z],
+           ~U[2026-11-01 04:00:00Z]}
+        ] do
+      test "starts at its first moment in #{zone}", %{group: group} do
+        [tonight, tomorrow] =
+          for starts_at <- [
+                unquote(Macro.escape(last_of_today)),
+                unquote(Macro.escape(first_of_tomorrow))
+              ] do
+            ends_at = DateTime.add(starts_at, 1, :minute)
+
+            generate(
+              huddl_at_location(group_id: group.id, starts_at: starts_at, ends_at: ends_at)
+            ).id
+          end
+
+        found = fn date_filter ->
+          Huddlz.Communities.Huddl
+          |> Ash.Query.new()
+          |> Ash.Query.set_argument(:now, unquote(Macro.escape(now)))
+          |> Ash.Query.for_read(:search, %{
+            date_filter: date_filter,
+            search_time_zone: unquote(zone)
+          })
+          |> Ash.read!(actor: nil)
+          |> Enum.map(& &1.id)
+          |> Enum.filter(&(&1 in [tonight, tomorrow]))
+        end
+
+        assert found.(:today) == [tonight]
+        assert found.(:tomorrow) == [tomorrow]
+        assert found.(:this_weekend) == [tonight, tomorrow]
+        assert found.(:this_week) == [tonight]
+      end
+    end
+  end
+
   describe "query sorting" do
     setup %{owner: owner, group: group} do
       # Three huddlz with distinct (starts_at, inserted_at) orderings so
