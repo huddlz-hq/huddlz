@@ -13,6 +13,7 @@ defmodule Huddlz.Communities.Group do
   @slug_max_length 255
 
   require Ash.Query
+  alias Huddlz.Communities.Group.Validations.NoUpcomingHuddlz
   alias Huddlz.Communities.ReleaseSpots
   alias Huddlz.NameRules
 
@@ -172,6 +173,7 @@ defmodule Huddlz.Communities.Group do
       require_atomic? false
       change Huddlz.Communities.Group.Changes.HoldInOrder
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
+      validate {NoUpcomingHuddlz, before: "deleting"}, before_action?: true
       change Huddlz.Communities.Group.Changes.NotifyArchived
     end
 
@@ -179,6 +181,7 @@ defmodule Huddlz.Communities.Group do
       require_atomic? false
       change Huddlz.Communities.Group.Changes.LockLifecycle
       change {Huddlz.Accounts.AccountLifecycleLock, participants: [:actor]}
+      validate {NoUpcomingHuddlz, before: "archiving"}, before_action?: true
       change Huddlz.Communities.Group.Changes.NotifyArchived
     end
 

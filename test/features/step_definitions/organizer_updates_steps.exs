@@ -18,6 +18,9 @@ defmodule OrganizerUpdatesSteps do
 
   # ── what the check makes of the words ───────────────────────────────
 
+  # Who said what in an update, and not other news of the same huddl.
+  @about_updates ~r/update from|Held for you/
+
   step "the check finds nothing wrong", context do
     check_says("fine")
     context
@@ -338,7 +341,7 @@ defmodule OrganizerUpdatesSteps do
 
     Req.Test.stub(Apns, fn conn ->
       %{"aps" => %{"alert" => alert}} = conn |> Req.Test.raw_body() |> Jason.decode!()
-      send(scenario, {:pushed, List.last(conn.path_info), alert["body"]})
+      send(scenario, {:pushed, List.last(conn.path_info), alert})
       Plug.Conn.send_resp(conn, 200, "{}")
     end)
 
@@ -367,14 +370,17 @@ defmodule OrganizerUpdatesSteps do
   defp emails_to(context, email) do
     Enum.filter(context.emails, fn mail ->
       Enum.any?(mail.to, fn {_name, to} -> to == email end) and
-        mail.subject =~ ~r/update from|Held for you/
+        mail.subject =~ @about_updates
     end)
   end
 
   defp pushes_to(email) do
     phone = token(email)
     {:messages, messages} = Process.info(self(), :messages)
-    for {:pushed, ^phone, body} <- messages, do: body
+
+    for {:pushed, ^phone, alert} <- messages,
+        alert["title"] =~ @about_updates,
+        do: alert["body"]
   end
 
   # What the updates in someone's inbox say, leaving out those they can't read.

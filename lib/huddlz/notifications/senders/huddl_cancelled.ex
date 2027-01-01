@@ -11,12 +11,18 @@ defmodule Huddlz.Notifications.Senders.HuddlCancelled do
     * `"huddl_title"`, `"starts_at_iso"`, `"group_name"`, `"group_slug"`.
 
   Optional: `"cancellation_reason"`, `"time_zone"`, `"physical_location"`.
+
+  The group may have closed to them since: it is archived when its owner
+  deletes their account. Then the email links to all huddlz instead.
   """
 
   @behaviour Huddlz.Notifications.Sender
 
+  use HuddlzWeb, :verified_routes
+
   import Huddlz.Notifications.Sender
 
+  alias Huddlz.Communities
   alias Huddlz.Notifications.Footer
   alias Huddlz.Notifications.Layout
   alias Huddlz.Notifications.Senders.Urls
@@ -43,9 +49,16 @@ defmodule Huddlz.Notifications.Senders.HuddlCancelled do
           reason_paragraphs(payload) ++
           ["If you'd made plans around this, you'll want to know. Sorry for the disruption."],
       facts: Layout.huddl_facts(payload),
-      action: {"Browse other huddlz", Urls.group_url(payload)},
+      action: {"Browse other huddlz", browse_url(user, payload)},
       footer: Footer.account("You're receiving this email because you had RSVP'd to this huddl.")
     })
+  end
+
+  defp browse_url(user, payload) do
+    case Communities.get_by_slug(payload["group_slug"], actor: user) do
+      {:ok, %{}} -> Urls.group_url(payload)
+      _ -> url(~p"/discover")
+    end
   end
 
   defp reason_paragraphs(%{"cancellation_reason" => reason})

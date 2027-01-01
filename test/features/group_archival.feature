@@ -67,6 +67,23 @@ Feature: Group archival
     When I visit the group page for "Busy Club"
     Then I should not see "This group is archived"
 
+  Scenario Outline: A group with upcoming huddlz cannot be deleted
+    Given the following users exist:
+      | email                            | role | display_name |
+      | owner+group-archival@example.com | user | Owner        |
+    And a public group "Busy Club" exists with owner "owner+group-archival@example.com"
+    And the huddl "Next gathering" exists in group "Busy Club" hosted by "owner+group-archival@example.com"
+    When the owner asks to delete "Busy Club" through "<api>"
+    Then they are told to finish or cancel "Next gathering" before deleting
+    When the owner cancels "Next gathering"
+    And the owner asks to delete "Busy Club" through "<api>"
+    Then "Busy Club" is deleted
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |
+
   Scenario: Archival notifies members once per closure
     Given the following users exist:
       | email                             | role | display_name |

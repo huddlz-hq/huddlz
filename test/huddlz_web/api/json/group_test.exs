@@ -60,6 +60,8 @@ defmodule HuddlzWeb.Api.Json.GroupTest do
       |> Ash.Changeset.for_update(:rsvp, %{}, actor: member)
       |> Ash.update!()
 
+      Huddlz.Communities.cancel_huddl!(h, nil, actor: owner)
+
       conn =
         conn
         |> authenticated_conn(owner)

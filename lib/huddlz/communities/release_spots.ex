@@ -5,7 +5,8 @@ defmodule Huddlz.Communities.ReleaseSpots do
   huddlz when their membership ends or a huddl or its group becomes private.
   The ordinary `:cancel_rsvp` action records who released each spot and when.
   When a confirmed seat opens, the next person on the waitlist gets the seat
-  and a notification.
+  and a notification. Someone who loses a spot because a huddl or its group
+  became private is told so.
 
   Runs inside the caller's transaction, one huddl at a time under the same
   row lock `:rsvp` and `:cancel_rsvp` take, so concurrent RSVP attempts
@@ -58,6 +59,8 @@ defmodule Huddlz.Communities.ReleaseSpots do
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Communities.HuddlAttendee
   alias Huddlz.Communities.WaitlistPromotion
+  alias Huddlz.Notifications
+  alias Huddlz.Notifications.Payload
   alias Huddlz.Repo
 
   import Ecto.Query, only: [from: 2]
@@ -123,15 +126,19 @@ defmodule Huddlz.Communities.ReleaseSpots do
   @doc """
   Register the release only for a public-to-private write. RequireActiveGroup
   holds the group here, so a stale edit cannot repeat an earlier release.
+  The people losing a spot are told the group's name from before the write.
   """
   def when_group_becomes_private(changeset, _context) do
     case group_visibility(changeset.data.id) do
-      %Group{is_public: true} -> Ash.Changeset.after_action(changeset, &release_group_spots/2)
-      _already_private -> changeset
+      %Group{is_public: true, name: name} ->
+        Ash.Changeset.after_action(changeset, &release_group_spots(&1, &2, name))
+
+      _already_private ->
+        changeset
     end
   end
 
-  defp release_group_spots(changeset, group) do
+  defp release_group_spots(changeset, group, known_name) do
     ids =
       Huddl
       |> Ash.Query.for_read(:read_for_group_lifecycle)
@@ -144,6 +151,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
 
     hold_attendee_memberships(group.id, ids)
     opts = Huddlz.Audit.nested_opts(changeset, %{automatic?: true})
+    known_group = %{group | name: known_name}
 
     Huddl
     |> Ash.Query.for_read(:read_for_group_lifecycle)
@@ -151,7 +159,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
     |> Ash.Query.sort(id: :asc)
     |> Ash.Query.lock("FOR UPDATE")
     |> Ash.read!(authorize?: false)
-    |> Enum.each(&release_non_members(&1, opts))
+    |> Enum.each(&release_non_members(&1, opts, notice(%{&1 | group: known_group})))
 
     {:ok, group}
   end
@@ -169,12 +177,54 @@ defmodule Huddlz.Communities.ReleaseSpots do
   end
 
   @doc """
-  Release non-members' spots after a huddl becomes private. The edit holds
-  the group, attendees' memberships and the huddl. Remove every ineligible
-  spot before filling seats so only members move up the waitlist.
+  Register the release for an edit that makes a huddl members only, ahead of
+  anything else the edit does with its spots. The people losing one are told
+  about the huddl as it is stored here, before the write: the last they could
+  read, even when the edit began from an older copy.
+
+  When one date closes the notice says when it was. When the whole series
+  does it doesn't, so dates with the same title share one notice.
   """
-  @spec release_non_members(Huddl.t(), keyword()) :: :ok
-  def release_non_members(huddl, opts) do
+  def when_huddl_becomes_private(changeset, _context) do
+    details = if whole_series?(changeset), do: [], else: [:starts_at, :time_zone]
+
+    before =
+      Ash.get!(Huddl, changeset.data.id,
+        action: :read_for_group_lifecycle,
+        load: :group,
+        authorize?: false
+      )
+
+    notice = if before.group.is_public, do: notice(before, details)
+    Ash.Changeset.after_action(changeset, &release_huddl_spots(&1, &2, notice), prepend?: true)
+  end
+
+  defp release_huddl_spots(changeset, huddl, notice) do
+    release_non_members(
+      huddl,
+      Huddlz.Audit.nested_opts(changeset, %{automatic?: true}),
+      notice
+    )
+
+    {:ok, huddl}
+  end
+
+  # What people losing a spot are told about a huddl in a public group. Nothing
+  # if they couldn't open it before either: a spot can outlive a membership.
+  defp notice(huddl, details \\ []) do
+    if Huddl.published?(huddl) and not huddl.is_private,
+      do: Payload.closed_huddl(huddl, details)
+  end
+
+  defp whole_series?(changeset) do
+    Ash.Changeset.get_argument(changeset, :edit_type) == "all" or
+      Ash.Changeset.get_argument(changeset, :suppress_update_notification) == true
+  end
+
+  # The caller holds the group, attendees' memberships and the huddl. Every
+  # ineligible spot goes before seats are filled, so only members move up the
+  # waitlist.
+  defp release_non_members(huddl, opts, notice) do
     if upcoming?(huddl) do
       members = from m in GroupMember, where: m.group_id == ^huddl.group_id, select: m.user_id
 
@@ -185,6 +235,9 @@ defmodule Huddlz.Communities.ReleaseSpots do
         )
 
       Enum.each(spots, &cancel_spot(&1, opts))
+
+      if notice,
+        do: Notifications.deliver_many(Enum.map(spots, & &1.user_id), :spot_released, notice)
 
       if Enum.any?(spots, &is_nil(&1.waitlisted_at)) do
         WaitlistPromotion.fill_open_seats(huddl, opts)
@@ -204,7 +257,7 @@ defmodule Huddlz.Communities.ReleaseSpots do
     Group
     |> Ash.Query.for_read(:read_with_archived, %{}, authorize?: false)
     |> Ash.Query.filter(id == ^group_id)
-    |> Ash.Query.select([:id, :is_public])
+    |> Ash.Query.select([:id, :name, :is_public])
     |> Ash.read_one!()
   end
 

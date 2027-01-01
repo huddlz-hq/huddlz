@@ -27,6 +27,62 @@ Feature: News about a huddl reaches only the people who can open it
     And the owner renames "Long Run" to "Private Long Run"
     Then "maya730@example.com" is not told about any update to a huddl
 
+  Scenario: Someone who loses their spot is told so, under the name they signed up for
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner makes "Long Run" members-only and renames it to "Surprise For Maya"
+    Then "maya730@example.com" is told their spot at "Long Run" was released
+    And "maya730@example.com" is not told about any update to a huddl
+
+  Scenario: Someone who loses their spot with the whole group is not told the group's new name
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner makes "Notification Access Runners" private and renames it to "Runners Without Maya"
+    Then "maya730@example.com" is told their spot at "Long Run" was released
+    And nothing "maya730@example.com" is told mentions "Runners Without Maya"
+
+  Scenario: Someone who loses their spot to an edit page left open is told the name they signed up for
+    Given "owner730@example.com" drafted a huddl "Untitled Draft" in "Notification Access Runners"
+    And the owner has the edit page for "Untitled Draft" open
+    And the owner renames "Untitled Draft" to "Long Run"
+    And the owner publishes "Long Run"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner makes the huddl members-only from the edit page they left open
+    Then "maya730@example.com" is told their spot at "Long Run" was released
+
+  Scenario: Losing a spot on one date of a series says which date
+    Given a weekly series "Weekly Run" exists in "Notification Access Runners"
+    And "maya730@example.com" RSVPs to the next date of "Weekly Run"
+    And "maya730@example.com" RSVPs to the second date of "Weekly Run"
+    When the owner makes the second date of "Weekly Run" members-only
+    Then "maya730@example.com" is told their spot on the second date of "Weekly Run" was released
+
+  Scenario Outline: A former organizer is not told that a draft closed to them
+    Given "omar730@example.com" is an organizer of "Notification Access Runners"
+    And "omar730@example.com" drafted a huddl "Spring Plan" in "Notification Access Runners"
+    And the owner removes "omar730@example.com" from "Notification Access Runners"
+    And the owner renames "Spring Plan" to "Spring Relay Plan"
+    When the owner makes "<closed>" <how>
+    Then "omar730@example.com" is not told that any spot was released
+
+    Examples:
+      | closed                      | how          |
+      | Spring Relay Plan           | members-only |
+      | Notification Access Runners | private      |
+
+  Scenario: Someone who already couldn't open the huddl is not told their spot was released
+    Given a members-only huddl "Insider Run" exists in "Notification Access Runners"
+    And "maya730@example.com" still holds a spot on "Insider Run"
+    When the owner makes "Notification Access Runners" private
+    Then "maya730@example.com" is not told that any spot was released
+
+  Scenario: A member who keeps their spot is not told it was released
+    Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
+    And "maya730@example.com" is a member of "Notification Access Runners"
+    And "maya730@example.com" RSVPs to "Long Run"
+    When the owner makes "Long Run" members-only
+    Then "maya730@example.com" is not told that any spot was released
+
   Scenario: A member is told about an update to a members-only huddl
     Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
     And "maya730@example.com" is a member of "Notification Access Runners"
@@ -101,12 +157,12 @@ Feature: News about a huddl reaches only the people who can open it
     When the owner cancels "Long Run" because "The trail is flooded"
     Then "maya730@example.com" is not told about any cancelled huddl
 
-  Scenario: A queued cancellation is not emailed once the group has become private
+  Scenario: A queued cancellation is still emailed once the group has become private
     Given an upcoming huddl "Long Run" exists in "Notification Access Runners"
     And "maya730@example.com" RSVPs to "Long Run"
     When the owner cancels "Long Run" because "The trail is flooded"
     And the owner makes "Notification Access Runners" private
-    Then "maya730@example.com" is not emailed about any cancelled huddl
+    Then "maya730@example.com" is told that "Long Run" was cancelled because "The trail is flooded"
 
   Scenario: A non-member with a spot on a public huddl is told when it is cancelled
     Given an upcoming huddl "Long Run" exists in "Notification Access Runners"

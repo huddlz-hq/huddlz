@@ -436,6 +436,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
       Sandbox.unboxed_run(Repo, fn ->
         ctx = members_only_huddl(:rsvp)
         Communities.rsvp_huddl!(ctx.huddl, actor: ctx.member)
+        Communities.cancel_huddl!(ctx.huddl, nil, actor: ctx.owner)
 
         assert :ok =
                  commit_while_waiting(
@@ -495,6 +496,8 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
         Sandbox.unboxed_run(Repo, fn ->
           for _round <- 1..5 do
             ctx = returning(series_with_spots())
+            # Drafts: their spots are released too, and they don't keep the group open.
+            for huddl <- ctx.dates, do: Ash.Seed.update!(huddl, %{published_at: nil})
 
             assert [ended, :ok] =
                      run_simultaneously([
@@ -614,6 +617,7 @@ defmodule Huddlz.Communities.HuddlRsvpConcurrencyTest do
     test "a first departure waits for permanent group deletion" do
       Sandbox.unboxed_run(Repo, fn ->
         ctx = members_only_huddl(:rsvp)
+        Communities.cancel_huddl!(ctx.huddl, nil, actor: ctx.owner)
 
         assert {:error, error} =
                  commit_while_waiting(

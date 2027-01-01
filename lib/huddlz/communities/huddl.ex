@@ -499,14 +499,7 @@ defmodule Huddlz.Communities.Huddl do
       change Huddlz.Communities.Huddl.Changes.ForcePrivateForPrivateGroups
       change Huddlz.Communities.Huddl.Changes.ClearUnusedLocationFields
 
-      change after_action(fn changeset, huddl, _context ->
-               ReleaseSpots.release_non_members(
-                 huddl,
-                 Huddlz.Audit.nested_opts(changeset, %{automatic?: true})
-               )
-
-               {:ok, huddl}
-             end) do
+      change before_action(&ReleaseSpots.when_huddl_becomes_private/2) do
         where [changing(:is_private), attribute_equals(:is_private, true)]
       end
 
