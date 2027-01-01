@@ -32,7 +32,8 @@ Feature: Copy a huddl
     When I visit that huddl and choose to copy it
     And I clear the date and start time
     And I schedule the huddl
-    Then I am asked once each for a date and a start time
+    Then the "Date" field says "Date is required."
+    And the "Start time" field says "Start time is required."
     And the group has no new huddl
 
   Scenario: Copying from the organizer list
