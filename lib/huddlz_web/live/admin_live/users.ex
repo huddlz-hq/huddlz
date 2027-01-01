@@ -8,11 +8,14 @@ defmodule HuddlzWeb.AdminLive.Users do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.AdminLive.AccountActionDialog
+  import HuddlzWeb.Live.Helpers.ParamHelpers
 
   alias Huddlz.Accounts
   alias Huddlz.Accounts.User
   alias Huddlz.Admin
   alias HuddlzWeb.Layouts
+
+  @page_size 50
 
   # `:app` first: it reads the role as it stands once the page is listening,
   # so the admin gate decides on the current role, not the one just loaded.
@@ -37,6 +40,7 @@ defmodule HuddlzWeb.AdminLive.Users do
      socket
      |> assign(:scope, scope)
      |> assign(:search_query, query)
+     |> assign(:page, parse_page(params["page"]))
      |> assign(:review, nil)
      |> load_people()}
   end
@@ -131,31 +135,51 @@ defmodule HuddlzWeb.AdminLive.Users do
 
   # ── data ────────────────────────────────────────────────────────────
 
-  defp load_people(%{assigns: %{scope: scope, search_query: query}} = socket) do
+  defp load_people(%{assigns: %{scope: scope, search_query: query, page: page}} = socket) do
     actor = socket.assigns.current_user
 
-    people =
-      Accounts.search_by_email!(query, %{suspended: scope == :suspended},
+    %{results: people, count: count} =
+      Accounts.search_users!(query, %{suspended: scope == :suspended},
         actor: actor,
         load: [:current_profile_picture_url, :is_admin, :suspended_by],
-        query: [sort: [display_name: :asc]]
+        query: [sort: sort(scope)],
+        page: [limit: @page_size, offset: (page - 1) * @page_size, count: true]
       )
 
-    {admins, others} = Enum.split_with(people, &User.admin?/1)
+    case page_info(count, page, @page_size) do
+      # Past the end: an old address, or the last page just emptied.
+      %{total_pages: last} when page > last ->
+        socket |> assign(:page, last) |> load_people()
 
-    socket
-    |> assign(:people, people)
-    |> assign(:admins, admins)
-    |> assign(:others, others)
-    |> assign(:active_count, Accounts.count_users_by_email!(query, false, actor: actor))
-    |> assign(:suspended_count, Accounts.count_users_by_email!(query, true, actor: actor))
-    |> assign(:open_report_count, Accounts.count_account_reports!(false, actor: actor))
+      page_info ->
+        {admins, others} = Enum.split_with(people, &User.admin?/1)
+
+        socket
+        |> assign(people: people, admins: admins, others: others, page_info: page_info)
+        |> assign(:admin_count, count_admins(query, actor))
+        |> assign(:active_count, Accounts.count_users!(query, false, actor: actor))
+        |> assign(:suspended_count, Accounts.count_users!(query, true, actor: actor))
+        |> assign(:open_report_count, Accounts.count_account_reports!(false, actor: actor))
+    end
   end
 
-  defp users_path(:suspended, ""), do: ~p"/admin/users?scope=suspended"
-  defp users_path(:suspended, query), do: ~p"/admin/users?scope=suspended&q=#{query}"
-  defp users_path(:accounts, ""), do: ~p"/admin/users"
-  defp users_path(:accounts, query), do: ~p"/admin/users?q=#{query}"
+  defp sort(:accounts), do: [is_admin: :desc, display_name: :asc]
+  defp sort(:suspended), do: [suspended_at: :desc]
+
+  defp count_admins(query, actor) do
+    Accounts.search_users!(query,
+      actor: actor,
+      query: [filter: [is_admin: true]],
+      page: [limit: 1, count: true]
+    ).count
+  end
+
+  defp users_path(scope, query, page \\ 1) do
+    scope = if scope == :suspended, do: [scope: scope], else: []
+    query = if query == "", do: [], else: [q: query]
+    page = if page > 1, do: [page: page], else: []
+    ~p"/admin/users?#{scope ++ query ++ page}"
+  end
 
   # ── render ──────────────────────────────────────────────────────────
 
@@ -197,8 +221,8 @@ defmodule HuddlzWeb.AdminLive.Users do
             type="text"
             name="query"
             value={@search_query}
-            placeholder="Search by email"
-            aria-label="Search by email"
+            placeholder="Search by name or email"
+            aria-label="Search by name or email"
             class="form-input"
           />
           <button type="submit" class="btn-secondary">Search</button>
@@ -213,19 +237,21 @@ defmodule HuddlzWeb.AdminLive.Users do
         </form>
       </div>
 
-      <div id="accounts-roster" class="panel roster">
+      <div id="accounts-roster" class="panel roster scroll-mt-20">
         <%= if @scope == :accounts do %>
           <.roster_section
             :if={@admins != []}
             id="role-admins"
             heading="Administrators"
             people={@admins}
+            count={@admin_count}
             current_user={@current_user}
           />
           <.roster_section
             id="role-people"
             heading="People"
             people={@others}
+            count={@active_count - @admin_count}
             current_user={@current_user}
             empty="No accounts match."
           />
@@ -233,13 +259,13 @@ defmodule HuddlzWeb.AdminLive.Users do
           <section class="role-section" aria-labelledby="role-suspended-heading">
             <div class="role-section-head">
               <h3 id="role-suspended-heading">Suspended</h3>
-              <span class="muted count">{length(@people)}</span>
+              <span class="muted count">{@suspended_count}</span>
               <span class="muted role-section-hint">Most recent first · status and reason stay until restoration</span>
             </div>
             <div class="row-list">
               <p :if={@people == []} class="muted role-section-empty">Nobody is suspended.</p>
               <div
-                :for={user <- sort_suspended(@people)}
+                :for={user <- @people}
                 id={"user-#{user.id}"}
                 class="row member-row"
               >
@@ -266,6 +292,13 @@ defmodule HuddlzWeb.AdminLive.Users do
         <% end %>
       </div>
 
+      <.pagination
+        :if={@page_info.total_pages > 1}
+        current_page={@page_info.current_page}
+        total_pages={@page_info.total_pages}
+        page_path={&(users_path(@scope, @search_query, &1) <> "#accounts-roster")}
+      />
+
       <.account_action_dialog :if={@action} action={@action} />
     </Layouts.app>
     """
@@ -274,6 +307,7 @@ defmodule HuddlzWeb.AdminLive.Users do
   attr :id, :string, required: true
   attr :heading, :string, required: true
   attr :people, :list, required: true
+  attr :count, :integer, required: true, doc: "everyone in the section, on every page"
   attr :current_user, :map, required: true
   attr :empty, :string, default: nil
 
@@ -282,7 +316,7 @@ defmodule HuddlzWeb.AdminLive.Users do
     <section class="role-section" aria-labelledby={"#{@id}-heading"}>
       <div class="role-section-head">
         <h3 id={"#{@id}-heading"}>{@heading}</h3>
-        <span class="muted count">{length(@people)}</span>
+        <span class="muted count">{@count}</span>
       </div>
       <div class="row-list">
         <p :if={@people == [] and @empty} class="muted role-section-empty">{@empty}</p>
@@ -460,8 +494,6 @@ defmodule HuddlzWeb.AdminLive.Users do
   defp viewable_as?(%{role: :admin}, _admin), do: false
   defp viewable_as?(%{id: id}, %{id: id}), do: false
   defp viewable_as?(_user, _admin), do: true
-
-  defp sort_suspended(people), do: Enum.sort_by(people, & &1.suspended_at, {:desc, DateTime})
 
   defp suspension_meta(user) do
     "#{user.email} · Suspended #{format_date(user.suspended_at)} by #{suspended_by_name(user)} · #{user.suspension_reason}"

@@ -17,13 +17,13 @@ defmodule Huddlz.Accounts do
     resource Huddlz.Accounts.User do
       define :get_user, action: :read, get_by: [:id]
       define :get_user_for_others, action: :read_for_others, get_by: [:id]
-      define :count_users_by_email, action: :count_by_email, args: [:email, :suspended]
+      define :count_users, action: :count_search, args: [:query, :suspended]
       define :update_notification_preferences, action: :update_notification_preferences
       define :update_push_preferences, action: :update_push_preferences, args: [:preferences]
       define :choose_times, action: :choose_times
       define :get_current_user, action: :me
       # Define proper code interfaces for actions
-      define :search_by_email, action: :search_by_email, args: [:email]
+      define :search_users, action: :search, args: [:query]
       define :update_role, action: :update_role, args: [:role]
       define :suspend_user, action: :suspend, args: [:reason]
       define :restore_user, action: :restore

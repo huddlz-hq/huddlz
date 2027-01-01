@@ -25,17 +25,17 @@ defmodule Huddlz.Accounts.AdminAuthorizationTest do
       assert verified.role == :user
     end
 
-    test "admin users can search by email", %{admin: admin, regular: regular, verified: verified} do
-      # Test search_by_email with different actors
-      assert {:ok, results} = Accounts.search_by_email("example", actor: admin)
-      assert is_list(results)
+    test "admin users can search for users", %{admin: admin, regular: regular, verified: verified} do
+      # Test search_users with different actors
+      assert {:ok, [found]} = Accounts.search_users(to_string(regular.email), actor: admin)
+      assert found.id == regular.id
 
       # Regular and users receive empty results for security
-      assert {:ok, []} = Accounts.search_by_email("example", actor: regular)
-      assert {:ok, []} = Accounts.search_by_email("example", actor: verified)
+      assert {:ok, []} = Accounts.search_users(to_string(regular.email), actor: regular)
+      assert {:ok, []} = Accounts.search_users(to_string(regular.email), actor: verified)
 
       # Bang version with empty results doesn't raise an error
-      assert [] = Accounts.search_by_email!("example", actor: regular)
+      assert [] = Accounts.search_users!(to_string(regular.email), actor: regular)
     end
 
     test "role authorization check functions work", %{
