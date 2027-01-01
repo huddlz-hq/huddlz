@@ -297,7 +297,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
       assert_has(session, "*", text: "Editing one date")
       assert_has(session, "input[type='hidden'][name='form[edit_type]'][value='instance']")
       refute_has(session, "select[name='form[frequency]']")
-      refute_has(session, "input[name='form[repeat_until]']")
+      refute_has(session, "input[type='date'][name='form[repeat_until]']")
     end
 
     test "?edit_type=all opens on the whole series, the way the organizer's series entry links",
@@ -602,7 +602,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
       assert_has(session, "*", text: "Editing one date")
       assert_has(session, "input[type='hidden'][name='form[edit_type]'][value='instance']")
       refute_has(session, "select[name='form[frequency]']")
-      refute_has(session, "input[name='form[repeat_until]']")
+      refute_has(session, "input[type='date'][name='form[repeat_until]']")
     end
   end
 

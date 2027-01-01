@@ -206,8 +206,30 @@ defmodule SeriesEditsSteps do
     end)
   end
 
-  step "the organizer makes the series repeat every two weeks", context do
-    edit_series(context, &select(&1, "Frequency", option: "Every two weeks"))
+  step "the organizer makes the series repeat every two weeks", context,
+    do: repeat_every_two_weeks(context)
+
+  step "the series was changed to repeat every two weeks", context,
+    do: repeat_every_two_weeks(context)
+
+  step "the organizer types a new name before choosing the whole series", context do
+    context.conn
+    |> login(context.owner)
+    |> visit("/groups/#{context.group.slug}/huddlz/#{context.first.id}/edit")
+    |> fill_in("Title", with: "Settlers of Catan")
+    |> click_button("Whole series")
+    |> then(&save(Map.put(context, :session, &1)))
+  end
+
+  step "the organizer picks every two weeks, types a new name with one date chosen, and goes back to the whole series",
+       context do
+    edit_series(context, fn session ->
+      session
+      |> change(frequency: "every_two_weeks")
+      |> click_button("Just this huddl")
+      |> change(title: "Settlers of Catan")
+      |> click_button("Whole series")
+    end)
   end
 
   step "every date has the new name", context do
@@ -365,6 +387,19 @@ defmodule SeriesEditsSteps do
     |> edit.()
     |> then(&save(Map.put(context, :session, &1)))
   end
+
+  # Sends what is on the page, like a browser. `select` and `fill_in` also send what
+  # they filled in before, even once its field is gone.
+  defp change(session, fields) do
+    unwrap(session, fn view ->
+      view
+      |> Phoenix.LiveViewTest.form("#huddl-form", form: fields)
+      |> Phoenix.LiveViewTest.render_change()
+    end)
+  end
+
+  defp repeat_every_two_weeks(context),
+    do: edit_series(context, &select(&1, "Frequency", option: "Every two weeks"))
 
   defp save(context) do
     context.session

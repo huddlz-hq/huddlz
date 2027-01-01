@@ -109,3 +109,14 @@ Feature: Editing a whole series
     When the organizer makes the series repeat every two weeks
     Then only the first and last dates are on
     And the third date is still cancelled
+
+  Scenario: Choosing the whole series after making a change
+    Given the series was changed to repeat every two weeks
+    When the organizer types a new name before choosing the whole series
+    Then every date has the new name
+    And only the first and last dates are on
+
+  Scenario: Going back to one date for a moment after choosing a new schedule
+    When the organizer picks every two weeks, types a new name with one date chosen, and goes back to the whole series
+    Then every date has the new name
+    And only the first and last dates are on
