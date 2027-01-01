@@ -14,6 +14,7 @@ defmodule HuddlzWeb.ErrorContext do
   import Plug.Conn
 
   alias AshAuthentication.Phoenix.Plug, as: AuthenticationPlug
+  alias Plug.Conn.WrapperError
 
   @non_browser_roots ~w(api gql mcp ws uploads)
 
@@ -31,13 +32,30 @@ defmodule HuddlzWeb.ErrorContext do
       conn
       |> fetch_session()
       |> HuddlzWeb.RejectSuspended.remember_session_token()
-      |> AuthenticationPlug.load_from_session([])
+      |> load_signed_in()
       # A viewing credential names nobody outside its own viewing, here as on
       # every routed page.
       |> HuddlzWeb.BrowserSession.call([])
     else
       conn
     end
+  end
+
+  # The loader takes a lookup that failed for a session that ended, and removes
+  # it. So before it signs anyone out, the database has to answer: while it
+  # can't, this raises, and the session stays as it was. The error carries the
+  # conn, so that its page can lead back to the address they asked for.
+  defp load_signed_in(conn) do
+    loaded = AuthenticationPlug.load_from_session(conn, [])
+
+    if loaded.assigns.current_user || is_nil(get_session(conn, :user_token)) do
+      loaded
+    else
+      Huddlz.Repo.query!("SELECT 1")
+      AuthenticationPlug.load_from_session(conn, [])
+    end
+  rescue
+    error -> WrapperError.reraise(conn, :error, error, __STACKTRACE__)
   end
 
   defp browser_request?(conn) do
