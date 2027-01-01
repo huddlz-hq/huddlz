@@ -45,7 +45,13 @@ defmodule HuddlzWeb.OpenPageAccessTest do
       }
     end
 
-    for path <- ["/admin", "/admin/users", "/admin/users?scope=suspended", "/admin/reports"] do
+    for path <- [
+          "/admin",
+          "/admin/users",
+          "/admin/users?scope=suspended",
+          "/admin/reports",
+          "/admin/outside"
+        ] do
       test "sends an open #{path} back through its own door", ctx do
         view = open(ctx.admin, unquote(path))
 

@@ -5,7 +5,7 @@ import {timeOfDay} from "./hours.mjs"
 // page. Not every browser says so when asked, so look at what would draw it.
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i
 
-const canDraw = () => {
+export const canDraw = () => {
   const gl = document
     .createElement("canvas")
     .getContext("webgl2", {failIfMajorPerformanceCaveat: true})

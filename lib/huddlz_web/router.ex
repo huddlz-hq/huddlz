@@ -190,6 +190,7 @@ defmodule HuddlzWeb.Router do
       # on_mount {HuddlzWeb.LiveUserAuth, :live_no_user}
       live "/", LandingLive, :index
       live "/discover", HuddlLive, :index
+      live "/outside", OutsideLive, :index
       live "/help", HelpLive, :index
       live "/help/agents", HelpLive.Agents, :index
       live "/terms", LegalLive, :terms
@@ -207,6 +208,7 @@ defmodule HuddlzWeb.Router do
       live "/admin", AdminLive, :index
       live "/admin/users", AdminLive.Users, :index
       live "/admin/reports", AdminLive.Reports, :index
+      live "/admin/outside", AdminLive.Outside, :index
       live "/email-change/:token", EmailChangeLive, :show
       live "/profile", ProfileLive, :index
       live "/profile/notifications", ProfileLive.Notifications, :index

@@ -40,7 +40,7 @@ defmodule HuddlzWeb.Layouts do
 
   attr :active_admin_section, :atom,
     default: nil,
-    values: [nil, :overview, :users, :reports],
+    values: [nil, :overview, :users, :reports, :outside],
     doc: "active sub-item under the Admin sidebar item"
 
   attr :open_report_count, :integer,
@@ -99,6 +99,9 @@ defmodule HuddlzWeb.Layouts do
         <nav class="sb-nav">
           <.sb_item to={~p"/discover"} label="Discover" on={@active == "discover"}>
             <.stroke_icon name="search" />
+          </.sb_item>
+          <.sb_item to={~p"/outside"} label="Outside" on={@active == "outside"}>
+            <.icon name="hero-sun" class="sb-icon" />
           </.sb_item>
           <.sb_item to={~p"/agenda"} label="Agenda" on={@active == "agenda"}>
             <.icon name="hero-list-bullet" class="sb-icon" />
@@ -226,6 +229,9 @@ defmodule HuddlzWeb.Layouts do
                 <span :if={@open_report_count && @open_report_count > 0} class="sb-sub-count">
                   {@open_report_count}
                 </span>
+              </.sb_sub_item>
+              <.sb_sub_item to={~p"/admin/outside"} on={@active_admin_section == :outside}>
+                Outside
               </.sb_sub_item>
             </div>
           <% end %>

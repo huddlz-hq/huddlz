@@ -146,6 +146,14 @@ The viewer's browser-reported time zone, used to arrange and display the persona
 **Group calendar**:
 A group's published huddlz laid out by month on the group's page, over or not, for anyone who can open them. Cancelled huddlz are left out. Each is on the day it happens where it happens, unlike on the personal calendar.
 
+**Outside**:
+An experiment at `/outside`: paper models of real neighborhoods that take on color where huddlz have met, more color where people met more often. It shows only huddlz anyone can open. It looks back as well as ahead, and says which. The people walking around in it are made up; only RSVP counts are real. Signed-in people can say whether they like it and what they would change, and only they and huddlz staff read that.
+_Avoid_: Game, map, world
+
+**Neighborhood**:
+A few kilometers of real streets, buildings and shores in Outside, made from OpenStreetMap. It is a place to look at, not a group's home location or a search location.
+_Avoid_: City, level
+
 ## Organizing
 
 **Turnout**:

@@ -1,0 +1,53 @@
+// What time it is. Time is hours since midnight on the Monday before the first
+// huddl ever, by the clock on the wall where the huddlz are.
+const ZONE = "America/New_York"
+const FIRST = Date.UTC(2025, 5, 9)
+const DAY = 864e5
+export const WEEK = 168
+
+export const hoursUntil = (day, hour) => ((Date.parse(day) - FIRST) / DAY) * 24 + hour
+
+export const now = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone: ZONE, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23"}).formatToParts(new Date()).map(x => [x.type, +x.value]))
+  return ((Date.UTC(p.year, p.month - 1, p.day) - FIRST) / DAY) * 24 + p.hour + p.minute / 60
+}
+
+export const hourOf = t => ((t % 24) + 24) % 24
+export const weekOf = t => Math.floor(t / WEEK)
+const named = (t, options) => new Date(FIRST + Math.floor(t / 24) * DAY).toLocaleDateString("en-US", {timeZone: "UTC", ...options})
+export const dayName = (t, length = "long") => named(t, {weekday: length})
+export const dateOf = t => named(t, {weekday: "short", month: "short", day: "numeric"})
+export const fullDate = t => named(t, {weekday: "short", month: "short", day: "numeric", year: "numeric"})
+export const monthOf = (t, length = "long") => named(t, {month: length, year: "numeric"})
+export const dayOfMonth = t => named(t, {day: "numeric"})
+// Every January and July there is a bar for.
+export const halfYears = end => {
+  const all = []
+  for (let m = 6; ; m += 6) {
+    const t = (Date.UTC(2025, m, 1) - FIRST) / 36e5
+    if (t > end) return all
+    all.push(t)
+  }
+}
+export const clock = t => {
+  const m = (Math.round((hourOf(t) * 60) / 5) * 5) % 1440
+  const h = Math.floor(m / 60)
+  const rest = m % 60
+  return `${h % 12 || 12}${rest ? `:${String(rest).padStart(2, "0")}` : ""}\u00a0${h < 12 ? "am" : "pm"}`
+}
+
+// The sun keeps its own hours. This turns the time on the wall into the hour
+// the light is at, where it rises at 6:30 and sets at 7:30 all year round.
+const LATITUDE = (30 * Math.PI) / 180
+export const sunHour = t => {
+  const d = new Date(FIRST + Math.floor(t / 24) * DAY)
+  const day = (d - Date.UTC(d.getUTCFullYear(), 0, 1)) / DAY
+  const tilt = -0.4091 * Math.cos(((day + 10) / 365) * Math.PI * 2)
+  const half = (Math.acos(-Math.tan(LATITUDE) * Math.tan(tilt)) * 12) / Math.PI
+  const noon = day > 66 && day < 304 ? 13.43 : 12.43 // summer time, and Florida lies west in its zone
+  const [rise, set] = [noon - half, noon + half]
+  const h = hourOf(t)
+  if (h < rise) return (h / rise) * 6.5
+  if (h > set) return 19.5 + ((h - set) / (24 - set)) * 4.5
+  return 6.5 + ((h - rise) / (set - rise)) * 13
+}

@@ -74,6 +74,12 @@ defmodule Huddlz.Accounts do
       define :reopen_report, action: :reopen
     end
 
+    resource Huddlz.Accounts.OutsideFeedback do
+      define :give_outside_feedback, action: :give, args: [:likes, {:optional, :words}]
+      define :get_outside_feedback, action: :read, get_by: [:user_id], not_found_error?: false
+      define :list_outside_feedback, action: :read
+    end
+
     resource Huddlz.Accounts.UserBlock do
       define :block_huddl_organizer, action: :block_organizer, args: [:huddl_id]
       define :block_group_owner, action: :block_group_owner, args: [:group_id]
