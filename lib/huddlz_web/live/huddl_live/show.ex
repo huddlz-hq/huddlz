@@ -12,6 +12,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   import HuddlzWeb.HuddlLive.Updates,
     only: [assign_updates: 2, updates: 1, remove_update_dialog: 1]
 
+  import HuddlzWeb.Moments, only: [starts_and_ends: 1, wake_at: 2]
   import HuddlzWeb.ReportAccount, only: [person_menu: 1, report_account_dialog: 1]
 
   alias Huddlz.Accounts.ConfirmationDestination
@@ -1331,38 +1332,17 @@ defmodule HuddlzWeb.HuddlLive.Show do
     end
   end
 
+  # Besides news about the huddl and its group, a page that is open as the
+  # huddl ends reads again: the RSVP controls and the meeting link go, and the
+  # photos and the turnout prompt arrive.
   @impl true
-  def handle_info({event, id}, %{assigns: %{huddl: %{id: id} = huddl}} = socket)
-      when event in [:huddl_changed, :huddl_ended] do
-    {:noreply, refresh_attendance(socket, huddl, socket.assigns.current_user)}
-  end
-
-  def handle_info({change, _group_id}, socket)
-      when change in [:group_changed, :group_membership_changed] do
+  def handle_info({change, _id}, socket)
+      when change in [:huddl_changed, :group_changed, :group_membership_changed] do
     {:noreply, refresh_attendance(socket, socket.assigns.huddl, socket.assigns.current_user)}
   end
 
-  def handle_info({:huddl_ended, _id}, socket), do: {:noreply, socket}
-
-  # Nothing is written when a huddl ends, so no change is broadcast. A page
-  # that is open across the end time reloads itself: the RSVP controls and
-  # the meeting link go, and the photos and the turnout prompt arrive.
-  @end_refresh_horizon :timer.hours(24)
-  @end_refresh_margin 500
-
-  defp refresh_when_ended(socket, huddl) do
-    if timer = socket.assigns[:end_refresh_timer], do: Process.cancel_timer(timer)
-
-    until_end = DateTime.diff(huddl.ends_at, DateTime.utc_now(), :millisecond)
-
-    timer =
-      if connected?(socket) and Huddl.published?(huddl) and not Huddl.cancelled?(huddl) and
-           until_end > 0 and
-           until_end < @end_refresh_horizon do
-        Process.send_after(self(), {:huddl_ended, huddl.id}, until_end + @end_refresh_margin)
-      end
-
-    assign(socket, :end_refresh_timer, timer)
+  def handle_info(:moment_passed, socket) do
+    {:noreply, refresh_attendance(socket, socket.assigns.huddl, socket.assigns.current_user)}
   end
 
   defp refresh_attendance(socket, huddl, user) do
@@ -1406,7 +1386,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
     |> assign(:waitlist_position, waitlist_position)
     |> drop_answered_question()
     |> assign(:going_visible, @going_visible)
-    |> refresh_when_ended(huddl)
+    |> wake_at(starts_and_ends([huddl]))
     |> assign_going(huddl, user, attendance)
     |> assign_group_membership(huddl.group, user)
     |> assign_join_suggestion(huddl, attendance)

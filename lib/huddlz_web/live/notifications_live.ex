@@ -15,6 +15,7 @@ defmodule HuddlzWeb.NotificationsLive do
 
   import HuddlzWeb.GroupUpdates, only: [follow: 2]
   import HuddlzWeb.Live.Helpers.ParamHelpers
+  import HuddlzWeb.Moments, only: [wake_at: 2]
 
   alias Huddlz.Communities
   alias Huddlz.Communities.JoinSource
@@ -76,6 +77,8 @@ defmodule HuddlzWeb.NotificationsLive do
   def handle_info({news, _id}, socket)
       when news in [:notification_unread_count_changed, :invitation_changed],
       do: {:noreply, refresh(socket)}
+
+  def handle_info(:moment_passed, socket), do: {:noreply, refresh(socket)}
 
   @impl true
   def handle_event("change_page", %{"page" => page_str}, socket) do
@@ -170,6 +173,7 @@ defmodule HuddlzWeb.NotificationsLive do
     |> assign(:notification_targets, resolve_targets(filter, results, user))
     |> assign(:page_info, page_info)
     |> stream(stream_name(filter), results, reset: true)
+    |> wake_at(for %{expires_at: expires_at} <- results, do: expires_at)
   end
 
   defp stream_name(:inbox), do: :notifications

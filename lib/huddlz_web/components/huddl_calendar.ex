@@ -13,6 +13,7 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
       Empty, the entry says how far along the huddl is instead
     * `:calendar_date` - the day it is drawn on
     * `:calendar_starts_at` - its start on the viewer's clock
+    * `:countdown` - how far away it is, from `put_countdown/1`
   """
   use HuddlzWeb, :html
 
@@ -21,6 +22,7 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
   alias HuddlzWeb.HuddlSchedule
   alias HuddlzWeb.HuddlStatus
   alias HuddlzWeb.Live.Helpers.HuddlCardHelpers
+  alias HuddlzWeb.Moments
 
   # What an entry says about the person's part in it, and in what order the
   # legend lists it.
@@ -367,7 +369,7 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
           :if={countdown?(@status) and @entry.huddl.status != :in_progress}
           class="cal-agenda-relative"
         >
-          {HuddlCardHelpers.relative_time(@entry.huddl, time_zone: drawn_zone(@entry))}
+          {@entry.countdown}
         </span>
       </div>
     </.calendar_entry>
@@ -388,6 +390,29 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
   defp local_start(%{calendar_starts_at: mine, calendar_date: day} = entry) do
     format = if DateTime.to_date(mine) == day, do: "%-I:%M %p", else: "%a %-I:%M %p"
     if other_clock?(entry), do: Calendar.strftime(mine, format)
+  end
+
+  @doc """
+  The entry with how far away it is. That is part of the entry because LiveView
+  leaves a label alone while the huddl it is about stays the same.
+  """
+  def put_countdown(%{huddl: huddl} = entry) do
+    countdown = HuddlCardHelpers.relative_time(huddl, time_zone: drawn_zone(entry))
+    Map.put(entry, :countdown, countdown)
+  end
+
+  @doc """
+  When the entries next change by themselves: each counts the hours to its
+  start, then says "Happening now" until its end.
+  """
+  def countdowns(entries) do
+    now = DateTime.utc_now()
+
+    entries
+    |> Enum.map(& &1.huddl)
+    |> Moments.starts_and_ends()
+    |> Enum.filter(&DateTime.after?(&1, now))
+    |> Enum.map(&Moments.next_whole_hour/1)
   end
 
   # Whose clock says it starts on the day it is drawn on: the viewer's, if it can.

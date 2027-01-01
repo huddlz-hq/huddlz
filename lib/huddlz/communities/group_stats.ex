@@ -383,6 +383,7 @@ defmodule Huddlz.Communities.GroupStats do
       :id,
       :title,
       :starts_at,
+      :ends_at,
       :time_zone,
       :event_type,
       :rsvp_count,
