@@ -58,6 +58,8 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       `:time` if it changed the start time, `:duration` if it only changed how long the
       huddlz last, or `nil`
     * `:changed` - the details the edit changed
+    * `:new_cover?` - whether the edit gave `source` a new cover, which then replaces
+      the cover of every later date that isn't cancelled
   """
   def reconcile_future_instances(source, template, edit) do
     # New dates are held where the source is, which may be in another time zone.
@@ -94,7 +96,9 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
     details = source |> CopyDefaults.attributes() |> Map.take(edit.changed)
 
-    for {instance, date} <- retained, not Huddl.cancelled?(instance) do
+    retained = Enum.reject(retained, fn {instance, _date} -> Huddl.cancelled?(instance) end)
+
+    for {instance, date} <- retained do
       times = new_times(edit, instance, date, template)
       update_instance!(instance, Map.merge(details, times), opts)
     end
@@ -102,19 +106,30 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     create_opts = automatic_opts(opts)
 
     added =
-      Enum.map(new_desired, fn occurrence ->
-        instance =
-          insert_instance!(source, template, occurrence, Ash.UUID.generate(), create_opts)
+      Enum.map(
+        new_desired,
+        &insert_instance!(source, template, &1, Ash.UUID.generate(), create_opts)
+      )
 
-        CoverCopy.copy_current(source.id, instance.id, create_opts) |> check_copy!()
-        instance
-      end)
+    kept = if edit.new_cover?, do: Enum.map(retained, &elem(&1, 0)), else: []
 
-    Enum.each(obsolete_existing, &remove_instance!(&1, opts))
+    # Before anything is removed: a dropped draft's picture files don't come back.
+    with :ok <- copy_cover(source, added ++ kept, create_opts) do
+      Enum.each(obsolete_existing, &remove_instance!(&1, opts))
 
-    GeneratedDate.record(template.id, [source.starts_at | Enum.map(desired, &elem(&1, 0))])
+      GeneratedDate.record(template.id, [source.starts_at | Enum.map(desired, &elem(&1, 0))])
 
-    NotifyNewInGroup.announce_more_dates(added, edit.actor)
+      NotifyNewInGroup.announce_more_dates(added, edit.actor)
+    end
+  end
+
+  # `Huddlz.Storage` logs what went wrong. Saving again is all an organizer can do.
+  defp copy_cover(source, instances, opts) do
+    with {:error, _reason} <-
+           CoverCopy.copy_current(source.id, Enum.map(instances, & &1.id), opts) do
+      {:error,
+       field: :base, message: "The cover could not be saved on the later dates. Try saving again."}
+    end
   end
 
   # Each date stays on its day, moved or not. Only days the series never had, or gets
