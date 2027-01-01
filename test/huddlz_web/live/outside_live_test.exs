@@ -74,9 +74,9 @@ defmodule HuddlzWeb.OutsideLiveTest do
 
     assert_push_event(view, "outside:waves", %{waves: waves})
     assert %{count: 1, people: [person]} = waves[huddl.id]
-    assert %{coat: "#ff7ab8", hello: "🎉", me: false} = person
+    assert %{coat: "#ff7ab8", hello: "🎉"} = person
 
-    assert Map.keys(person) -- [:id, :hello, :me, :skin, :style, :hair, :coat, :legs, :flare] ==
+    assert Map.keys(person) -- [:hello, :skin, :style, :hair, :coat, :legs, :flare] ==
              []
   end
 

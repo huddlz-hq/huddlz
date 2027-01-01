@@ -17,6 +17,25 @@ const WAVING = 48 // people who left a wave, and stand there
 const outdoors = hour =>
   hour < 5 ? 0.1 : hour < 8 ? mix(0.1, 1, smooth((hour - 5) / 3)) : hour < 21 ? 1 : mix(1, 0.1, smooth((hour - 21) / 3))
 
+/**
+ * Who stands waving at a spot, for the waves of every huddl there. Nobody is told
+ * whose a wave is, so somebody who looks the same at another huddl is taken for
+ * the same person. Two who look alike at one huddl are two people.
+ */
+export const wavers = huddlz => {
+  const standing = new Map()
+  for (const h of huddlz) {
+    const alike = {}
+    for (const {hello, ...look} of h.waves?.people || []) {
+      const clothes = JSON.stringify(look)
+      alike[clothes] = (alike[clothes] || 0) + 1
+      const key = `${clothes} ${alike[clothes]}`
+      standing.set(key, {key, look, hello})
+    }
+  }
+  return [...standing.values()]
+}
+
 const person = i => ({
   i, x: 0, z: 0, vx: 0, vz: 0, a: random() * TAU, step: random() * 9, stride: 0,
   f: 0, s: 0, sit: 0, lie: 0, up: 0, nod: 0, k: 0,

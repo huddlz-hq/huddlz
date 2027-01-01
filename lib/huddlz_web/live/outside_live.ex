@@ -88,6 +88,9 @@ defmodule HuddlzWeb.OutsideLive do
     {:reply, Map.put(model || %{}, :waves, drawn(waves)), socket}
   end
 
+  def handle_event("waves", _params, socket),
+    do: {:reply, %{waves: drawn(socket.assigns.waves)}, socket}
+
   def handle_event("dress", %{"look" => look}, socket) do
     # Someone who hasn't confirmed their email wears it until they leave.
     case Outside.dress(look, actor: socket.assigns.current_user) do
@@ -265,15 +268,10 @@ defmodule HuddlzWeb.OutsideLive do
          count: length(left),
          mine: mine && mine.hello,
          people:
-           for wave <- Enum.take(left, @waving) do
-             wave.look
-             |> Look.drawn()
-             |> Map.merge(%{
-               id: wave.id,
-               hello: Wave.hellos()[wave.hello],
-               me: mine != nil and mine.id == wave.id
-             })
-           end
+           for(
+             wave <- Enum.take(left, @waving),
+             do: wave.look |> Look.drawn() |> Map.put(:hello, Wave.hellos()[wave.hello])
+           )
        }}
     end
   end
@@ -508,6 +506,7 @@ defmodule HuddlzWeb.OutsideLive do
       class="outside-dress"
       aria-label="Your look"
       phx-change={@user && "dress"}
+      phx-auto-recover="ignore"
       data-dress
       data-keep={if @user, do: "account", else: "browser"}
       hidden

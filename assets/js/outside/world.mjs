@@ -8,7 +8,7 @@ import {kit, scenes} from "../plaza/scenes.mjs"
 import {breathe, createCity, createPaint, flatMaterial, MOST, ribbon} from "./city.mjs"
 import {createCoast} from "./coast.mjs"
 import {createLight} from "./light.mjs"
-import {createPeople} from "./people.mjs"
+import {createPeople, wavers} from "./people.mjs"
 import {createStreets} from "./streets.mjs"
 import {hourOf, now, sunHour, WEEK, weekOf} from "./time.mjs"
 
@@ -201,13 +201,10 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   let waving = []
   const gather = () => {
     const places = place.spots.flatMap(s => {
-      const people = new Map()
-      for (const h of s.huddlz)
-        for (const {id, me, hello, ...look} of h.waves?.people || []) people.set(JSON.stringify(look), {look, hello})
       const around = Math.max(66, ...s.huddlz.map(h => Math.max(h.r, h.rz) + 14))
-      return [...people].slice(0, BESIDE.length).map(([key, person], n) => {
+      return wavers(s.huddlz).slice(0, BESIDE.length).map((person, n) => {
         const a = BESIDE[n]
-        return {...person, key: `${s.x},${s.z} ${key}`, x: s.x + Math.cos(a) * around * 0.94, z: s.z + Math.sin(a) * around, a: DOWN + Math.cos(a) * 0.4}
+        return {...person, key: `${s.x},${s.z} ${person.key}`, x: s.x + Math.cos(a) * around * 0.94, z: s.z + Math.sin(a) * around, a: DOWN + Math.cos(a) * 0.4}
       })
     })
     for (const p of waving) p.sign.remove()
