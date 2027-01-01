@@ -46,11 +46,16 @@ Feature: Hearing about new huddlz in a group
     When the owner publishes the whole series from its second date
     Then members can see every date of the series
 
-  Scenario: A series is not published as a whole while its dates are still being added
+  Scenario Outline: Nothing of a series is published while its dates are still being added
     Given the owner drafted a weekly series whose dates are still being added
-    When the owner tries to publish the whole series
+    When the owner tries to publish <what>
     Then the owner is asked to try again in a moment
     And the series is still a draft
+
+    Examples:
+      | what                |
+      | the whole series    |
+      | only its first date |
 
   Scenario: Publishing a whole series leaves a cancelled date cancelled
     Given the owner drafted a weekly series

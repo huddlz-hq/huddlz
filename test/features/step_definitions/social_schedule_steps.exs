@@ -144,6 +144,28 @@ defmodule SocialScheduleSteps do
     context
   end
 
+  # As an edit of this date and every later one, so the series has another time.
+  step "I have moved the last {string} and any after it to 8:00 PM",
+       %{args: [title]} = context do
+    last = nth_huddl(title, 4, context.current_user)
+    date = last.starts_at |> DateTime.shift_zone!(last.time_zone) |> DateTime.to_date()
+
+    Huddlz.Communities.update_huddl!(
+      last,
+      %{
+        date: date,
+        start_time: ~T[20:00:00],
+        duration_minutes: 120,
+        edit_type: "all",
+        frequency: "weekly",
+        repeat_until: date
+      },
+      actor: context.current_user
+    )
+
+    context
+  end
+
   step "I publish the whole series from the second {string}", %{args: [title]} = context do
     title
     |> nth_huddl(2, context.current_user)

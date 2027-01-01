@@ -274,7 +274,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
     Communities.destroy_huddl!(first, actor: context.owner)
     [second | _] = Ash.read!(Huddl, actor: context.owner)
 
-    assert {:error, %Ash.Error.Invalid{errors: [%{field: :whole_series}]}} =
+    assert {:error, %Ash.Error.Invalid{errors: [%{message: "The dates of this series" <> _}]}} =
              Communities.publish_huddl(second, %{whole_series: true}, actor: context.owner)
 
     Oban.drain_queue(queue: :default)
@@ -292,7 +292,7 @@ defmodule Huddlz.Communities.HuddlLifecycleTest do
     Communities.destroy_huddl!(first, actor: context.owner)
     [second | _] = Ash.read!(Huddl, actor: context.owner)
 
-    assert {:error, %Ash.Error.Invalid{errors: [%{field: :whole_series}]}} =
+    assert {:error, %Ash.Error.Invalid{errors: [%{message: "The dates of this series" <> _}]}} =
              Communities.publish_huddl(second, %{whole_series: true}, actor: context.owner)
   end
 

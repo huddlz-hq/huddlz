@@ -62,12 +62,18 @@ defmodule NewHuddlAnnouncementsSteps do
     Map.put(context, :session, context |> open_date(0) |> click_button("Publish all dates"))
   end
 
+  step "the owner tries to publish only its first date", context do
+    Map.put(context, :session, context |> open_date(0) |> click_button("Publish this date"))
+  end
+
   step "the owner is asked to try again in a moment", context do
     assert_has(context.session, "#flash-error", text: "Try again in a moment.")
     context
   end
 
+  # Also once the rest of its dates are there.
   step "the series is still a draft", context do
+    emails_since()
     assert Enum.all?(dates(context), &Huddl.draft?/1)
     context
   end

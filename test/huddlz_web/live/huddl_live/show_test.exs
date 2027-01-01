@@ -938,6 +938,8 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
           )
         )
 
+      Oban.drain_queue(queue: :default)
+
       conn
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/huddlz/#{draft.id}")

@@ -117,6 +117,14 @@ Feature: Huddlz are posted on each connection's social schedule
     When I publish the whole series from the second "Hack night"
     Then "#general" receives one post saying "Every Thursday at 6:00 PM" and linking to the first "Hack night"
 
+  Scenario: The post about a draft series gives the time of the date it opens
+    Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
+    And I am signed in as "owner@example.com"
+    And I have drafted "Hack night" every Thursday at 6:00 PM for four weeks
+    And I have moved the last "Hack night" and any after it to 8:00 PM
+    When I publish the whole series from the second "Hack night"
+    Then "#general" receives one post saying "at 6:00 PM" and linking to the first "Hack night"
+
   Scenario: A draft series published after its first date has started posts the next date
     Given "Elixir Nashville" posts to the Slack channel "#general" when a huddl is published
     And I am signed in as "owner@example.com"
