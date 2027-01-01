@@ -57,3 +57,13 @@ Feature: Notifications and invitations keep up while they are open
     Then I should see "Awaiting response"
     When "invitee-inbox@example.com" declines the invitation to "Quiet Inbox Makers"
     Then the page I have open says "Declined"
+
+  Scenario: An invitation answered while I am about to take it back is no longer mine to take back
+    Given the owner invites "invitee-inbox@example.com" to "Quiet Inbox Makers"
+    And I am signed in as "owner-inbox@example.com"
+    When I open the member workspace for "Quiet Inbox Makers"
+    And I click "Revoke"
+    Then I should see "Take back this invitation?"
+    When "invitee-inbox@example.com" declines the invitation to "Quiet Inbox Makers"
+    Then the page I have open no longer lists "Take back this invitation?"
+    And I should see "Declined"

@@ -267,8 +267,15 @@ defmodule HuddlzWeb.OrganizeLive do
 
     socket
     |> assign(:invitation_count, length(invitations))
+    |> update(:revoking, &still_pending(&1, invitations))
     |> stream(:invitations, invitations, reset: true)
   end
+
+  # One that was answered meanwhile can't be taken back any more.
+  defp still_pending(nil, _invitations), do: nil
+
+  defp still_pending(%{id: id}, invitations),
+    do: Enum.find(invitations, &match?(%{id: ^id, status: :pending}, &1))
 
   defp invitation_form(user) do
     Huddlz.Communities.GroupInvitation
