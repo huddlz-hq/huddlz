@@ -2,6 +2,12 @@
 
 Anonymous clients can discover public huddlz with `GET /api/json/huddlz`.
 
+## Search words
+
+`query` finds huddlz with that text in the title, description, group name or
+place, in upper or lower case. The place is the address and, when it has one,
+its name in the group's address book.
+
 ## Full huddlz
 
 `at_capacity` is `true` when every spot of a huddl is taken. A new RSVP is then

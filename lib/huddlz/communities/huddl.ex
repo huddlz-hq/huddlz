@@ -570,7 +570,9 @@ defmodule Huddlz.Communities.Huddl do
     read :search do
       description "Discover huddlz matching the supplied filters. Defaults to start time ascending unless an explicit field sort is supplied."
 
-      argument :query, :ci_string
+      argument :query, :ci_string do
+        description "Words in the title, description, group name or place."
+      end
 
       argument :date_filter, :atom do
         allow_nil? false
@@ -1489,8 +1491,17 @@ defmodule Huddlz.Communities.Huddl do
       calculation Huddlz.Communities.Huddl.Calculations.DistanceMiles
     end
 
-    calculate :searchable_description, :string do
-      calculation expr(if has_readable_group, do: description)
+    calculate :searchable_details, :string do
+      description "What search matches besides the title: only what the viewer may read."
+
+      calculation expr(
+                    if has_readable_group do
+                      string_join(
+                        [description, group.name, location_name, physical_location],
+                        "\n"
+                      )
+                    end
+                  )
     end
 
     calculate :is_publicly_visible, :boolean do

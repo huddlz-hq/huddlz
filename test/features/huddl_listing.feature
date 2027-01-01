@@ -18,6 +18,18 @@ Feature: Huddl Listing
     And I search for "Elixir"
     Then I should see huddlz matching "Elixir"
 
+  Scenario Outline: Search by the group or the place
+    Given "Harbor Board Gamers" is hosting "Friday Night" at "Odd Birds", "200 Anastasia Blvd, St. Augustine"
+    When I visit the landing page
+    And I search for "<words>"
+    Then I should see only the huddl "Friday Night"
+
+    Examples:
+      | words        |
+      | board gamers |
+      | odd birds    |
+      | anastasia    |
+
   Scenario: Clear search
     When I visit the landing page
     And I search for "something"

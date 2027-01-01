@@ -41,7 +41,7 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
       search_query ->
         Ash.Query.filter(
           query,
-          contains(title, ^search_query) or contains(searchable_description, ^search_query)
+          contains(title, ^search_query) or contains(searchable_details, ^search_query)
         )
     end
   end
