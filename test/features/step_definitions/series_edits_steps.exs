@@ -206,8 +206,19 @@ defmodule SeriesEditsSteps do
     end)
   end
 
-  step "the organizer makes the series repeat every two weeks", context do
-    edit_series(context, &select(&1, "Frequency", option: "Every two weeks"))
+  step "the organizer makes the series repeat every two weeks", context,
+    do: repeat_every_two_weeks(context)
+
+  step "the series was changed to repeat every two weeks", context,
+    do: repeat_every_two_weeks(context)
+
+  step "the organizer types a new name before choosing the whole series", context do
+    context.conn
+    |> login(context.owner)
+    |> visit("/groups/#{context.group.slug}/huddlz/#{context.first.id}/edit")
+    |> fill_in("Title", with: "Settlers of Catan")
+    |> click_button("Whole series")
+    |> then(&save(Map.put(context, :session, &1)))
   end
 
   step "every date has the new name", context do
@@ -365,6 +376,9 @@ defmodule SeriesEditsSteps do
     |> edit.()
     |> then(&save(Map.put(context, :session, &1)))
   end
+
+  defp repeat_every_two_weeks(context),
+    do: edit_series(context, &select(&1, "Frequency", option: "Every two weeks"))
 
   defp save(context) do
     context.session

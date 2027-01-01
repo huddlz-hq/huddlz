@@ -47,8 +47,10 @@ defmodule HuddlzWeb.HuddlLive.Edit do
   defp preset_edit_type(socket, _edit_type), do: socket
 
   defp apply_edit_type(socket, type) do
-    current_params = socket.assigns.form.source.params || %{}
-    updated_params = Map.put(current_params, "edit_type", type)
+    updated_params =
+      (socket.assigns.form.source.params || %{})
+      |> Map.put("edit_type", type)
+      |> maybe_add_recurring_params(socket.assigns.huddl)
 
     socket = update_event_type_visibility(socket, updated_params)
 
@@ -128,11 +130,16 @@ defmodule HuddlzWeb.HuddlLive.Edit do
     |> assign(:form, to_form(form))
   end
 
+  # A change made while the repeat fields aren't on the page drops them from the
+  # params, so they are also filled in when the organizer chooses the whole series.
   defp maybe_add_recurring_params(params, %{huddl_template: %HuddlTemplate{} = series}) do
-    Map.merge(params, %{
-      "repeat_until" => series.repeat_until,
-      "frequency" => series |> HuddlTemplate.cadence() |> to_string()
-    })
+    Map.merge(
+      %{
+        "repeat_until" => series.repeat_until,
+        "frequency" => series |> HuddlTemplate.cadence() |> to_string()
+      },
+      params
+    )
   end
 
   defp maybe_add_recurring_params(params, _one_off), do: params
