@@ -30,6 +30,7 @@ The command builds the actual app assets, starts the test endpoint and Chromium,
 | --- | --- |
 | Share links | Copy link writes the page address and confirms success on huddl and group pages, including when direct clipboard access is unavailable or rejects |
 | Overview cards | The Show rate card is as tall as its neighbours before turnout is recorded and after recording it in place |
+| Half-width window | At 864px, beside the sidebar: a long title in the organizer's list and in the agenda reads in full in a line or two, nothing in a row covers anything else, and every button is inside its row |
 | Sidebar scroll | A 1280×520 window: the aside is the one scroll region, Tab reaches Sign out with it scrolled into view, and scrolling the account area moves the same content |
 | Home location | ArrowDown/Enter select a suggestion without a native form submission |
 | Landing search | Enter in the landing page's search opens the results in Discover, and Back returns to the question. Test browsers have no graphics card, so this is the page without its crowd |

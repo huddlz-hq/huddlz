@@ -73,7 +73,10 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
     """
   end
 
-  @doc "A month of huddlz: a grid of days, and on touch screens the same huddlz as a list below it."
+  @doc """
+  A month of huddlz: a grid of days, and on touch screens or where the grid is
+  narrow, the same huddlz as a list below it.
+  """
   attr :focus_month, Date, required: true
   attr :entries, :list, required: true, doc: "the entries on the days of `month_grid_window/1`"
   attr :today, Date, required: true
@@ -88,7 +91,7 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
       )
 
     ~H"""
-    <div>
+    <div class="cal-month">
       <div class="cal-calendar-panel">
         <table id="month-calendar" class="cal-calendar">
           <caption class="sr-only">
