@@ -1059,6 +1059,10 @@ defmodule Huddlz.Communities.Huddl do
     publish_all :create, ["group", :group_id]
     publish_all :update, ["group", :group_id]
     publish_all :destroy, ["group", :group_id]
+
+    # Discover hears of huddlz it does not list yet.
+    publish_all :create, "published", filter: &published?(&1.data)
+    publish :publish, "published"
   end
 
   validations do

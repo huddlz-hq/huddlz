@@ -37,9 +37,10 @@ defmodule HuddlzWeb.GroupUpdates do
 
   @doc """
   Hears about a group's `:details`, `:members`, `:huddlz` or `:invitations`,
-  each with the group's id, or about the `:rsvps` or `:invites` of a person,
-  with theirs. A page comes through here again whenever it reads its groups,
-  and hears each only once.
+  each with the group's id, about the `:rsvps` or `:invites` of a person, with
+  theirs, about one `:huddl`, with its own, or about `:published`, every huddl
+  as it is published. A page comes through here again whenever it reads its
+  groups, and hears each only once.
   """
   def follow(socket, sources) do
     followed = Map.get(socket.assigns, :followed, MapSet.new())
@@ -61,6 +62,8 @@ defmodule HuddlzWeb.GroupUpdates do
   end
 
   defp subscribe({:members, id}), do: :ok = MembershipEvents.subscribe(id)
+  defp subscribe(:published), do: subscribe("huddl:published")
+  defp subscribe({:huddl, id}), do: subscribe("huddl:#{id}")
   defp subscribe({:details, id}), do: subscribe("group:#{id}")
   defp subscribe({:huddlz, id}), do: subscribe("huddl:group:#{id}")
   defp subscribe({:invitations, id}), do: subscribe("group_invitation:group:#{id}")

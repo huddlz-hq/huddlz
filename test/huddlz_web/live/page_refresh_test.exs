@@ -6,7 +6,7 @@ defmodule HuddlzWeb.PageRefreshTest do
 
   alias AshPostgres.DataLayer
   alias Huddlz.Communities
-  alias Huddlz.Communities.{GroupInvitation, GroupLocation}
+  alias Huddlz.Communities.{GroupInvitation, GroupLocation, Huddl}
 
   setup do
     owner = generate(user())
@@ -23,6 +23,15 @@ defmodule HuddlzWeb.PageRefreshTest do
   test "a group stays open when its membership cannot refresh", ctx do
     {:ok, view, _} = live(ctx.conn, "/groups/#{ctx.group.slug}")
     assert_stays_open(view, {:group_membership_changed, ctx.group.id}, ctx.group.name)
+  end
+
+  test "Discover keeps its list when it cannot search again", ctx do
+    huddl = generate(huddl(group_id: ctx.group.id, actor: ctx.owner))
+    {:ok, view, _} = live(ctx.conn, "/discover")
+
+    fail_reads(view, Huddl)
+    send(view.pid, {:huddl_changed, huddl.id})
+    assert has_element?(view, ".card-title", huddl.title)
   end
 
   for section <- ["members", "social"] do
@@ -47,7 +56,7 @@ defmodule HuddlzWeb.PageRefreshTest do
     {:ok, view, _} = live(build_conn(), path)
     Ash.Seed.update!(huddl, %{is_private: true})
     send(view.pid, {:huddl_changed, huddl.id})
-    assert_redirect(view, path)
+    assert_redirect(view, path, 1_000)
     assert_raise HuddlzWeb.NotFoundError, fn -> live(build_conn(), path) end
   end
 

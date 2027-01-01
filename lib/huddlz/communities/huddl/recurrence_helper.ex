@@ -258,11 +258,10 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       end)
 
       # The dates are made in plain database transactions, which announce
-      # nothing, so the group's open pages hear about all of them here.
-      Phoenix.PubSub.broadcast(
-        Huddlz.PubSub,
-        "huddl:group:#{source.group_id}",
-        {:huddl_changed, source.id}
+      # nothing, so the group's open pages and Discover hear about all of them here.
+      Enum.each(
+        ["huddl:group:#{source.group_id}", "huddl:published"],
+        &Phoenix.PubSub.broadcast(Huddlz.PubSub, &1, {:huddl_changed, source.id})
       )
     end
   end

@@ -7040,6 +7040,31 @@ body .sort-group .chip { height: 34px; padding: 0 12px; border-color: transparen
 body .sort-group .chip:hover { color: var(--text); }
 body .sort-group .chip.is-active { background: var(--panel-2); color: var(--text); font-weight: 750; }
 
+/* Offers huddlz published since the list was read. It floats over the list,
+   and stays in sight further down, so its arrival moves nothing. */
+body .discover-new {
+  position: sticky;
+  top: 80px;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  height: 0;
+}
+@media (min-width: 641px) {
+  body:has(.impersonation-bar) .discover-new { top: calc(var(--impersonation-h) + 80px); }
+}
+/* The page scrolls, not its body, which would keep the offer from staying. */
+body .content-body:has(.discover-new) { overflow: clip; }
+body .discover-new .btn-primary {
+  flex: none;
+  animation: discover-new-in 240ms ease-out;
+}
+body .discover-new .btn-primary:not(:focus-visible) { box-shadow: var(--shadow); }
+@keyframes discover-new-in { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) {
+  body .discover-new .btn-primary { animation: none; }
+}
+
 /* Closes a list the distance limit cut short. */
 body .discover-farther {
   margin: 24px 0 0;
@@ -7443,6 +7468,9 @@ body .page-nav:disabled {
   body .filter-bar .chip { padding: 0 14px; }
   body .chip-group .chip { white-space: nowrap; }
   body .discover-meta { margin-bottom: 14px; }
+  /* Below the sorting, between the first card's date and its tag. */
+  body .discover-new { top: 24px; }
+  body .discover-new .btn-primary { margin-top: 56px; }
   body .grid { gap: 16px; }
   body .insight-strip { gap: 8px; }
   /* Listings on org pages: collapse multi-column rows */
