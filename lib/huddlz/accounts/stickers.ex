@@ -29,7 +29,10 @@ defmodule Huddlz.Accounts.Stickers do
     moments
     |> earned()
     |> Enum.map(&Map.put(&1, :user_id, user.id))
-    |> Accounts.award_sticker!(authorize?: false, bulk_options: [return_records?: true])
+    |> Accounts.award_sticker!(
+      authorize?: false,
+      bulk_options: [return_records?: true, transaction: :all]
+    )
     |> Map.fetch!(:records)
   end
 

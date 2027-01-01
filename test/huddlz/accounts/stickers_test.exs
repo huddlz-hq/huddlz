@@ -102,10 +102,12 @@ defmodule Huddlz.Accounts.StickersTest do
 
     test "moving doesn't change the year they joined" do
       user = generate(user(inserted_at: ~U[2027-01-01 06:00:00.000000Z]))
-      [_class] = Stickers.award(user, Stickers.moments(user))
+      moved = %{user | home_time_zone: "America/Los_Angeles"}
 
-      moved = Ash.Seed.update!(user, %{home_time_zone: "America/Los_Angeles"})
-      assert Stickers.award(moved, Stickers.moments(moved)) == []
+      for person <- [user, moved], do: Stickers.award(person, Stickers.moments(person))
+
+      assert [%{year: 2027}] =
+               [actor: user] |> Accounts.list_stickers!() |> Enum.filter(&(&1.measure == :class))
     end
 
     test "a year on huddlz ends on the day they joined, where they live" do

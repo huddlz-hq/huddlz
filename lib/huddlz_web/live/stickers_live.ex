@@ -152,7 +152,7 @@ defmodule HuddlzWeb.StickersLive do
   defp thing(measure, 1) when measure in [:huddlz, :huddlz_in_year], do: "huddl"
   defp thing(measure, _) when measure in [:huddlz, :huddlz_in_year], do: "huddlz"
   defp thing(:groups, number), do: ngettext("group", "groups", number)
-  defp thing(:started, _), do: "groups started"
+  defp thing(:started, _), do: "groups of your own"
   defp thing(:organized, _), do: "organized"
   defp thing(:full_house, _), do: "filled up"
 
