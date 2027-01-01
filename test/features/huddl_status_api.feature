@@ -39,3 +39,16 @@ Feature: Read a huddl's status through the API
       | api      |
       | JSON:API |
       | GraphQL  |
+
+  Scenario Outline: A huddl says it is full before I ask for a spot
+    Given a full public huddl and an authenticated API caller
+    When I read the huddl status through "<api>"
+    Then the API reports that the huddl is full
+    When the last confirmed attendee cancels
+    And I read the huddl status through "<api>"
+    Then the API reports that the huddl has room
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |

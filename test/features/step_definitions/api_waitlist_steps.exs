@@ -82,15 +82,17 @@ defmodule ApiWaitlistSteps do
   end
 
   step "the API reports the huddl status as {string}", %{args: [status]} = context do
-    response = json_response(context.waitlist_response, 200)
+    assert context |> reported("status") |> String.downcase() == status
+    context
+  end
 
-    reported =
-      case context.waitlist_api do
-        "JSON:API" -> response["data"]["attributes"]["status"]
-        "GraphQL" -> response["data"]["getHuddl"]["status"]
-      end
+  step "the API reports that the huddl is full", context do
+    assert reported(context, "at_capacity") == true
+    context
+  end
 
-    assert String.downcase(reported) == status
+  step "the API reports that the huddl has room", context do
+    assert reported(context, "at_capacity") == false
     context
   end
 
@@ -228,12 +230,20 @@ defmodule ApiWaitlistSteps do
     gql_post(conn, ~s|{ getHuddl(id: "#{id}") { id attendanceState } }|)
   end
 
+  defp reported(%{waitlist_api: "JSON:API"} = context, field),
+    do: json_response(context.waitlist_response, 200)["data"]["attributes"][field]
+
+  defp reported(%{waitlist_api: "GraphQL"} = context, field) do
+    response = json_response(context.waitlist_response, 200)
+    response["data"]["getHuddl"][Absinthe.Utils.camelize(field, lower: true)]
+  end
+
   defp read_status(conn, id, "JSON:API") do
     Phoenix.ConnTest.dispatch(conn, HuddlzWeb.Endpoint, :get, "/api/json/huddlz/#{id}", %{})
   end
 
   defp read_status(conn, id, "GraphQL") do
-    gql_post(conn, ~s|{ getHuddl(id: "#{id}") { id status } }|)
+    gql_post(conn, ~s|{ getHuddl(id: "#{id}") { id status atCapacity } }|)
   end
 
   defp unavailable_request(context, "anonymous"), do: Map.put(context, :conn, build_conn())

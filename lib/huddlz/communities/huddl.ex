@@ -87,6 +87,7 @@ defmodule Huddlz.Communities.Huddl do
       :is_private,
       :thumbnail_url,
       :max_attendees,
+      :at_capacity,
       :attendance_state,
       :organized_by_me,
       :published_at,
@@ -1503,6 +1504,7 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     calculate :at_capacity, :boolean do
+      public? true
       description "Whether the huddl has reached max_attendees (no open seats remain)"
       calculation expr(not is_nil(max_attendees) and rsvp_count >= max_attendees)
     end

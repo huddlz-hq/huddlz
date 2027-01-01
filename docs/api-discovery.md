@@ -2,6 +2,11 @@
 
 Anonymous clients can discover public huddlz with `GET /api/json/huddlz`.
 
+## Full huddlz
+
+`at_capacity` is `true` when every spot of a huddl is taken. A new RSVP is then
+refused; offer the waitlist instead (`PATCH /api/json/huddlz/:id/join_waitlist`).
+
 ## Huddlz near a place
 
 Send `search_latitude` and `search_longitude` to measure from a place.
