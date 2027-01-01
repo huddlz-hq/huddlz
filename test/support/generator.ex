@@ -9,6 +9,9 @@ defmodule Huddlz.Generator do
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
 
+  # Always the same day, and never tomorrow, which pages and reminders treat differently.
+  @days_ahead 10
+
   def expired_api_key(owner, name) do
     key =
       Ash.create!(ApiKey, %{name: name, expires_at: DateTime.add(DateTime.utc_now(), 1, :day)},
@@ -384,12 +387,10 @@ defmodule Huddlz.Generator do
         _physical -> opts[:group_location_id] || address_book_location_id(group_id)
       end
 
-    # Generate random dates in the future using the new virtual argument pattern
-    days_ahead = :rand.uniform(30)
     hours_duration = :rand.uniform(4)
 
     # Calculate date and time for the new virtual arguments
-    future_date = Date.add(Date.utc_today(), days_ahead)
+    future_date = Date.add(Date.utc_today(), @days_ahead)
     start_time = ~T[14:00:00]
     duration_minutes = hours_duration * 60
 
@@ -512,8 +513,7 @@ defmodule Huddlz.Generator do
           generate(user(role: :user)).id
         end)
 
-    days_ahead = :rand.uniform(30)
-    default_starts_at = DateTime.add(DateTime.utc_now(), days_ahead, :day)
+    default_starts_at = DateTime.add(DateTime.utc_now(), @days_ahead, :day)
     default_ends_at = DateTime.add(default_starts_at, 2, :hour)
 
     seed_generator(
