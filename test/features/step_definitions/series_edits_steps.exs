@@ -221,6 +221,17 @@ defmodule SeriesEditsSteps do
     |> then(&save(Map.put(context, :session, &1)))
   end
 
+  step "the organizer picks every two weeks, types a new name with one date chosen, and goes back to the whole series",
+       context do
+    edit_series(context, fn session ->
+      session
+      |> change(frequency: "every_two_weeks")
+      |> click_button("Just this huddl")
+      |> change(title: "Settlers of Catan")
+      |> click_button("Whole series")
+    end)
+  end
+
   step "every date has the new name", context do
     assert Enum.all?(on(context), &(to_string(&1.title) == "Settlers of Catan"))
     context
@@ -375,6 +386,16 @@ defmodule SeriesEditsSteps do
     |> click_button("Whole series")
     |> edit.()
     |> then(&save(Map.put(context, :session, &1)))
+  end
+
+  # Sends what is on the page, like a browser. `select` and `fill_in` also send what
+  # they filled in before, even once its field is gone.
+  defp change(session, fields) do
+    unwrap(session, fn view ->
+      view
+      |> Phoenix.LiveViewTest.form("#huddl-form", form: fields)
+      |> Phoenix.LiveViewTest.render_change()
+    end)
   end
 
   defp repeat_every_two_weeks(context),

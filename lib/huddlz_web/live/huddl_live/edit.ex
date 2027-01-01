@@ -47,10 +47,8 @@ defmodule HuddlzWeb.HuddlLive.Edit do
   defp preset_edit_type(socket, _edit_type), do: socket
 
   defp apply_edit_type(socket, type) do
-    updated_params =
-      (socket.assigns.form.source.params || %{})
-      |> Map.put("edit_type", type)
-      |> maybe_add_recurring_params(socket.assigns.huddl)
+    current_params = socket.assigns.form.source.params || %{}
+    updated_params = Map.put(current_params, "edit_type", type)
 
     socket = update_event_type_visibility(socket, updated_params)
 
@@ -130,16 +128,11 @@ defmodule HuddlzWeb.HuddlLive.Edit do
     |> assign(:form, to_form(form))
   end
 
-  # A change made while the repeat fields aren't on the page drops them from the
-  # params, so they are also filled in when the organizer chooses the whole series.
   defp maybe_add_recurring_params(params, %{huddl_template: %HuddlTemplate{} = series}) do
-    Map.merge(
-      %{
-        "repeat_until" => series.repeat_until,
-        "frequency" => series |> HuddlTemplate.cadence() |> to_string()
-      },
-      params
-    )
+    Map.merge(params, %{
+      "repeat_until" => series.repeat_until,
+      "frequency" => series |> HuddlTemplate.cadence() |> to_string()
+    })
   end
 
   defp maybe_add_recurring_params(params, _one_off), do: params
@@ -191,6 +184,15 @@ defmodule HuddlzWeb.HuddlLive.Edit do
                 id={@form[:edit_type].id}
                 name={@form[:edit_type].name}
                 value={edit_type_value(@form)}
+              />
+              <%!-- The form forgets what isn't on the page, and the schedule only shows for
+              the whole series. --%>
+              <input
+                :for={field <- [@form[:frequency], @form[:repeat_until]]}
+                :if={edit_type_value(@form) != "all"}
+                type="hidden"
+                name={field.name}
+                value={field.value}
               />
               <div class="chip-group">
                 <button
