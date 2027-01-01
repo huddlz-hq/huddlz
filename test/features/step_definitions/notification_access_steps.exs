@@ -216,6 +216,12 @@ defmodule NotificationAccessSteps do
     context
   end
 
+  step "{string} chose to be reminded {int} minutes and {int} hour before",
+       %{args: [email, minutes, hours]} = context do
+    choose_reminders(email, [minutes, hours * 60])
+    context
+  end
+
   step "{string} chose to be reminded {int} day and {int} hour before",
        %{args: [email, days, hours]} = context do
     choose_reminders(email, [days * 1440, hours * 60])

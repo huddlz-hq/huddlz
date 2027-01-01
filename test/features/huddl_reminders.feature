@@ -62,6 +62,12 @@ Feature: Reminders for the people who are going
     Then "theo+reminders@example.com" is emailed these reminders:
       | Tomorrow: Board Games |
 
+  Scenario: Two reminders that come due together are sent as one
+    Given "theo+reminders@example.com" chose to be reminded 90 minutes and 1 hour before
+    When "Board Games" is 1 hour away and reminders go out
+    Then "theo+reminders@example.com" is emailed these reminders:
+      | Starting soon: Board Games |
+
   Scenario: A time that had passed before someone RSVPd is skipped
     Given "june+reminders@example.com" chose to be reminded 1 day and 1 hour before
     And "maya+reminders@example.com" gives up their spot on "Board Games"
