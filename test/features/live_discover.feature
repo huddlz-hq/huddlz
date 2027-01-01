@@ -35,6 +35,14 @@ Feature: Discover keeps up while it is open
     And I should see "Kite day"
     And the page I have open no longer lists "Show 2 new huddlz"
 
+  Scenario: The later dates of a new series count once they are ready
+    Given the owner publishes "Sunrise hike" in "Open Air Club"
+    And I visit "/discover"
+    When the owner publishes "Monday stroll" in "Open Air Club" for 3 weeks
+    Then the page I have open says "Show 1 new huddl"
+    When the later dates of the series are ready
+    Then the page I have open says "Show 3 new huddlz"
+
   Scenario: The offer goes when the new huddl does
     Given a public group "Hill Club" exists with owner "owner-discover@example.com"
     And the owner publishes "Sunrise hike" in "Open Air Club"

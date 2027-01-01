@@ -21,4 +21,21 @@ defmodule Huddlz.Communities.PublishedNewsTest do
     %{id: id} = generate(huddl(group_id: group.id, actor: owner))
     assert_received {:huddl_changed, ^id}
   end
+
+  test "the later dates of a series are news once they are made", %{owner: owner, group: group} do
+    first = Date.add(Date.utc_today(), 3)
+
+    series = [
+      date: first,
+      is_recurring: true,
+      frequency: "weekly",
+      repeat_until: Date.add(first, 14)
+    ]
+
+    %{id: id} = generate(huddl([group_id: group.id, actor: owner] ++ series))
+    assert_received {:huddl_changed, ^id}
+
+    Oban.drain_queue(queue: :default)
+    assert_received {:huddl_changed, ^id}
+  end
 end
