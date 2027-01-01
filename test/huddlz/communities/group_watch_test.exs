@@ -88,6 +88,20 @@ defmodule Huddlz.Communities.GroupWatchTest do
     assert group.next_huddl.id == next.id
   end
 
+  test "huddlz by an organizer the watcher blocked don't count",
+       %{owner: owner, group: group, watcher: watcher} do
+    generate(past_huddl(group_id: group.id, creator_id: owner.id))
+    next = generate(huddl(group_id: group.id, creator_id: owner.id))
+    Communities.watch_group!(group.id, actor: watcher)
+    Huddlz.Accounts.block_huddl_organizer!(next.id, actor: watcher)
+
+    assert [%{group: %{recent_huddlz: [], next_huddl: nil}}] =
+             Communities.list_group_watches!(
+               actor: watcher,
+               load: [group: [:recent_huddlz, :next_huddl]]
+             )
+  end
+
   test "deleting an account removes its watches", %{group: group} do
     watcher =
       generate(user_with_password())

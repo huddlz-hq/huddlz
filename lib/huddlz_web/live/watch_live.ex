@@ -138,7 +138,7 @@ defmodule HuddlzWeb.WatchLive do
     cond do
       is_nil(next) and not met_lately? and not new? -> "Gone quiet"
       count >= 10 -> "Going strong"
-      count >= 4 -> "Steady"
+      count >= 3 -> "Steady"
       new? -> "Just starting out"
       true -> "Now and then"
     end

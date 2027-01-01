@@ -20,9 +20,9 @@ defmodule HuddlzWeb.WatchLiveTest do
 
   for {words, sentence, age, days_ago} <- [
         {"Going strong", "10 huddlz in the last 12 weeks", @old, Enum.to_list(1..10)},
-        {"Steady", "4 huddlz in the last 12 weeks", @old, [5, 20, 40, 60]},
-        {"Steady", "4 huddlz in the last 12 weeks", @new, [1, 3, 5, 7]},
-        {"Now and then", "3 huddlz in the last 12 weeks", @old, [20, 40, 60]},
+        {"Steady", "3 huddlz in the last 12 weeks", @old, [20, 50, 80]},
+        {"Steady", "3 huddlz in the last 12 weeks", @new, [1, 4, 7]},
+        {"Now and then", "2 huddlz in the last 12 weeks", @old, [20, 50]},
         {"Now and then", "1 huddl in the last 12 weeks, with 0 RSVPs.", @old, [20]},
         {"Just starting out", "1 huddl in the last 12 weeks", @new, [3]},
         {"Just starting out", "No public huddlz in the last 12 weeks.", @new, []},

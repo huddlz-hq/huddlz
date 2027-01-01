@@ -571,9 +571,13 @@ defmodule Huddlz.Communities.Group do
     has_many :huddlz, Huddlz.Communities.Huddl
 
     has_many :recent_huddlz, Huddlz.Communities.Huddl do
-      description "Huddlz of the last 12 weeks, newest first."
+      description "Huddlz of the last 12 weeks, newest first, without those of organizers the actor blocked."
       read_action :past
-      filter expr(starts_at > ago(12, :week))
+
+      filter expr(
+               starts_at > ago(12, :week) and
+                 not exists(organizer_blocks, blocker_id == ^actor(:id))
+             )
     end
 
     has_one :next_huddl, Huddlz.Communities.Huddl do
