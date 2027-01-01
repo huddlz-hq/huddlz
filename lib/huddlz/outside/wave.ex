@@ -20,9 +20,6 @@ defmodule Huddlz.Outside.Wave do
 
   @hellos [hi: "👋", party: "🎉", love: "❤️", laugh: "😄"]
 
-  # More than these and nobody could tell them apart.
-  @most 400
-
   postgres do
     table "outside_waves"
     repo Huddlz.Repo
@@ -64,14 +61,13 @@ defmodule Huddlz.Outside.Wave do
     end
 
     read :at do
-      description "The newest waves at some huddlz, without whose they are."
+      description "The waves at some huddlz, newest first, without whose they are."
       argument :huddl_ids, {:array, :uuid}, allow_nil?: false
       filter expr(huddl_id in ^arg(:huddl_ids) and huddl.is_publicly_visible)
 
       prepare build(
                 select: [:id, :huddl_id, :hello, :look, :updated_at],
-                sort: [updated_at: :desc],
-                limit: @most
+                sort: [updated_at: :desc]
               )
     end
   end

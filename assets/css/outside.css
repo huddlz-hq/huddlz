@@ -186,7 +186,7 @@ body .main:has(.outside.is-plain) { height: auto; }
 }
 
 @media (min-width: 761px) {
-  .outside-title { top: 28px; left: 32px; }
+  .outside-title { left: 32px; }
   .outside-tools { right: 24px; }
   .outside-over { left: 32px; }
   .outside-floor { padding: 4px 32px 18px; }
@@ -200,12 +200,24 @@ body .main:has(.outside.is-plain) { height: auto; }
   .outside-zoom button { width: 44px; height: 44px; font-size: 22px; font-weight: 800; }
 }
 
+/* Wide enough for the title beside the buttons. */
+@media (min-width: 1360px) {
+  .outside-title { top: 28px; }
+}
+
 /* A phone has no room to spare around the model. */
 @media (max-width: 760px) {
   body.is-signed-out .main:has(.outside) .topbar-search { display: none; }
   .outside-say { gap: 0 14px; padding: 8px 16px; }
   .outside.is-plain .outside-list { padding-inline: 16px; }
   .outside:has([data-card]:not([hidden])):not(.is-plain) .outside-say { display: none; }
+}
+
+/* A phone on its side: as tall as one held upright, and the page scrolls. */
+@media (max-height: 520px) {
+  body .main:has(.outside) { height: auto; }
+  .outside { min-height: 700px; }
+  .outside-world canvas { touch-action: pan-y; }
 }
 
 @media (prefers-reduced-motion: reduce) {
