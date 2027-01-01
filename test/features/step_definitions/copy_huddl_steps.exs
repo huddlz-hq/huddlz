@@ -459,6 +459,23 @@ defmodule CopyHuddlSteps do
     Map.merge(context, %{session: session, replacement_cover: expected_cover})
   end
 
+  step "I replace the copied cover with a file that cannot be read", context do
+    session = upload(context.session, "Cover image", "test/fixtures/corrupt_image.jpg")
+    Phoenix.LiveViewTest.render_async(session.view, 5_000)
+    Map.put(context, :session, session)
+  end
+
+  step "the form shows an error beside the copied cover", context do
+    %{current_image_url: url} =
+      Ash.load!(context.source, :current_image_url, actor: context.owner)
+
+    context.session
+    |> assert_has("#huddl-cover-upload .cover-slot-error")
+    |> assert_has("#huddl-cover-upload img[src='#{HuddlCoverImages.url(url)}']")
+
+    context
+  end
+
   step "the new huddl shows my replacement cover", context do
     [copy] = copies(context)
 

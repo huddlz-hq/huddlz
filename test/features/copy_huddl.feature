@@ -188,3 +188,12 @@ Feature: Copy a huddl
     And I schedule the huddl
     Then the new huddl shows my replacement cover
     And the original cover is still available
+
+  Scenario: A replacement cover that cannot be read leaves the copied cover
+    Given I organize a group with a past huddl "Hands-on with Ash Framework"
+    And that huddl has a cover image
+    When I visit that huddl and choose to copy it
+    And I replace the copied cover with a file that cannot be read
+    Then the form shows an error beside the copied cover
+    When I schedule the huddl
+    Then the new huddl has its own copy of the cover image

@@ -296,6 +296,7 @@ defmodule HuddlzWeb.HuddlLive.New do
           caption={cover_caption(assigns)}
           processing?={@upload_processing}
           image_error={@image_error}
+          saved_image_url={cover_url(assigns)}
           optional
         >
           <:actions>
