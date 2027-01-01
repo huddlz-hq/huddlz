@@ -8,6 +8,7 @@ defmodule SeriesEditsSteps do
 
   alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
+  alias Huddlz.Storage.Local
 
   @sundays [~D[2030-09-01], ~D[2030-09-08], ~D[2030-09-15], ~D[2030-09-22], ~D[2030-09-29]]
 
@@ -47,7 +48,13 @@ defmodule SeriesEditsSteps do
     [first, second, third | _] = dates = dates(context)
     assert Enum.map(dates, &local/1) == Enum.map(@sundays, &{&1, ~T[18:00:00]})
 
-    Map.merge(context, %{first: first, second: second, third: third, count: length(dates)})
+    Map.merge(context, %{
+      first: first,
+      second: second,
+      third: third,
+      dates: dates,
+      count: length(dates)
+    })
   end
 
   step "its second date was moved to Tuesday at 8:30 PM with a limit of 5, and a visitor is going to it",
@@ -79,6 +86,75 @@ defmodule SeriesEditsSteps do
 
   step "the organizer sets a limit of 20 for the whole series", context do
     edit_series(context, &fill_in(&1, "Max attendees", with: "20", exact: false))
+  end
+
+  step "its second date has a cover of its own", context do
+    path = "/uploads/huddl_cover_images/#{context.second.id}/own.jpg"
+    {:ok, ^path} = Local.put("test/fixtures/test_image.jpg", path, "image/jpeg")
+
+    Communities.create_huddl_cover_image!(
+      %{
+        filename: "own.jpg",
+        content_type: "image/jpeg",
+        size_bytes: File.stat!("test/fixtures/test_image.jpg").size,
+        storage_path: path,
+        thumbnail_path: path,
+        huddl_id: context.second.id
+      },
+      actor: context.owner
+    )
+
+    ExUnit.Callbacks.on_exit(fn ->
+      for %{id: id} <- [context.second | context.dates],
+          do: File.rm_rf!("priv/static/uploads/huddl_cover_images/#{id}")
+    end)
+
+    Map.put(context, :own_cover, File.read!("test/fixtures/test_image.jpg"))
+  end
+
+  step "the organizer picks a new cover for the whole series", context do
+    pick_cover(context, &click_button(&1, "Whole series"))
+  end
+
+  step "the organizer picks a new cover for the first date only", context do
+    pick_cover(context, & &1)
+  end
+
+  step "they are warned that it replaces the cover of every later date", context do
+    assert_has(context.session, "[role=status]",
+      text: "replacing any cover you chose for a single date"
+    )
+
+    context
+  end
+
+  step "they are not warned about the later dates", context do
+    refute_has(context.session, "[role=status]",
+      text: "replacing any cover you chose for a single date"
+    )
+
+    context
+  end
+
+  step "they save it", context do
+    context.session
+    |> click_button("Save changes")
+    |> assert_has("#flash-info", text: "Huddl updated.")
+
+    Map.put(context, :emails, emails_since())
+  end
+
+  step "every date shows the new cover", context do
+    for date <- on(context), do: assert(shown_cover(date, context) == context.new_cover)
+    context
+  end
+
+  step "only the first date shows the new cover", context do
+    [first, second | later] = on(context)
+    assert shown_cover(first, context) == context.new_cover
+    assert shown_cover(second, context) == context.own_cover
+    assert Enum.map(later, &shown_cover(&1, context)) == [nil, nil]
+    context
   end
 
   step "the organizer extends the series by 2 weeks", context do
@@ -247,6 +323,42 @@ defmodule SeriesEditsSteps do
     |> assert_has("#flash-info", text: "Huddl updated.")
 
     Map.put(context, :emails, emails_since())
+  end
+
+  defp pick_cover(context, scope) do
+    session =
+      context.conn
+      |> login(context.owner)
+      |> visit("/groups/#{context.group.slug}/huddlz/#{context.first.id}/edit")
+      |> scope.()
+      |> upload("Cover image", "test/fixtures/tall_red_blue.png")
+
+    Phoenix.LiveViewTest.render_async(session.view, 5_000)
+    session = assert_has(session, "button", text: "Discard")
+
+    [url] =
+      session.view
+      |> Phoenix.LiveViewTest.render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("#huddl-cover-upload img")
+      |> LazyHTML.attribute("src")
+
+    Map.merge(context, %{session: session, new_cover: served(url, context)})
+  end
+
+  # A date has one cover at a time: taking it off never brings back an earlier one.
+  defp shown_cover(date, context) do
+    %{display_image_url: url} = Ash.load!(date, :display_image_url, actor: context.owner)
+    covers = Communities.list_huddl_cover_images!(date.id, actor: context.owner)
+    assert length(covers) == if(url, do: 1, else: 0)
+    if url, do: served(url, context)
+  end
+
+  defp served(url, context) do
+    context.conn
+    |> login(context.owner)
+    |> Phoenix.ConnTest.dispatch(HuddlzWeb.Endpoint, :get, url, nil)
+    |> Phoenix.ConnTest.response(200)
   end
 
   defp dates(context) do

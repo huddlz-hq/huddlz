@@ -16,6 +16,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
   alias Huddlz.Communities.Huddl.CopyDefaults
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlTemplate
+  alias Huddlz.Communities.Workers.CopySeriesCover
   alias Huddlz.Notifications
 
   def change(changeset, _opts, context) do
@@ -61,7 +62,8 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
 
         # Synchronous: "edit all" is a rare organizer action, bounded at the
         # series cap, and immediate consistency is preferable here. The create
-        # path defers its fan-out to RegenerateRecurringSeries instead.
+        # path defers its fan-out to RegenerateRecurringSeries instead, and a new
+        # cover goes on the later dates through CopySeriesCover.
         case RecurrenceHelper.reconcile_future_instances(huddl, huddl_template, %{
                actor: actor,
                context: %{paper_trail_metadata: changeset.context[:paper_trail_metadata] || %{}},
@@ -70,6 +72,7 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
                changed: CopyDefaults.changed(changeset)
              }) do
           :ok ->
+            copy_new_cover(changeset, huddl)
             notify_series(huddl, actor, changed_fields)
             {:ok, huddl}
 
@@ -77,6 +80,11 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
             {:error, reason}
         end
     end
+  end
+
+  defp copy_new_cover(changeset, huddl) do
+    if Ash.Changeset.get_argument(changeset, :pending_image_id),
+      do: %{huddl_id: huddl.id} |> CopySeriesCover.new() |> Oban.insert!()
   end
 
   # What the edit does to the schedule: sets other `:days`, or on the same days another

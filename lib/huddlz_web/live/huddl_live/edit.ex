@@ -256,6 +256,9 @@ defmodule HuddlzWeb.HuddlLive.Edit do
         <.button :if={@image_error} variant={:muted} type="button" phx-click="cancel_pending_image">
           Discard replacement
         </.button>
+        <div role="status">
+          <.series_cover_notice :if={@pending_preview_url && edit_type_value(@form) == "all"} />
+        </div>
 
         <.capacity_panel form={@form} is_public={@huddl.group.is_public} />
 
@@ -300,6 +303,22 @@ defmodule HuddlzWeb.HuddlLive.Edit do
         <h2>This huddl was changed while you had it open</h2>
         <p>If you save now, you may undo some of it.</p>
         <.link navigate={@path} class="btn-secondary mt-3">Show the latest and start over</.link>
+      </div>
+    </div>
+    """
+  end
+
+  defp series_cover_notice(assigns) do
+    ~H"""
+    <div id="series-cover-notice" class="copy-notice">
+      <span class="copy-notice-icon" aria-hidden="true">
+        <.icon name="hero-exclamation-triangle" class="size-5" />
+      </span>
+      <div>
+        <h2>This cover goes on every later date too</h2>
+        <p>
+          Saving puts it on this date and every later one, replacing any cover you chose for a single date. The later dates can take a minute to show it.
+        </p>
       </div>
     </div>
     """

@@ -19,6 +19,31 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   end
 
   @doc """
+  Like `copy_current/3`, in place of the cover `huddl_id` has. A source
+  without a cover leaves it as it is.
+  """
+  def replace_with_current(source_id, huddl_id, opts) do
+    with_current_copy(source_id, huddl_id, fn
+      nil -> :ok
+      cover -> replace(cover, opts)
+    end)
+  end
+
+  defp replace(cover, opts) do
+    replaced =
+      Ash.transact(HuddlCoverImage, fn ->
+        with {:ok, previous} <-
+               Communities.list_huddl_cover_images(cover.huddl_id, authorize?: false),
+             :ok <- attach(cover, opts) do
+          opts = Keyword.put(opts, :authorize?, false)
+          {:ok, Enum.each(previous, &Communities.soft_delete_huddl_cover_image!(&1, opts))}
+        end
+      end)
+
+    with {:ok, _} <- replaced, do: :ok
+  end
+
+  @doc """
   Prepares independent files for a new huddl. The callback returns `:ok`
   when it commits their cover record. A skipped or failed save discards them.
   """

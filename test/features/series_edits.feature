@@ -28,6 +28,22 @@ Feature: Editing a whole series
     And the second date is still on Tuesday at 8:30 PM
     And the visitor gets no email
 
+  Scenario: Choosing a new cover for the series
+    Given its second date has a cover of its own
+    When the organizer picks a new cover for the whole series
+    Then they are warned that it replaces the cover of every later date
+    When they save it
+    Then every date shows the new cover
+    And the third date is still cancelled
+    And the visitor gets no email
+
+  Scenario: Choosing a new cover for a single date
+    Given its second date has a cover of its own
+    When the organizer picks a new cover for the first date only
+    Then they are not warned about the later dates
+    When they save it
+    Then only the first date shows the new cover
+
   Scenario: Adding dates to the series
     When the organizer extends the series by 2 weeks
     Then the series has 2 new dates, on Sunday at 6:00 PM

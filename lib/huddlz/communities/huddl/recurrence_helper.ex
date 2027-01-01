@@ -2,13 +2,15 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   @moduledoc """
   Shared logic for generating and reconciling a recurring huddl series.
 
-  Two entry points:
+  Three entry points:
 
     * `regenerate_series/3` — used by the create-path worker to supply missing dates.
     * `reconcile_future_instances/3` — used by "edit all". Updates the existing
       future instances *in place* (preserving every RSVP/waitlist spot and
       notifying their subscribers), creates any newly-added dates, and removes
       dates that fall off the schedule according to their lifecycle state.
+    * `copy_cover_to_later_dates/1` — used by the worker that follows an "edit all"
+      with a new cover.
   """
 
   alias Huddlz.Communities
@@ -259,11 +261,27 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
       # The dates are made in plain database transactions, which announce
       # nothing, so the group's open pages and Discover hear about all of them here.
-      Enum.each(
-        ["huddl:group:#{source.group_id}", "huddl:published"],
-        &Phoenix.PubSub.broadcast(Huddlz.PubSub, &1, {:huddl_changed, source.id})
-      )
+      broadcast_change(source)
     end
+  end
+
+  @doc """
+  Puts a copy of the source's cover on every later date, in place of the cover it
+  has. Cancelled dates keep theirs.
+  """
+  def copy_cover_to_later_dates(source) do
+    for date <- future_instances(source), not Huddl.cancelled?(date) do
+      source.id |> CoverCopy.replace_with_current(date.id, automatic_opts([])) |> check_copy!()
+    end
+
+    broadcast_change(source)
+  end
+
+  defp broadcast_change(source) do
+    Enum.each(
+      ["huddl:group:#{source.group_id}", "huddl:published"],
+      &Phoenix.PubSub.broadcast(Huddlz.PubSub, &1, {:huddl_changed, source.id})
+    )
   end
 
   defp generate_date!(template, source, {starts_at, _ends_at} = occurrence, index, job_id) do
