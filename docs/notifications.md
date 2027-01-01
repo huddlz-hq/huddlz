@@ -71,6 +71,7 @@ People pick their own times on the notifications page, up to five in each list, 
 
 - A time that has already gone by when the huddl is published or moved, or when the person RSVPs, is skipped: they have just heard.
 - Someone with two times due at once hears once, for the later one.
+- A time more than an hour past is skipped, so adding "1 week" to a huddl three days away sends nothing.
 - Each time has its own email and push switch, and its own unsubscribe link.
 
 ### E. RSVPs
@@ -174,7 +175,7 @@ A trigger follows its category unless its registry entry sets `:push`; `Triggers
 - **Per person** — `User.push_preferences` holds the switches, read at send time and shared by every phone. `GET` and `PATCH /api/json/push_settings` give the app the switches with their labels, and the kinds that are always sent.
 - **Signing out everywhere** — a new password, a suspension and an account deletion forget the person's phones in the same transaction (`ForgetPushDevices`), and turn away a phone that was still registering (`HoldAccount`, which checks that the session it signed in with still stands). A session that merely expires does neither.
 - **Sending** — `Huddlz.Notifications` queues a `PushFanOutWorker` job next to the email job. That job finds the phones and queues one `PushWorker` job for each, so trouble with phones never undoes the change being announced. `PushWorker` runs the same checks as email when it is sent (recipient rules 5 and 6, and the stale news rule below). It looks the phone up last, so one that has moved to someone else shows nothing. Rule 4 does not apply: the person is signed in on the phone. A trigger that writes only the inbox row stays off the phone too.
-- **Stale news** — a retry can go out late, after the news has changed, so what a message says is checked again when it is sent, by email too. A new huddl (C1), an update (C2), an RSVP confirmation (E3) and a promotion from the waitlist are dropped once the huddl is cancelled or over, and the last two also once the person has given up their spot. A reminder (D1, D2) is dropped once the huddl is cancelled, moved or started. D1 is dropped once the person is no longer going, and D2 once they are.
+- **Stale news** — a retry can go out late, after the news has changed, so what a message says is checked again when it is sent, by email too. A new huddl (C1), an update (C2), an RSVP confirmation (E3) and a promotion from the waitlist are dropped once the huddl is cancelled or over, and the last two also once the person has given up their spot. A reminder (D1, D2) is dropped once the huddl is cancelled, moved or started. D1 is dropped once the person is no longer going, and D2 once they are going or on the waitlist.
 - **Words** — `Push.Message` reuses the in-app copy, except for reminders and promotions, which speak of now ("Today", "Tomorrow", "Starting soon"). It names one destination: `huddl_id`, `group_id`, or a website `url` for what the app has no page for.
 - **Apple's answers** — a phone Apple says is gone is forgotten. Trouble at Apple is retried after 15 minutes, as Apple asks, and a dropped connection within the minute. Anything else, such as a key that Apple does not accept or that cannot be read, is logged as an error and dropped.
 

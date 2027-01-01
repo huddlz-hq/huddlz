@@ -183,7 +183,7 @@ defmodule NewHuddlAnnouncementsSteps do
     Map.put(context, :emails, emails_since())
   end
 
-  defp schedule(context, creator, opts \\ []) do
+  defp schedule(context, creator, opts) do
     [
       title: "Catan",
       group_id: context.group.id,

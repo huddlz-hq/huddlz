@@ -41,6 +41,13 @@ Feature: Hearing about new huddlz in a group
     Then the organizer hears nothing
     And the member hears nothing
 
+  Scenario: A message already on its way stops when the member joins the waitlist
+    Given the owner scheduled "Catan" for 3 weeks from now, with room for 2 people
+    And the organizer RSVPs to "Catan"
+    When "Catan" is 1 week away and reminders go out
+    And the member joins the waitlist for "Catan"
+    Then the member hears nothing
+
   Scenario: The person who made a huddl isn't told it's coming up
     Given the owner scheduled "Catan" for 3 weeks from now
     And the owner gives up their spot on "Catan"

@@ -844,7 +844,7 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     read :still_worth_reminding do
-      description "Internal check at delivery: the huddl a queued reminder is about, while it is still ahead at the time the reminder gives and the person is still going, or still isn't."
+      description "Internal check at delivery: the huddl a queued reminder is about, while it is still ahead at the time the reminder gives and the person is still going, or still has no spot and isn't waiting for one."
 
       get? true
       argument :id, :uuid, allow_nil?: false
@@ -855,8 +855,10 @@ defmodule Huddlz.Communities.Huddl do
       filter expr(
                id == ^arg(:id) and published and not cancelled and
                  starts_at == ^arg(:starts_at) and starts_at > now() and
-                 exists(attendees, user_id == ^arg(:user_id) and is_nil(waitlisted_at)) ==
-                   ^arg(:going)
+                 exists(
+                   attendees,
+                   user_id == ^arg(:user_id) and (not (^arg(:going)) or is_nil(waitlisted_at))
+                 ) == ^arg(:going)
              )
     end
 

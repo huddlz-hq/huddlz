@@ -263,7 +263,7 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
               type="button"
               class="time-remove"
               aria-label={"Remove #{name}"}
-              phx-click={JS.focus(to: "#add-#{@list}") |> JS.push("remove")}
+              phx-click={JS.focus(to: "#add-to-#{@list}") |> JS.push("remove")}
               phx-value-list={@list}
               phx-value-minutes={minutes}
             >
@@ -272,13 +272,13 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
           </div>
         </li>
       </ul>
-      <div class="time-add">
+      <%!-- Takes the focus when the button just pressed goes away. --%>
+      <div id={"add-to-#{@list}"} class="time-add" tabindex="-1">
         <p :if={@full?} class="meta">
           That's all {TimesAhead.most()}. Remove one to add another.
         </p>
         <.button
           :if={!@full?}
-          id={"add-#{@list}"}
           phx-click="open"
           phx-value-list={@list}
           aria-expanded={to_string(@adding == @list)}
@@ -289,7 +289,7 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
           <div class="chip-group">
             <.chip
               :for={minutes <- @quick}
-              phx-click={JS.focus(to: "#add-#{@list}") |> JS.push("add")}
+              phx-click={JS.focus(to: "#add-to-#{@list}") |> JS.push("add")}
               phx-value-list={@list}
               phx-value-minutes={minutes}
             >
