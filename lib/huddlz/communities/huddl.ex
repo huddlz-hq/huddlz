@@ -24,6 +24,10 @@ defmodule Huddlz.Communities.Huddl do
     Group.active?(huddl.group) and Communities.can_update_huddl?(actor, huddl)
   end
 
+  @doc "Whether the huddl is a draft that has not ended."
+  def publishable?(huddl),
+    do: draft?(huddl) and DateTime.after?(huddl.ends_at, DateTime.utc_now())
+
   @doc "Whether cancellation would transition this huddl to cancelled."
   def cancellable?(%{published_at: %DateTime{}, cancelled_at: nil, ends_at: ends_at}),
     do: DateTime.after?(ends_at, DateTime.utc_now())
@@ -367,7 +371,20 @@ defmodule Huddlz.Communities.Huddl do
       description "Publish a draft huddl. Repeated publication is a no-op."
       require_atomic? false
 
+      argument :whole_series, :boolean do
+        default false
+
+        description "Publish every draft date of the huddl's series that has not ended, not just this one. Refused while the dates of a new series are still being added."
+      end
+
+      change Huddlz.Communities.Huddl.Changes.HoldSeriesInOrder
+
       change {Huddlz.Communities.Huddl.Changes.TransitionLifecycle, to: :published}
+
+      change Huddlz.Communities.Huddl.Changes.PublishSeries do
+        where argument_equals(:whole_series, true)
+      end
+
       change Huddlz.Communities.Huddl.Changes.NotifyNewInGroup
       change Huddlz.Communities.Huddl.Changes.PlanSocialPosts
     end

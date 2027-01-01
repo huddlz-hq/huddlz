@@ -73,6 +73,31 @@ defmodule SocialScheduleSteps do
     publish_series(context, title, 4, draft: true)
   end
 
+  step "I have drafted {string} for members only every Thursday at 6:00 PM for four weeks",
+       %{args: [title]} = context do
+    publish_series(context, title, 4, draft: true, is_private: true)
+  end
+
+  step "I have opened the first {string}", %{args: [title]} = context do
+    Map.put(context, :opened, nth_huddl(title, 1, context.current_user))
+  end
+
+  step "someone else makes the first {string} public", %{args: [title]} = context do
+    title
+    |> nth_huddl(1, context.current_user)
+    |> Huddlz.Communities.update_huddl!(%{is_private: false}, actor: context.current_user)
+
+    context
+  end
+
+  step "I publish the whole series from the {string} I opened", %{args: [_title]} = context do
+    Huddlz.Communities.publish_huddl!(context.opened, %{whole_series: true},
+      actor: context.current_user
+    )
+
+    context
+  end
+
   step "I have drafted {string} monthly on the 31st from January through March",
        %{args: [title]} = context do
     year = eastern_today().year + 1
@@ -101,6 +126,28 @@ defmodule SocialScheduleSteps do
     title
     |> nth_huddl(2, context.current_user)
     |> Huddlz.Communities.publish_huddl!(actor: context.current_user)
+
+    context
+  end
+
+  step "the first {string} started 10 minutes ago", %{args: [title]} = context do
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+
+    title
+    |> nth_huddl(1, context.current_user)
+    |> Ecto.Changeset.change(
+      starts_at: DateTime.add(now, -10, :minute),
+      ends_at: DateTime.add(now, 50, :minute)
+    )
+    |> Huddlz.Repo.update!()
+
+    context
+  end
+
+  step "I publish the whole series from the second {string}", %{args: [title]} = context do
+    title
+    |> nth_huddl(2, context.current_user)
+    |> Huddlz.Communities.publish_huddl!(%{whole_series: true}, actor: context.current_user)
 
     context
   end

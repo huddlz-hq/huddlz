@@ -39,7 +39,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   on_mount {HuddlzWeb.LiveUserAuth,
             {:participation,
-             ~w(rsvp join_waitlist cancel_rsvp leave_waitlist join_group dismiss_join_suggestion upload_photos delete_photo publish_huddl cancel_huddl delete_huddl) ++
+             ~w(rsvp join_waitlist cancel_rsvp leave_waitlist join_group dismiss_join_suggestion upload_photos delete_photo publish_huddl publish_series cancel_huddl delete_huddl) ++
                CheckedWriting.writing_events() ++
                Updates.writing_events() ++ Chat.writing_events()}}
 
@@ -558,9 +558,18 @@ defmodule HuddlzWeb.HuddlLive.Show do
             <h3>Organize</h3>
             <div class="side-actions">
               <.button
+                :if={@can_publish_huddl && @huddl.in_series}
+                id="publish-series"
+                variant={:primary}
+                phx-click="publish_series"
+                phx-disable-with="Publishing…"
+              >
+                Publish all dates
+              </.button>
+              <.button
                 :if={@can_publish_huddl}
                 id="publish-huddl"
-                variant={:primary}
+                variant={if @huddl.in_series, do: :secondary, else: :primary}
                 phx-click="publish_huddl"
                 phx-disable-with="Publishing…"
               >
@@ -1251,20 +1260,15 @@ defmodule HuddlzWeb.HuddlLive.Show do
       when dismiss in ["cancel_delete_huddl", "cancel_cancel_huddl", "keep_spot"],
       do: {:noreply, assign(socket, :confirming, nil)}
 
-  def handle_event("publish_huddl", _, socket) do
-    huddl = socket.assigns.huddl
-    user = socket.assigns.current_user
+  def handle_event("publish_huddl", _, socket),
+    do: publish(socket, false, published_message(socket.assigns.huddl))
 
-    case Communities.publish_huddl(huddl, actor: user) do
-      {:ok, _published} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, published_message(huddl))
-         |> push_navigate(to: ~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}")}
-
-      {:error, _error} ->
-        {:noreply, put_flash(socket, :error, "This huddl could not be published.")}
-    end
+  def handle_event("publish_series", _, socket) do
+    publish(
+      socket,
+      true,
+      "All draft dates that haven't ended are published. Members can now discover and RSVP to them."
+    )
   end
 
   def handle_event("cancel_huddl", %{"cancel" => params}, socket) do
@@ -1426,6 +1430,24 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   defp drop_answered_question(socket), do: socket
 
+  defp publish(socket, whole_series?, message) do
+    %{huddl: huddl, current_user: user} = socket.assigns
+
+    case Communities.publish_huddl(huddl, %{whole_series: whole_series?}, actor: user) do
+      {:ok, _published} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, message)
+         |> push_navigate(to: ~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}")}
+
+      {:error, %{errors: [%{field: :whole_series, message: message} | _]}} ->
+        {:noreply, put_flash(socket, :error, message)}
+
+      {:error, _error} ->
+        {:noreply, put_flash(socket, :error, "This huddl could not be published.")}
+    end
+  end
+
   defp published_message(%{in_series: true}),
     do: "This date is published. Any other draft dates in the series still need publishing."
 
@@ -1495,7 +1517,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
       can_edit_huddl: Huddl.editable_by?(huddl, user),
       can_copy_huddl: open? && Communities.can_create_huddl?(user, %{group_id: huddl.group_id}),
       can_publish_huddl:
-        open? && Huddl.draft?(huddl) && Communities.can_publish_huddl?(user, huddl),
+        open? && Huddl.publishable?(huddl) && Communities.can_publish_huddl?(user, huddl),
       can_cancel_huddl:
         open? && Huddl.cancellable?(huddl) && Communities.can_cancel_huddl?(user, huddl),
       can_delete_huddl: open? && Communities.can_destroy_huddl?(user, huddl)

@@ -6,7 +6,8 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyNewInGroup do
 
   A series is announced once, by its first huddl, which says that it repeats.
   Its generated dates never announce themselves: dates added to a series later
-  share one message, sent by `announce_more_dates/2`.
+  share one message, sent by `announce_more_dates/2`, and so do the dates of a
+  drafted series that is published as a whole (see `PublishSeries`).
   """
 
   use Ash.Resource.Change
@@ -25,13 +26,18 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyNewInGroup do
   @spec announce_more_dates([Huddl.t()], Huddlz.Accounts.User.t() | nil) :: :ok | {:error, term()}
   def announce_more_dates(huddlz, actor) do
     huddlz
-    |> Enum.filter(&(Huddl.published?(&1) and DateTime.after?(&1.starts_at, DateTime.utc_now())))
+    |> Enum.filter(&(Huddl.published?(&1) and DateTime.after?(&1.ends_at, DateTime.utc_now())))
     |> Enum.sort_by(& &1.starts_at, DateTime)
     |> case do
       [first | _] = added -> announce(first, actor && actor.id, %{"more_dates" => length(added)})
       [] -> :ok
     end
   end
+
+  @doc "Tells the group about a drafted series that `actor` published as a whole, by its `first` huddl."
+  @spec announce_series(Huddl.t(), Huddlz.Accounts.User.t() | nil) :: :ok | {:error, term()}
+  def announce_series(first, actor),
+    do: announce(first, actor && actor.id, series_payload(first))
 
   defp notify(changeset, huddl) do
     actor_id = RecipientHelpers.actor_id(changeset)
@@ -49,21 +55,24 @@ defmodule Huddlz.Communities.Huddl.Changes.NotifyNewInGroup do
   end
 
   defp notification_due?(changeset, _huddl) do
-    changeset.context[:lifecycle_transition] == :published
+    changeset.context[:lifecycle_transition] == :published and
+      not Map.has_key?(changeset.context, :whole_series?)
   end
 
-  # Drafted dates of a series are published one at a time, so only a series
-  # that is published as it is created is announced as one.
+  # A drafted date published on its own is announced as itself, so here only a
+  # series that is published as it is created is announced as one.
   defp repeats(%{action_type: :create} = changeset, huddl) do
-    if Ash.Changeset.get_argument(changeset, :is_recurring) do
-      %{huddl_template: series} = Ash.load!(huddl, :huddl_template, authorize?: false)
-      Payload.series(series)
-    else
-      %{}
-    end
+    if Ash.Changeset.get_argument(changeset, :is_recurring),
+      do: series_payload(huddl),
+      else: %{}
   end
 
   defp repeats(_changeset, _huddl), do: %{}
+
+  defp series_payload(huddl) do
+    %{huddl_template: series} = Ash.load!(huddl, :huddl_template, authorize?: false)
+    Payload.series(series)
+  end
 
   defp announce(huddl, actor_id, details) do
     huddl = Ash.load!(huddl, [:group], authorize?: false)
