@@ -63,7 +63,7 @@ defmodule Huddlz.AdminAccessTest do
   test "platform overview cannot reveal private group or huddl content", ctx do
     stats = Huddlz.Admin.platform_overview!("90d", actor: ctx.admin)
     refute Enum.any?(stats.active_groups.groups, &(&1.id == ctx.group.id))
-    refute Enum.any?(stats.coming_up.next, &(&1.id == ctx.huddl.id))
+    refute Enum.any?(stats.coming_up, &(&1.id == ctx.huddl.id))
     assert stats.groups.count == 0
 
     membership = Communities.add_member!(ctx.group.id, ctx.admin.id, :member, actor: ctx.owner)
@@ -72,7 +72,7 @@ defmodule Huddlz.AdminAccessTest do
     Ash.update!(membership, %{role: :organizer}, action: :change_role, actor: ctx.owner)
     stats = Huddlz.Admin.platform_overview!("90d", actor: ctx.admin)
     assert stats.groups.count == 1
-    assert Enum.any?(stats.coming_up.next, &(&1.id == ctx.huddl.id))
+    assert Enum.any?(stats.coming_up, &(&1.id == ctx.huddl.id))
   end
 
   test "account review and account counts require staff and respect community permissions", ctx do

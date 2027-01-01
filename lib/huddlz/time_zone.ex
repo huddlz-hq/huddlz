@@ -11,7 +11,9 @@ defmodule Huddlz.TimeZone do
 
   def canonical?(_time_zone), do: false
 
+  @doc "The zone by its canonical name, as browsers can send an older one. Eastern when unknown."
   def canonical_or_eastern(time_zone) do
+    time_zone = Map.get(Tzdata.links(), time_zone, time_zone)
     if canonical?(time_zone), do: time_zone, else: @eastern
   end
 
