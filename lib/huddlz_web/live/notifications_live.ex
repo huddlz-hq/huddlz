@@ -3,9 +3,9 @@ defmodule HuddlzWeb.NotificationsLive do
   LiveView at `/notifications`. Notification inbox for the signed-in user.
   Two filter chips driven by `?filter=`: default `inbox` is no param;
   `invites` shows pending group invitations (a live view of
-  `Huddlz.Communities.GroupInvitation`, not a notification log — it reflects
-  accept/decline/revoke/expiry immediately). `?page=N` paginates the active
-  filter.
+  `Huddlz.Communities.GroupInvitation`, not a notification log). Both follow
+  what arrives or is settled while the page is open. `?page=N` paginates the
+  active filter.
 
   Replaces the `/me?tab=updates` and `/me?tab=invites` tabs from the legacy
   member dashboard. Redirects from those legacy paths land users on the
@@ -13,6 +13,7 @@ defmodule HuddlzWeb.NotificationsLive do
   """
   use HuddlzWeb, :live_view
 
+  import HuddlzWeb.GroupUpdates, only: [follow: 2]
   import HuddlzWeb.Live.Helpers.ParamHelpers
 
   alias Huddlz.Communities
@@ -39,6 +40,7 @@ defmodule HuddlzWeb.NotificationsLive do
     {:ok,
      socket
      |> assign(:page_title, "Notifications")
+     |> assign(:filter, :inbox)
      |> assign(:items_empty?, true)
      |> assign(:notification_targets, %{})
      |> assign(:counts, %{inbox: 0, invites: 0})
@@ -46,7 +48,8 @@ defmodule HuddlzWeb.NotificationsLive do
      |> stream_configure(:notifications, dom_id: &"notification-#{&1.id}")
      |> stream_configure(:invitations, dom_id: &"invitation-#{&1.id}")
      |> stream(:notifications, [])
-     |> stream(:invitations, [])}
+     |> stream(:invitations, [])
+     |> follow(invites: socket.assigns.current_user.id)}
   end
 
   @impl true
@@ -66,25 +69,13 @@ defmodule HuddlzWeb.NotificationsLive do
     end
   end
 
-  def handle_params(params, _uri, socket) do
-    filter = parse_filter(params["filter"])
-    page = parse_page(params["page"])
-    user = socket.assigns.current_user
+  def handle_params(params, _uri, socket),
+    do: {:noreply, load(socket, parse_filter(params["filter"]), parse_page(params["page"]))}
 
-    socket =
-      socket
-      |> assign(:filter, filter)
-      |> assign(:counts, load_counts(user))
-      |> load_results(filter, page, user)
-
-    total_pages = socket.assigns.page_info.total_pages
-
-    if page > total_pages do
-      {:noreply, push_patch(socket, to: filter_path(filter, total_pages))}
-    else
-      {:noreply, socket}
-    end
-  end
+  @impl true
+  def handle_info({news, _id}, socket)
+      when news in [:notification_unread_count_changed, :invitation_changed],
+      do: {:noreply, refresh(socket)}
 
   @impl true
   def handle_event("change_page", %{"page" => page_str}, socket) do
@@ -97,7 +88,7 @@ defmodule HuddlzWeb.NotificationsLive do
 
     with {:ok, notification} <- Ash.get(Notification, id, actor: user),
          {:ok, _} <- Notifications.mark_read(notification, actor: user) do
-      {:noreply, refresh(socket, user)}
+      {:noreply, refresh(socket)}
     else
       {:error, reason} ->
         Logger.warning("NotificationsLive mark_read failed: #{inspect(reason)}")
@@ -110,7 +101,7 @@ defmodule HuddlzWeb.NotificationsLive do
 
     case Notifications.mark_all_read(user) do
       :ok ->
-        {:noreply, refresh(socket, user)}
+        {:noreply, refresh(socket)}
 
       {:error, reason} ->
         Logger.warning("NotificationsLive mark_all_read failed: #{inspect(reason)}")
@@ -118,10 +109,23 @@ defmodule HuddlzWeb.NotificationsLive do
     end
   end
 
-  defp refresh(socket, user) do
-    socket
-    |> assign(:counts, load_counts(user))
-    |> load_results(socket.assigns.filter, socket.assigns.page_info.current_page, user)
+  defp refresh(socket),
+    do: load(socket, socket.assigns.filter, socket.assigns.page_info.current_page)
+
+  defp load(socket, filter, page) do
+    user = socket.assigns.current_user
+
+    socket =
+      socket
+      |> assign(:filter, filter)
+      |> assign(:counts, load_counts(user))
+      |> load_results(filter, page, user)
+
+    total_pages = socket.assigns.page_info.total_pages
+
+    if page > total_pages,
+      do: push_patch(socket, to: filter_path(filter, total_pages)),
+      else: socket
   end
 
   # A destination that names where it came from is loaded as a page, so that

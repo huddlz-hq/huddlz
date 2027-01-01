@@ -37,6 +37,7 @@ Feature: My list of groups keeps up while it is open
     When I visit "/groups"
     And "visitor-list@example.com" starts the group "Open List Readers" in another session
     Then the page I have open says "Open List Readers"
+    And the page I have open no longer lists "No groups yet"
 
   Scenario: A group archived somewhere else joins my archived groups
     Given I am signed in as "owner-list@example.com"

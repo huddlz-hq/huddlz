@@ -171,14 +171,11 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   defp load_section(socket, :members, group, user) do
-    members = list_group_members(group, user)
-    invitations = list_group_invitations(group, user)
-
     socket
-    |> assign_members(members)
+    |> follow(invitations: group.id)
+    |> assign_members(list_group_members(group, user))
     |> assign_new(:invitation_form, fn -> invitation_form(user) end)
-    |> assign(:invitation_count, length(invitations))
-    |> stream(:invitations, invitations, reset: true)
+    |> refresh_invitations(group, user)
   end
 
   # The huddl a turnout event names: the nudge's, or one of the listed rows.
@@ -270,8 +267,15 @@ defmodule HuddlzWeb.OrganizeLive do
 
     socket
     |> assign(:invitation_count, length(invitations))
+    |> update(:revoking, &still_pending(&1, invitations))
     |> stream(:invitations, invitations, reset: true)
   end
+
+  # One that was answered meanwhile can't be taken back any more.
+  defp still_pending(nil, _invitations), do: nil
+
+  defp still_pending(%{id: id}, invitations),
+    do: Enum.find(invitations, &match?(%{id: ^id, status: :pending}, &1))
 
   defp invitation_form(user) do
     Huddlz.Communities.GroupInvitation
@@ -1563,6 +1567,13 @@ defmodule HuddlzWeb.OrganizeLive do
     skip_waiting_huddl_changes()
     {:noreply, refresh_huddlz(socket)}
   end
+
+  def handle_info({:invitation_changed, _id}, %{assigns: %{live_action: :members}} = socket) do
+    %{group: group, current_user: user} = socket.assigns
+    {:noreply, refresh_invitations(socket, group, user)}
+  end
+
+  def handle_info({:invitation_changed, _id}, socket), do: {:noreply, socket}
 
   def handle_info({change, _group_id}, %{assigns: %{live_action: :index}} = socket)
       when change in [:group_changed, :group_membership_changed] do

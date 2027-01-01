@@ -494,16 +494,18 @@ defmodule HuddlzWeb.LiveUserAuth do
   defp hear(:account_suspended, socket),
     do: {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/account-suspended?signed_out=1")}
 
-  defp hear(:notification_unread_count_changed, socket),
-    do:
-      {:halt, assign(socket, :unread_notification_count, load_unread_notification_count(socket))}
+  defp hear(:notification_unread_count_changed, socket) do
+    socket
+    |> assign(:unread_notification_count, load_unread_notification_count(socket))
+    |> pass_on([HuddlzWeb.NotificationsLive])
+  end
 
   defp hear(:organizer_access_changed, socket) do
     socket = refresh_sidebar_groups(socket)
 
     socket
     |> maybe_assign_picker_groups(socket.assigns.sidebar_owned_groups)
-    |> organizer_access_result()
+    |> pass_on([HuddlzWeb.CalendarLive, HuddlzWeb.GroupsLive])
   end
 
   defp hear(_news, socket), do: {:cont, socket}
@@ -519,11 +521,9 @@ defmodule HuddlzWeb.LiveUserAuth do
   defp about_something_else?(%{assigns: %{huddl: %{group_id: id}}}, group_id), do: id != group_id
   defp about_something_else?(%{view: view}, _group_id), do: view in @pages_without_groups
 
-  defp organizer_access_result(%{view: view} = socket)
-       when view in [HuddlzWeb.CalendarLive, HuddlzWeb.GroupsLive],
-       do: {:cont, socket}
-
-  defp organizer_access_result(socket), do: {:halt, socket}
+  # Few pages show more of the news than the topbar and sidebar around them.
+  defp pass_on(%{view: view} = socket, pages),
+    do: {if(view in pages, do: :cont, else: :halt), socket}
 
   defp maybe_assign_picker_groups(%{assigns: %{owned_groups: _}} = socket, groups) do
     groups = Ash.load!(groups, :current_image_url, actor: socket.assigns.current_user)

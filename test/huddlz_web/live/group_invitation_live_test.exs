@@ -143,7 +143,7 @@ defmodule HuddlzWeb.GroupInvitationLiveTest do
       |> login(invitee)
       |> live(~p"/invitations/#{invitation.id}")
 
-    Communities.revoke_group_invitation!(invitation, actor: owner)
+    revoke_unheard(invitation)
 
     view
     |> element("#accept-invitation")
@@ -165,7 +165,7 @@ defmodule HuddlzWeb.GroupInvitationLiveTest do
       |> login(invitee)
       |> live(~p"/invitations/#{invitation.id}")
 
-    Communities.revoke_group_invitation!(invitation, actor: owner)
+    revoke_unheard(invitation)
 
     view
     |> element("#decline-invitation")
@@ -261,6 +261,9 @@ defmodule HuddlzWeb.GroupInvitationLiveTest do
     refute has_element?(view, "#group-invitations")
     refute has_element?(view, "#group-invitation-form")
   end
+
+  # Revoked, but the click lands before the open page hears of it.
+  defp revoke_unheard(invitation), do: Ash.Seed.update!(invitation, %{status: :revoked})
 
   defp expire_in_database(invitation) do
     expires_at = DateTime.add(DateTime.utc_now(), -1, :day)

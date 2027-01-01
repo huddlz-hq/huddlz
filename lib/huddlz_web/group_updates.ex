@@ -5,6 +5,7 @@ defmodule HuddlzWeb.GroupUpdates do
     * `{:group_changed, group_id}` - a group's details, archival or deletion
     * `{:group_membership_changed, group_id}` - who belongs to it, and as what
     * `{:huddl_changed, huddl_id}` - one of its huddlz, or an RSVP to it
+    * `{:invitation_changed, invitation_id}` - an invitation sent or settled
 
   The messages carry no details. A page reads again as its own viewer, so it
   never shows more than a fresh visit would.
@@ -35,9 +36,10 @@ defmodule HuddlzWeb.GroupUpdates do
     do: follow(socket, for(id <- group_ids, topic <- news, do: {topic, id}))
 
   @doc """
-  Hears about a group's `:details`, `:members` or `:huddlz`, each with the
-  group's id, or about the `:rsvps` of a person, with theirs. A page comes
-  through here again whenever it reads its groups, and hears each only once.
+  Hears about a group's `:details`, `:members`, `:huddlz` or `:invitations`,
+  each with the group's id, or about the `:rsvps` or `:invites` of a person,
+  with theirs. A page comes through here again whenever it reads its groups,
+  and hears each only once.
   """
   def follow(socket, sources) do
     followed = Map.get(socket.assigns, :followed, MapSet.new())
@@ -61,6 +63,8 @@ defmodule HuddlzWeb.GroupUpdates do
   defp subscribe({:members, id}), do: :ok = MembershipEvents.subscribe(id)
   defp subscribe({:details, id}), do: subscribe("group:#{id}")
   defp subscribe({:huddlz, id}), do: subscribe("huddl:group:#{id}")
+  defp subscribe({:invitations, id}), do: subscribe("group_invitation:group:#{id}")
   defp subscribe({:rsvps, user_id}), do: subscribe("huddl:attendee:#{user_id}")
+  defp subscribe({:invites, user_id}), do: subscribe("group_invitation:invitee:#{user_id}")
   defp subscribe(topic), do: :ok = Phoenix.PubSub.subscribe(Huddlz.PubSub, topic)
 end
