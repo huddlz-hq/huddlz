@@ -276,7 +276,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
       <.button :if={@earlier?} id="show-earlier-messages" phx-click="show_earlier_messages">
         Show earlier messages
       </.button>
-      <ol :if={@messages != []} class="messages">
+      <ol :if={@messages != []} class="messages" data-live-list>
         <li :for={message <- @messages} id={"message-#{message.id}"} class="message">
           <p :if={message.reported_by_me} class="updates-quiet">
             You reported this message, so it's hidden for you.

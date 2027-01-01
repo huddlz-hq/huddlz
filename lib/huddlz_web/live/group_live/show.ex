@@ -215,7 +215,7 @@ defmodule HuddlzWeb.GroupLive.Show do
               <.pill variant={if @group.is_public, do: :sun, else: :warn}>
                 {if @group.is_public, do: "Public group", else: "Private group"}
               </.pill>
-              <h1>{@group.name}</h1>
+              <h1><span data-live-text>{@group.name}</span></h1>
               <div
                 :if={@group.archived_at}
                 id="group-archived-banner"
@@ -236,11 +236,11 @@ defmodule HuddlzWeb.GroupLive.Show do
               <div class="meta group-hero-meta">
                 <span :if={@group.location} class="meta-item group-hero-location">
                   <.icon name="hero-map-pin" class="size-4" />
-                  <span>{@group.location}</span>
+                  <span data-live-text>{@group.location}</span>
                 </span>
                 <span :if={@group.member_count > 0} class="meta-item">
                   <.icon name="hero-users" class="size-4" />
-                  <span>{member_count_label(@group.member_count)}</span>
+                  <span data-live-count>{member_count_label(@group.member_count)}</span>
                 </span>
               </div>
             </div>
@@ -347,7 +347,7 @@ defmodule HuddlzWeb.GroupLive.Show do
               <h3>Members</h3>
               <%= if @members_visible? do %>
                 <div class="member-grid compact">
-                  <div id="member-grid" class="contents" phx-update="stream">
+                  <div id="member-grid" class="contents" phx-update="stream" data-live-list>
                     <div
                       :for={{id, entry} <- @streams.member_grid}
                       id={id}
@@ -447,7 +447,7 @@ defmodule HuddlzWeb.GroupLive.Show do
               open_day={@open_day}
             />
           <% else %>
-            <div id="group-huddl-grid" class="grid two" phx-update="stream">
+            <div id="group-huddl-grid" class="grid two" phx-update="stream" data-live-list>
               <.huddl_card
                 :for={{id, huddl} <- @streams.huddlz}
                 id={id}

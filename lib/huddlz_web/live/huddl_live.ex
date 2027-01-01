@@ -718,10 +718,11 @@ defmodule HuddlzWeb.HuddlLive do
             <% @results == [] -> %>
               <.discover_empty {empty_state_copy(assigns)} clearable={any_filter_active?(assigns)} />
             <% true -> %>
-              <div class="grid">
+              <div class="grid" data-live-list>
                 <%= for result <- @results do %>
                   <.huddl_card
                     :if={@scope == :huddlz}
+                    id={"huddl-#{result.id}"}
                     huddl={result}
                     label={result.group.name}
                     cover_id={"huddl-card-cover-#{result.id}"}

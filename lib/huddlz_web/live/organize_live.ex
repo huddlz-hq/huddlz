@@ -473,7 +473,8 @@ defmodule HuddlzWeb.OrganizeLive do
             <div class="organizer-group-copy">
               <div class="row-title">{group.name}</div>
               <div class="meta">
-                {member_label(group.member_count)} · {visibility_label(group.is_public)}
+                <span data-live-count>{member_label(group.member_count)}</span>
+                · {visibility_label(group.is_public)}
               </div>
             </div>
             <.icon name="hero-chevron-right" class="size-5 row-arrow" />
@@ -554,7 +555,7 @@ defmodule HuddlzWeb.OrganizeLive do
     <div class="kpis" aria-describedby="overview-summary-scope">
       <div id="kpi-members" class="kpi">
         <div class="label">Members</div>
-        <div class="value">{@stats.members.count}</div>
+        <div class="value" data-live-count>{@stats.members.count}</div>
         <div class={["delta", @stats.members.joined_this_month == 0 && "muted"]}>
           {members_delta(@stats.members)}
         </div>
@@ -562,7 +563,7 @@ defmodule HuddlzWeb.OrganizeLive do
       </div>
       <div id="kpi-rsvps" class="kpi">
         <div class="label">RSVPs</div>
-        <div class="value">{@stats.rsvps.count}</div>
+        <div class="value" data-live-count>{@stats.rsvps.count}</div>
         <div class={["delta", rsvps_delta_class(@stats.rsvps)]}>
           {rsvps_delta(@stats.rsvps, @period)}
         </div>
@@ -585,7 +586,7 @@ defmodule HuddlzWeb.OrganizeLive do
       </div>
       <div id="kpi-waitlist" class="kpi">
         <div class="label">Waitlisted now</div>
-        <div class="value">{@stats.waitlist.count}</div>
+        <div class="value" data-live-count>{@stats.waitlist.count}</div>
         <div class={["delta", waitlist_delta_class(@stats.waitlist)]}>
           {waitlist_delta(@stats.waitlist)}
         </div>
@@ -643,7 +644,7 @@ defmodule HuddlzWeb.OrganizeLive do
           <div class={["next-huddl-body", @next.others != [] && "has-others"]}>
             <div class="next-huddl-chart">
               <div class="stat">
-                <span class="big">{signups_figure(@next)}</span>
+                <span class="big" data-live-count>{signups_figure(@next)}</span>
                 <span class="cmp">{published_ago(@next.days)}{expectation(@next)}</span>
               </div>
               <p :if={@next.not_members > 0} id="next-huddl-not-members" class="panel-sub">
@@ -725,8 +726,13 @@ defmodule HuddlzWeb.OrganizeLive do
         <p :if={@activity == []} class="muted">
           Nothing yet. Joins, RSVPs and cancellations will show here as they happen.
         </p>
-        <ol :if={@activity != []} class="feed">
-          <li :for={entry <- @activity} class="item" data-kind={entry.kind}>
+        <ol :if={@activity != []} class="feed" data-live-list>
+          <li
+            :for={entry <- @activity}
+            id={"activity-#{entry.id}"}
+            class="item"
+            data-kind={entry.kind}
+          >
             <.person_mark user={entry.user} />
             <span class="what">
               <i class={["kind", activity_tone(entry.kind)]}></i>
@@ -920,7 +926,7 @@ defmodule HuddlzWeb.OrganizeLive do
         </div>
       </div>
     <% else %>
-      <div id="organize-huddlz-list" class="cal-agenda org-list">
+      <div id="organize-huddlz-list" class="cal-agenda org-list" data-live-list>
         <div
           :for={day <- @days}
           id={"organize-day-#{Date.to_iso8601(day.date)}"}
@@ -928,7 +934,7 @@ defmodule HuddlzWeb.OrganizeLive do
           data-today={day.today? || nil}
         >
           <.day_rail day={day} month="%b %Y" />
-          <div class="cal-agenda-entries">
+          <div class="cal-agenda-entries" data-live-list>
             <.organizer_huddl_row
               :for={huddl <- day.huddlz}
               group={@group}
@@ -1050,7 +1056,7 @@ defmodule HuddlzWeb.OrganizeLive do
   defp organizer_rsvps(assigns) do
     ~H"""
     <div class="org-huddl-rsvps">
-      <span class="n">{HuddlCardHelpers.rsvp_label(@huddl)}</span>
+      <span class="n" data-live-count>{HuddlCardHelpers.rsvp_label(@huddl)}</span>
       <div
         :if={is_integer(@huddl.max_attendees) and @huddl.max_attendees > 0}
         class={["bar", @huddl.rsvp_count >= @huddl.max_attendees && "warn"]}

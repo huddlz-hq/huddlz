@@ -233,7 +233,7 @@ defmodule HuddlzWeb.NotificationsLive do
       <% else %>
         <section class="panel notif-panel" aria-label={panel_label(@filter)}>
           <%= if @filter == :invites do %>
-            <div id="invitation-items" phx-update="stream" class="row-list notif-list">
+            <div id="invitation-items" phx-update="stream" class="row-list notif-list" data-live-list>
               <.invitation_row
                 :for={{dom_id, invitation} <- @streams.invitations}
                 id={dom_id}
@@ -241,7 +241,12 @@ defmodule HuddlzWeb.NotificationsLive do
               />
             </div>
           <% else %>
-            <div id="notification-items" phx-update="stream" class="row-list notif-list">
+            <div
+              id="notification-items"
+              phx-update="stream"
+              class="row-list notif-list"
+              data-live-list
+            >
               <.notification_row
                 :for={{dom_id, notification} <- @streams.notifications}
                 id={dom_id}

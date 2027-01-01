@@ -33,6 +33,7 @@ import {createPopoverMenuHook} from "./popover_menu.mjs"
 import {createNativeShareHook} from "./native_share.mjs"
 import {createBotCheckHook} from "./bot_check.mjs"
 import {createPlazaHook, openPlaza} from "./plaza/hook.mjs"
+import {createLiveMotion} from "./live_motion.mjs"
 
 // The appearance setting lives on <html data-theme>, outside any LiveView.
 // The header menu pushes a "theme" event after saving; "system" drops the attribute
@@ -206,7 +207,8 @@ const liveSocket = new LiveSocket("/live", Socket, {
     _csrf_token: csrfToken,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
   }),
-  hooks: Hooks
+  hooks: Hooks,
+  dom: createLiveMotion()
 })
 
 // Progress bar on live navigation and form submits, and stale dimming of

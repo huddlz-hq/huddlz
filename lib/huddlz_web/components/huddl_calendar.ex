@@ -291,7 +291,7 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
 
   def agenda_list(assigns) do
     ~H"""
-    <div id={@id} class="cal-agenda">
+    <div id={@id} class="cal-agenda" data-live-list>
       <div
         :for={day <- @days}
         id={"#{@id}-day-#{Date.to_iso8601(day.date)}"}
@@ -301,7 +301,7 @@ defmodule HuddlzWeb.Components.HuddlCalendar do
         data-blank={day.blank? || nil}
       >
         <.day_rail day={day} month="%b" />
-        <div class="cal-agenda-entries">
+        <div class="cal-agenda-entries" data-live-list>
           <.agenda_entry
             :for={entry <- day.entries}
             id={"#{@entry_prefix}-#{entry.huddl.id}"}
