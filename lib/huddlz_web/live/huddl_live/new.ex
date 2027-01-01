@@ -6,6 +6,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   import HuddlzWeb.Components.HuddlForm
   import HuddlzWeb.Components.UploadComponents
+  import HuddlzWeb.GroupUpdates, only: [follow: 2]
   import HuddlzWeb.HuddlLive.FormHelpers
 
   alias Huddlz.Communities
@@ -46,6 +47,7 @@ defmodule HuddlzWeb.HuddlLive.New do
 
   defp init_create_form_socket(socket, group, user) do
     socket
+    |> follow(locations: group.id)
     |> assign_create_form(group, user)
     |> assign(:selected_location, nil)
     |> assign(:copy_source, nil)
@@ -465,6 +467,9 @@ defmodule HuddlzWeb.HuddlLive.New do
       kept -> {:noreply, push_patch(kept, to: new_huddl_path(kept.assigns))}
     end
   end
+
+  def handle_info({:locations_changed, group_id}, socket),
+    do: {:noreply, refresh_group_locations(socket, group_id)}
 
   def handle_info(:address_book_location_failed, socket) do
     {:noreply, put_flash(socket, :error, "We couldn't save that location. Please try again.")}

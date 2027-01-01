@@ -4,6 +4,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
   """
   use HuddlzWeb, :live_view
 
+  import HuddlzWeb.GroupUpdates, only: [follow: 2]
   import HuddlzWeb.HuddlLive.FormHelpers, only: [load_group_locations: 2]
 
   alias Huddlz.Communities
@@ -39,6 +40,7 @@ defmodule HuddlzWeb.GroupLive.Locations do
          :ok <- authorize({GroupLocation, :create, %{group_id: group.id}}, user) do
       {:noreply,
        socket
+       |> follow(locations: group.id)
        |> assign(:page_title, "#{group.name} — Address book")
        |> assign(:group, group)
        |> assign(:locations, load_group_locations(group.id, user))
@@ -298,6 +300,9 @@ defmodule HuddlzWeb.GroupLive.Locations do
   def handle_info(:address_book_location_failed, socket) do
     {:noreply, put_flash(socket, :error, "We couldn't save that location. Please try again.")}
   end
+
+  def handle_info({:locations_changed, _group_id}, socket),
+    do: {:noreply, refresh_locations(socket)}
 
   defp handle_failed_deletion(socket, location) do
     case list_locations(socket) do

@@ -20,6 +20,7 @@ defmodule Huddlz.Accounts.ApiKey do
     domain: Huddlz.Accounts,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
+    notifiers: [Ash.Notifier.PubSub],
     fragments: [Huddlz.Audit.Trail]
 
   alias Huddlz.Accounts.ApiKey.Expiry
@@ -105,6 +106,17 @@ defmodule Huddlz.Accounts.ApiKey do
       description "Users can revoke their own API keys"
       authorize_if expr(user_id == ^actor(:id))
     end
+  end
+
+  pub_sub do
+    module Phoenix.PubSub
+    name Huddlz.PubSub
+    prefix "user"
+    transform fn notification -> {:api_keys_changed, notification.data.user_id} end
+
+    publish_all :create, [:user_id]
+    publish_all :update, [:user_id], filter: &Ash.Changeset.changing_attributes?(&1.changeset)
+    publish_all :destroy, [:user_id]
   end
 
   attributes do

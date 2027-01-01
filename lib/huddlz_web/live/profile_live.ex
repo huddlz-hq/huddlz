@@ -643,6 +643,15 @@ defmodule HuddlzWeb.ProfileLive do
          "We couldn't clear your location. Please try again."
        )}
 
+  # A name being typed is left alone.
+  def handle_info({:account_changed, _id}, %{assigns: %{current_user: user}} = socket) do
+    socket = assign(socket, :check_form, check_form(user))
+
+    if socket.assigns.form.params == %{},
+      do: {:noreply, assign(socket, :form, form(user, :update_display_name))},
+      else: {:noreply, socket}
+  end
+
   defp save_home(socket, place, saved, failed) do
     %{display_text: text, latitude: lat, longitude: lng, time_zone: time_zone} = place
     user = socket.assigns.current_user

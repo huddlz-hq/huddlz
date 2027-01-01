@@ -6,6 +6,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
   import HuddlzWeb.Components.HuddlForm
   import HuddlzWeb.Components.UploadComponents
+  import HuddlzWeb.GroupUpdates, only: [follow: 2]
   import HuddlzWeb.HuddlLive.FormHelpers
 
   alias Huddlz.Communities
@@ -64,6 +65,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
 
       socket =
         socket
+        |> follow(locations: huddl.group_id)
         |> assign_edit_form(huddl, group_slug, user)
         |> assign(:group_locations, group_locations)
         |> assign(
@@ -406,6 +408,9 @@ defmodule HuddlzWeb.HuddlLive.Edit do
        to: ~p"/groups/#{socket.assigns.group_slug}/huddlz/#{socket.assigns.huddl.id}/edit"
      )}
   end
+
+  def handle_info({:locations_changed, group_id}, socket),
+    do: {:noreply, refresh_group_locations(socket, group_id)}
 
   def handle_info(:address_book_location_failed, socket) do
     {:noreply, put_flash(socket, :error, "We couldn't save that location. Please try again.")}

@@ -13,6 +13,7 @@ defmodule Huddlz.Accounts.ProfilePicture do
     otp_app: :huddlz,
     domain: Huddlz.Accounts,
     authorizers: [Ash.Policy.Authorizer],
+    notifiers: [Ash.Notifier.PubSub],
     data_layer: AshPostgres.DataLayer,
     extensions: [AshOban, AshJsonApi.Resource, AshGraphql.Resource],
     fragments: [Huddlz.Audit.Trail, Huddlz.Storage.PictureRecord]
@@ -35,6 +36,16 @@ defmodule Huddlz.Accounts.ProfilePicture do
     end
   end
 
+  postgres do
+    table "profile_pictures"
+    repo Huddlz.Repo
+
+    custom_indexes do
+      index [:thumbnail_path]
+      index [:user_id, :inserted_at]
+    end
+  end
+
   oban do
     triggers do
       trigger :cleanup_storage do
@@ -47,16 +58,6 @@ defmodule Huddlz.Accounts.ProfilePicture do
         log_final_error? true
         worker_module_name Huddlz.Workers.ProfilePictureCleanup
       end
-    end
-  end
-
-  postgres do
-    table "profile_pictures"
-    repo Huddlz.Repo
-
-    custom_indexes do
-      index [:thumbnail_path]
-      index [:user_id, :inserted_at]
     end
   end
 
@@ -167,6 +168,16 @@ defmodule Huddlz.Accounts.ProfilePicture do
       description "Hard delete is called by background jobs"
       authorize_if always()
     end
+  end
+
+  pub_sub do
+    module Phoenix.PubSub
+    name Huddlz.PubSub
+    prefix "user"
+    transform fn notification -> {:account_changed, notification.data.user_id} end
+
+    publish_all :create, [:user_id]
+    publish_all :update, [:user_id]
   end
 
   attributes do

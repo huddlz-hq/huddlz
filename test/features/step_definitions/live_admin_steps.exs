@@ -3,12 +3,10 @@ defmodule LiveAdminSteps do
   use Cucumber.StepDefinition
 
   import Huddlz.Generator
-  import Huddlz.Test.Helpers.Authentication, only: [login: 2]
+  import Huddlz.Test.Helpers.Authentication, only: [confirm_address: 1, login: 2]
   import PhoenixTest
 
-  alias AshAuthentication.AddOn.Confirmation
   alias Huddlz.Accounts
-  alias Huddlz.Accounts.User
 
   step "{string} handles the reports about {string}", %{args: [admin, reported]} = context do
     reported = Accounts.get_by_email!(reported, authorize?: false)
@@ -28,11 +26,7 @@ defmodule LiveAdminSteps do
   end
 
   step "someone signs up and confirms their address", context do
-    person = generate(user_with_password())
-    strategy = AshAuthentication.Info.strategy!(User, :confirm_new_user)
-    changeset = Ash.Changeset.for_update(person, :confirm, %{email: person.email})
-    {:ok, token} = Confirmation.confirmation_token(strategy, changeset, person)
-    {:ok, _} = AshAuthentication.Strategy.action(strategy, :confirm, %{"confirm" => token})
+    :ok = confirm_address(generate(user_with_password()))
     context
   end
 end

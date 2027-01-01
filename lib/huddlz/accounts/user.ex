@@ -1048,6 +1048,9 @@ defmodule Huddlz.Accounts.User do
     prefix "user"
     transform fn notification -> {:account_changed, notification.data.id} end
 
+    # Every page a person has open follows their own account.
+    publish_all :update, [:id]
+
     # The admin pages are about everyone.
     publish_all :create, "all"
     publish_all :update, "all"
