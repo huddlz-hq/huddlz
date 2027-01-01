@@ -12,9 +12,13 @@ export const createOutsideHook = () => ({
         this.pushEvent("open"),
       ])
       if (this.left) return
-      const close = await openPage(this.el, data, matchMedia("(prefers-reduced-motion: reduce)").matches)
-      if (this.left) close()
-      else this.close = close
+      const page = await openPage(this.el, data, {
+        calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
+        send: (event, payload) => this.pushEvent(event, payload).catch(() => {}),
+      })
+      if (this.left) return page.close()
+      this.page = page
+      this.handleEvent("outside:waves", ({waves}) => page.waves(waves))
     } catch {
       if (this.left) return
       this.el.classList.add("is-plain")
@@ -22,8 +26,14 @@ export const createOutsideHook = () => ({
     }
   },
 
+  // Waves may have come and gone in the meantime.
+  async reconnected() {
+    const {waves} = this.page ? await this.pushEvent("open").catch(() => ({})) : {}
+    if (waves) this.page.waves(waves, true)
+  },
+
   destroyed() {
     this.left = true
-    this.close?.()
+    this.page?.close()
   },
 })

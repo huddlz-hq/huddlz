@@ -6,12 +6,16 @@ import {createWorld} from "./world.mjs"
 
 const plural = n => `${n} ${n === 1 ? "huddl" : "huddlz"}`
 const people = n => `${n} ${n === 1 ? "person" : "people"}`
+const MINE = "huddlz:outside-look" // for someone with no account to keep it in
 
 // The months fly by once. Someone who comes back from a huddl's page has seen it.
 let seen = false
 
-/** Opens the world in `el`, and gives back how to close it. `data` is what the server says is on. */
-export const openPage = async (el, data, calm) => {
+/**
+ * Opens the world in `el`. `data` is what the server says is on, and `send` tells
+ * it something. Gives back `close`, and `waves` for when those change.
+ */
+export const openPage = async (el, data, {calm, send}) => {
   const $ = name => el.querySelector(`[data-${name}]`)
   const over = new AbortController()
   const press = (name, action) => $(name).addEventListener("click", action, {signal: over.signal})
@@ -23,6 +27,7 @@ export const openPage = async (el, data, calm) => {
     $(name).textContent = value
   }
 
+  const closet = createCloset($("dress"))
   const atlas = await openAtlas(data)
   const first = atlas.places.reduce((a, b) => (b.huddlz.length > a.huddlz.length ? b : a))
   let hint = "intro" // what the visitor hasn't tried yet
@@ -50,7 +55,7 @@ export const openPage = async (el, data, calm) => {
   const status = t => {
     if (world.flying) return `On the way to ${ahead?.name || "the next place"}`
     if (note && performance.now() < noteUntil) return note
-    if (world.mode === "coast") return `${plural(atlas.huddlz.filter(h => h.start <= t).length)} up and down the coast. Tap a name to go there.`
+    if (world.mode === "coast") return `${plural(atlas.huddlz.filter(h => h.start <= t).length)} around ${atlas.name}. Tap a name to go there.`
     const here = world.place.huddlz
     const met = here.filter(h => h.start <= t).length
     if (world.fast) return `${plural(met)} so far`
@@ -76,11 +81,20 @@ export const openPage = async (el, data, calm) => {
     $("earlier").disabled = h === deck[0]
     $("later").disabled = h === deck.at(-1)
     text("count", `${deck.indexOf(h) + 1} of ${deck.length}`)
+    const waves = h.waves?.count || 0
+    text("card-waves", waves ? `${waves} ${waves === 1 ? "wave" : "waves"} left here` : hellos.length ? "Leave a wave for whoever comes next" : "")
+    for (const b of hellos) b.setAttribute("aria-pressed", h.waves?.mine === b.dataset.hello)
   }
+  const hellos = [...el.querySelectorAll("[data-hello]")]
+  for (const b of hellos)
+    b.addEventListener("click", () => {
+      world.greet()
+      send("wave", {id: world.near.id, hello: b.dataset.hello})
+    }, {signal: over.signal})
 
   const world = createWorld({
-    atlas, calm,
-    ui: {stage, canvas: $("canvas"), title: $("title"), signs: $("signs"), you: $("you"), panel: $("panel"), over: $("over")},
+    atlas, calm, look: closet.look(),
+    ui: {stage, canvas: $("canvas"), title: $("title"), signs: $("signs"), hellos: $("hellos"), you: $("you"), panel: $("panel"), over: $("over")},
     on: {
       say,
       moved: touched,
@@ -91,7 +105,7 @@ export const openPage = async (el, data, calm) => {
         text("day", world.fast ? monthOf(t) : dateOf(t))
         text("hour", world.fast ? "" : roughly(t))
         text("status", status(t))
-        $("over").hidden = world.fast || world.flying || world.mode === "near"
+        $("over").hidden = world.fast || world.flying || world.mode === "near" || world.mode === "mirror"
       },
       look({page, ink}) {
         if (shown.ground === page) return
@@ -101,9 +115,11 @@ export const openPage = async (el, data, calm) => {
       },
       mode(mode, h) {
         $("card").hidden = mode !== "near"
-        $("clock").hidden = mode === "near"
+        $("dress").hidden = mode !== "mirror"
+        $("year").hidden = mode === "mirror"
+        $("clock").hidden = mode === "near" || mode === "mirror"
         if (mode !== "roam") $("title").hidden = true
-        text("wide", mode === "coast" ? "Back down" : "Whole coast")
+        text("wide", mode === "coast" ? "Back down" : "Whole area")
         if (h) card(h)
       },
       leave: place => (ahead = place),
@@ -144,6 +160,13 @@ export const openPage = async (el, data, calm) => {
   press("closer", () => world.zoom(0.7))
   press("wider", () => world.zoom(1.43))
   press("open-list", () => $("list").showModal())
+  press("open-dress", () => {
+    touched()
+    if (world.mode === "mirror") world.stepBack()
+    else world.dressUp()
+  })
+  press("dressed", () => world.stepBack())
+  closet.changed(look => world.wear(look), over.signal)
   press("back", () => world.stepBack())
   const leaf = by => () => {
     const deck = world.near.spot.huddlz
@@ -185,5 +208,42 @@ export const openPage = async (el, data, calm) => {
   stage.classList.add("is-ready")
   pauseLabel()
 
-  return close
+  return {
+    close,
+    /** `waves` by huddl. With `all`, a huddl that isn't in there has none. */
+    waves(waves, all) {
+      for (const h of atlas.huddlz) if (all || waves[h.id]) h.waves = waves[h.id]
+      world.wavesChanged()
+      if (world.near) card(world.near)
+    },
+  }
+}
+
+// What you wear. An account keeps it, and the browser does for everyone else.
+const createCloset = form => {
+  const picked = () => [...form.querySelectorAll("input:checked")]
+  const look = () => Object.fromEntries(picked().map(i => {
+    const {drawn} = i.dataset
+    return [i.closest("[data-part]").dataset.part, drawn.startsWith("#") ? drawn : +drawn]
+  }))
+  const keep = () => {
+    try {
+      localStorage.setItem(MINE, JSON.stringify(picked().map(i => [i.name, i.value])))
+    } catch {} // a private window may keep nothing
+  }
+  if (form.dataset.saved === "false") {
+    try {
+      const mine = JSON.parse(localStorage.getItem(MINE) || "[]")
+      for (const [name, value] of mine) form.querySelector(`[name="${CSS.escape(name)}"][value="${CSS.escape(value)}"]`)?.click()
+    } catch {}
+  }
+  return {
+    look,
+    changed(tell, signal) {
+      form.addEventListener("input", () => {
+        keep()
+        tell(look())
+      }, {signal})
+    },
+  }
 }

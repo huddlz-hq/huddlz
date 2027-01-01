@@ -1,6 +1,7 @@
 defmodule BrowserOutsideSteps do
   use Cucumber.StepDefinition
 
+  import ExUnit.Assertions, only: [assert: 1]
   import Huddlz.Generator
   import Huddlz.Test.BrowserHelpers
   import PhoenixTest
@@ -46,6 +47,34 @@ defmodule BrowserOutsideSteps do
 
     Map.put(context, :conn, conn)
   end
+
+  step "I RSVP on the page of {string}", %{args: [title]} = context do
+    Map.update!(context, :conn, fn conn ->
+      conn
+      |> assert_has("h1", text: title)
+      |> assert_has(".phx-connected")
+      |> click_button(".rsvp-state", "RSVP to this huddl")
+      |> assert_has(".rsvp-state", text: "You're attending")
+    end)
+  end
+
+  step "I go on to Discover", context do
+    Map.update!(context, :conn, fn conn ->
+      conn |> visit("/discover") |> assert_has(".phx-connected")
+    end)
+  end
+
+  step "Outside has 1 visit, 1 huddl opened and 1 RSVP", context do
+    assert %{visits: 1, opened: 1, rsvped: 1, people: 1} = usage().outside
+    context
+  end
+
+  step "Discover has 1 visit, 0 huddlz opened and 0 RSVPs", context do
+    assert %{visits: 1, opened: 0, rsvped: 0, people: 1} = usage().discover
+    context
+  end
+
+  defp usage, do: Huddlz.Outside.usage!("30d", actor: generate(user(role: :admin)))
 
   # The list shows once the page knows it can't draw the model.
   defp open_outside(conn) do

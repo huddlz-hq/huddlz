@@ -71,3 +71,69 @@ Feature: Outside
     Given "nora@example.com" would change "More benches" about Outside
     And I am signed in as "sam@example.com"
     Then I cannot open what people said about Outside
+
+  Scenario: Visitors find it from the landing page and from Discover
+    When I visit "/"
+    And I click link "Walk around outside"
+    Then I should see "Nothing is coming up around here yet."
+    When I visit "/discover"
+    And I click link "Outside"
+    Then I should see "Nothing is coming up around here yet."
+
+  Scenario: Someone leaves a wave for whoever comes next, and takes it back
+    Given these huddlz of "First Coast Coders":
+      | title           | where                                | starts in days |
+      | Morning Cowork  | Pour Mike's, County Road 210         | 3              |
+    And a visitor has Outside open
+    And I am signed in as "nora@example.com"
+    When I open Outside
+    And I wave at "Morning Cowork"
+    Then the visitor sees "1 wave" at "Morning Cowork", and not whose it is
+    When I take back my wave at "Morning Cowork"
+    Then the visitor sees no wave at "Morning Cowork"
+
+  Scenario: Only people with an account leave waves
+    Given these huddlz of "First Coast Coders":
+      | title           | where                                | starts in days |
+      | Morning Cowork  | Pour Mike's, County Road 210         | 3              |
+    When I open Outside
+    Then I should see "Sign in to leave a wave"
+    And I cannot wave at "Morning Cowork"
+
+  Scenario: Someone dresses up, and looks the same next time
+    Given I am signed in as "nora@example.com"
+    When I open Outside
+    And I put on a "Pink" top and wear my hair in a "Bun"
+    And I open Outside
+    Then I still wear a "Pink" top and my hair in a "Bun"
+
+  Scenario: A new part of the world appears where a huddl is coming up
+    Given these huddlz of "First Coast Coders":
+      | title           | where  | starts in days |
+      | Stargazing      | Marfa  | 3              |
+    When huddlz makes the neighborhoods that are missing
+    And I open Outside
+    And I go to "Marfa" from there
+    Then "Stargazing" is listed as coming up at "Marfa, Marfa"
+    When an administrator renames the neighborhood "Marfa" to "Old Marfa"
+    And I open the area around "Old Marfa"
+    Then "Stargazing" is listed as coming up at "Marfa, Old Marfa"
+    When an administrator hides the neighborhood "Old Marfa"
+    And I open Outside
+    Then I should not see "Marfa"
+
+  Scenario: An administrator sees whether people prefer it to Discover
+    Given people came by on these days:
+      | who               | Outside | Discover |
+      | nora@example.com  | 3       | 1        |
+      | sam@example.com   | 2       | 1        |
+      | somebody          | 0       | 1        |
+    And "nora@example.com" opened a huddl from Outside and RSVPd to it
+    Then an administrator reads "More people prefer Outside"
+    And the administrator sees these figures:
+      | what                       | Outside | Discover |
+      | Visits                     | 5       | 3        |
+      | Opened a huddl from there  | 1       | 0        |
+      | RSVPd to it                | 1       | 0        |
+      | Signed-in people           | 2       | 2        |
+      | Came back another day      | 2       | 0        |

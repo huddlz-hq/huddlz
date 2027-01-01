@@ -58,7 +58,9 @@ config :huddlz, Oban,
     social: 5,
     profile_picture_cleanup: 5,
     group_image_cleanup: 5,
-    huddl_image_cleanup: 5
+    huddl_image_cleanup: 5,
+    # One map at a time: each is a big download from somebody else's server.
+    neighborhoods: 1
   ],
   repo: Huddlz.Repo,
   plugins: [
@@ -75,6 +77,7 @@ config :huddlz, Oban,
        {"0 15 * * *", Huddlz.Accounts.Stickers.HandOut},
        {"*/5 * * * *", Huddlz.Communities.Workers.ReportDiscardedSeries},
        {"*/5 * * * *", Huddlz.Admin.Impersonation.Expire},
+       {"*/10 * * * *", Huddlz.Outside.FindNeighborhoods},
        # Catches slugs written by the previous release during a deploy.
        {"@reboot", Huddlz.Communities.Group.SlugRepair},
        {"30 3 * * *", Huddlz.Communities.Group.SlugRepair}
@@ -151,6 +154,7 @@ config :huddlz,
     Huddlz.Admin,
     Huddlz.Communities,
     Huddlz.Notifications,
+    Huddlz.Outside,
     Huddlz.Mcp
   ]
 

@@ -5,9 +5,25 @@ defmodule OutsideSteps do
   import Huddlz.Test.Helpers.Authentication, only: [login: 2]
 
   import PhoenixTest,
-    only: [assert_has: 3, click_button: 2, fill_in: 3, refute_has: 3, submit: 1, visit: 2]
+    only: [
+      assert_has: 3,
+      choose: 3,
+      click_button: 2,
+      click_button: 3,
+      click_link: 2,
+      fill_in: 3,
+      refute_has: 2,
+      refute_has: 3,
+      submit: 1,
+      visit: 2,
+      within: 3
+    ]
 
   alias Huddlz.Accounts
+  alias Huddlz.Outside
+  alias Huddlz.Outside.FindNeighborhoods
+  alias Huddlz.Outside.Visit
+  alias Huddlz.Test.PaperTown
 
   @places %{
     "Pour Mike's, County Road 210" => {30.07008, -81.49119},
@@ -85,13 +101,10 @@ defmodule OutsideSteps do
 
   step "an administrator sees that Outside has {int} people who like it and {int} who does not",
        %{args: [likes, dislikes]} = context do
-    admin = Accounts.get_by_email!("admin@example.com", authorize?: false)
-
     session =
-      Phoenix.ConnTest.build_conn()
-      |> login(admin)
-      |> visit("/admin/outside")
-      |> assert_has("p", text: "#{likes} like it, #{dislikes} don’t")
+      context
+      |> open_admin()
+      |> assert_has("section", text: "#{likes} like it, #{dislikes} don’t")
 
     Map.put(context, :admin_session, session)
   end
@@ -104,16 +117,163 @@ defmodule OutsideSteps do
 
   step "{string} would change {string} about Outside", %{args: [email, words]} = context do
     person = Accounts.get_by_email!(email, authorize?: false)
-    Accounts.give_outside_feedback!(true, words, actor: person)
+    Outside.give_feedback!(true, words, actor: person)
     context
   end
 
   step "I cannot open what people said about Outside", context do
     session = visit(context.session, "/admin/outside")
-    refute_has(session, "h1", text: "What people say about Outside")
+    refute_has(session, "h2", text: "What people say")
     refute_has(session, "p", text: "More benches")
     context
   end
+
+  # ---------- waves ----------
+
+  step "a visitor has Outside open", context do
+    Map.put(context, :visitor_session, visit(Phoenix.ConnTest.build_conn(), "/outside"))
+  end
+
+  step "I wave at {string}", %{args: [title]} = context do
+    Map.update!(context, :session, &click_button(&1, wave_button(title), "Wave"))
+  end
+
+  step "I take back my wave at {string}", %{args: [title]} = context do
+    Map.update!(context, :session, &click_button(&1, wave_button(title), "You waved"))
+  end
+
+  step "I cannot wave at {string}", %{args: [title]} = context do
+    refute_has(context.session, wave_button(title))
+    context
+  end
+
+  step "the visitor sees {string} at {string}, and not whose it is",
+       %{args: [waves, title]} = context do
+    context.visitor_session
+    |> assert_has("li", text: title)
+    |> assert_has("li", text: waves)
+    |> refute_has("body", text: context.current_user.display_name)
+
+    context
+  end
+
+  step "the visitor sees no wave at {string}", %{args: [title]} = context do
+    context.visitor_session |> assert_has("li", text: title) |> refute_has("li", text: "wave")
+    context
+  end
+
+  # ---------- a character ----------
+
+  step "I put on a {string} top and wear my hair in a {string}", %{args: [top, hair]} = context do
+    Map.update!(context, :session, fn session ->
+      session
+      |> choose("[data-part='coat'] input", top)
+      |> choose("[data-part='style'] input", hair)
+    end)
+  end
+
+  step "I still wear a {string} top and my hair in a {string}", %{args: [top, hair]} = context do
+    for {part, name} <- [{"coat", top}, {"style", hair}] do
+      assert_has(context.session, "[data-part='#{part}'] label:has(input[checked])", text: name)
+    end
+
+    context
+  end
+
+  # ---------- neighborhoods ----------
+
+  step "huddlz makes the neighborhoods that are missing", context do
+    PaperTown.stub("Marfa")
+    :ok = FindNeighborhoods.perform(%Oban.Job{})
+    %{success: 1, failure: 0} = Oban.drain_queue(queue: :neighborhoods)
+    context
+  end
+
+  step "an administrator renames the neighborhood {string} to {string}",
+       %{args: [name, better]} = context do
+    context
+    |> open_admin()
+    |> within("##{row(name)}", fn row ->
+      row |> fill_in("Name of #{name}", with: better) |> click_button("Rename")
+    end)
+    |> assert_has("[role='alert']", text: "Renamed.")
+
+    context
+  end
+
+  step "an administrator hides the neighborhood {string}", %{args: [name]} = context do
+    context
+    |> open_admin()
+    |> within("##{row(name)}", &click_button(&1, "Hide"))
+    |> assert_has("##{row(name)} button", text: "Show")
+
+    context
+  end
+
+  step "I go to {string} from there", %{args: [area]} = context do
+    Map.update!(context, :session, &within(&1, "dialog", fn list -> click_link(list, area) end))
+  end
+
+  step "I open the area around {string}", %{args: [name]} = context do
+    Map.update!(context, :session, &visit(&1, "/outside?area=#{neighborhood(name).area_id}"))
+  end
+
+  defp row(name), do: "neighborhood-#{neighborhood(name).id}"
+
+  defp neighborhood(name),
+    do: Enum.find(Outside.list_neighborhoods!(authorize?: false), &(&1.name == name))
+
+  # ---------- usage ----------
+
+  step "people came by on these days:", context do
+    for row <- context.datatable.maps, page <- [:outside, :discover] do
+      user_id = user_id(row["who"])
+      days = String.to_integer(row[if(page == :outside, do: "Outside", else: "Discover")])
+
+      for ago <- Enum.take(0..30, days) do
+        Ash.Seed.seed!(Visit, %{
+          page: page,
+          day: Date.add(Date.utc_today(), -ago),
+          visitor: user_id || row["who"],
+          user_id: user_id
+        })
+      end
+    end
+
+    context
+  end
+
+  step "{string} opened a huddl from Outside and RSVPd to it", %{args: [email]} = context do
+    person = Accounts.get_by_email!(email, authorize?: false)
+    Outside.mark_rsvped!(:outside, person.id, actor: person)
+    context
+  end
+
+  step "an administrator reads {string}", %{args: [words]} = context do
+    Map.put(context, :admin_session, context |> open_admin() |> assert_has("h2", text: words))
+  end
+
+  step "the administrator sees these figures:", context do
+    for {row, n} <- Enum.with_index(context.datatable.maps, 1) do
+      line = "#outside-usage tbody tr:nth-child(#{n})"
+      assert_has(context.admin_session, "#{line} th", text: row["what"])
+      assert_has(context.admin_session, "#{line} td:nth-child(2)", text: row["Outside"])
+      assert_has(context.admin_session, "#{line} td:nth-child(3)", text: row["Discover"])
+    end
+
+    context
+  end
+
+  defp user_id(who) do
+    if who =~ "@", do: Accounts.get_by_email!(who, authorize?: false).id
+  end
+
+  defp open_admin(_context) do
+    admin = Accounts.get_by_email!("admin@example.com", authorize?: false)
+    Phoenix.ConnTest.build_conn() |> login(admin) |> visit("/admin/outside")
+  end
+
+  defp wave_button(title), do: "button[aria-label='Wave at #{title}']"
 
   defp assert_listed(context, heading, title, where) do
     section = "section[aria-label='#{heading}'] li"

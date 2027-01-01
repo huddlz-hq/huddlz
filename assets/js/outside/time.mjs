@@ -1,15 +1,37 @@
 // What time it is. Time is hours since midnight on the Monday before the first
 // huddl ever, by the clock on the wall where the huddlz are.
-const ZONE = "America/New_York"
+let zone = "America/New_York"
+let latitude = 30
+let longitude = -81.4
 const FIRST = Date.UTC(2025, 5, 9)
 const DAY = 864e5
 export const WEEK = 168
 
 export const hoursUntil = (day, hour) => ((Date.parse(day) - FIRST) / DAY) * 24 + hour
 
-export const now = () => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone: ZONE, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23"}).formatToParts(new Date()).map(x => [x.type, +x.value]))
+const onTheWall = date => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone: zone, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23"}).formatToParts(date).map(x => [x.type, +x.value]))
   return ((Date.UTC(p.year, p.month - 1, p.day) - FIRST) / DAY) * 24 + p.hour + p.minute / 60
+}
+export const now = () => onTheWall(new Date())
+
+/** Goes by the clock and the sun of an area. */
+export const settleIn = area => {
+  zone = area.time_zone
+  latitude = area.latitude
+  longitude = area.longitude
+  noons.clear()
+}
+
+// When the sun is highest, by the clock on the wall: later in the west of a
+// time zone, and in summer time.
+const noons = new Map()
+const noonOn = day => {
+  if (!noons.has(day)) {
+    const midday = new Date(FIRST + day * DAY + DAY / 2)
+    noons.set(day, 12 - longitude / 15 + onTheWall(midday) - (day * 24 + 12))
+  }
+  return noons.get(day)
 }
 
 export const hourOf = t => ((t % 24) + 24) % 24
@@ -41,14 +63,14 @@ export const roughly = t => clock(t, 5)
 
 // The sun keeps its own hours. This turns the time on the wall into the hour
 // the light is at, where it rises at 6:30 and sets at 7:30 all year round.
-const LATITUDE = (30 * Math.PI) / 180
 export const sunHour = t => {
   const d = new Date(FIRST + Math.floor(t / 24) * DAY)
   const day = (d - Date.UTC(d.getUTCFullYear(), 0, 1)) / DAY
   const tilt = -0.4091 * Math.cos(((day + 10) / 365) * Math.PI * 2)
-  const half = (Math.acos(-Math.tan(LATITUDE) * Math.tan(tilt)) * 12) / Math.PI
-  const noon = day > 66 && day < 304 ? 13.43 : 12.43 // summer time, and Florida lies west in its zone
-  const [rise, set] = [noon - half, noon + half]
+  const reach = -Math.tan((latitude * Math.PI) / 180) * Math.tan(tilt)
+  const half = (Math.acos(Math.min(0.97, Math.max(-0.97, reach))) * 12) / Math.PI // far north there is always some day, and some night
+  const noon = noonOn(Math.floor(t / 24))
+  const [rise, set] = [Math.max(0.1, noon - half), Math.min(23.9, noon + half)]
   const h = hourOf(t)
   if (h < rise) return (h / rise) * 6.5
   if (h > set) return 19.5 + ((h - set) / (24 - set)) * 4.5

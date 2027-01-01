@@ -5,6 +5,7 @@ import {smooth, TAU} from "../plaza/math.mjs"
 import {flatGeometry, flatMaterial, flatShapes, ribbon} from "./city.mjs"
 
 const SIDES = 72
+const LEAST = 24000 // meters to look at, where the neighborhoods are close together
 
 export const createCoast = ({scene, coast, places, paint}) => {
   const group = new THREE.Group()
@@ -69,7 +70,7 @@ export const createCoast = ({scene, coast, places, paint}) => {
       const xs = places.map(p => p.x), zs = places.map(p => p.z)
       const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
       const flat = Math.cos(tilt)
-      const scale = Math.max(((z1 - z0) * flat) / (bottom - top), (x1 - x0) / Math.max(120, W - 190))
+      const scale = Math.max(Math.max(LEAST, (z1 - z0) * flat) / (bottom - top), (x1 - x0) / Math.max(120, W - 190))
       return {x: (x0 + x1) / 2, z: (z0 + z1) / 2 - (((top + bottom) / 2 - middle) * scale) / flat, dist: scale * H * perPixel}
     },
   }

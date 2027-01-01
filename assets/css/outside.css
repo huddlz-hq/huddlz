@@ -56,7 +56,7 @@ body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
   filter: drop-shadow(0 0 3px var(--ground)) drop-shadow(0 0 14px var(--ground));
 }
 .outside-tools { position: absolute; z-index: 5; top: 12px; right: 12px; display: flex; gap: 8px; }
-.outside :is(.outside-tools, .outside-over) button { min-height: 44px; padding: 0 16px; border-radius: 99px; background: #fff; color: #1b1503; font-size: 15px; font-weight: 800; }
+.outside :is(.outside-tools, .outside-over) :is(button, a) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 99px; background: #fff; color: #1b1503; font-size: 15px; font-weight: 800; }
 
 .outside-world .sign {
   position: absolute;
@@ -84,9 +84,11 @@ body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
 .outside-world .sign span { font-size: 13.5px; line-height: 1.3; }
 .outside-you { position: absolute; top: 0; left: 0; z-index: 2; padding: 2px 9px 3px; border-radius: 99px; background: var(--you); color: #05191b; font-size: 13px; font-weight: 800; pointer-events: none; }
 
+.outside [data-hellos] span { position: absolute; top: 0; left: 0; z-index: 2; width: 24px; font-size: 20px; line-height: 1; text-align: center; pointer-events: none; }
+
 .outside-panel { position: absolute; inset: auto 0 0; z-index: 3; color: #fff; pointer-events: none; }
 .outside-over { position: absolute; left: 16px; right: 16px; bottom: calc(100% - 12px); display: flex; flex-wrap: wrap; gap: 8px; }
-.outside-over button { pointer-events: auto; }
+.outside-over > * { pointer-events: auto; }
 .outside-zoom { display: none; }
 
 .outside :is(.outside-hills, .outside-year) { position: relative; cursor: ew-resize; touch-action: none; pointer-events: auto; outline-offset: -4px; }
@@ -120,6 +122,26 @@ body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
 .outside-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
 .outside-acts [data-back] { min-height: 44px; margin-left: -12px; padding: 0 12px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
 .outside-acts [data-link] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 99px; background: var(--sun); color: #1b1503; font-weight: 800; }
+.outside-hello { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; font-size: 15px; }
+.outside-hello p:empty { display: none; }
+.outside-hello > a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+.outside-hello [role="group"] { display: flex; gap: 4px; }
+.outside-hello button { width: 44px; height: 44px; border-radius: 99px; background: rgb(255 255 255 / 0.14); font-size: 21px; line-height: 1; transition: transform 160ms; }
+.outside-hello button[aria-pressed="true"] { background: var(--sun); }
+.outside-hello button:active { transform: scale(0.88) rotate(-12deg); }
+
+/* What you wear: a row for each thing, that scrolls where there are many. */
+.outside-dress { display: grid; gap: 2px 28px; }
+.outside-dress fieldset { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.outside-dress legend { float: left; flex: 0 0 82px; font-size: 14px; }
+.outside-dress label { position: relative; flex: 0 0 auto; display: grid; place-items: center; min-width: 40px; height: 42px; cursor: pointer; }
+.outside-dress input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.outside-color { width: 28px; height: 28px; border: 2px solid rgb(255 255 255 / 0.35); border-radius: 99px; background: var(--color); }
+.outside-shape { padding: 5px 9px; border-radius: 99px; font-size: 14px; }
+.outside-dress input:checked + .outside-color { border-color: var(--land); outline: 3px solid var(--sun); }
+.outside-dress input:checked + .outside-shape { background: var(--sun); color: #1b1503; font-weight: 800; }
+.outside-dress input:focus-visible + span { outline: 3px solid var(--you); outline-offset: 2px; }
+.outside-dress [data-dressed] { justify-self: start; min-height: 44px; margin-top: 6px; padding: 0 22px; border-radius: 99px; background: var(--sun); color: #1b1503; font-weight: 800; }
 .outside-turn { display: flex; align-items: center; }
 .outside-turn button { width: 44px; height: 44px; border-radius: 99px; font-size: 22px; font-weight: 800; }
 .outside-turn button:disabled { opacity: 0.3; cursor: default; }
@@ -144,6 +166,10 @@ body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
 .outside-list li a { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
 .outside-list li a:hover { text-decoration: underline; }
 .outside-list li span, .outside-source { color: #5b5030; }
+.outside-waved { display: flex; align-items: center; gap: 10px; }
+.outside-waved button { min-height: 40px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.outside-elsewhere { margin-top: 6px; font-size: 15px; }
+.outside-elsewhere a { margin-left: 6px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
 .outside-source { margin-top: 20px; font-size: 14px; }
 .outside-source a { text-decoration: underline; }
 
@@ -155,7 +181,7 @@ body .main:has(.outside.is-plain) { height: auto; }
 .outside.is-plain .outside-list :is(h3, li span, .outside-source) { color: var(--soft); }
 
 @media (hover: hover) {
-  .outside :is(.outside-tools button, .outside-over button, .sign):hover { background: #1b1503; color: var(--sun); }
+  .outside :is(.outside-tools button, .outside-over :is(button, a), .sign):hover { background: #1b1503; color: var(--sun); }
   .outside-turn button:hover:not(:disabled) { background: rgb(255 255 255 / 0.16); }
 }
 
@@ -167,7 +193,8 @@ body .main:has(.outside.is-plain) { height: auto; }
   .outside-hills { height: 98px; }
   .outside-card { grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; }
   .outside-card > * { grid-column: 1; }
-  .outside-acts { grid-column: 2; grid-row: 1 / 5; align-self: center; margin: 0; }
+  .outside-acts { grid-column: 2; grid-row: 1 / 6; align-self: center; margin: 0; }
+  .outside-dress { grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); }
   .outside-say { padding: 10px 32px; }
   .outside-zoom { position: absolute; z-index: 1; right: 24px; bottom: calc(100% - 14px); display: grid; border-radius: 99px; background: #fff; color: #1b1503; pointer-events: auto; }
   .outside-zoom button { width: 44px; height: 44px; font-size: 22px; font-weight: 800; }
@@ -188,3 +215,12 @@ body .main:has(.outside.is-plain) { height: auto; }
 /* What they said, for administrators. */
 .outside-answer { padding: 14px 0; }
 .outside-answer + .outside-answer { border-top: 1px solid var(--line); }
+.outside-compare { width: 100%; max-width: 620px; margin: 14px 0; border-collapse: collapse; }
+.outside-compare :is(th, td) { padding: 11px 0; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.outside-compare :is(th, td):not(:first-child) { padding-left: 16px; }
+.outside-compare th { font-weight: 600; }
+.outside-compare [scope="row"] { text-align: left; }
+.outside-compare td { font-size: 20px; font-weight: 800; }
+.outside-compare small { display: block; color: var(--muted); font-size: 13px; font-weight: 500; }
+.outside-neighborhood { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; }
+.outside-neighborhood input[type="text"] { flex: 1 1 200px; min-width: 0; }

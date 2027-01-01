@@ -19,10 +19,10 @@ const FAST = 5 * 24 // hours in one go that are too many to live through
 const MORNING = 10 // the light while time flies, so that nothing flashes
 
 /**
- * `ui`: stage (what it all stands in), canvas, title, signs, you, panel (what covers the bottom), over.
+ * `ui`: stage (what it all stands in), canvas, title, signs, hellos, you, panel (what covers the bottom), over.
  * `on`: time(t), mode(name, huddl), look({page, ink}), moved(), say(words), leave(place), place(place).
  */
-export const createWorld = ({ui, atlas, on, calm}) => {
+export const createWorld = ({ui, atlas, on, calm, look}) => {
   const {canvas} = ui
   const gl = new THREE.WebGLRenderer({canvas, antialias: true, powerPreference: "high-performance"})
   gl.shadowMap.enabled = true
@@ -149,7 +149,8 @@ export const createWorld = ({ui, atlas, on, calm}) => {
     const root = new THREE.Group()
     const streets = createStreets(data)
     await breathe()
-    const city = await createCity({scene: root, place: {...next, palms: data.sand.length ? 0.6 : 0.16}, data, streets, paint, small})
+    const palms = Math.abs(next.lat) > 34.5 ? 0 : data.sand.length ? 0.6 : 0.16
+    const city = await createCity({scene: root, place: {...next, palms}, data, streets, paint, small})
     await breathe()
     const people = createPeople({scene: root, streets, reach: next.reach, small, since: time})
     for (const s of next.spots) {
@@ -178,6 +179,8 @@ export const createWorld = ({ui, atlas, on, calm}) => {
     home = {x: streets.X[corner], z: streets.Z[corner]}
     you.x = home.x
     you.z = home.z
+    people.dress(look)
+    gather()
     root.add(thread)
     thread.visible = false
     coast.settle(place)
@@ -189,6 +192,31 @@ export const createWorld = ({ui, atlas, on, calm}) => {
     old.city.leave()
     old.people.leave()
     scene.remove(old.root)
+  }
+
+  // ---------- people who left a wave ----------
+  // They stand beside the spot, where they hide neither the huddl nor you, and
+  // face you. Someone who waved at many huddlz there stands there once.
+  const BESIDE = [12, -14, 38, 192, -38, 218, 64, 244].map(degrees => (degrees * Math.PI) / 180)
+  let waving = []
+  const gather = () => {
+    const places = place.spots.flatMap(s => {
+      const people = new Map()
+      for (const h of s.huddlz)
+        for (const {id, me, hello, ...look} of h.waves?.people || []) people.set(JSON.stringify(look), {look, hello})
+      const around = Math.max(66, ...s.huddlz.map(h => Math.max(h.r, h.rz) + 14))
+      return [...people].slice(0, BESIDE.length).map(([key, person], n) => {
+        const a = BESIDE[n]
+        return {...person, key: `${s.x},${s.z} ${key}`, x: s.x + Math.cos(a) * around * 0.94, z: s.z + Math.sin(a) * around, a: DOWN + Math.cos(a) * 0.4}
+      })
+    })
+    for (const p of waving) p.sign.remove()
+    waving = people.stand(places)
+    for (const p of waving) {
+      p.sign = document.createElement("span")
+      p.sign.textContent = p.hello
+      ui.hellos.append(p.sign)
+    }
   }
 
   const stage = h => {
@@ -370,6 +398,11 @@ export const createWorld = ({ui, atlas, on, calm}) => {
     const f = coast.frame({W, H, top: tall() ? 160 : 190, bottom: box(ui.panel).top - 84, middle: H * (0.5 - up), perPixel: 1 / (2 * HALF_VIEW), tilt})
     return {x: f.x - place.x, z: f.z - place.z, y: 0, dist: f.dist, tilt, yaw: 0, lift: up}
   }
+  // As close as you fit between the buttons and the panel, arms and all.
+  const mirror = () => {
+    const room = Math.max(120, box(ui.panel).top - 76)
+    return {x: you.x, z: you.z, y: 33, dist: (74 * H) / room / (2 * HALF_VIEW), tilt: 1.08, yaw: 0, lift: clamp(0.5 - (76 + room / 2) / H, 0, 0.4)}
+  }
   const jumpToAim = () => {
     Object.assign(camera, aim)
     for (const key in speed) speed[key] = 0
@@ -496,7 +529,18 @@ export const createWorld = ({ui, atlas, on, calm}) => {
   const setMode = (next, h = null) => {
     mode = next
     near = next === "near" ? h : null
+    people?.alone(next === "mirror")
     on.mode(next, h)
+  }
+  const dressUp = () => {
+    if (flight) return
+    people.you.way = []
+    people.you.face = DOWN
+    people.greet()
+    setMode("mirror")
+    aim = mirror()
+    ease = 0.75
+    if (paused) still()
   }
   const momentOf = h => h.start + Math.min(0.5, (h.end - h.start) / 3)
   const visit = h => {
@@ -587,11 +631,18 @@ export const createWorld = ({ui, atlas, on, calm}) => {
       put(s, wanted, wanted ? onScreen(s.x, s.on ? 74 : 8, s.z - (s.on ? s.on.rz * 0.7 : 0)) : [0, 0, false])
     }
 
-    const [x, y] = onScreen(you.x, 66 + you.up, you.z)
+    const [x, y] = onScreen(you.x, 55 + you.up, you.z)
     const inside = x > 0 && x < W && y > 60 && y < bottom && camera.dist < 12000 && !flight && !fast()
     ui.you.hidden = !inside
     if (inside) ui.you.style.transform = `translate(${(x - ui.you.offsetWidth / 2).toFixed(1)}px,${(y - 24).toFixed(1)}px)`
 
+    const close = camera.dist < 1700 && !flight && !fast()
+    for (const p of waving) {
+      const [x, y, front] = close ? onScreen(p.x, 48 * p.k, p.z) : [0, 0, false]
+      const shown = front && x > 0 && x < W && y > 40 && y < bottom
+      p.sign.hidden = !shown
+      if (shown) p.sign.style.transform = `translate(${(x - 12).toFixed(1)}px,${(y - 25 - Math.max(0, p.s) * 3).toFixed(1)}px)`
+    }
   }
 
   // ---------- drawing ----------
@@ -607,7 +658,8 @@ export const createWorld = ({ui, atlas, on, calm}) => {
   const frame = (dt, quick = 1) => {
     if (flight) soar(dt)
     const rush = fast()
-    hurry += ((rush ? 1 : 0) - hurry) * (1 - Math.exp(-dt * 5 * quick))
+    // Nobody picks colors in the dark.
+    hurry += ((rush || mode === "mirror" ? 1 : 0) - hurry) * (1 - Math.exp(-dt * 5 * quick))
     hour = mix(rush ? hourThen : sunHour(clock), MORNING, smooth(hurry))
     time = people.move(dt, rush ? MORNING : hourOf(clock))
     if (trip) {
@@ -639,6 +691,13 @@ export const createWorld = ({ui, atlas, on, calm}) => {
     placeSigns()
   }
   // While it is paused, a new view of the same moment.
+  const wear = clothes => {
+    look = clothes
+    if (!people) return
+    people.dress(look)
+    people.greet()
+    if (paused) redraw()
+  }
   const redraw = () => {
     jumpToAim()
     frame(0.0001)
@@ -669,6 +728,7 @@ export const createWorld = ({ui, atlas, on, calm}) => {
     if (!place) return
     if (mode === "roam") aim.lift = lift()
     if (mode === "near") aim = closeUp(near)
+    if (mode === "mirror") aim = mirror()
     if (mode === "coast") aim = fromAbove()
     if (paused) still()
   }
@@ -806,7 +866,7 @@ export const createWorld = ({ui, atlas, on, calm}) => {
     }
     const s = under(p)
     if (s) return visit(atSpot(s))
-    if (mode === "near") return stepBack()
+    if (mode !== "roam") return stepBack()
     walk(p.x, p.z)
   }
   canvas.addEventListener("pointerup", letGo)
@@ -832,7 +892,14 @@ export const createWorld = ({ui, atlas, on, calm}) => {
   sizes.observe(ui.stage)
 
   return {
-    visit, stepBack, zoom, fly, wide, today, END,
+    visit, stepBack, zoom, fly, wide, dressUp, wear, today, END,
+    greet: () => people.greet(),
+    // Somebody left a wave, or took it back.
+    wavesChanged() {
+      if (!place || flight) return
+      gather()
+      if (paused) still()
+    },
     get clock() { return clock },
     get near() { return near },
     get mode() { return mode },
@@ -887,7 +954,7 @@ export const createWorld = ({ui, atlas, on, calm}) => {
           aim = rise
           ease = 4.5
           // Unless the visitor already went somewhere else.
-          const untouched = clock === start
+          const untouched = clock === start && !trip
           if (paused || !untouched) rushing = false
           if (untouched) goTo(moment, 8.5)
           rushing = false

@@ -109,6 +109,8 @@ defmodule HuddlzWeb.Router do
     get "/og/card.png", OgImageController, :site
     get "/og/huddlz/:id/card.png", OgImageController, :huddl
     get "/og/groups/:slug/card.png", OgImageController, :group
+    get "/outside/maps/areas/:id", OutsideMapController, :area
+    get "/outside/maps/:id", OutsideMapController, :neighborhood
   end
 
   scope "/uploads", HuddlzWeb do

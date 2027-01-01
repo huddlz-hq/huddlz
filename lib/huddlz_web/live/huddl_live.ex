@@ -51,6 +51,7 @@ defmodule HuddlzWeb.HuddlLive do
   }
 
   on_mount {HuddlzWeb.LiveUserAuth, :app}
+  on_mount {HuddlzWeb.CountVisit, :discover}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -596,6 +597,7 @@ defmodule HuddlzWeb.HuddlLive do
           >
             Groups
           </.link>
+          <.link navigate={~p"/outside"} class="scope-tab">Outside</.link>
         </div>
 
         <div class="filter-group" role="group" aria-label="Where">

@@ -11,6 +11,7 @@ const HAIRCUTS = [0, 0, 1, 2, 3, 4, 2, 4]
 const pick = list => list[Math.floor(random() * list.length)]
 
 const CELL = 20
+const WAVING = 48 // people who left a wave, and stand there
 
 // How much of the city is out and about.
 const outdoors = hour =>
@@ -35,11 +36,12 @@ export const createPeople = ({scene, streets, reach, small, since = 0}) => {
   const inside = e => Math.hypot(streets.X[e.a], streets.Z[e.a]) < EDGE && Math.hypot(streets.X[e.b], streets.Z[e.b]) < EDGE
   const ground = streets.edges.reduce((n, e) => n + (e.kind >= 2 && streets.open(e.a) && inside(e) ? e.length : 0), 0)
   const HEADS = Math.round(clamp(ground / (small ? 190 : 125), 60, small ? 300 : 460))
-  const crowd = createCrowd(HEADS + 1)
+  const crowd = createCrowd(HEADS + 1 + WAVING)
   scene.add(crowd.mesh)
   const {X, Z, links} = streets
   const people = []
   let time = since
+  let alone = false
 
   // ---------- streets ----------
   const take = (p, {edge, dir, to}) => {
@@ -92,10 +94,22 @@ export const createPeople = ({scene, streets, reach, small, since = 0}) => {
   }
 
   const you = {
-    ...person(0), coat: "#18cbd4", hair: "#1d1310", skin: SKIN[2], legs: "#1b1503", shoe: 0.9, flare: 0, style: 3,
-    tall: 1.12, k: 1.12, way: [], goal: null, hello: -9,
+    ...person(0), shoe: 0.9, tall: 1.12, k: 1.12, way: [], goal: null, hello: -9,
   }
-  crowd.look(0, you)
+
+  // Nobody stands in front of you while you dress up.
+  const height = p => (alone && Math.hypot(p.x - you.x, p.z - you.z) < 110 ? 0 : p.tall)
+
+  // ---------- people who left a wave ----------
+  let standing = []
+  const wave = (p, dt) => {
+    // They wave for a while, rest their arm, and wave again when you come by.
+    const close = Math.hypot(p.x - you.x, p.z - you.z) < 120
+    const waving = close || Math.sin(time * 0.8 + p.beat) > -0.1
+    p.k += (height(p) - p.k) * (1 - Math.exp(-dt * 6))
+    p.s += ((waving ? 1.25 + Math.sin(time * 9 + p.beat) * 0.35 : 0) - p.s) * (1 - Math.exp(-dt * 9))
+    crowd.put(p.i, p)
+  }
 
   // ---------- places in a circle ----------
   const Q = {x: 0, z: 0, a: 0}
@@ -317,6 +331,29 @@ export const createPeople = ({scene, streets, reach, small, since = 0}) => {
   return {
     you, crowd, fill, release,
 
+    dress(look) {
+      Object.assign(you, look)
+      crowd.look(0, you)
+    },
+    greet() {
+      you.hello = time
+    },
+    alone(yes) {
+      alone = yes
+    },
+
+    // `places` is where each of them stands. Whoever was there already stays.
+    stand(places) {
+      const before = new Map(standing.map(p => [p.key, p]))
+      standing = places.slice(0, WAVING).map(({key, look, hello, ...at}, n) => {
+        const old = before.get(key)
+        const p = {...person(HEADS + 1 + n), k: 0, ...old, ...look, ...at, i: HEADS + 1 + n, key, hello}
+        crowd.look(p.i, p)
+        return p
+      })
+      return standing
+    },
+
     // By the streets, then the last steps straight there.
     send(x, z, face) {
       you.face = face
@@ -348,7 +385,7 @@ export const createPeople = ({scene, streets, reach, small, since = 0}) => {
       for (let i = 0; i < people.length; i++) {
         const p = people[i]
         const awake = p.slot || p.early < out
-        p.k += ((awake ? p.tall : 0) - p.k) * (1 - Math.exp(-dt * 5))
+        p.k += ((awake ? height(p) : 0) - p.k) * (1 - Math.exp(-dt * 5))
         if (!awake && p.k < 0.02) {
           p.k = 0
           crowd.put(p.i, p)
@@ -364,7 +401,8 @@ export const createPeople = ({scene, streets, reach, small, since = 0}) => {
         crowd.put(p.i, p)
       }
       moveYou(dt, quick, soft)
-      crowd.flush(HEADS + 1)
+      for (const p of standing) wave(p, dt)
+      crowd.flush(HEADS + 1 + standing.length)
       return time
     },
 

@@ -71,3 +71,5 @@ config :huddlz, :sql_sandbox?, true
 config :huddlz, :cors_origins, :all
 
 config :huddlz, :bot_check_req_options, plug: {Req.Test, Huddlz.BotCheck}
+
+config :huddlz, :open_street_map_req_options, plug: {Req.Test, Huddlz.Outside.OpenStreetMap}

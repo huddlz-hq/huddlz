@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import {clock, dateOf, halfYears, hoursUntil, monthOf, roughly, sunHour} from "./time.mjs"
+import {clock, dateOf, halfYears, hoursUntil, monthOf, roughly, settleIn, sunHour} from "./time.mjs"
 
 test("a huddl keeps the time on its own wall, in summer and in winter", () => {
   for (const [day, date] of [["2026-07-07", "Tue, Jul 7"], ["2026-12-24", "Thu, Dec 24"]]) {
@@ -30,6 +30,19 @@ test("the sun is up at 7 pm in June and down in December", () => {
   const evening = 19.5
   assert.ok(sunHour(hoursUntil("2026-06-21", 19)) < evening)
   assert.ok(sunHour(hoursUntil("2026-12-21", 19)) > evening)
+})
+
+test("the sun goes by where the area is", t => {
+  t.after(() => settleIn({latitude: 30, longitude: -81.4, time_zone: "America/New_York"}))
+  // At 8 in the evening in June it is down in Los Angeles and still up in Seattle.
+  const evening = hoursUntil("2026-06-21", 20.5)
+  settleIn({latitude: 34, longitude: -118.2, time_zone: "America/Los_Angeles"})
+  assert.ok(sunHour(evening) > 19.5)
+  settleIn({latitude: 47.6, longitude: -122.3, time_zone: "America/Los_Angeles"})
+  assert.ok(sunHour(evening) < 19.5)
+  // Far north, where it never sets, the day still goes round.
+  settleIn({latitude: 70, longitude: -150, time_zone: "America/Anchorage"})
+  for (let h = 0; h < 24; h++) assert.ok(Number.isFinite(sunHour(hoursUntil("2026-06-21", h))))
 })
 
 test("the strip names every half year up to its end", () => {

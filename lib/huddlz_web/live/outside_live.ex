@@ -3,54 +3,49 @@ defmodule HuddlzWeb.OutsideLive do
   Outside at `/outside`: paper models of real neighborhoods that take on color
   where huddlz have met (`assets/js/outside`).
 
-  This is an experiment. It shows only what anyone can open, one neighborhood
-  at a time, and asks people what they think of it. The same huddlz are on the
-  page as a list, for everyone who can't see the model or doesn't want to.
+  This is an experiment. It shows only what anyone can open, one area at a
+  time, and asks people what they think of it. The same huddlz are on the page
+  as a list, for everyone who can't see the model or doesn't want to.
+
+  A visitor walks around as a character they can dress up, and can leave a wave
+  where a huddl meets. Waves from others arrive while the page is open.
   """
   use HuddlzWeb, :live_view
 
-  alias Huddlz.Accounts
   alias Huddlz.Communities
+  alias Huddlz.Outside
+  alias Huddlz.Outside.Look
+  alias Huddlz.Outside.Neighborhood
+  alias Huddlz.Outside.Paper
+  alias Huddlz.Outside.Wave
+  alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.HuddlSchedule
   alias HuddlzWeb.Layouts
 
   on_mount {HuddlzWeb.LiveUserAuth, :app}
-
-  # A neighborhood is its middle, how many meters it goes, and a file of its
-  # streets and buildings. `scripts/outside` makes the files.
-  @places [
-    %{file: "st-augustine", name: "St. Augustine", at: {29.9075, -81.314}, reach: 2900},
-    %{
-      file: "jacksonville-beach",
-      name: "Jacksonville Beach",
-      at: {30.2905, -81.3965},
-      reach: 1800
-    },
-    %{file: "county-road-210", name: "County Road 210", at: {30.07008, -81.49119}, reach: 1800},
-    %{file: "bartram-park", name: "Bartram Park", at: {30.14211, -81.55029}, reach: 1800},
-    %{file: "southside", name: "Southside", at: {30.24713, -81.58257}, reach: 1800},
-    %{
-      file: "st-augustine-beach",
-      name: "St. Augustine Beach",
-      at: {29.8565, -81.2725},
-      reach: 1800
-    }
-  ]
-
-  # All of them lie between these, so the rest of the world stays in the database.
-  {latitudes, longitudes} = @places |> Enum.map(& &1.at) |> Enum.unzip()
-  @latitudes Enum.min_max(latitudes)
-  @longitudes Enum.min_max(longitudes)
-  @margin 0.05
+  on_mount {HuddlzWeb.CountVisit, :outside}
 
   @weeks_ahead 8
 
+  # As many as there is room for around a spot.
+  @waving 8
+
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     user = socket.assigns.current_user
     now = DateTime.utc_now()
+    if connected?(socket), do: Phoenix.PubSub.subscribe(Huddlz.PubSub, "outside:waves")
 
-    pins = pins(user, now)
+    areas =
+      Outside.list_areas!(actor: user, load: [:neighborhoods], query: [sort: [inserted_at: :asc]])
+      # Staff can read the hidden ones too.
+      |> Enum.map(fn area ->
+        %{area | neighborhoods: Enum.reject(area.neighborhoods, & &1.hidden)}
+      end)
+      |> Enum.reject(&(&1.neighborhoods == []))
+
+    area = area(areas, params["area"], user)
+    pins = pins(area, user, now)
     {over, coming} = Enum.split_with(pins, &DateTime.before?(&1.huddl.ends_at, now))
 
     {:ok,
@@ -61,17 +56,66 @@ defmodule HuddlzWeb.OutsideLive do
        "Paper models of real neighborhoods that take on color where people have met at huddlz."
      )
      |> assign(coming: coming, over: Enum.reverse(over), thanked: false)
-     |> assign(:model, %{
-       coast: ~p"/neighborhoods/coast.json",
-       places: Enum.map(@places, &place/1),
-       huddlz: Enum.map(pins, &huddl/1)
-     })
-     |> assign(:feedback, user && Accounts.get_outside_feedback!(user.id, actor: user))}
+     |> assign(elsewhere: List.delete(areas, area), return_to: path_to(area, areas))
+     |> assign(:model, model(area, pins))
+     |> assign(:character, user && Outside.get_character!(user.id, actor: user))
+     |> assign(:feedback, user && Outside.get_feedback!(user.id, actor: user))
+     |> assign_waves(Enum.map(pins, & &1.huddl.id))}
   end
+
+  # The one asked for, or the one somebody lives in, or the first there was.
+  defp area(areas, id, user) do
+    Enum.find(areas, &(&1.id == id)) || home_area(areas, user) || List.first(areas)
+  end
+
+  defp home_area(areas, %{home_latitude: latitude, home_longitude: longitude})
+       when is_float(latitude) and is_float(longitude) do
+    Enum.find(areas, fn area ->
+      {x, z} = Paper.meters({latitude, longitude}, {area.latitude, area.longitude})
+      abs(x) < Paper.area_reach().x and abs(z) < Paper.area_reach().z
+    end)
+  end
+
+  defp home_area(_areas, _no_home), do: nil
+
+  defp path_to(area, [first | _]) when area != first, do: ~p"/outside?area=#{area.id}"
+  defp path_to(_area, _areas), do: ~p"/outside"
 
   # The model asks for what it shows once it has loaded.
   @impl true
-  def handle_event("open", _params, socket), do: {:reply, socket.assigns.model, socket}
+  def handle_event("open", _params, socket) do
+    %{model: model, waves: waves} = socket.assigns
+    {:reply, Map.put(model || %{}, :waves, drawn(waves)), socket}
+  end
+
+  def handle_event("dress", %{"look" => look}, socket) do
+    # What someone who can't save it wears stays in their browser.
+    case Outside.dress(look, actor: socket.assigns.current_user) do
+      {:ok, character} -> {:noreply, assign(socket, :character, character)}
+      {:error, _reason} -> {:noreply, socket}
+    end
+  end
+
+  # The same wave again takes it back.
+  def handle_event("wave", %{"id" => id, "hello" => hello}, socket) do
+    %{current_user: user, waves: waves} = socket.assigns
+
+    result =
+      case waves[id] do
+        %{mine: %Wave{} = mine} ->
+          if to_string(mine.hello) == hello,
+            do: Outside.take_back_wave(mine, actor: user),
+            else: Outside.leave_wave(id, hello, actor: user)
+
+        _none ->
+          Outside.leave_wave(id, hello, actor: user)
+      end
+
+    # It comes back like everybody's, through handle_info.
+    if match?({:error, _reason}, result),
+      do: {:noreply, put_flash(socket, :error, "Couldn't leave that wave. Please try again.")},
+      else: {:noreply, socket}
+  end
 
   def handle_event("like", %{"likes" => likes}, socket) do
     words = socket.assigns.feedback && socket.assigns.feedback.words
@@ -82,8 +126,24 @@ defmodule HuddlzWeb.OutsideLive do
     socket |> assign(:thanked, true) |> give_feedback(socket.assigns.feedback.likes, words)
   end
 
+  @impl true
+  def handle_info({:waves_changed, id}, socket) do
+    if is_map_key(socket.assigns.waves, id) do
+      waves = waves([id], socket.assigns.current_user)
+
+      {:noreply,
+       socket
+       |> update(:waves, &Map.merge(&1, waves))
+       |> push_event("outside:waves", %{waves: drawn(waves)})}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info(_other, socket), do: {:noreply, socket}
+
   defp give_feedback(socket, likes, words) do
-    case Accounts.give_outside_feedback(likes, words, actor: socket.assigns.current_user) do
+    case Outside.give_feedback(likes, words, actor: socket.assigns.current_user) do
       {:ok, feedback} ->
         {:noreply, assign(socket, :feedback, feedback)}
 
@@ -95,12 +155,13 @@ defmodule HuddlzWeb.OutsideLive do
     end
   end
 
-  # Every public huddl with a spot in one of the neighborhoods, oldest first.
-  # An online one has its group's coordinates, which is nowhere to go.
-  defp pins(user, now) do
-    {south, north} = @latitudes
-    {west, east} = @longitudes
-    until = DateTime.add(now, @weeks_ahead * 7, :day)
+  # Every public huddl with a spot in one of the area's neighborhoods, oldest
+  # first. An online one has its group's coordinates, which is nowhere to go.
+  defp pins(nil, _user, _now), do: []
+
+  defp pins(%{neighborhoods: neighborhoods}, user, now) do
+    {south, north} = neighborhoods |> Enum.map(& &1.latitude) |> Enum.min_max()
+    {west, east} = neighborhoods |> Enum.map(& &1.longitude) |> Enum.min_max()
 
     Communities.search_huddlz!("", :all, nil, nil, nil, nil, nil, %{},
       actor: user,
@@ -109,47 +170,60 @@ defmodule HuddlzWeb.OutsideLive do
         filter: [
           is_publicly_visible: true,
           event_type: [not_eq: :virtual],
-          latitude: [greater_than: south - @margin, less_than: north + @margin],
-          longitude: [greater_than: west - @margin, less_than: east + @margin],
-          starts_at: [less_than: until]
+          latitude: [greater_than: south - 0.05, less_than: north + 0.05],
+          longitude: [greater_than: west - 0.05, less_than: east + 0.05],
+          starts_at: [less_than: DateTime.add(now, @weeks_ahead * 7, :day)]
         ],
         sort: [starts_at: :asc]
       ],
       load: [:rsvp_count, :attendance_state, :group]
     )
     |> Enum.flat_map(fn huddl ->
-      for %{at: at, reach: reach} = place <- @places,
-          {x, z} = meters(huddl, at),
-          :math.sqrt(x * x + z * z) < reach,
-          do: %{huddl: huddl, place: place, x: round(x), z: round(z)}
+      case Neighborhood.holding(neighborhoods, {huddl.latitude, huddl.longitude}) do
+        {place, {x, z}} -> [%{huddl: huddl, place: place, x: round(x), z: round(z)}]
+        nil -> []
+      end
     end)
   end
 
-  # East and south of a neighborhood's middle.
-  defp meters(huddl, {latitude, longitude}) do
-    {(huddl.longitude - longitude) * :math.cos(latitude * :math.pi() / 180) * 111_320,
-     (latitude - huddl.latitude) * 110_574}
-  end
+  defp model(nil, _pins), do: nil
 
-  defp place(%{file: file, name: name, at: {latitude, longitude}, reach: reach}) do
+  # A neighborhood nobody has met in stays out, unless there is no other.
+  defp model(area, pins) do
+    met = MapSet.new(pins, & &1.place.id)
+
+    places =
+      case Enum.filter(area.neighborhoods, &(&1.id in met)) do
+        [] -> area.neighborhoods
+        places -> places
+      end
+
     %{
-      file: file,
-      name: name,
-      lat: latitude,
-      lon: longitude,
-      reach: reach,
-      map: map_path(file)
+      area: Map.take(area, [:name, :latitude, :longitude, :time_zone]),
+      map: ~p"/outside/maps/areas/#{area.id}",
+      places: Enum.map(places, &place/1),
+      huddlz: Enum.map(pins, &huddl/1)
     }
   end
 
-  defp map_path(file), do: static_path(HuddlzWeb.Endpoint, "/neighborhoods/#{file}.json")
+  defp place(neighborhood) do
+    %{
+      id: neighborhood.id,
+      name: neighborhood.name,
+      lat: neighborhood.latitude,
+      lon: neighborhood.longitude,
+      reach: neighborhood.reach,
+      map: ~p"/outside/maps/#{neighborhood.id}"
+    }
+  end
 
   defp huddl(%{huddl: huddl, place: place} = pin) do
     starts_at = HuddlSchedule.local_starts_at(huddl)
     ends_at = DateTime.shift_zone!(huddl.ends_at, huddl.time_zone)
 
     %{
-      place: place.name,
+      id: huddl.id,
+      place: place.id,
       spot: spot(huddl),
       x: pin.x,
       z: pin.z,
@@ -169,13 +243,51 @@ defmodule HuddlzWeb.OutsideLive do
   # What people call it: an address starts with the name of the place.
   defp spot(huddl), do: huddl.physical_location |> String.split([",", " · ", "\n"]) |> hd()
 
+  # ---------- waves ----------
+
+  defp assign_waves(socket, ids),
+    do: assign(socket, :waves, waves(ids, socket.assigns.current_user))
+
+  # For every huddl: the newest waves there, and the one this person left.
+  defp waves(ids, user) do
+    left = Outside.list_waves!(ids, actor: user) |> Enum.group_by(& &1.huddl_id)
+    mine = if user, do: Outside.list_my_waves!(ids, actor: user), else: []
+    mine = Map.new(mine, &{&1.huddl_id, &1})
+
+    Map.new(ids, &{&1, %{left: left[&1] || [], mine: mine[&1]}})
+  end
+
+  # As the model draws them, for the huddlz that have any or just lost them.
+  defp drawn(waves) do
+    for {id, %{left: left, mine: mine}} <- waves, left != [] or map_size(waves) == 1, into: %{} do
+      {id,
+       %{
+         count: length(left),
+         mine: mine && mine.hello,
+         people:
+           for wave <- Enum.take(left, @waving) do
+             wave.look
+             |> Look.drawn()
+             |> Map.merge(%{
+               id: wave.id,
+               hello: Wave.hellos()[wave.hello],
+               me: mine != nil and mine.id == wave.id
+             })
+           end
+       }}
+    end
+  end
+
+  defp waved(%{left: []}), do: nil
+  defp waved(%{left: left}), do: ngettext("1 wave", "%{count} waves", length(left))
+
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app
       flash={@flash}
       current_user={@current_user}
-      return_to={~p"/outside"}
+      return_to={@return_to}
       unread_notification_count={@unread_notification_count}
       sidebar_owned_groups={@sidebar_owned_groups}
       active="outside"
@@ -201,10 +313,12 @@ defmodule HuddlzWeb.OutsideLive do
           <p class="outside-loading" data-loading>Folding the city…</p>
           <p class="outside-title" data-title hidden></p>
           <div class="outside-tools">
+            <button type="button" data-open-dress>Your look</button>
             <button type="button" data-open-list>List</button>
             <button type="button" data-pause>Pause</button>
           </div>
           <div data-signs></div>
+          <div data-hellos aria-hidden="true"></div>
           <span class="outside-you" data-you hidden>you</span>
 
           <section class="outside-panel" aria-label="When and where" data-panel hidden>
@@ -213,8 +327,11 @@ defmodule HuddlzWeb.OutsideLive do
               <button type="button" aria-label="Wider" data-wider>−</button>
             </div>
             <div class="outside-over" data-over>
-              <button type="button" data-wide>Whole coast</button>
+              <button type="button" data-wide>Whole area</button>
               <button type="button" data-next hidden></button>
+              <.link :for={area <- Enum.take(@elsewhere, 3)} navigate={~p"/outside?area=#{area.id}"}>
+                {area.name}
+              </.link>
             </div>
             <div
               class="outside-hills"
@@ -258,7 +375,31 @@ defmodule HuddlzWeb.OutsideLive do
                   <%!-- The model fills in where this goes, once a huddl is picked. --%>
                   <a data-link data-phx-link="redirect" data-phx-link-state="push"></a>
                 </div>
+                <div class="outside-hello">
+                  <p data-card-waves></p>
+                  <%= cond do %>
+                    <% is_nil(@current_user) -> %>
+                      <.link navigate={AuthReturnTo.path(~p"/sign-in", @return_to)}>
+                        Sign in to leave a wave
+                      </.link>
+                    <% is_nil(@current_user.confirmed_at) -> %>
+                      <Layouts.confirmation_required action="leave a wave" />
+                    <% true -> %>
+                      <div role="group" aria-label="Leave a wave">
+                        <button
+                          :for={{hello, emoji} <- Wave.hellos()}
+                          type="button"
+                          aria-label={hello_label(hello)}
+                          aria-pressed="false"
+                          data-hello={hello}
+                        >
+                          {emoji}
+                        </button>
+                      </div>
+                  <% end %>
+                </div>
               </div>
+              <.look_form look={(@character && @character.look) || %Look{}} saved={@character != nil} />
             </div>
           </section>
         </div>
@@ -278,8 +419,23 @@ defmodule HuddlzWeb.OutsideLive do
             The model didn’t open. It needs 3D graphics, which some browsers don’t have on.
             Here is everything on it.
           </p>
-          <.pins heading="Coming up" pins={@coming} empty="Nothing is coming up around here yet." />
-          <.pins heading="Already happened" pins={@over} />
+          <p :if={@elsewhere != []} class="outside-elsewhere">
+            Huddlz also meet in
+            <.link :for={area <- @elsewhere} navigate={~p"/outside?area=#{area.id}"}>{area.name}</.link>
+          </p>
+          <.pins
+            heading="Coming up"
+            pins={@coming}
+            waves={@waves}
+            waving={can_wave?(@current_user)}
+            empty="Nothing is coming up around here yet."
+          />
+          <.pins
+            heading="Already happened"
+            pins={@over}
+            waves={@waves}
+            waving={can_wave?(@current_user)}
+          />
           <p class="outside-source">
             These are the public huddlz around here, with how many people RSVPd. Streets, buildings
             and shores are from <a
@@ -287,7 +443,8 @@ defmodule HuddlzWeb.OutsideLive do
               target="_blank"
               rel="noopener"
             >© OpenStreetMap contributors</a>.
-            The people walking around are made up.
+            The people walking around are made up. The ones who stand and wave are real people who
+            left a wave, and nobody can see who.
           </p>
         </dialog>
 
@@ -338,8 +495,73 @@ defmodule HuddlzWeb.OutsideLive do
     """
   end
 
+  attr :look, :any, required: true
+  attr :saved, :boolean, required: true
+
+  # Every choice carries what the model draws for it, so that the character
+  # changes before the server has heard.
+  defp look_form(assigns) do
+    ~H"""
+    <form
+      id="outside-look"
+      class="outside-dress"
+      aria-label="Your look"
+      phx-change="dress"
+      data-dress
+      data-saved={to_string(@saved)}
+      hidden
+    >
+      <fieldset :for={{field, label, part, choices} <- look_choices()} data-part={part}>
+        <legend>{label}</legend>
+        <label :for={{value, name, drawn} <- choices}>
+          <input
+            type="radio"
+            name={"look[#{field}]"}
+            value={to_string(value)}
+            checked={Map.fetch!(@look, field) == value}
+            data-drawn={drawn}
+          />
+          <span :if={color?(drawn)} class="outside-color" style={"--color: #{drawn}"}>
+            <span class="sr-only">{name}</span>
+          </span>
+          <span :if={!color?(drawn)} class="outside-shape">{name}</span>
+        </label>
+      </fieldset>
+      <button type="button" data-dressed>Done</button>
+    </form>
+    """
+  end
+
+  defp look_choices do
+    [
+      {:skin, "Skin", "skin",
+       for({value, color} <- Look.skins(), do: {value, "Tone #{value}", color})},
+      {:cut, "Hair", "style", named(Look.cuts())},
+      {:hair, "Hair or cap", "hair", named(Look.hairs())},
+      {:top, "Top", "coat", named(Look.clothes())},
+      {:dress, "Shape", "flare", [{false, "Shirt", 0}, {true, "Dress", 0.55}]},
+      {:bottoms, "Legs", "legs", named(Look.clothes())}
+    ]
+  end
+
+  defp named(choices) do
+    for {value, drawn} <- choices, do: {value, value |> to_string() |> String.capitalize(), drawn}
+  end
+
+  defp color?(drawn), do: is_binary(drawn)
+
+  defp can_wave?(%{confirmed_at: %DateTime{}}), do: true
+  defp can_wave?(_visitor), do: false
+
+  defp hello_label(:hi), do: "Hi"
+  defp hello_label(:party), do: "Can’t wait"
+  defp hello_label(:love), do: "Love it here"
+  defp hello_label(:laugh), do: "So much fun"
+
   attr :heading, :string, required: true
   attr :pins, :list, required: true
+  attr :waves, :map, required: true
+  attr :waving, :boolean, required: true
   attr :empty, :string, default: nil
 
   defp pins(assigns) do
@@ -352,6 +574,20 @@ defmodule HuddlzWeb.OutsideLive do
           <.link navigate={huddl_path(huddl)}>{huddl.title}</.link>
           <span>{HuddlSchedule.format_range(huddl)}</span>
           <span>{spot(huddl)}, {place.name}</span>
+          <span :if={waved(@waves[huddl.id]) || @waving} class="outside-waved">
+            {waved(@waves[huddl.id])}
+            <button
+              :if={@waving}
+              type="button"
+              phx-click="wave"
+              phx-value-id={huddl.id}
+              phx-value-hello={(@waves[huddl.id].mine || %{hello: :hi}).hello}
+              aria-label={"Wave at #{huddl.title}"}
+              aria-pressed={to_string(@waves[huddl.id].mine != nil)}
+            >
+              {if @waves[huddl.id].mine, do: "You waved", else: "👋 Wave"}
+            </button>
+          </span>
         </li>
       </ul>
     </section>

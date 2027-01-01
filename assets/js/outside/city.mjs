@@ -182,7 +182,7 @@ export const ribbon = (points, width, pos = [], idx = []) => {
 const stoop = h => (h > 36 ? 36 + (h - 36) * 0.42 : h > 14 ? h : 14 - (14 - h) * 0.45)
 
 // St. Augustine hangs white lights on its old town from fall into the new year.
-const LIGHTS = {"st-augustine": {x: 60, z: 1560, r: 800}}
+const LIGHTS = {"St. Augustine": {x: 60, z: 1560, r: 800}}
 const lit = t => {
   const d = new Date(Date.UTC(2025, 5, 9) + t * 36e5)
   const day = d.getUTCMonth() * 100 + d.getUTCDate()
@@ -511,7 +511,7 @@ export const createCity = async ({scene: world, place, data, streets, paint, sma
 
   await breathe()
   const strings = (() => {
-    const town = LIGHTS[place.file]
+    const town = LIGHTS[place.name]
     if (!town) return null
     const at = [], own = [], seed = []
     for (let i = 0; i < buildings; i++) {

@@ -1,4 +1,4 @@
-defmodule Huddlz.Accounts.OutsideFeedback do
+defmodule Huddlz.Outside.Feedback do
   @moduledoc """
   What one person thinks of Outside while it is being tried out: whether they
   like it, and what they would change. One answer each, and the last one
@@ -7,7 +7,7 @@ defmodule Huddlz.Accounts.OutsideFeedback do
 
   use Ash.Resource,
     otp_app: :huddlz,
-    domain: Huddlz.Accounts,
+    domain: Huddlz.Outside,
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer],
     fragments: [Huddlz.Accounts.ConfirmedWrites]

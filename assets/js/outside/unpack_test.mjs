@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import {readdirSync, readFileSync} from "node:fs"
 import test from "node:test"
+import {gunzipSync} from "node:zlib"
 
 import {unpackCoast, unpackPlace} from "./unpack.mjs"
 
-const folder = new URL("../../../priv/static/neighborhoods/", import.meta.url)
-const read = file => JSON.parse(readFileSync(new URL(file, folder)))
-const places = readdirSync(folder).filter(file => /^[a-z0-9-]+\.json$/.test(file) && !/^coast|-[0-9a-f]{32}\.json$/.test(file))
+const folder = new URL("../../../priv/repo/outside/", import.meta.url)
+const read = file => JSON.parse(gunzipSync(readFileSync(new URL(file, folder))))
+const places = readdirSync(folder).filter(file => file !== "coast.json.gz")
 
 test("steps add up to places, in meters", () => {
   const {buildings, nodes, edges} = unpackPlace({
@@ -31,7 +32,7 @@ test("every neighborhood has streets, and buildings within its reach", () => {
   }
 })
 
-test("the coast has shores and roads", () => {
-  const {water, roads} = unpackCoast(read("coast.json"))
+test("the area has shores and roads", () => {
+  const {water, roads} = unpackCoast(read("coast.json.gz"))
   assert.ok(water.length > 0 && roads.length > 0)
 })
