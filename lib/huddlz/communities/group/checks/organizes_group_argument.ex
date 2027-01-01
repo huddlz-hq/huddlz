@@ -1,7 +1,7 @@
 defmodule Huddlz.Communities.Group.Checks.OrganizesGroupArgument do
   @moduledoc """
-  Authorizes a generic action whose `group_id` argument names a group the
-  actor owns or organizes. Generic actions have no record to write an
+  Authorizes an action whose `group_id` argument names a group the actor owns
+  or organizes, archived or not. Such an action has no record to write an
   expression policy against, so the lookup happens here.
   """
   use Ash.Policy.SimpleCheck
@@ -12,12 +12,8 @@ defmodule Huddlz.Communities.Group.Checks.OrganizesGroupArgument do
   def describe(_opts), do: "actor owns or organizes the group named by group_id"
 
   @impl true
-  def match?(nil, _context, _opts), do: false
-
-  def match?(actor, %{action_input: %Ash.ActionInput{} = input}, _opts) do
-    group_id = Ash.ActionInput.get_argument(input, :group_id)
-    GroupRoles.owns_or_organizes?(actor, group_id, :read_with_archived)
-  end
+  def match?(actor, %{subject: %{arguments: %{group_id: group_id}}}, _opts),
+    do: GroupRoles.owns_or_organizes?(actor, group_id, :read_with_archived)
 
   def match?(_actor, _context, _opts), do: false
 end

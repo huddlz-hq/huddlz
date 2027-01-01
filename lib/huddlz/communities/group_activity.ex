@@ -105,8 +105,7 @@ defmodule Huddlz.Communities.GroupActivity do
   policies do
     policy action(:for_group) do
       access_type :strict
-      authorize_if Huddlz.Communities.GroupMember.Checks.GroupOwner
-      authorize_if Huddlz.Communities.GroupMember.Checks.GroupOrganizer
+      authorize_if Huddlz.Communities.Group.Checks.OrganizesGroupArgument
     end
 
     policy action(:read) do

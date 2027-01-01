@@ -45,6 +45,8 @@ The command builds the actual app assets, starts the test endpoint and Chromium,
 | Crop on upload | The crop sheet opens on choosing a picture, real pointer drags move it, and the upload is the 16:9 crop that was chosen; full-screen sheet at 320px |
 | Refused copy | A copy that can no longer be made leaves for the group's empty new huddl page: characters and a save already on their way are dropped, and moving on with Tab is not undone. A reconnect puts back what was typed into a copy that is still allowed and nothing into the form left after its huddl is deleted |
 | Copy and new address | A copy that went through the new address sheet, cancelled or saved, is still that copy with what was typed, and the address chosen, after a reconnect; a huddl deleted while the sheet was open leaves the plain form with nothing put back |
+| Connection messages | Losing the internet and a page failing on the server each show their own message, and it goes when the page is back |
+| Notification preferences | A failed save puts the switch back and keeps focus; an open page that reconnects keeps a choice made elsewhere |
 | Agreeing to the rules check | A profile page left open doesn't bring back an agreement taken back elsewhere when it reconnects |
 | Organizer updates | What an organizer was writing is still there after a reconnect; agreeing to the rules check puts the cursor in the box, and the box is empty once the update is sent |
 | Chat | The news in the inbox leads to the chat, scrolled into view, and the box is empty once a message is sent. Messages that arrive while the window isn't in focus stay unread, across a reconnect too, until it is |

@@ -10,3 +10,11 @@ Feature: Notification preferences in a browser
     Then the row says the change could not be saved
     And "Confirmation when I RSVP to a huddl" is shown as on
     And the preference switch keeps keyboard focus
+
+  Scenario: A choice made elsewhere stays made when an open page reconnects
+    Given I have opened my notification preferences in a browser
+    And my browser loses its connection
+    And I turn off "A huddl I'm going to or waiting for was updated" on another device
+    When my browser reconnects
+    Then "A huddl I'm going to or waiting for was updated" is shown as off
+    And I still don't get "A huddl I'm going to or waiting for was updated"
