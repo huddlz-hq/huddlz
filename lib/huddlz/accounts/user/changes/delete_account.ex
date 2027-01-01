@@ -12,10 +12,10 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   handled, so deleting the account does not escape a suspension.
 
   Inside the transaction: every stored token is revoked, API keys are
-  destroyed, profile pictures, chat messages and group watches are removed,
-  upcoming RSVP and waitlist spots are released, and the person leaves every
-  group they do not own. Groups they own are archived, so members keep
-  read-only history; archiving needs no upcoming huddlz, so those are
+  destroyed, profile pictures, chat messages, group watches and stickers are
+  removed, upcoming RSVP and waitlist spots are released, and the person
+  leaves every group they do not own. Groups they own are archived, so members
+  keep read-only history; archiving needs no upcoming huddlz, so those are
   cancelled first and their attendees told.
 
   Everything a nested write records is attributed to the person through
@@ -24,7 +24,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
   use Ash.Resource.Change
 
-  alias Huddlz.Accounts.{Credentials, Mailbox, ProfilePicture, User}
+  alias Huddlz.Accounts.{Credentials, Mailbox, ProfilePicture, Sticker, User}
 
   alias Huddlz.Communities.{
     Group,
@@ -84,6 +84,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     destroy_chat_messages(user, opts)
     destroy_all(Notification, user)
     destroy_all(GroupWatch, user)
+    destroy_all(Sticker, user)
     destroy_invitations(user, changeset.data.email, opts)
 
     # Owned groups close first: their huddlz are cancelled, so no one is

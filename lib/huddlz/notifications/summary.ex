@@ -41,6 +41,10 @@ defmodule Huddlz.Notifications.Summary do
   defp title(:account_role_changed, %{"new_role" => role}), do: "Account role changed to #{role}"
   defp title(:account_role_changed, _), do: "Account role changed"
 
+  defp title(:sticker_earned, %{"stickers" => [name]}), do: "New sticker: #{name}"
+  defp title(:sticker_earned, %{"stickers" => names}), do: "#{length(names)} new stickers"
+  defp title(:sticker_earned, _), do: "New stickers"
+
   # Group membership
   defp title(:group_member_joined, %{"joiner_display_name" => name, "group_name" => group}),
     do: "#{name} joined #{group}"
@@ -193,6 +197,13 @@ defmodule Huddlz.Notifications.Summary do
   defp description(:group_join_suggestion, %{"huddl_title" => huddl}),
     do: "You RSVPd to #{huddl} and are not a member yet."
 
+  defp description(:sticker_earned, %{"stickers" => [_, _ | _] = names}) do
+    case Enum.split(names, 3) do
+      {first, []} -> Enum.join(first, ", ")
+      {first, rest} -> "#{Enum.join(first, ", ")} and #{length(rest)} more"
+    end
+  end
+
   defp description(_, _), do: nil
 
   defp maybe_absolute_date(prefix, payload) do
@@ -258,6 +269,7 @@ defmodule Huddlz.Notifications.Summary do
   defp source_url(:group_invitation, %{"invitation_id" => id}) when is_binary(id),
     do: "/invitations/#{id}"
 
+  defp source_url(:sticker_earned, _), do: "/stickers"
   defp source_url(:password_changed, _), do: "/profile"
   defp source_url(:account_role_changed, _), do: "/profile"
   defp source_url(_trigger, _payload), do: nil

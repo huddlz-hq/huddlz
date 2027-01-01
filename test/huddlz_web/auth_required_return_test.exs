@@ -9,6 +9,7 @@ defmodule HuddlzWeb.AuthRequiredReturnTest do
           "/agenda",
           "/groups",
           "/watch",
+          "/stickers",
           "/calendar/week",
           "/calendar/month",
           "/notifications",
