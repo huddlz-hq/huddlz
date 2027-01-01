@@ -145,10 +145,11 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   end
 
   defp default_ends_at(changeset, source) do
-    if supplied?(changeset, :ends_at) do
+    starts_at = Ash.Changeset.get_attribute(changeset, :starts_at)
+
+    if supplied?(changeset, :ends_at) or is_nil(starts_at) do
       changeset
     else
-      starts_at = Ash.Changeset.get_attribute(changeset, :starts_at)
       ends_at = DateTime.add(starts_at, CopyDefaults.duration_minutes(source), :minute)
       Ash.Changeset.change_attribute(changeset, :ends_at, ends_at)
     end

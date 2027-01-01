@@ -134,10 +134,10 @@ Toggles (and the trigger they map to):
 
 - Account security alerts (A3, A4 — always on, shown disabled for transparency)
 - New huddl scheduled in a group I'm in (C1)
-- Huddl I'm RSVPd to was updated (C2)
+- A huddl I'm going to or waiting for was updated (C2)
 - An organizer sent an update about a huddl I'm going to (C5)
 - Someone reported a message in the chat of a huddl I organize (C7)
-- Huddl I'm RSVPd to was cancelled (C3 — always on, shown disabled)
+- A huddl I'm going to or waiting for was cancelled (C3 — always on, shown disabled)
 - I lost my spot because a huddl became members only (E5 — always on, shown disabled)
 - 24-hour reminder (D1)
 - 1-hour reminder (D2)

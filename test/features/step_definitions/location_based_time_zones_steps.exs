@@ -550,7 +550,7 @@ defmodule LocationBasedTimeZonesSteps do
   end
 
   step "the {string} field says {string}", %{args: [label, message]} = context do
-    assert message in field_errors(context.session, label)
+    assert field_errors(context.session, label) == [message]
     context
   end
 

@@ -44,9 +44,11 @@ defmodule Huddlz.Notifications.Triggers do
 
     # C — Huddl lifecycle
     huddl_new: {:activity, Senders.HuddlNew, "New huddl scheduled in a group I'm in"},
-    huddl_updated: {:activity, Senders.HuddlUpdated, "A huddl I'm going to was updated"},
+    huddl_updated:
+      {:activity, Senders.HuddlUpdated, "A huddl I'm going to or waiting for was updated"},
     huddl_cancelled:
-      {:transactional, Senders.HuddlCancelled, "A huddl I'm going to was cancelled"},
+      {:transactional, Senders.HuddlCancelled,
+       "A huddl I'm going to or waiting for was cancelled"},
     huddl_series_updated:
       {:activity, Senders.HuddlSeriesUpdated, "A recurring huddl series I'm in was updated"},
     recurring_huddl_generation_failed:

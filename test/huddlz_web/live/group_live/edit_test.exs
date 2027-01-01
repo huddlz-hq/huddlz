@@ -112,7 +112,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       |> assert_has("#group-visibility-selection", text: "Private group")
       |> assert_has(
         "#group-visibility-description",
-        text: "Access is limited to current members and platform admins"
+        text: "Only members can see this group and its huddlz"
       )
       |> assert_has(
         "#group-visibility-consequence",

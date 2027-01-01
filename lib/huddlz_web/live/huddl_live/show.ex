@@ -490,8 +490,10 @@ defmodule HuddlzWeb.HuddlLive.Show do
                 <div class="label">Online</div>
                 <div class="value">
                   <%= cond do %>
-                    <% @huddl.status == :completed -> %>
+                    <% @huddl.status in [:completed, :cancelled] -> %>
                       <span class="muted">Link expired</span>
+                    <% @huddl.status == :draft -> %>
+                      <span class="muted">The link appears once this is published</span>
                     <% @attendance == :attending and @huddl.visible_virtual_link -> %>
                       <span class="muted">Your link is below</span>
                     <% @huddl.visible_virtual_link -> %>
@@ -1404,8 +1406,14 @@ defmodule HuddlzWeb.HuddlLive.Show do
     |> assign_chat(huddl)
   end
 
-  # A question about someone's spot goes away once their spot has changed, so
-  # they never answer a different one than they read.
+  # A question about someone's spot goes away once their spot has changed or the
+  # huddl is off, so they never answer a different one than they read.
+  defp drop_answered_question(
+         %{assigns: %{confirming: confirming, huddl: %{status: status}}} = socket
+       )
+       when confirming in [:give_up_spot, :leave_waitlist] and status in [:completed, :cancelled],
+       do: assign(socket, :confirming, nil)
+
   defp drop_answered_question(%{assigns: %{confirming: :leave_waitlist} = assigns} = socket)
        when assigns.attendance != :waitlisted do
     socket = assign(socket, :confirming, nil)

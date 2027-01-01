@@ -16,7 +16,7 @@ Feature: Group membership visibility
     When I visit the group page for "Membership Visibility"
     Then I should see the huddl card "Private planning"
     When I click the "Leave group" button
-    Then the leave confirmation should explain that RSVPs are preserved
+    Then the leave confirmation should explain which spots are kept
     When I click the "Yes, leave group" button
     Then I should not see the huddl card "Private planning"
     And the group member count should be 1

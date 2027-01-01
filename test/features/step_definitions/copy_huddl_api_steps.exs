@@ -294,6 +294,10 @@ defmodule CopyHuddlApiSteps do
     |> copy(api, %{"starts_at" => DateTime.to_iso8601(starts_at)})
   end
 
+  step "I copy it through {string} with a blank start", %{args: [api]} = context do
+    copy(context, api, %{"starts_at" => nil})
+  end
+
   step "I copy it through {string} starting and ending at past times", %{args: [api]} = context do
     starts_at = DateTime.add(DateTime.utc_now(), -3, :day)
 

@@ -29,7 +29,7 @@ Feature: Push notifications in the huddlz app
   Scenario: Essentials reach the phone without a switch
     When the organizer cancels "Board Games"
     Then Maya's phone shows "Cancelled: Board Games"
-    And the app offers no switch for "A huddl I'm going to was cancelled"
+    And the app offers no switch for "A huddl I'm going to or waiting for was cancelled"
 
   Scenario: Someone else signs in on the same phone
     Given Theo signs in on Maya's phone and turns notifications on

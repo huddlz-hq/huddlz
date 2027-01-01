@@ -154,7 +154,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
         <div>
           <h1>Editing {@huddl.title}</h1>
           <p id="attendee-notification-explanation">
-            {if @huddl.status == :draft, do: "This is a draft, so only organizers can see it."} Updates to the title, time, location, or privacy will notify affected people who RSVPd.
+            {if @huddl.status == :draft, do: "This is a draft, so only organizers can see it."} Updates to the title, time, location, or privacy will notify affected people who RSVPd or are on the waitlist.
           </p>
         </div>
       </div>

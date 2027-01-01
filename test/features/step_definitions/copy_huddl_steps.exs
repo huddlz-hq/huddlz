@@ -298,15 +298,6 @@ defmodule CopyHuddlSteps do
     %{context | session: session}
   end
 
-  step "I am asked once each for a date and a start time", context do
-    context.session
-    |> assert_has(".form-error", text: "is required", count: 2)
-    |> assert_has(".form-error", text: "Date is required.")
-    |> assert_has(".form-error", text: "Start time is required.")
-
-    context
-  end
-
   step "the new huddl has no description or capacity limit", context do
     [copy] = copies(context)
     assert is_nil(copy.description)

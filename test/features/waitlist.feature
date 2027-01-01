@@ -69,6 +69,25 @@ Feature: Waitlist
     Then I should see "RSVP cancelled."
     And I should not see "You're attending"
 
+  Scenario: The huddl is cancelled while someone is asked about leaving the waitlist
+    Given I am logged in as "hopeful@example.com"
+    And I have joined the waitlist for "Capped Code Review"
+    When I visit the "Capped Code Review" huddl page
+    And I click "Leave waitlist"
+    Then I should see "Leave the waitlist?"
+    When the owner cancels "Capped Code Review"
+    Then I should see "This huddl was cancelled"
+    And I should not see "Leave the waitlist?"
+
+  Scenario: The huddl is cancelled while someone is asked about giving up their spot
+    Given I am logged in as "member+waitlist@example.com"
+    When I visit the "Capped Code Review" huddl page
+    And I click "Cancel RSVP"
+    Then I should see "Give up your spot?"
+    When the owner cancels "Capped Code Review"
+    Then I should see "This huddl was cancelled"
+    And I should not see "Give up your spot?"
+
   Scenario: User is promoted when an attendee cancels
     Given I am logged in as "hopeful@example.com"
     And I have joined the waitlist for "Capped Code Review"

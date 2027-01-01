@@ -124,6 +124,16 @@ Feature: Copy a huddl through the API
     When I copy it through "JSON:API" starting at a future time
     Then the copy starts at that time and lasts as long as the original
 
+  Scenario Outline: A copy with a blank start is refused
+    Given I organize a group with a past huddl "Hands-on with Ash Framework"
+    When I copy it through "<api>" with a blank start
+    Then the copy is refused because "starts_at" "is required"
+
+    Examples:
+      | api      |
+      | JSON:API |
+      | GraphQL  |
+
   Scenario: A copy cannot start in the past
     Given I organize a group with a past huddl "Hands-on with Ash Framework"
     When I copy it through "JSON:API" starting and ending at past times

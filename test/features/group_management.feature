@@ -33,7 +33,7 @@ Feature: Group Management
       | Description | Private group  |
     And I select "Saint Augustine, FL, USA" as the group city in "America/New_York"
     And I uncheck "Public group"
-    Then I should see "Only people you invite can find and join this group"
+    Then I should see "Only members can see this group and its huddlz"
     When I click "Create group"
     Then I should see "Your group is ready."
     And I should see "Secret Society"
@@ -78,7 +78,7 @@ Feature: Group Management
     And I should see "Public"
     When I uncheck "Public group"
     Then I should see "Private group"
-    And I should see "Access is limited to current members and platform admins"
+    And I should see "Only members can see this group and its huddlz"
     And I should see "all existing huddlz will leave public discovery"
     And I should see "Current members keep their memberships"
     When I click "Save changes"
