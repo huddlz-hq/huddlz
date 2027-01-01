@@ -177,6 +177,9 @@ defmodule HuddlzWeb.Layouts do
           <.sb_item to={~p"/profile"} label="Profile" on={@active == "profile"}>
             <.stroke_icon name="user" />
           </.sb_item>
+          <.sb_item to={~p"/stickers"} label="Stickers" on={@active == "stickers"}>
+            <.icon name="hero-face-smile" class="sb-icon" />
+          </.sb_item>
           <.sb_item
             to={~p"/profile/notifications"}
             label="Email settings"

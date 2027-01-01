@@ -184,26 +184,30 @@ defmodule Huddlz.Notifications do
   end
 
   @doc """
-  Raises an `:inbox` notification about a huddl for each eligible recipient who has
-  no unread one about it already. It's never emailed or pushed.
+  Raises an `:inbox` notification for each eligible recipient. When it's about a
+  huddl, someone who has an unread one about it already gets no second one. It's
+  never emailed or pushed.
   """
   @spec deliver_to_inbox([Ecto.UUID.t()], atom(), map()) :: :ok
   def deliver_to_inbox(user_ids, trigger, payload) do
     payload = stored_payload!(trigger, payload)
 
-    told =
-      trigger
-      |> unread_about(payload["huddl_id"])
-      |> Ash.Query.filter(user_id in ^user_ids)
-      |> Ash.Query.select([:user_id])
-      |> Ash.read!(authorize?: false)
-      |> Enum.map(& &1.user_id)
-
-    (user_ids -- told)
+    (user_ids -- already_told(user_ids, trigger, payload))
     |> Map.new(&{&1, payload})
     |> eligible_deliveries(trigger)
     |> Enum.each(fn {id, payload} -> persist_in_app_notification(id, trigger, payload) end)
   end
+
+  defp already_told(user_ids, trigger, %{"huddl_id" => huddl_id}) do
+    trigger
+    |> unread_about(huddl_id)
+    |> Ash.Query.filter(user_id in ^user_ids)
+    |> Ash.Query.select([:user_id])
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.user_id)
+  end
+
+  defp already_told(_user_ids, _trigger, _payload), do: []
 
   defp unread_about(trigger, huddl_id) do
     Ash.Query.filter(

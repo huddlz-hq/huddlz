@@ -1542,6 +1542,13 @@ defmodule Huddlz.Communities.Huddl do
       filter expr(is_nil(waitlisted_at))
     end
 
+    first :first_guest_id, :attendees, :user_id do
+      description "Who RSVPd first, not counting the huddl's creator."
+      authorize? false
+      sort rsvped_at: :asc
+      filter expr(is_nil(waitlisted_at) and user_id != parent(creator_id))
+    end
+
     count :waitlist_count, :attendees do
       authorize? false
       filter expr(not is_nil(waitlisted_at))

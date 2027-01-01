@@ -15,7 +15,7 @@ Every email lands in one of the first three buckets:
 | Transactional | Yes. No opt-out. | Account confirmation, password reset, security alerts, huddl cancelled, you were removed from a group |
 | Activity | Default ON, per-category opt-out | Huddl reminders, new member joined, RSVP changes, role changes, new huddl in your group |
 | Digest | Default OFF, opt-in | Weekly upcoming-huddlz digest, "what you missed" recaps |
-| Inbox | Never emailed or pushed, so there is nothing to switch off | New messages in a huddl's chat |
+| Inbox | Never emailed or pushed, so there is nothing to switch off | New messages in a huddl's chat, new stickers |
 
 Activity and Digest emails need an unsubscribe link in the footer (per-category and full opt-out).
 
@@ -32,6 +32,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 | A3 | Password successfully changed, in settings or through a reset link | User | Transactional | "If this wasn't you…" security notice |
 | A4 | Email address change requested | Old + new email | Transactional | Each address gets a link to approve it, and nothing changes until both have. Sent by `EmailChangeDelivery` and not through a trigger, see "Email-change approvals". |
 | A5 | Account role changed by admin | User | Activity | Triggered from `lib/huddlz_web/live/admin_live/users.ex` |
+| A6 | Someone earned stickers (`sticker_earned`) | The person | Inbox | Once a day at most, naming everything new since the last round. Stickers they already saw on the Stickers page aren't announced. |
 
 ### B. Group membership
 

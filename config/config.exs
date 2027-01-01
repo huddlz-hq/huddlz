@@ -72,6 +72,7 @@ config :huddlz, Oban,
        {"0 3 * * *", Huddlz.Audit.Prune},
        {"15 3 * * *", Huddlz.Accounts.Mailbox.ForgetReleased},
        {"20 3 * * *", Huddlz.Accounts.AccountReport.ForgetHeldWords},
+       {"0 15 * * *", Huddlz.Accounts.Stickers.HandOut},
        {"*/5 * * * *", Huddlz.Communities.Workers.ReportDiscardedSeries},
        {"*/5 * * * *", Huddlz.Admin.Impersonation.Expire},
        # Catches slugs written by the previous release during a deploy.

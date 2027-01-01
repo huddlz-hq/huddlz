@@ -7668,3 +7668,45 @@ body .photo-delete-preview figcaption { overflow-wrap: anywhere; }
   body .huddl-create-actions > :first-child { grid-column: 1 / -1; }
   body .huddl-create-actions > * { min-height: 44px; justify-content: center; }
 }
+
+/* Stickers: die-cut pictures on shelves, grey holes where the next ones go. */
+body .sticker-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+body .sticker-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  text-align: center;
+}
+body .sticker-tile h3 { margin: 8px 0 2px; font-size: 16px; font-weight: 750; line-height: 1.2; text-wrap: balance; }
+body .sticker-tile p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.4; text-wrap: pretty; }
+body .sticker-tile .sticker-date { margin-top: auto; padding-top: 6px; font-size: 13px; }
+body .sticker-progress { width: 84%; height: 7px; margin-top: 9px; border-radius: 9px; background: var(--line-strong); overflow: hidden; }
+body .sticker-progress span { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
+
+.sticker { width: 112px; max-width: 100%; overflow: visible; transition: transform 250ms var(--spring); }
+.sticker-tile:nth-child(odd) .sticker { rotate: -4deg; }
+.sticker-tile:nth-child(even) .sticker { rotate: 3deg; }
+.sticker-tile[data-earned]:hover .sticker { transform: scale(1.12) rotate(5deg); }
+.sticker :is(.sticker-edge, .sticker-shadow, .sticker-hole) * { stroke-linejoin: round; stroke-linecap: round; }
+.sticker-edge * { fill: #ffffff; stroke: #ffffff; stroke-width: 13; }
+.sticker-shadow { opacity: 0.26; }
+.sticker-shadow * { fill: #1b1503; stroke: #1b1503; stroke-width: 13; }
+.sticker-hole * { fill: var(--line-strong); stroke: var(--line-strong); stroke-width: 7; }
+.sticker :is(.sticker-edge, .sticker-shadow) .sticker-line { fill: none; stroke-width: 25; }
+.sticker .sticker-hole .sticker-line { fill: none; stroke-width: 19; }
+.sticker-label rect { fill: #d63a25; }
+.sticker text { font-family: var(--font); font-stretch: 115%; font-weight: 900; text-anchor: middle; }
+@media (prefers-reduced-motion: reduce) {
+  .sticker { transition: none; }
+  .sticker-tile[data-earned]:hover .sticker { transform: none; }
+}

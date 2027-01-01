@@ -1,0 +1,23 @@
+<.cut_out locked={@locked} label={@label}>
+  <:outline>
+    <rect x="22" y="82" width="76" height="31" rx="5" /><path d="M28 84C28 64 44 60 60 60S92 64 92 84Z" /><circle
+      cx="60"
+      cy="40"
+      r="22"
+    /><ellipse cx="64" cy="14" rx="13" ry="8" /><circle cx="76" cy="9" r="6" />
+  </:outline>
+  <path d="M28 84C28 64 44 60 60 60S92 64 92 84Z" fill={stone(@number).mid} />
+  <circle cx="60" cy="40" r="22" fill={stone(@number).light} />
+  <path d="M60 62a22 22 0 01-15-38 24 24 0 0023 36Z" fill={stone(@number).mid} />
+  <.face x={61} y={39} size={0.95} />
+  <rect x="22" y="82" width="76" height="31" rx="5" fill={stone(@number).dark} />
+  <g :if={!@label}>
+    <rect x="36" y="89" width="48" height="17" rx="3" fill="#ffd21f" />
+    <text x="60" y="102" font-size="13" fill="#1b1503">YOU</text>
+  </g>
+  <path d="M50 14l-9 5 12 2Z" fill="#565a69" />
+  <ellipse cx="64" cy="14" rx="13" ry="8" fill="#6b7080" />
+  <circle cx="76" cy="9" r="6" fill="#6b7080" />
+  <path d="M81 8l7 2-7 3Z" fill="#ff8a1f" />
+  <circle cx="77" cy="8" r="1.4" fill="#ffffff" />
+</.cut_out>

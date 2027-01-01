@@ -43,6 +43,10 @@ erDiagram
 
 \* Only the person watching can read their watch. The group is not told.
 
+## Stickers
+
+Only the person who earned a sticker can read it; administrators get no exception. huddlz gives them out, and nobody can add or remove one.
+
 ## Huddl Permissions
 
 | Action               | Admin | Owner | Organizer | Creator | Member | Public User | Guest |
