@@ -653,6 +653,30 @@ defmodule Huddlz.Communities.Huddl do
       prepare build(sort: [starts_at: :desc])
     end
 
+    read :group_calendar do
+      description "A group's published huddlz, over or not, that start between two days on the clock of where they happen."
+
+      argument :group_id, :uuid, allow_nil?: false
+      argument :first_day, :date, allow_nil?: false
+      argument :last_day, :date, allow_nil?: false
+
+      filter expr(published and not cancelled and group_id == ^arg(:group_id))
+
+      filter expr(
+               fragment(
+                 "timezone(?, timezone('UTC', ?))::date BETWEEN ? AND ?",
+                 time_zone,
+                 starts_at,
+                 ^arg(:first_day),
+                 ^arg(:last_day)
+               )
+             )
+
+      prepare Huddlz.Communities.Huddl.Preparations.FilterByVisibility
+      prepare Huddlz.Communities.Huddl.Preparations.HideBlockedOrganizers
+      prepare build(sort: [starts_at: :asc])
+    end
+
     read :siblings_in_series do
       description """
       Every later instance in the same recurring series, used internally when

@@ -6,7 +6,12 @@ defmodule HuddlzWeb.SitemapController do
     conn
     |> put_resp_content_type("text/plain")
     |> put_resp_header("cache-control", "public, max-age=300")
-    |> send_resp(200, "User-agent: *\nAllow: /\nSitemap: #{url(~p"/sitemap.xml")}\n")
+    |> send_resp(200, """
+    User-agent: *
+    Allow: /
+    Disallow: /groups/*tab=calendar
+    Sitemap: #{url(~p"/sitemap.xml")}
+    """)
   end
 
   def index(conn, _params), do: serve(conn, "sitemap.xml")

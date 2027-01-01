@@ -47,6 +47,10 @@ and discovery `yours=hosting|attending` require authentication and are not publi
 indexable listing paths. Sign-in/registration links are navigation, not public
 huddl content. There is no new robots/noindex policy in this change.
 
+A group's calendar links to the month before and after without end. `robots.txt`
+disallows `?tab=calendar` on group pages, and every huddl on it stays reachable
+through discovery and the archive.
+
 Existing filter links remain usable; pagination retains their search, format,
 date, sort and location context. No arbitrary search terms, locations or new
 filter combinations are generated to expand the crawl surface. A sitemap is an
