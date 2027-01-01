@@ -88,6 +88,8 @@ defmodule Huddlz.Communities.Huddl do
       :thumbnail_url,
       :max_attendees,
       :at_capacity,
+      :going_count,
+      :spots_left,
       :attendance_state,
       :organized_by_me,
       :published_at,
@@ -1518,6 +1520,23 @@ defmodule Huddlz.Communities.Huddl do
       public? true
       description "Whether the huddl has reached max_attendees (no open seats remain)"
       calculation expr(not is_nil(max_attendees) and rsvp_count >= max_attendees)
+    end
+
+    calculate :going_count, :integer do
+      public? true
+      allow_nil? false
+      sortable? false
+      filterable? false
+      description "How many people have an RSVP, not counting the waitlist"
+      calculation expr(rsvp_count)
+    end
+
+    calculate :spots_left, :integer do
+      public? true
+      sortable? false
+      filterable? false
+      description "How many more people can RSVP; null when there is no limit"
+      calculation expr(if at_capacity, do: 0, else: max_attendees - rsvp_count)
     end
 
     calculate :turnout_pending, :boolean do

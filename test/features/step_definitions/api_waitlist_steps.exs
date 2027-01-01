@@ -96,6 +96,30 @@ defmodule ApiWaitlistSteps do
     context
   end
 
+  step "the organizer raises the attendee limit to {int}", %{args: [limit]} = context do
+    Huddlz.Communities.update_huddl!(context.waitlist_huddl, %{max_attendees: limit},
+      actor: context.waitlist_owner
+    )
+
+    context
+  end
+
+  step "the API reports {int} going and {int} spots left", %{args: [going, left]} = context do
+    assert reported(context, "going_count") == going
+    assert reported(context, "spots_left") == left
+    context
+  end
+
+  step "the organizer removes the attendee limit", context do
+    unavailable_request(context, "unlimited seats")
+  end
+
+  step "the API reports {int} going and no limit on spots", %{args: [going]} = context do
+    assert reported(context, "going_count") == going
+    assert reported(context, "spots_left") == nil
+    context
+  end
+
   step "the confirmed attendee still holds their RSVP", context do
     assert [%{waitlisted_at: nil}] =
              Huddlz.Communities.check_user_rsvp!(context.waitlist_huddl.id,
@@ -243,7 +267,7 @@ defmodule ApiWaitlistSteps do
   end
 
   defp read_status(conn, id, "GraphQL") do
-    gql_post(conn, ~s|{ getHuddl(id: "#{id}") { id status atCapacity } }|)
+    gql_post(conn, ~s|{ getHuddl(id: "#{id}") { id status atCapacity goingCount spotsLeft } }|)
   end
 
   defp unavailable_request(context, "anonymous"), do: Map.put(context, :conn, build_conn())

@@ -13,6 +13,27 @@ its name in the group's address book.
 `at_capacity` is `true` when every spot of a huddl is taken. A new RSVP is then
 refused; offer the waitlist instead (`PATCH /api/json/huddlz/:id/join_waitlist`).
 
+## How many are going
+
+Every huddl says how many people are going and how many spots are left, before
+and after someone RSVPs:
+
+| JSON:API | GraphQL | Value |
+| --- | --- | --- |
+| `going_count` | `goingCount: Int!` | People with an RSVP, not counting the waitlist |
+| `spots_left` | `spotsLeft: Int` | How many more people can RSVP. `null` when there is no limit, `0` when `at_capacity` is `true` |
+
+```json
+{"max_attendees": 12, "going_count": 9, "spots_left": 3, "at_capacity": false}
+```
+
+These are numbers only. Who is going stays visible only to people who are
+going; see [the decision](adr/0008-who-is-going-is-visible-only-to-people-going.md).
+Listings can't be sorted or filtered by them.
+
+A huddl that is cancelled or over keeps its numbers, and RSVPs to it are
+refused whatever `spots_left` says. Check `status` too.
+
 ## Huddlz near a place
 
 Send `search_latitude` and `search_longitude` to measure from a place.

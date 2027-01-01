@@ -21,9 +21,11 @@ defmodule Huddlz.Communities.Huddl.Calculations.Turnout do
     end
   end
 
+  # Not `:rsvp_count`: loaded before an RSVP, it stays on the record, and the
+  # answer to the RSVP would work out `at_capacity` and the counts from it.
   @impl true
   def load(_query, _opts, _context) do
-    [:rsvp_count, :turnout_in_room, :turnout_on_call, :turnout_recorded_at]
+    [:going_count, :turnout_in_room, :turnout_on_call, :turnout_recorded_at]
   end
 
   @impl true
@@ -39,9 +41,9 @@ defmodule Huddlz.Communities.Huddl.Calculations.Turnout do
 
   defp value(huddl, :total), do: total(huddl)
 
-  defp value(%{rsvp_count: rsvps}, :show_rate) when rsvps in [nil, 0], do: nil
+  defp value(%{going_count: 0}, :show_rate), do: nil
 
-  defp value(%{rsvp_count: rsvps} = huddl, :show_rate) do
+  defp value(%{going_count: rsvps} = huddl, :show_rate) do
     round(total(huddl) * 100 / rsvps)
   end
 
