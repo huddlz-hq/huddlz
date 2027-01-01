@@ -326,6 +326,36 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> refute_has("#huddl-rsvp-share")
     end
 
+    test "doesn't offer the link for an RSVP nobody can make", %{
+      conn: conn,
+      owner: owner,
+      group: group,
+      huddl: huddl
+    } do
+      draft =
+        generate(
+          huddl(
+            group_id: group.id,
+            creator_id: owner.id,
+            actor: owner,
+            event_type: :virtual,
+            virtual_link: "https://example.com/draft",
+            draft: true
+          )
+        )
+
+      Huddlz.Communities.cancel_huddl!(huddl, nil, actor: owner)
+      session = login(conn, owner)
+
+      session
+      |> visit(~p"/groups/#{group.slug}/huddlz/#{draft.id}")
+      |> assert_has(".facts .value", text: "The link appears once this is published")
+
+      session
+      |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
+      |> assert_has(".facts .value", text: "Link expired")
+    end
+
     test "shows virtual link after RSVP", %{
       conn: conn,
       member: member,

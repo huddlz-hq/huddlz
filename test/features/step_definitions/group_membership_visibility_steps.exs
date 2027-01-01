@@ -50,9 +50,9 @@ defmodule GroupMembershipVisibilitySteps do
     context
   end
 
-  step "the leave confirmation should explain that RSVPs are preserved", context do
+  step "the leave confirmation should explain which spots are kept", context do
     assert_has(context.session, "#leave-group-dialog",
-      text: "Leaving does not cancel your existing RSVPs."
+      text: "You'll give up your spots at members-only huddlz and keep the rest."
     )
 
     context

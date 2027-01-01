@@ -497,7 +497,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
     do: "Anyone can find and join this group. Its public huddlz are visible without signing in."
 
   defp visibility_description(false),
-    do: "Access is limited to current members and platform admins for this group and its huddlz."
+    do: "Only members can see this group and its huddlz."
 
   defp visibility_consequence(true, false),
     do:

@@ -184,7 +184,7 @@ defmodule HuddlzWeb.GroupLive.New do
         <div class="panel">
           <.panel_head
             title="Visibility"
-            sub="Public groups are findable in Discover. Private groups are only visible to members."
+            sub="Public groups show up in Discover. Private groups don't."
           />
           <div class="settings-list row-list pref-list">
             <div class="row">
@@ -192,9 +192,9 @@ defmodule HuddlzWeb.GroupLive.New do
                 <label class="row-title" for={@form[:is_public].id}>Public group</label>
                 <div class="row-desc">
                   <%= if Phoenix.HTML.Form.normalize_value("checkbox", @form[:is_public].value) do %>
-                    Anyone can find and join this group, and see its huddlz without signing in.
+                    Anyone can find and join this group. Its huddlz are visible without signing in, unless you make them members only.
                   <% else %>
-                    Only people you invite can find and join this group, and see its huddlz.
+                    Only members can see this group and its huddlz. You invite people to join.
                   <% end %>
                 </div>
               </div>

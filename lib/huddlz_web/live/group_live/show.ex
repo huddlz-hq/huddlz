@@ -449,11 +449,11 @@ defmodule HuddlzWeb.GroupLive.Show do
           </li>
           <li>
             <.icon name="hero-bell-slash" class="size-4" />
-            <span>Stop <strong>notifications</strong> from this group</span>
+            <span>Stop <strong>notifications</strong> about its new huddlz</span>
           </li>
         </ul>
         <p class="leave-confirm-note">
-          Leaving does not cancel your existing RSVPs.
+          You'll give up your spots at members-only huddlz and keep the rest.
           You can rejoin later if the group is public or you receive another invitation.
         </p>
       </.confirm_dialog>
