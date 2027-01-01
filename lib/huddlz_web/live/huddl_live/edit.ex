@@ -185,15 +185,6 @@ defmodule HuddlzWeb.HuddlLive.Edit do
                 name={@form[:edit_type].name}
                 value={edit_type_value(@form)}
               />
-              <%!-- The form forgets what isn't on the page, and the schedule only shows for
-              the whole series. --%>
-              <input
-                :for={field <- [@form[:frequency], @form[:repeat_until]]}
-                :if={edit_type_value(@form) != "all"}
-                type="hidden"
-                name={field.name}
-                value={field.value}
-              />
               <div class="chip-group">
                 <button
                   type="button"
@@ -212,6 +203,16 @@ defmodule HuddlzWeb.HuddlLive.Edit do
                   Whole series
                 </button>
               </div>
+              <%!-- The form forgets what isn't on the page, and the schedule only shows for
+              the whole series. Above the buttons, these would take the focus off the one
+              that was pressed. --%>
+              <input
+                :for={field <- [@form[:frequency], @form[:repeat_until]]}
+                :if={edit_type_value(@form) != "all"}
+                type="hidden"
+                name={field.name}
+                value={field.value}
+              />
             </div>
           </div>
         <% end %>
