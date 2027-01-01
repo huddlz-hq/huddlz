@@ -34,7 +34,7 @@ defmodule Huddlz.Accounts.ActiveDay do
   end
 
   actions do
-    defaults [:read]
+    defaults [:read, :destroy]
 
     create :record do
       description """
