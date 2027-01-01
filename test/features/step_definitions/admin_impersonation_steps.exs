@@ -14,11 +14,10 @@ defmodule AdminImpersonationSteps do
   alias HuddlzWeb.{GraphqlSocket, McpCase}
 
   step "I am told I cannot edit {string}", %{args: [name], session: session} = context do
-    group = find_group(name)
-
     session
-    |> assert_path("/groups/#{group.slug}")
-    |> assert_has("*", text: "You don't have permission to edit this group")
+    |> assert_path("/organize")
+    |> assert_has("*", text: "That group doesn't exist, or you don't organize it.")
+    |> refute_has("main a", text: name)
 
     context
   end
@@ -306,7 +305,7 @@ defmodule AdminImpersonationSteps do
 
     session =
       session
-      |> visit("/groups/#{group.slug}/edit")
+      |> visit("/organize/#{group.slug}/settings")
       |> fill_in("Group name", with: new_name)
       |> click_button("Save changes")
 

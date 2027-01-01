@@ -83,7 +83,7 @@ Feature: Confirming before participation
     And I am signed in as "owner575@example.com"
     When I visit "/groups/makers-575"
     Then I should not see "Schedule a huddl"
-    And I should not see "Edit group"
+    And I should not see "Group settings"
     When I visit "/organize/makers-575"
     Then I should see "Confirm your email before organizing"
     And my email is shown as "Not confirmed"

@@ -267,14 +267,14 @@ Feature: Group Image Management
     Given a public group "Other Owner Group" exists with owner "group-image-owner@example.com"
     And I am signed in as "group-image-other@example.com"
     When I visit the edit page for group "Other Owner Group"
-    Then I should be redirected to the group page
+    Then I should see "That group doesn't exist, or you don't organize it."
 
   Scenario: Member cannot upload images for group
     Given a public group "Member Test Group" exists with owner "group-image-owner@example.com"
     And "group-image-member@example.com" is a member of "Member Test Group"
     And I am signed in as "group-image-member@example.com"
     When I visit the edit page for group "Member Test Group"
-    Then I should be redirected to the group page
+    Then I should see "That group doesn't exist, or you don't organize it."
 
   # ===== Edge Cases =====
 

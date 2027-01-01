@@ -129,7 +129,7 @@ defmodule GroupImageSteps do
     group = Enum.find(groups, fn g -> to_string(g.name) == group_name end)
 
     session = context[:session] || context[:conn]
-    session = visit(session, "/groups/#{group.slug}/edit")
+    session = visit(session, "/organize/#{group.slug}/settings")
 
     context
     |> Map.merge(%{session: session, conn: session})
@@ -253,21 +253,6 @@ defmodule GroupImageSteps do
     # With no cover image, the hero renders the group name as its title.
     assert_has(session, ".hero .hero-content h1", text: group_name)
     refute_has(session, ".hero .cover-image")
-    context
-  end
-
-  step "I should be redirected to the group page", context do
-    session = context[:session] || context[:conn]
-    group = context[:current_group]
-
-    if group do
-      # Should be on the group show page, not edit
-      assert_path(session, "/groups/#{group.slug}")
-    else
-      # Should be on groups index
-      assert_has(session, "h1", text: "Groups")
-    end
-
     context
   end
 end

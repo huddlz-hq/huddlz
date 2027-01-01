@@ -216,7 +216,7 @@ defmodule HuddlzWeb.GroupLiveTest do
       |> assert_has(".hero h1", text: to_string(group.name))
       |> assert_has(".huddl-intro p", text: to_string(group.description))
       |> assert_has(".hero .meta span", text: group.location)
-      |> refute_has("a", text: "Edit group")
+      |> refute_has("a", text: "Group settings")
     end
 
     test "renders v3 hero and side panel for signed-in members", %{

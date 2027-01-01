@@ -190,7 +190,7 @@ defmodule BrowserKeyboardFocusSteps do
 
   defp open_form(context, "edit group") do
     {owner, group} = owned_group()
-    signed_in_form(context, owner, "/groups/#{group.slug}/edit", "#edit-group-form")
+    signed_in_form(context, owner, "/organize/#{group.slug}/settings", "#edit-group-form")
   end
 
   defp open_form(context, "new huddl") do

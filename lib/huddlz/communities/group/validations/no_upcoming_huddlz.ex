@@ -19,7 +19,9 @@ defmodule Huddlz.Communities.Group.Validations.NoUpcomingHuddlz do
     |> Ash.Query.filter(group_id == ^changeset.data.id)
     |> Ash.Query.select([:title])
     |> Ash.read!()
-    |> Enum.map_join(", ", &to_string(&1.title))
+    |> Enum.map(&to_string(&1.title))
+    |> Enum.uniq()
+    |> Enum.join(", ")
     |> case do
       "" ->
         :ok

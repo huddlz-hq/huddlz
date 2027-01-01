@@ -7,8 +7,10 @@ defmodule HuddlzWeb.ErrorContextTest do
   """
 
   use HuddlzWeb.ConnCase, async: true
+  use Mimic
 
   alias AshAuthentication.Jwt
+  alias AshPostgres.DataLayer
   alias Huddlz.Accounts
   alias HuddlzWeb.ErrorContext
 
@@ -133,6 +135,44 @@ defmodule HuddlzWeb.ErrorContextTest do
         end
       end
     end
+  end
+
+  describe "when the database does not answer" do
+    # A first page, so that the next one comes with the cookie a browser has.
+    setup %{person: person}, do: %{conn: build_conn() |> login(person) |> get("/agenda")}
+
+    test "one failed lookup signs nobody out", %{conn: conn} do
+      DataLayer
+      |> stub(:run_query, &Mimic.call_original(DataLayer, :run_query, [&1, &2]))
+      |> expect(:run_query, fn _query, _resource ->
+        {:error, DBConnection.ConnectionError.exception("connection temporarily unavailable")}
+      end)
+
+      conn = get(conn, "/agenda")
+
+      assert html_response(conn, 200)
+      assert get_session(conn, :user_token)
+    end
+
+    test "an outage shows the error page and keeps the sign-in", %{conn: conn} do
+      {500, headers, body} =
+        without_database(fn -> assert_error_sent(500, fn -> get(conn, "/agenda") end) end)
+
+      assert body |> Floki.parse_document!() |> Floki.find(~s(a[href="/agenda"])) |> Floki.text() =~
+               "Try this page again"
+
+      refute List.keymember?(headers, "set-cookie", 0)
+    end
+  end
+
+  # A process the test's own connection does not reach.
+  defp without_database(request) do
+    fn ->
+      Process.delete(:"$callers")
+      request.()
+    end
+    |> Task.async()
+    |> Task.await()
   end
 
   defp call_error_context(path, accept, session) do

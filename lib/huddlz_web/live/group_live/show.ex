@@ -4,6 +4,7 @@ defmodule HuddlzWeb.GroupLive.Show do
   """
   use HuddlzWeb, :live_view
 
+  import HuddlzWeb.Components.HuddlCalendar
   import HuddlzWeb.Components.ListingCards, only: [huddl_card: 1, member_count_label: 1]
   import HuddlzWeb.Live.Helpers.ParamHelpers
   import HuddlzWeb.ReportAccount, only: [report_menu: 1, report_account_dialog: 1]
@@ -15,8 +16,10 @@ defmodule HuddlzWeb.GroupLive.Show do
   alias Huddlz.Storage.GroupImages
   alias HuddlzWeb.AuthReturnTo
   alias HuddlzWeb.Avatar
+  alias HuddlzWeb.HuddlSchedule
   alias HuddlzWeb.JoinSourceTag
   alias HuddlzWeb.Layouts
+  alias HuddlzWeb.Live.Helpers.BrowserTimeZone
   alias HuddlzWeb.MetaHelpers
   alias HuddlzWeb.ReportAccount
   alias Plug.Conn.Query
@@ -28,11 +31,16 @@ defmodule HuddlzWeb.GroupLive.Show do
   @member_grid_visible 7
   @huddlz_per_page 10
   @huddl_loads [:status, :rsvp_count, :visible_virtual_link, :display_image_url, :group]
+  @calendar_loads [:status, :display_image_url, :group, :organized_by_me, :attendance_state]
 
   @impl true
   def mount(_params, session, socket) do
+    time_zone = BrowserTimeZone.for_socket(socket)
+
     {:ok,
      socket
+     |> assign(:time_zone, time_zone)
+     |> assign(:today, time_zone |> DateTime.now!() |> DateTime.to_date())
      |> assign(:leave_dialog_open, false)
      |> assign(:session, session)
      |> assign(:join_source, nil)
@@ -62,6 +70,7 @@ defmodule HuddlzWeb.GroupLive.Show do
         ConfirmationDestination.remember(user, ~p"/groups/#{slug}")
         tab = group_tab(group, params)
         page = if tab == "past", do: parse_page(params["page"]), else: 1
+        month = parse_month(params["month"], socket.assigns.today)
 
         meta =
           Map.put(
@@ -83,6 +92,8 @@ defmodule HuddlzWeb.GroupLive.Show do
           |> assign(:active_tab, tab)
           |> assign(:past_page, page)
           |> assign(:past_total_pages, 1)
+          |> assign(:month, month)
+          |> assign(:open_day, open_day(params["day"], month))
           |> assign_group(group)
 
         if tab == "past" and page > socket.assigns.past_total_pages do
@@ -212,7 +223,7 @@ defmodule HuddlzWeb.GroupLive.Show do
                     @current_user &&
                       @group.owner_id == @current_user.id
                   }
-                  navigate={~p"/groups/#{@group.slug}/edit"}
+                  navigate={~p"/organize/#{@group.slug}/settings"}
                   class="btn-secondary mt-3"
                 >Group settings</.link>
               </div>
@@ -267,9 +278,9 @@ defmodule HuddlzWeb.GroupLive.Show do
                   <.button
                     :if={@can_edit_group}
                     variant={:secondary}
-                    navigate={~p"/groups/#{@group.slug}/edit"}
+                    navigate={~p"/organize/#{@group.slug}/settings"}
                   >
-                    Edit group
+                    Group settings
                   </.button>
                   <.button
                     :if={@can_manage_locations}
@@ -409,32 +420,51 @@ defmodule HuddlzWeb.GroupLive.Show do
               >
                 {if @group.archived_at, do: "History", else: "Past"}
               </.link>
+              <.link
+                :if={is_nil(@group.archived_at)}
+                id="group-huddlz-calendar"
+                patch={calendar_path(@group, @today, @today)}
+                aria-current={@active_tab == "calendar" && "page"}
+                class={["chip", @active_tab == "calendar" && "is-active"]}
+              >
+                Calendar
+              </.link>
             </nav>
           </div>
 
-          <div id="group-huddl-grid" class="grid two" phx-update="stream">
-            <.huddl_card
-              :for={{id, huddl} <- @streams.huddlz}
-              id={id}
-              huddl={huddl}
-              cover_id={"group-huddl-card-cover-#{huddl.id}"}
+          <%= if @active_tab == "calendar" do %>
+            <.group_calendar
+              group={@group}
+              month={@month}
+              today={@today}
+              entries={@calendar_entries}
+              open_day={@open_day}
             />
-          </div>
-          <.empty_state
-            :if={@huddl_count == 0}
-            id="group-huddl-grid-empty"
-            icon={if @active_tab == "upcoming", do: "hero-calendar", else: "hero-clock"}
-            title={if @active_tab == "upcoming", do: "Nothing scheduled", else: "No past huddlz"}
-          >
-            {empty_huddlz_message(@active_tab, @can_create_huddl)}
-          </.empty_state>
-          <.pagination
-            :if={@active_tab == "past" && @past_total_pages > 1}
-            current_page={@past_page}
-            total_pages={@past_total_pages}
-            id="group-archive-pagination"
-            page_path={&group_page_path(@group, "past", &1)}
-          />
+          <% else %>
+            <div id="group-huddl-grid" class="grid two" phx-update="stream">
+              <.huddl_card
+                :for={{id, huddl} <- @streams.huddlz}
+                id={id}
+                huddl={huddl}
+                cover_id={"group-huddl-card-cover-#{huddl.id}"}
+              />
+            </div>
+            <.empty_state
+              :if={@huddl_count == 0}
+              id="group-huddl-grid-empty"
+              icon={if @active_tab == "upcoming", do: "hero-calendar", else: "hero-clock"}
+              title={if @active_tab == "upcoming", do: "Nothing scheduled", else: "No past huddlz"}
+            >
+              {empty_huddlz_message(@active_tab, @can_create_huddl)}
+            </.empty_state>
+            <.pagination
+              :if={@active_tab == "past" && @past_total_pages > 1}
+              current_page={@past_page}
+              total_pages={@past_total_pages}
+              id="group-archive-pagination"
+              page_path={&group_page_path(@group, "past", &1)}
+            />
+          <% end %>
         </section>
       </div>
 
@@ -478,6 +508,62 @@ defmodule HuddlzWeb.GroupLive.Show do
     """
   end
 
+  attr :group, :map, required: true
+  attr :month, Date, required: true
+  attr :today, Date, required: true
+  attr :entries, :list, required: true
+  attr :open_day, :any, required: true
+
+  defp group_calendar(assigns) do
+    ~H"""
+    <div>
+      <div class="cal-toolbar">
+        <.period_nav
+          previous={calendar_path(@group, Date.shift(@month, month: -1), @today)}
+          today={calendar_path(@group, @today, @today)}
+          next={calendar_path(@group, Date.shift(@month, month: 1), @today)}
+          unit="month"
+        />
+        <div class="cal-month-title">
+          <span class="cal-month-name">{format_month(@month)}</span>
+          <span class="cal-month-count">
+            {@entries |> Enum.count(&in_month?(&1.calendar_date, @month)) |> format_count()}
+          </span>
+        </div>
+      </div>
+      <.month_grid
+        entries={@entries}
+        focus_month={@month}
+        today={@today}
+        open_day={@open_day}
+        day_path={&calendar_day_path(@group, @month, &1)}
+      />
+      <.day_panel
+        :if={@open_day}
+        day={@open_day}
+        entries={Enum.filter(@entries, &(&1.calendar_date == @open_day))}
+        today={@today}
+        close={calendar_path(@group, @month, @today)}
+      />
+      <.calendar_legend items={legend_items(@entries, @today)} />
+    </div>
+    """
+  end
+
+  defp refresh_huddlz(%{assigns: %{active_tab: "calendar", month: month}} = socket) do
+    days = month_grid_window(month)
+
+    entries =
+      socket.assigns.group.id
+      |> Communities.group_calendar!(days.first, days.last,
+        actor: socket.assigns.current_user,
+        load: @calendar_loads
+      )
+      |> Enum.map(&calendar_entry(&1, socket.assigns.time_zone))
+
+    assign(socket, :calendar_entries, entries)
+  end
+
   defp refresh_huddlz(%{assigns: %{active_tab: "past", past_page: page}} = socket) do
     %{results: huddlz, count: count} =
       Communities.get_past_group_huddlz!(socket.assigns.group.id,
@@ -509,11 +595,45 @@ defmodule HuddlzWeb.GroupLive.Show do
     |> stream(:huddlz, huddlz, reset: true)
   end
 
+  # On the day it is where it happens, as on its card, whatever the viewer's clock says.
+  defp calendar_entry(huddl, time_zone) do
+    roles = [
+      hosting: huddl.organized_by_me,
+      attending: huddl.attendance_state == "confirmed",
+      waitlisted: huddl.attendance_state == "waitlisted"
+    ]
+
+    %{
+      huddl: huddl,
+      roles: for({role, true} <- roles, into: MapSet.new(), do: role),
+      calendar_date: huddl |> HuddlSchedule.local_starts_at() |> DateTime.to_date(),
+      calendar_starts_at: DateTime.shift_zone!(huddl.starts_at, time_zone)
+    }
+  end
+
+  defp calendar_path(group, month, today) do
+    month = month |> Date.beginning_of_month() |> month_param(today)
+    params = if month, do: [tab: "calendar", month: month], else: [tab: "calendar"]
+    ~p"/groups/#{group.slug}?#{params}"
+  end
+
+  # Names this month too: it may be another one where the link is followed.
+  defp calendar_day_path(group, month, day) do
+    params = [tab: "calendar", month: Calendar.strftime(month, "%Y-%m"), day: to_string(day)]
+    ~p"/groups/#{group.slug}?#{params}"
+  end
+
   defp group_page_path(group, "past", page) when page > 1,
     do: ~p"/groups/#{group.slug}?#{[tab: "past", page: page]}"
 
   defp group_page_path(group, "past", _page), do: ~p"/groups/#{group.slug}?#{[tab: "past"]}"
   defp group_page_path(group, _tab, _page), do: ~p"/groups/#{group.slug}"
+
+  # Only the days on show can be open.
+  defp open_day(param, month) do
+    day = parse_date(param)
+    if day && day in month_grid_window(month), do: day
+  end
 
   @impl true
   def handle_event("switch_tab", %{"tab" => tab}, socket) do
@@ -615,7 +735,7 @@ defmodule HuddlzWeb.GroupLive.Show do
     owner: [:current_profile_picture_url]
   ]
 
-  defp group_tab(%{archived_at: nil}, %{"tab" => "past"}), do: "past"
+  defp group_tab(%{archived_at: nil}, %{"tab" => tab}) when tab in ~w(past calendar), do: tab
   defp group_tab(%{archived_at: nil}, _params), do: "upcoming"
   defp group_tab(_group, _params), do: "past"
 

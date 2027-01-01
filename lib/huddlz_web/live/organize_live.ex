@@ -10,7 +10,6 @@ defmodule HuddlzWeb.OrganizeLive do
     * `/organize/:group_slug` — overview (KPIs + next huddl)
     * `/organize/:group_slug/huddlz` — huddlz list, lifecycle filters
     * `/organize/:group_slug/members` — roster grouped by role, one menu per person
-    * `/organize/:group_slug/settings` — owner-only group administration
   """
   use HuddlzWeb, :live_view
 
@@ -19,6 +18,7 @@ defmodule HuddlzWeb.OrganizeLive do
   import HuddlzWeb.Components.ListingCards, only: [day_rail: 1, member_count_label: 1]
   import HuddlzWeb.Components.SignupChart
   import HuddlzWeb.Components.TurnoutChart
+  import HuddlzWeb.OrganizeLive.Workspace, only: [member_name: 1]
   import HuddlzWeb.ReportAccount, only: [report_menu_item: 1, report_account_dialog: 1]
 
   alias Huddlz.Accounts.User
@@ -82,9 +82,6 @@ defmodule HuddlzWeb.OrganizeLive do
      |> assign(:member_lookup, %{})
      |> assign(:member_role_counts, %{})
      |> assign(pending_member_action: nil, revoking: nil)
-     |> assign(:member_action_form, member_action_form())
-     |> assign(:transfer_target_form, transfer_target_form())
-     |> assign(:transfer_candidates, [])
      |> stream(:invitations, [])
      |> stream(:owner_members, [])
      |> stream(:organizer_members, [])
@@ -173,16 +170,6 @@ defmodule HuddlzWeb.OrganizeLive do
     |> assign_new(:invitation_form, fn -> invitation_form(user) end)
     |> assign(:invitation_count, length(invitations))
     |> stream(:invitations, invitations, reset: true)
-  end
-
-  defp load_section(socket, :settings, group, user) when group.owner_id == user.id do
-    assign_members(socket, list_group_members(group, user))
-  end
-
-  defp load_section(socket, :settings, group, _user) do
-    socket
-    |> assign(pending_member_action: nil, revoking: nil)
-    |> push_navigate(to: ~p"/organize/#{group.slug}")
   end
 
   # The huddl a turnout event names: the nudge's, or one of the listed rows.
@@ -383,20 +370,12 @@ defmodule HuddlzWeb.OrganizeLive do
             invitations={@streams.invitations}
             invitation_count={@invitation_count}
           />
-        <% :settings -> %>
-          <.settings_view
-            :if={@group.owner_id == @current_user.id}
-            group={@group}
-            transfer_candidates={@transfer_candidates}
-            transfer_target_form={@transfer_target_form}
-          />
       <% end %>
 
       <.member_action_dialog
         :if={@pending_member_action}
         action={@pending_member_action}
         group={@group}
-        form={@member_action_form}
       />
       <.confirm_dialog
         :if={@revoking}
@@ -494,7 +473,11 @@ defmodule HuddlzWeb.OrganizeLive do
     <.page_head title={@group.name}>
       How the group is doing, and what's next.
       <:actions>
-        <.link :if={@can_edit_group} class="btn-secondary" navigate={~p"/groups/#{@group.slug}/edit"}>Edit group</.link>
+        <.link
+          :if={@can_edit_group}
+          class="btn-secondary"
+          navigate={~p"/organize/#{@group.slug}/settings"}
+        >Group settings</.link>
         <.link
           :if={is_nil(@group.archived_at)}
           class="btn-primary"
@@ -1272,75 +1255,6 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   attr :group, :map, required: true
-  attr :transfer_candidates, :list, required: true
-  attr :transfer_target_form, Phoenix.HTML.Form, required: true
-
-  defp settings_view(assigns) do
-    assigns =
-      assign(
-        assigns,
-        :transfer_candidate_options,
-        Enum.map(assigns.transfer_candidates, &{member_name(&1), &1.id})
-      )
-
-    ~H"""
-    <.page_head title="Group settings">
-      What only the owner of {@group.name} can change.
-    </.page_head>
-    <section id="group-details-settings" class="panel">
-      <.panel_head title="Group details" />
-      <p class="muted">Manage the group's details, cover image, visibility, and archival.</p>
-      <.link
-        id="edit-group-details"
-        navigate={~p"/groups/#{@group.slug}/edit"}
-        class="btn-secondary mt-4"
-      >
-        Edit group details
-      </.link>
-    </section>
-
-    <section
-      id="ownership-danger-zone"
-      class="panel mt-6 border-error/40"
-      aria-labelledby="ownership-danger-zone-title"
-    >
-      <.panel_head
-        id="ownership-danger-zone-title"
-        title="Danger zone"
-        sub="Transfer final control of this group. You will remain an organizer."
-      />
-
-      <p :if={@transfer_candidates == []} class="muted mt-4">
-        Add a member before transferring ownership.
-      </p>
-      <.form
-        :if={@transfer_candidates != []}
-        for={@transfer_target_form}
-        id="transfer-ownership-target-form"
-        phx-submit="open_transfer_action"
-        class="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"
-      >
-        <.select
-          field={@transfer_target_form[:member_id]}
-          id="ownership-recipient"
-          label="New owner"
-          prompt="Choose an existing member"
-          options={@transfer_candidate_options}
-        />
-        <.button
-          id="open-transfer-ownership"
-          type="submit"
-          variant={:destructive}
-          class="md:mb-px"
-        >
-          Transfer group ownership
-        </.button>
-      </.form>
-    </section>
-    """
-  end
-
-  attr :group, :map, required: true
   attr :current_user, :map, required: true
   attr :invitation_form, :map, required: true
   attr :invitations, :any, required: true
@@ -1480,15 +1394,11 @@ defmodule HuddlzWeb.OrganizeLive do
   defp member_action_label(:promote), do: "Promote to organizer"
   defp member_action_label(:demote), do: "Demote to member"
   defp member_action_label(:remove), do: "Remove from group"
-  defp member_action_label(:transfer), do: "Transfer ownership"
 
   attr :action, :map, required: true
   attr :group, :map, required: true
-  attr :form, Phoenix.HTML.Form, required: true
 
   defp member_action_dialog(assigns) do
-    assigns = assign(assigns, :ownership_confirmation, assigns.form[:confirmation].value || "")
-
     ~H"""
     <.modal
       id="member-action-dialog"
@@ -1504,37 +1414,19 @@ defmodule HuddlzWeb.OrganizeLive do
         </p>
       </div>
 
-      <.form
-        for={@form}
-        id="member-action-form"
-        phx-submit="confirm_member_action"
-        phx-change="validate_member_action_confirmation"
-        class="mt-6"
-      >
-        <.input
-          :if={@action.type == :transfer}
-          field={@form[:confirmation]}
-          id="ownership-confirmation"
-          label={"Type #{@group.name} to confirm"}
-          autocomplete="off"
-          help="Ownership transfer changes who controls the group immediately."
-        />
-
-        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <.button id="member-action-cancel" phx-click="cancel_member_action">
-            Cancel
-          </.button>
-          <.button
-            id="member-action-confirm"
-            type="submit"
-            variant={if @action.type == :promote, do: :primary, else: :destructive}
-            disabled={@action.type == :transfer and @ownership_confirmation != to_string(@group.name)}
-            phx-disable-with="Saving..."
-          >
-            {member_action_label(@action.type)}
-          </.button>
-        </div>
-      </.form>
+      <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <.button id="member-action-cancel" phx-click="cancel_member_action">
+          Cancel
+        </.button>
+        <.button
+          id="member-action-confirm"
+          variant={if @action.type == :promote, do: :primary, else: :destructive}
+          phx-click="confirm_member_action"
+          phx-disable-with="Saving..."
+        >
+          {member_action_label(@action.type)}
+        </.button>
+      </div>
     </.modal>
     """
   end
@@ -1638,32 +1530,9 @@ defmodule HuddlzWeb.OrganizeLive do
     open_member_action(socket, id, Enum.find(@member_actions, &(to_string(&1) == name)))
   end
 
-  def handle_event(
-        "open_transfer_action",
-        %{"transfer_target" => %{"member_id" => id}},
-        %{assigns: %{live_action: :settings}} = socket
-      )
-      when id != "" do
-    open_member_action(socket, id, :transfer)
-  end
-
-  def handle_event("open_transfer_action", _params, socket) do
-    {:noreply, put_flash(socket, :error, "Choose who to hand the group to first.")}
-  end
-
   def handle_event("cancel_member_action", _params, socket) do
-    {:noreply, close_member_action(socket)}
+    {:noreply, assign(socket, :pending_member_action, nil)}
   end
-
-  def handle_event(
-        "validate_member_action_confirmation",
-        %{"member_action" => params},
-        socket
-      ) do
-    {:noreply, assign(socket, :member_action_form, member_action_form(params))}
-  end
-
-  def handle_event("validate_member_action_confirmation", _params, socket), do: {:noreply, socket}
 
   def handle_event(
         "confirm_member_action",
@@ -1674,13 +1543,7 @@ defmodule HuddlzWeb.OrganizeLive do
   end
 
   def handle_event("confirm_member_action", _params, socket) do
-    action = socket.assigns.pending_member_action
-
-    if confirmation_valid?(action.type, socket) do
-      perform_member_action(socket, action)
-    else
-      {:noreply, put_flash(socket, :error, "Type the group name exactly to transfer ownership.")}
-    end
+    perform_member_action(socket, socket.assigns.pending_member_action)
   end
 
   defp open_member_action(socket, id, action_type) do
@@ -1688,10 +1551,7 @@ defmodule HuddlzWeb.OrganizeLive do
     member = socket.assigns.member_lookup[id]
 
     if member_action_allowed?(action_type, member, group, user) do
-      {:noreply,
-       socket
-       |> assign(:pending_member_action, %{type: action_type, member: member})
-       |> assign(:member_action_form, member_action_form())}
+      {:noreply, assign(socket, :pending_member_action, %{type: action_type, member: member})}
     else
       {:noreply, put_flash(socket, :error, "That membership action is not available.")}
     end
@@ -1710,7 +1570,7 @@ defmodule HuddlzWeb.OrganizeLive do
   defp perform_member_action(socket, action) do
     %{group: group, current_user: user} = socket.assigns
     result = run_member_action(action, group, user)
-    socket = close_member_action(socket)
+    socket = assign(socket, :pending_member_action, nil)
 
     case result do
       :ok -> {:noreply, member_action_done(socket, action, group)}
@@ -1729,10 +1589,6 @@ defmodule HuddlzWeb.OrganizeLive do
     put_flash(socket, :error, "The membership could not be updated. Please try again.")
   end
 
-  defp close_member_action(socket) do
-    assign(socket, pending_member_action: nil, member_action_form: member_action_form())
-  end
-
   defp run_member_action(%{type: type, member: member}, _group, user)
        when is_map_key(@changed_role, type) do
     Communities.change_member_role(member, @changed_role[type], actor: user)
@@ -1740,10 +1596,6 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp run_member_action(%{type: :remove, member: member}, group, user) do
     Communities.remove_member(member, group.id, member.user_id, actor: user)
-  end
-
-  defp run_member_action(%{type: :transfer, member: member}, group, user) do
-    Communities.transfer_group_ownership(group, member.user_id, actor: user)
   end
 
   defp refresh_after_membership_change(socket) do
@@ -1759,10 +1611,8 @@ defmodule HuddlzWeb.OrganizeLive do
     end
   end
 
-  defp refresh_members_if_visible(%{assigns: %{live_action: action}} = socket, group, user)
-       when action in [:members, :settings] do
-    load_section(socket, action, group, user)
-  end
+  defp refresh_members_if_visible(%{assigns: %{live_action: :members}} = socket, group, user),
+    do: load_section(socket, :members, group, user)
 
   defp refresh_members_if_visible(socket, _group, _user), do: socket
 
@@ -1775,7 +1625,7 @@ defmodule HuddlzWeb.OrganizeLive do
 
     if member_action_allowed?(action.type, member, group, user),
       do: assign(socket, :pending_member_action, %{action | member: member}),
-      else: close_member_action(socket)
+      else: assign(socket, :pending_member_action, nil)
   end
 
   defp assign_members(socket, members) do
@@ -1783,8 +1633,6 @@ defmodule HuddlzWeb.OrganizeLive do
 
     socket
     |> assign(:member_lookup, Map.new(members, &{&1.id, &1}))
-    |> assign(:transfer_candidates, Enum.reject(members, &(&1.role == :owner)))
-    |> assign(:transfer_target_form, transfer_target_form())
     |> assign(:member_role_counts, Enum.frequencies_by(members, & &1.role))
     |> stream(:owner_members, Map.get(by_role, :owner, []), reset: true)
     |> stream(:organizer_members, Map.get(by_role, :organizer, []), reset: true)
@@ -1804,31 +1652,7 @@ defmodule HuddlzWeb.OrganizeLive do
     )
   end
 
-  defp member_action_allowed?(:transfer, %{role: role} = member, group, user)
-       when role in [:member, :organizer] do
-    Ash.can?({group, :transfer_ownership, %{new_owner_id: member.user_id}}, user)
-  end
-
   defp member_action_allowed?(_action, _member, _group, _user), do: false
-
-  defp confirmation_valid?(:transfer, socket) do
-    socket.assigns.member_action_form[:confirmation].value ==
-      to_string(socket.assigns.group.name)
-  end
-
-  defp confirmation_valid?(_action, _socket), do: true
-
-  defp member_action_form(params \\ %{}) do
-    params
-    |> Map.put_new("confirmation", "")
-    |> to_form(as: :member_action)
-  end
-
-  defp transfer_target_form(params \\ %{}) do
-    params
-    |> Map.put_new("member_id", "")
-    |> to_form(as: :transfer_target)
-  end
 
   # What the dialog asks about each action, and what the page says once it is done.
   defp member_action_copy(%{type: type, member: member}, group) do
@@ -1857,14 +1681,6 @@ defmodule HuddlzWeb.OrganizeLive do
             "This person will lose access to private #{group.name} content. Their existing RSVP records are preserved.",
           done: "#{name} was removed from the group."
         }
-
-      :transfer ->
-        %{
-          title: "Transfer ownership to #{name}?",
-          description:
-            "The selected member becomes the owner of #{group.name}. You will become an organizer. You cannot reverse this transfer without the new owner’s cooperation.",
-          done: "Ownership transferred to #{name}."
-        }
     end
   end
 
@@ -1877,10 +1693,6 @@ defmodule HuddlzWeb.OrganizeLive do
 
   defp role_empty_copy(:member), do: "Nobody has joined yet."
   defp role_empty_copy(_), do: ""
-
-  defp member_name(%{user: %{display_name: name}}) when is_binary(name) and name != "", do: name
-  defp member_name(%{user: %{email: email}}) when is_binary(email), do: email
-  defp member_name(_), do: "Unknown member"
 
   defp format_member_meta(%{created_at: %DateTime{} = at}),
     do: "Joined " <> format_date_short(at)

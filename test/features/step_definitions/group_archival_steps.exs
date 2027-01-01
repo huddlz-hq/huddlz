@@ -207,12 +207,17 @@ defmodule GroupArchivalSteps do
     Map.merge(context, %{session: session, conn: session})
   end
 
+  step "I am told just {string}", %{args: [message]} = context do
+    assert_has(context.session, "[role=alert] *", text: message, exact: true)
+    context
+  end
+
   step "the owner archives {string} in another session", %{args: [name]} = context do
     group = Enum.find(context.groups, &(to_string(&1.name) == name))
 
     Phoenix.ConnTest.build_conn()
     |> Authentication.login(context.current_user)
-    |> visit("/groups/#{group.slug}/edit")
+    |> visit("/organize/#{group.slug}/settings")
     |> click_button("Archive group")
     |> click_button("Yes, archive group")
     |> assert_has("#group-archived-banner")

@@ -65,4 +65,58 @@ defmodule BrowserOrganizerSteps do
 
     context
   end
+
+  step "I have opened the settings of my group, which {string} has joined",
+       %{args: [name]} = context do
+    owner = generate(user(role: :user))
+    member = generate(user(role: :user, display_name: name))
+    group = generate(group(owner_id: owner.id, is_public: true, actor: owner))
+    generate(group_member(group_id: group.id, user_id: member.id, actor: owner))
+
+    conn =
+      context.conn
+      |> sign_in(owner)
+      |> visit("/organize/#{group.slug}/settings")
+      |> assert_has(".phx-connected")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "I choose {string} and ask to transfer the group by keyboard",
+       %{args: [name]} = context do
+    conn =
+      context.conn
+      |> select("New owner", option: name)
+      |> press("#open-transfer-ownership", "Enter")
+      |> assert_has("[role='dialog']", text: "Transfer ownership to #{name}?")
+
+    Map.put(context, :conn, conn)
+  end
+
+  # Without the group's name typed, the button that transfers can't be reached.
+  step "Tab moves through the transfer question and no further", context do
+    conn =
+      context.conn
+      |> assert_has("#transfer-ownership-form input:focus")
+      |> press(":focus", "Tab")
+      |> assert_has("#cancel-transfer-ownership:focus")
+      |> press(":focus", "Tab")
+      |> assert_has("#transfer-ownership-dialog button[aria-label='close']:focus")
+      |> press(":focus", "Tab")
+      |> assert_has("#transfer-ownership-form input:focus")
+
+    Map.put(context, :conn, conn)
+  end
+
+  step "I am back where I asked to transfer, with {string} still chosen",
+       %{args: [name]} = context do
+    context.conn
+    |> refute_has("[role='dialog']")
+    |> assert_has("#open-transfer-ownership:focus")
+    |> assert_browser("""
+    document.querySelector('#new-owner-form select').selectedOptions[0].text === '#{name}'
+    """)
+
+    context
+  end
 end

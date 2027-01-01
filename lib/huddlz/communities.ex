@@ -37,6 +37,10 @@ defmodule Huddlz.Communities do
       define :get_group_huddlz, action: :by_group, args: [:group_id]
       define :get_past_group_huddlz, action: :past_by_group, args: [:group_id]
 
+      define :group_calendar,
+        action: :group_calendar,
+        args: [:group_id, :first_day, :last_day]
+
       define :huddlz_for_organizer,
         action: :huddlz_for_organizer,
         args: [{:optional, :state}],

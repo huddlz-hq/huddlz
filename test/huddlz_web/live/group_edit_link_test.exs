@@ -3,7 +3,7 @@ defmodule HuddlzWeb.GroupEditLinkTest do
 
   import Huddlz.Generator
 
-  describe "Edit group link on show page" do
+  describe "Group settings link on show page" do
     setup do
       owner = generate(user(role: :user))
       member = generate(user(role: :user))
@@ -21,23 +21,27 @@ defmodule HuddlzWeb.GroupEditLinkTest do
       %{owner: owner, member: member, group: group}
     end
 
-    test "owner sees Edit group link", %{conn: conn, owner: owner, group: group} do
+    test "owner sees Group settings link", %{conn: conn, owner: owner, group: group} do
       conn
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}")
-      |> assert_has("a", text: "Edit group")
-      |> click_link("Edit group")
-      |> assert_has("h1", text: "Edit group")
+      |> assert_has("a", text: "Group settings")
+      |> click_link("Group settings")
+      |> assert_has("h1", text: "Group settings")
     end
 
-    test "non-owner does not see Edit group link", %{conn: conn, member: member, group: group} do
+    test "non-owner does not see Group settings link", %{
+      conn: conn,
+      member: member,
+      group: group
+    } do
       conn
       |> login(member)
       |> visit(~p"/groups/#{group.slug}")
-      |> refute_has("a", text: "Edit group")
+      |> refute_has("a", text: "Group settings")
     end
 
-    test "Edit group button is no longer a modal trigger", %{
+    test "Group settings button is no longer a modal trigger", %{
       conn: conn,
       owner: owner,
       group: group

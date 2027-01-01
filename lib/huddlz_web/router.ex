@@ -167,6 +167,9 @@ defmodule HuddlzWeb.Router do
     get "/organize/:group_slug/social/reconnect/:id", SocialConnectController, :reconnect
     get "/social/:kind/callback", SocialConnectController, :callback
 
+    # Where a group was edited before its settings were one page.
+    get "/groups/:slug/edit", GroupEditController, :show
+
     ash_authentication_live_session :authenticated_routes,
       on_mount_prepend:
         if(Application.compile_env(:huddlz, :sql_sandbox?, false),
@@ -215,11 +218,10 @@ defmodule HuddlzWeb.Router do
       live "/organize/:group_slug/huddlz", OrganizeLive, :huddlz
       live "/organize/:group_slug/members", OrganizeLive, :members
       live "/organize/:group_slug/social", OrganizeLive.Social, :social
-      live "/organize/:group_slug/settings", OrganizeLive, :settings
+      live "/organize/:group_slug/settings", OrganizeLive.Settings, :settings
 
       # Group routes
       live "/groups/new", GroupLive.New, :new
-      live "/groups/:slug/edit", GroupLive.Edit, :edit
       live "/groups/:slug", GroupLive.Show, :show
 
       # Group location management
