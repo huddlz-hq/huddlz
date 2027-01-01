@@ -157,6 +157,7 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
                 aria-expanded={to_string(@show_suggestions && @suggestions != [])}
                 aria-autocomplete="list"
                 aria-controls={"#{@id}-listbox"}
+                aria-activedescendant={@suggestion_index >= 0 && "#{@id}-option-#{@suggestion_index}"}
               />
               <button
                 :if={@search_text != ""}
@@ -219,6 +220,7 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
               aria-expanded={to_string(@show_suggestions && @suggestions != [])}
               aria-autocomplete="list"
               aria-controls={"#{@id}-listbox"}
+              aria-activedescendant={@suggestion_index >= 0 && "#{@id}-option-#{@suggestion_index}"}
               aria-invalid={@field_error_ids != [] && "true"}
               aria-describedby={Enum.join(@field_error_ids, " ")}
             />
@@ -250,6 +252,7 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
             type="button"
             id={"#{@id}-option-#{idx}"}
             role="option"
+            aria-selected={to_string(idx == @suggestion_index)}
             phx-click="select"
             phx-value-place-id={s.place_id}
             phx-value-display-text={s.display_text}
