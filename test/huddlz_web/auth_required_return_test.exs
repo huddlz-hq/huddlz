@@ -20,7 +20,7 @@ defmodule HuddlzWeb.AuthRequiredReturnTest do
           "/admin/reports",
           "/organize",
           "/organize/return-group/social?filter%5Bname%5D=Elixir%2FPhoenix",
-          "/groups/return-group/edit",
+          "/organize/return-group/settings",
           "/groups/return-group/locations/new",
           "/groups/return-group/huddlz/00000000-0000-0000-0000-000000000001/edit"
         ] do

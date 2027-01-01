@@ -55,6 +55,11 @@ defmodule HuddlzWeb.OrganizeLive.Workspace do
     {:error, socket |> put_flash(:error, error_message) |> push_navigate(to: ~p"/organize")}
   end
 
+  @doc "What a group's membership (with its user loaded) is called."
+  def member_name(%{user: %{display_name: name}}) when is_binary(name) and name != "", do: name
+  def member_name(%{user: %{email: email}}) when is_binary(email), do: email
+  def member_name(_), do: "Unknown member"
+
   attr :group, :map, required: true
   attr :current_user, :map, required: true
 
@@ -70,9 +75,9 @@ defmodule HuddlzWeb.OrganizeLive.Workspace do
       <p>History is read-only. Ownership can transfer without reopening the group.</p>
       <.link
         :if={@group.owner_id == @current_user.id}
-        navigate={~p"/groups/#{@group.slug}/edit"}
+        navigate={~p"/organize/#{@group.slug}/settings"}
         class="btn-secondary"
-      >Manage archival</.link>
+      >Group settings</.link>
     </section>
     """
   end

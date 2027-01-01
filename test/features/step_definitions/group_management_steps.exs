@@ -120,7 +120,7 @@ defmodule GroupManagementSteps do
     group = Enum.find(groups, fn g -> g.name |> to_string() == group_name end)
 
     session = context[:session] || context[:conn]
-    session = session |> visit("/groups/#{group.slug}/edit")
+    session = session |> visit("/organize/#{group.slug}/settings")
     Map.merge(context, %{session: session, conn: session, editing_group: group})
   end
 

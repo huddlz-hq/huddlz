@@ -228,7 +228,7 @@ Feature: Administrators suspend abusive accounts and restore mistaken suspension
     And I should see "Guest Coin Talk"
     When I visit the group page for "Crypto Kings PDX"
     Then I should see "Coin Launch"
-    And I should not see "Edit group"
+    And I should not see "Group settings"
 
   @suspension_private_review
   Scenario: Account review respects private group permissions

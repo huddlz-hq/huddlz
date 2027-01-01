@@ -25,7 +25,7 @@ Feature: Names people can trust
 
   Scenario: A group can't be renamed to look like huddlz staff
     When I visit the group page for "Harbor Makers"
-    And I click "Edit group"
+    And I click "Group settings"
     And I fill in "Group name" with "huddlz Billing Team"
     And I click "Save changes"
     Then I should see "Choose a name that doesn't look like it comes from huddlz or its staff."

@@ -60,8 +60,7 @@ Feature: Group Management
     Given a public group "Management Book Club" exists with owner "verified@example.com"
     And I am signed in as "verified@example.com"
     When I visit the group page for "Management Book Club"
-    And I click "Edit group"
-    Then I should see "Edit group"
+    And I click "Group settings"
     When I fill in the following:
       | Group name  | Updated Management Book Club |
       | Description | Updated description                |
@@ -101,7 +100,7 @@ Feature: Group Management
     Given a public group "Management Book Club" exists with owner "verified@example.com"
     And I am signed in as "regular+group-management@example.com"
     When I visit the edit page for "Management Book Club"
-    Then I should see "You don't have permission to edit this group"
+    Then I should see "That group doesn't exist, or you don't organize it."
 
   Scenario: Member confirms before leaving a group
     Given a public group "Management Book Club" exists with owner "verified@example.com"

@@ -93,7 +93,9 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
         ".side-actions a.side-actions-primary[href='/groups/#{group.slug}/huddlz/new']",
         text: "Schedule a huddl"
       )
-      |> assert_has(".side-actions-row a[href='/groups/#{group.slug}/edit']", text: "Edit group")
+      |> assert_has(".side-actions-row a[href='/organize/#{group.slug}/settings']",
+        text: "Group settings"
+      )
       |> assert_has(".side-actions-row a[href='/groups/#{group.slug}/locations']",
         text: "Address book"
       )

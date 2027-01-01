@@ -4158,8 +4158,8 @@ body .side-actions > .btn-muted {
 
 body .side-actions > .side-actions-primary { height: 44px; font-size: 15px; }
 
-body .side-actions-row { display: flex; gap: 8px; }
-body .side-actions-row > .btn-secondary { flex: 1 1 auto; justify-content: center; padding-inline: 12px; white-space: nowrap; }
+body .side-actions-row { display: flex; flex-wrap: wrap; gap: 8px; }
+body .side-actions-row > .btn-secondary { flex: 1 1 auto; justify-content: center; padding-inline: 8px; white-space: nowrap; }
 
 /* Share section: two buttons to a row. Share… is hidden where the browser
    has no share sheet, and Copy link then takes the whole first row. The
@@ -5716,7 +5716,7 @@ body .form-grid {
 }
 
 /* A form is one readable column: its panels, its picture and its buttons. */
-body :is(#group-form, #edit-group-form, #huddl-form, #group-archive-settings, .copy-notice),
+body :is(#group-form, #edit-group-form, #huddl-form, #group-archived, #group-danger-zone, .copy-notice),
 body form:has(> .huddl-create-actions) { max-width: 780px; }
 
 body .form-row { display: flex; flex-direction: column; gap: 7px; }

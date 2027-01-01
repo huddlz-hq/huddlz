@@ -222,7 +222,7 @@ defmodule HuddlzWeb.GroupLive.Show do
                     @current_user &&
                       @group.owner_id == @current_user.id
                   }
-                  navigate={~p"/groups/#{@group.slug}/edit"}
+                  navigate={~p"/organize/#{@group.slug}/settings"}
                   class="btn-secondary mt-3"
                 >Group settings</.link>
               </div>
@@ -277,9 +277,9 @@ defmodule HuddlzWeb.GroupLive.Show do
                   <.button
                     :if={@can_edit_group}
                     variant={:secondary}
-                    navigate={~p"/groups/#{@group.slug}/edit"}
+                    navigate={~p"/organize/#{@group.slug}/settings"}
                   >
-                    Edit group
+                    Group settings
                   </.button>
                   <.button
                     :if={@can_manage_locations}

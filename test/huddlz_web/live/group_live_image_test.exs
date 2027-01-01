@@ -1,6 +1,6 @@
 defmodule HuddlzWeb.GroupLiveImageTest do
   @moduledoc """
-  Tests for group image upload functionality in GroupLive.New and GroupLive.Edit.
+  Tests for group image upload functionality in GroupLive.New and OrganizeLive.Settings.
   """
   use HuddlzWeb.ConnCase, async: true
 
@@ -273,7 +273,7 @@ defmodule HuddlzWeb.GroupLiveImageTest do
     render(view)
   end
 
-  describe "GroupLive.Edit - image upload" do
+  describe "OrganizeLive.Settings - image upload" do
     setup do
       owner = generate(user(role: :user))
 
@@ -294,7 +294,7 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       {:ok, view, _html} =
         conn
         |> login(owner)
-        |> live(~p"/groups/#{group.slug}/edit")
+        |> live(~p"/organize/#{group.slug}/settings")
 
       assert has_element?(view, "h2", "Cover image")
       assert has_element?(view, ".cover-upload[data-state=idle]")
@@ -318,7 +318,7 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       {:ok, view, _html} =
         conn
         |> login(owner)
-        |> live(~p"/groups/#{group.slug}/edit")
+        |> live(~p"/organize/#{group.slug}/settings")
 
       assert has_element?(view, "*", "Current image")
     end
@@ -328,7 +328,7 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       owner: owner,
       group: group
     } do
-      {:ok, view, _html} = conn |> login(owner) |> live(~p"/groups/#{group.slug}/edit")
+      {:ok, view, _html} = conn |> login(owner) |> live(~p"/organize/#{group.slug}/settings")
       assert :ok = Communities.archive_group(group, actor: owner)
       test_pid = self()
 
@@ -358,7 +358,7 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       {:ok, view, _html} =
         conn
         |> login(owner)
-        |> live(~p"/groups/#{group.slug}/edit")
+        |> live(~p"/organize/#{group.slug}/settings")
 
       # Upload a file
       file_input(view, "#edit-group-form", :group_image, [
@@ -379,7 +379,7 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       {:ok, view, _html} =
         conn
         |> login(owner)
-        |> live(~p"/groups/#{group.slug}/edit")
+        |> live(~p"/organize/#{group.slug}/settings")
 
       # Upload a file
       file_input(view, "#edit-group-form", :group_image, [
@@ -435,7 +435,7 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       {:ok, view, _html} =
         conn
         |> login(owner)
-        |> live(~p"/groups/#{group.slug}/edit")
+        |> live(~p"/organize/#{group.slug}/settings")
 
       # Should show current image
       assert has_element?(view, "*", "Current image")
@@ -467,13 +467,13 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       other_user = generate(user(role: :user))
 
       # Should redirect with an error
-      {:error, {:redirect, %{to: to, flash: flash}}} =
+      {:error, {:live_redirect, %{to: to, flash: flash}}} =
         conn
         |> login(other_user)
-        |> live(~p"/groups/#{group.slug}/edit")
+        |> live(~p"/organize/#{group.slug}/settings")
 
-      assert to == "/groups/edit-test-group"
-      assert flash["error"] =~ "permission"
+      assert to == "/organize"
+      assert flash["error"] =~ "you don't organize it"
     end
 
     test "opens and cancels the styled image removal dialog", %{
@@ -498,7 +498,7 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       {:ok, view, _html} =
         conn
         |> login(owner)
-        |> live(~p"/groups/#{group.slug}/edit")
+        |> live(~p"/organize/#{group.slug}/settings")
 
       # Should show current image with remove button
       assert has_element?(view, "*", "Current image")
@@ -554,7 +554,7 @@ defmodule HuddlzWeb.GroupLiveImageTest do
       {:ok, view, _html} =
         conn
         |> login(owner)
-        |> live(~p"/groups/#{group.slug}/edit")
+        |> live(~p"/organize/#{group.slug}/settings")
 
       view
       |> element("#open-remove-group-image-dialog")

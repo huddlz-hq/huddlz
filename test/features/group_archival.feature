@@ -38,8 +38,9 @@ Feature: Group archival
     When I visit the edit page for "History Club"
     And I click "Archive group"
     And I click "Yes, archive group"
-    Then I should not see "Edit group"
-    And I should not see "Schedule a huddl"
+    Then I should not see "Schedule a huddl"
+    When I click "Group settings"
+    Then I should not see "Save changes"
     Given I am signed in as "member+group-archival@example.com"
     When I visit the group page for "History Club"
     Then I should see "This group is archived"
@@ -58,12 +59,12 @@ Feature: Group archival
       | owner+group-archival@example.com | user | Owner        |
     And a public group "Busy Club" exists with owner "owner+group-archival@example.com"
     And the huddl "Next gathering" exists in group "Busy Club" hosted by "owner+group-archival@example.com"
+    And the huddl "Next gathering" exists in group "Busy Club" hosted by "owner+group-archival@example.com"
     And I am signed in as "owner+group-archival@example.com"
     When I visit the edit page for "Busy Club"
     And I click "Archive group"
     And I click "Yes, archive group"
-    Then I should see "Finish or cancel these huddlz before archiving"
-    And I should see "Next gathering"
+    Then I am told just "Finish or cancel these huddlz before archiving: Next gathering"
     When I visit the group page for "Busy Club"
     Then I should not see "This group is archived"
 
@@ -139,7 +140,6 @@ Feature: Group archival
     And I click "Archive group"
     And I click "Yes, archive group"
     And I click "Group settings"
-    And I click "Manage ownership"
     Then I should see "This group is archived"
     When I transfer the archived group "Legacy Club" to "Successor"
     Then I should see "Ownership transferred to Successor"
@@ -291,7 +291,7 @@ Feature: Group archival
     When I close and restore "Restore API Club" through "<api>"
     And I visit the group page for "Restore API Club"
     Then I should not see "This group is archived"
-    And I should see "Edit group"
+    And I should see "Group settings"
 
     Examples:
       | api      |

@@ -48,9 +48,7 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     |> assert_has("#remove-member-#{member_membership.id}", text: "Remove")
     |> assert_has("#demote-member-#{organizer_membership.id}", text: "Demote")
     |> assert_has("#remove-member-#{organizer_membership.id}", text: "Remove")
-    |> refute_has("#ownership-danger-zone")
-    |> refute_has("#open-transfer-ownership")
-    |> refute_has("[id^='transfer-owner-']")
+    |> refute_has("button", text: "Transfer group ownership")
     |> refute_has("[id^='remove-member-']", text: "Owner Olivia")
   end
 
@@ -139,7 +137,7 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     |> refute_has("#promote-member-#{member_membership.id}")
     |> refute_has("#demote-member-#{organizer_membership.id}")
     |> refute_has("#remove-member-#{organizer_membership.id}")
-    |> refute_has("#ownership-danger-zone")
+    |> refute_has("button", text: "Transfer group ownership")
     |> click_button("Remove")
     |> assert_has("#member-action-dialog-title", text: "Remove Member Mia?")
     |> within("#member-action-dialog", fn session ->
@@ -190,28 +188,25 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
       |> login(owner)
       |> visit(~p"/organize/#{group.slug}/settings")
       |> select("New owner", option: "Organizer Oscar")
-      |> click_button("#open-transfer-ownership", "Transfer group ownership")
-      |> assert_has("#member-action-dialog-title", text: "Transfer ownership to Organizer Oscar?")
-      |> assert_has("#member-action-dialog",
+      |> click_button("Transfer group ownership")
+      |> assert_has("#transfer-ownership-dialog", text: "Transfer ownership to Organizer Oscar?")
+      |> assert_has("#transfer-ownership-dialog",
         text: "cannot reverse this transfer without the new owner’s cooperation"
       )
-      |> assert_has("#member-action-confirm[disabled]", text: "Transfer ownership")
+      |> assert_has("#confirm-transfer-ownership[disabled]", text: "Transfer ownership")
 
     session =
       session
       |> fill_in("Type Community Council to confirm", with: "Community Council")
-      |> assert_has("#member-action-confirm:not([disabled])", text: "Transfer ownership")
+      |> assert_has("#confirm-transfer-ownership:not([disabled])", text: "Transfer ownership")
 
     session
-    |> within("#member-action-dialog", fn session ->
-      click_button(session, "Transfer ownership")
-    end)
+    |> click_button("Transfer ownership")
     |> assert_has("div[role='alert']", text: "Ownership transferred to Organizer Oscar.")
     |> assert_path(~p"/organize/#{group.slug}")
     |> refute_has("a[href='/organize/#{group.slug}/settings']")
     |> click_link("Members")
     |> assert_has("#member-member-rows")
-    |> refute_has("#ownership-danger-zone")
 
     reloaded_group = Ash.get!(Group, group.id, authorize?: false)
     assert reloaded_group.owner_id == organizer.id
@@ -233,9 +228,7 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     {:ok, view, _} = live(conn, ~p"/organize/#{group.slug}/members")
     refute has_element?(view, "a[href='/organize/#{group.slug}/settings']")
 
-    assert {:error, {:live_redirect, %{to: path}}} =
-             live(conn, ~p"/organize/#{group.slug}/settings")
-
+    assert {:error, {_kind, %{to: path}}} = live(conn, ~p"/organize/#{group.slug}/settings")
     assert path == ~p"/organize/#{group.slug}"
   end
 
@@ -257,19 +250,20 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
     {:ok, view, _} = conn |> login(owner) |> live(~p"/organize/#{group.slug}/settings")
 
     view
-    |> form("#transfer-ownership-target-form", transfer_target: %{member_id: membership.id})
-    |> render_submit()
-
-    view
-    |> form("#member-action-form", member_action: %{confirmation: "wrong"})
+    |> form("#new-owner-form", new_owner: %{member_id: membership.id})
     |> render_change()
 
-    render_submit(view, "confirm_member_action", %{})
-    assert has_element?(view, "#member-action-confirm[disabled]")
+    view |> element("#open-transfer-ownership") |> render_click()
+
+    view
+    |> form("#transfer-ownership-form", transfer: %{confirmation: "wrong"})
+    |> render_change()
+
+    render_submit(view, "transfer_ownership", %{})
+    assert has_element?(view, "#confirm-transfer-ownership[disabled]")
     assert has_element?(view, "[role='alert']", "Type the group name exactly")
-    view |> element("#member-action-cancel") |> render_click()
-    refute has_element?(view, "#member-action-dialog")
-    assert has_element?(view, "#ownership-danger-zone")
+    view |> element("#cancel-transfer-ownership") |> render_click()
+    refute has_element?(view, "#transfer-ownership-dialog")
     assert Ash.get!(Group, group.id, actor: owner).owner_id == owner.id
   end
 
@@ -298,11 +292,6 @@ defmodule HuddlzWeb.OrganizeLiveMembersTest do
   } do
     {:ok, view, _} = conn |> login(owner) |> live(~p"/organize/#{group.slug}/members")
 
-    render_submit(view, "open_transfer_action", %{
-      "transfer_target" => %{"member_id" => membership.id}
-    })
-
-    refute has_element?(view, "#member-action-dialog")
     render_click(view, "open_member_action", %{"id" => membership.id, "action" => "transfer"})
     refute has_element?(view, "#member-action-dialog")
   end

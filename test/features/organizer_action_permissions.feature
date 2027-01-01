@@ -17,13 +17,11 @@ Feature: Organizer action permissions
     When I open the organizer roster for "Organizer Permissions"
     Then the group settings should not be offered
 
-  Scenario Outline: Authorized people can open the group editor
+  Scenario Outline: Authorized people can change the group
     Given I am signed in as "<email>"
     When I open the organizer roster for "Organizer Permissions"
     And I click link "Group settings"
-    And I click link "Edit group details"
-    Then I should see "Edit group"
-    And the "Save changes" button should be visible
+    Then the "Save changes" button should be visible
 
     Examples:
       | email                |

@@ -71,7 +71,7 @@ Feature: Actual group role labels
     When I open the organizer roster for "Role Labels"
     Then the group settings should not be offered
     When I visit the edit page for "Role Labels"
-    Then I should see "You don't have permission to edit this group"
+    Then I should see "You don't have permission to change this group's settings"
 
   Scenario: Accepting an invitation adds a mounted Groups card
     Given a private group "Invitation Roles" exists with owner "owner315@example.com"
