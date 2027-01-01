@@ -317,7 +317,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
       <div>
         <h2>This cover goes on every later date too</h2>
         <p>
-          Saving puts it on this date and every later one, replacing any cover you chose for a single date. The later dates can take a minute to show it.
+          Saving puts it on this date and every later one, replacing any cover you chose for a single date. Cancelled dates keep theirs.
         </p>
       </div>
     </div>

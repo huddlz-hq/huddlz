@@ -88,28 +88,25 @@ defmodule SeriesEditsSteps do
     edit_series(context, &fill_in(&1, "Max attendees", with: "20", exact: false))
   end
 
-  step "its second date has a cover of its own", context do
-    path = "/uploads/huddl_cover_images/#{context.second.id}/own.jpg"
-    {:ok, ^path} = Local.put("test/fixtures/test_image.jpg", path, "image/jpeg")
+  step "its {word} date has a cover of its own", %{args: [which]} = context do
+    date = Map.fetch!(context, String.to_existing_atom(which))
+    path = "/uploads/huddl_cover_images/#{date.id}/own.jpg"
+    fixture = own_cover(which)
+    {:ok, ^path} = Local.put(fixture, path, "image/jpeg")
 
     Communities.create_huddl_cover_image!(
       %{
         filename: "own.jpg",
         content_type: "image/jpeg",
-        size_bytes: File.stat!("test/fixtures/test_image.jpg").size,
+        size_bytes: File.stat!(fixture).size,
         storage_path: path,
         thumbnail_path: path,
-        huddl_id: context.second.id
+        huddl_id: date.id
       },
       actor: context.owner
     )
 
-    ExUnit.Callbacks.on_exit(fn ->
-      for %{id: id} <- [context.second | context.dates],
-          do: File.rm_rf!("priv/static/uploads/huddl_cover_images/#{id}")
-    end)
-
-    Map.put(context, :own_cover, File.read!("test/fixtures/test_image.jpg"))
+    context
   end
 
   step "the organizer picks a new cover for the whole series", context do
@@ -136,12 +133,32 @@ defmodule SeriesEditsSteps do
     context
   end
 
-  step "they save it", context do
-    context.session
-    |> click_button("Save changes")
-    |> assert_has("#flash-info", text: "Huddl updated.")
+  step "they save it", context, do: save(context)
+  step "they save it again", context, do: save(context)
 
-    Map.put(context, :emails, emails_since())
+  step "saving it fails partway through the later dates", context do
+    copies = :counters.new(1, [])
+
+    Mox.stub(Huddlz.MockStorage, :copy, fn source, path, type ->
+      :counters.add(copies, 1, 1)
+      if :counters.get(copies, 1) > 3, do: {:error, :down}, else: Local.copy(source, path, type)
+    end)
+
+    session = click_button(context.session, "Save changes")
+    Mox.stub_with(Huddlz.MockStorage, Local)
+    Map.put(context, :session, session)
+  end
+
+  step "they are told that the cover could not be saved", context do
+    assert_has(context.session, "#flash-error", text: "The cover could not be saved")
+    context
+  end
+
+  step "the second date is the only one with a cover", context do
+    assert Enum.map(on(context), &shown_cover(&1, context)) ==
+             [nil, File.read!(own_cover("second")), nil, nil]
+
+    context
   end
 
   step "every date shows the new cover", context do
@@ -152,7 +169,7 @@ defmodule SeriesEditsSteps do
   step "only the first date shows the new cover", context do
     [first, second | later] = on(context)
     assert shown_cover(first, context) == context.new_cover
-    assert shown_cover(second, context) == context.own_cover
+    assert shown_cover(second, context) == File.read!(own_cover("second"))
     assert Enum.map(later, &shown_cover(&1, context)) == [nil, nil]
     context
   end
@@ -227,6 +244,28 @@ defmodule SeriesEditsSteps do
   step "the third date is still cancelled", context do
     assert Huddl.cancelled?(current(context.third, context))
     refute Enum.any?(on(context), &(elem(local(&1), 0) == ~D[2030-09-15]))
+    context
+  end
+
+  step "the third date is still cancelled, with its own cover", context do
+    third = current(context.third, context)
+    assert Huddl.cancelled?(third)
+    assert shown_cover(third, context) == File.read!(own_cover("third"))
+    context
+  end
+
+  step "the 2 new dates have the cover of the first date", context do
+    new = context |> dates() |> Enum.drop(context.count)
+
+    assert Enum.map(new, &shown_cover(&1, context)) ==
+             List.duplicate(File.read!(own_cover("first")), 2)
+
+    context
+  end
+
+  step "the second date still has its own cover", context do
+    second = current(context.second, context)
+    assert shown_cover(second, context) == File.read!(own_cover("second"))
     context
   end
 
@@ -319,6 +358,11 @@ defmodule SeriesEditsSteps do
     |> visit("/groups/#{context.group.slug}/huddlz/#{(huddl || context.first).id}/edit")
     |> click_button("Whole series")
     |> edit.()
+    |> then(&save(Map.put(context, :session, &1)))
+  end
+
+  defp save(context) do
+    context.session
     |> click_button("Save changes")
     |> assert_has("#flash-info", text: "Huddl updated.")
 
@@ -346,8 +390,16 @@ defmodule SeriesEditsSteps do
     Map.merge(context, %{session: session, new_cover: served(url, context)})
   end
 
+  defp own_cover("first"), do: "test/fixtures/camera_orientation.jpg"
+  defp own_cover("second"), do: "test/fixtures/test_image.jpg"
+  defp own_cover("third"), do: "test/fixtures/detailed_progression.jpg"
+
   # A date has one cover at a time: taking it off never brings back an earlier one.
   defp shown_cover(date, context) do
+    ExUnit.Callbacks.on_exit({:cover, date.id}, fn ->
+      File.rm_rf!("priv/static/uploads/huddl_cover_images/#{date.id}")
+    end)
+
     %{display_image_url: url} = Ash.load!(date, :display_image_url, actor: context.owner)
     covers = Communities.list_huddl_cover_images!(date.id, actor: context.owner)
     assert length(covers) == if(url, do: 1, else: 0)

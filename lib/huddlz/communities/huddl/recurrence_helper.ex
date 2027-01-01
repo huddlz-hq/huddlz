@@ -2,15 +2,13 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
   @moduledoc """
   Shared logic for generating and reconciling a recurring huddl series.
 
-  Three entry points:
+  Two entry points:
 
     * `regenerate_series/3` — used by the create-path worker to supply missing dates.
     * `reconcile_future_instances/3` — used by "edit all". Updates the existing
       future instances *in place* (preserving every RSVP/waitlist spot and
       notifying their subscribers), creates any newly-added dates, and removes
       dates that fall off the schedule according to their lifecycle state.
-    * `copy_cover_to_later_dates/1` — used by the worker that follows an "edit all"
-      with a new cover.
   """
 
   alias Huddlz.Communities
@@ -60,6 +58,8 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
       `:time` if it changed the start time, `:duration` if it only changed how long the
       huddlz last, or `nil`
     * `:changed` - the details the edit changed
+    * `:new_cover?` - whether the edit gave `source` a new cover, which then replaces
+      the cover of every later date that isn't cancelled
   """
   def reconcile_future_instances(source, template, edit) do
     # New dates are held where the source is, which may be in another time zone.
@@ -96,7 +96,9 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
     details = source |> CopyDefaults.attributes() |> Map.take(edit.changed)
 
-    for {instance, date} <- retained, not Huddl.cancelled?(instance) do
+    retained = Enum.reject(retained, fn {instance, _date} -> Huddl.cancelled?(instance) end)
+
+    for {instance, date} <- retained do
       times = new_times(edit, instance, date, template)
       update_instance!(instance, Map.merge(details, times), opts)
     end
@@ -104,19 +106,28 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
     create_opts = automatic_opts(opts)
 
     added =
-      Enum.map(new_desired, fn occurrence ->
-        instance =
-          insert_instance!(source, template, occurrence, Ash.UUID.generate(), create_opts)
-
-        CoverCopy.copy_current(source.id, instance.id, create_opts) |> check_copy!()
-        instance
-      end)
+      Enum.map(
+        new_desired,
+        &insert_instance!(source, template, &1, Ash.UUID.generate(), create_opts)
+      )
 
     Enum.each(obsolete_existing, &remove_instance!(&1, opts))
 
     GeneratedDate.record(template.id, [source.starts_at | Enum.map(desired, &elem(&1, 0))])
 
     NotifyNewInGroup.announce_more_dates(added, edit.actor)
+
+    kept = if edit.new_cover?, do: Enum.map(retained, &elem(&1, 0)), else: []
+    copy_cover(source, added ++ kept, create_opts)
+  end
+
+  # `Huddlz.Storage` logs what went wrong. Saving again is all an organizer can do.
+  defp copy_cover(source, instances, opts) do
+    with {:error, _reason} <-
+           CoverCopy.copy_current(source.id, Enum.map(instances, & &1.id), opts) do
+      {:error,
+       field: :base, message: "The cover could not be saved on the later dates. Try saving again."}
+    end
   end
 
   # Each date stays on its day, moved or not. Only days the series never had, or gets
@@ -261,27 +272,11 @@ defmodule Huddlz.Communities.Huddl.RecurrenceHelper do
 
       # The dates are made in plain database transactions, which announce
       # nothing, so the group's open pages and Discover hear about all of them here.
-      broadcast_change(source)
+      Enum.each(
+        ["huddl:group:#{source.group_id}", "huddl:published"],
+        &Phoenix.PubSub.broadcast(Huddlz.PubSub, &1, {:huddl_changed, source.id})
+      )
     end
-  end
-
-  @doc """
-  Puts a copy of the source's cover on every later date, in place of the cover it
-  has. Cancelled dates keep theirs.
-  """
-  def copy_cover_to_later_dates(source) do
-    for date <- future_instances(source), not Huddl.cancelled?(date) do
-      source.id |> CoverCopy.replace_with_current(date.id, automatic_opts([])) |> check_copy!()
-    end
-
-    broadcast_change(source)
-  end
-
-  defp broadcast_change(source) do
-    Enum.each(
-      ["huddl:group:#{source.group_id}", "huddl:published"],
-      &Phoenix.PubSub.broadcast(Huddlz.PubSub, &1, {:huddl_changed, source.id})
-    )
   end
 
   defp generate_date!(template, source, {starts_at, _ends_at} = occurrence, index, job_id) do

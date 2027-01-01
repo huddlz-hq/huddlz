@@ -1,6 +1,6 @@
 defmodule Huddlz.Communities.Huddl.CoverCopy do
   @moduledoc """
-  Gives one huddl a copy of another huddl's current cover image.
+  Gives huddlz a copy of another huddl's current cover image.
 
   The stored files are duplicated so each huddl owns its own cover: removing
   or cleaning up one huddl's image never touches the other's files.
@@ -10,47 +10,29 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
   alias Huddlz.Communities.HuddlCoverImage
   alias Huddlz.Storage.HuddlCoverImages
 
-  @doc """
-  Copies `source_id`'s current cover onto `huddl_id`. A source without a
-  cover copies nothing. `opts` are the options for creating the cover record.
-  """
-  def copy_current(source_id, huddl_id, opts) do
-    with_current_copy(source_id, huddl_id, &attach(&1, opts))
-  end
+  require Ash.Query
 
   @doc """
-  Like `copy_current/3`, in place of the cover `huddl_id` has. A source
-  without a cover leaves it as it is.
+  Puts a copy of `source_id`'s current cover on each of `huddl_ids`, in place of
+  the cover it has. A source without a cover changes nothing. `opts` are the
+  options for saving the cover records.
+
+  Copies several at a time: a long series has to fit in one save.
   """
-  def replace_with_current(source_id, huddl_id, opts) do
-    with_current_copy(source_id, huddl_id, fn
-      nil -> :ok
-      cover -> replace(cover, opts)
-    end)
-  end
-
-  defp replace(cover, opts) do
-    replaced =
-      Ash.transact(HuddlCoverImage, fn ->
-        with {:ok, previous} <-
-               Communities.list_huddl_cover_images(cover.huddl_id, authorize?: false),
-             :ok <- attach(cover, opts) do
-          opts = Keyword.put(opts, :authorize?, false)
-          {:ok, Enum.each(previous, &Communities.soft_delete_huddl_cover_image!(&1, opts))}
-        end
-      end)
-
-    with {:ok, _} <- replaced, do: :ok
+  def copy_current(source_id, huddl_ids, opts) do
+    with {:ok, [image | _]} <- Communities.list_huddl_cover_images(source_id, authorize?: false),
+         {:ok, covers} <- duplicate_all(image, huddl_ids) do
+      save_copies(covers, fn -> replace_all(covers, huddl_ids, opts) end)
+    else
+      {:ok, []} -> :ok
+      {:error, error} -> {:error, error}
+    end
   end
 
   @doc """
   Prepares independent files for a new huddl. The callback returns `:ok`
   when it commits their cover record. A skipped or failed save discards them.
   """
-  def with_current_copy(source_id, huddl_id, save) do
-    with_current_copy(source_id, huddl_id, huddl_id, save)
-  end
-
   def with_current_copy(source_id, huddl_id, destination, save) do
     with {:ok, images} <- Communities.list_huddl_cover_images(source_id, authorize?: false) do
       with_copy(List.first(images), huddl_id, destination, save)
@@ -82,26 +64,59 @@ defmodule Huddlz.Communities.Huddl.CoverCopy do
     end
   end
 
+  defp replace_all(covers, huddl_ids, opts) do
+    opts = Keyword.put(opts, :authorize?, false)
+
+    HuddlCoverImage
+    |> Ash.Query.filter(huddl_id in ^huddl_ids and is_nil(deleted_at))
+    |> Ash.bulk_update!(:soft_delete, %{}, [strategy: :stream] ++ opts)
+
+    Ash.bulk_create!(covers, HuddlCoverImage, :create, opts)
+    :ok
+  end
+
   defp with_copy(nil, _huddl_id, _destination, save), do: save.(nil)
 
   defp with_copy(image, huddl_id, destination, save) do
-    with {:ok, attrs} <- HuddlCoverImages.duplicate(image, destination) do
-      save_copy(Map.put(attrs, :huddl_id, huddl_id), save)
+    with {:ok, cover} <- duplicate(image, huddl_id, destination) do
+      save_copies([cover], fn -> save.(cover) end)
     end
   end
 
-  defp save_copy(attrs, save) do
-    case save.(attrs) do
+  defp duplicate_all(image, huddl_ids) do
+    {copied, failed} =
+      huddl_ids
+      |> Task.async_stream(&duplicate(image, &1, &1), max_concurrency: 8, timeout: :infinity)
+      |> Enum.map(fn {:ok, result} -> result end)
+      |> Enum.split_with(&match?({:ok, _cover}, &1))
+
+    covers = Enum.map(copied, fn {:ok, cover} -> cover end)
+
+    if failed == [] do
+      {:ok, covers}
+    else
+      Enum.each(covers, &discard/1)
+      hd(failed)
+    end
+  end
+
+  defp duplicate(image, huddl_id, destination) do
+    with {:ok, attrs} <- HuddlCoverImages.duplicate(image, destination),
+         do: {:ok, Map.put(attrs, :huddl_id, huddl_id)}
+  end
+
+  defp save_copies(covers, save) do
+    case save.() do
       :ok ->
         :ok
 
       other ->
-        discard(attrs)
+        Enum.each(covers, &discard/1)
         other
     end
   rescue
     error ->
-      discard(attrs)
+      Enum.each(covers, &discard/1)
       reraise error, __STACKTRACE__
   end
 
