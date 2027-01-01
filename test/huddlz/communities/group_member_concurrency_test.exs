@@ -85,7 +85,7 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
         end)
 
       assert_receive :promoted, 5_000
-      refute_received {:access_changed, _}
+      refute_received {{:access_changed, _}, _}
       refute_received {:group_membership_changed, _}
 
       # Asked of a member, to stay a member: no change when it was asked. It
@@ -103,7 +103,7 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
       assert {:ok, _} = Task.await(promotion, 10_000)
 
       assert announcements(2) == [
-               {:access_changed, member_id},
+               {{:access_changed, group_id}, member_id},
                {:group_membership_changed, group_id}
              ]
 
@@ -115,7 +115,7 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
       assert {:ok, {:ok, %GroupMember{role: :member}}} = Task.await(kept, 10_000)
 
       assert announcements(2) == [
-               {:access_changed, member_id},
+               {{:access_changed, group_id}, member_id},
                {:group_membership_changed, group_id}
              ]
 
@@ -196,7 +196,10 @@ defmodule Huddlz.Communities.GroupMemberConcurrencyTest do
 
   defp announcements(count, wait) do
     receive do
-      {name, _id} = announcement when name in [:access_changed, :group_membership_changed] ->
+      {{:access_changed, _group_id}, _user_id} = announcement ->
+        [announcement | announcements(count - 1, wait)]
+
+      {:group_membership_changed, _group_id} = announcement ->
         [announcement | announcements(count - 1, wait)]
     after
       wait -> []

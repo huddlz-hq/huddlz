@@ -55,6 +55,32 @@ defmodule OpenPagesFollowAccessSteps do
     Map.put(context, :other_device, device)
   end
 
+  step "I start a huddl called {string}", %{args: [title]} = context do
+    fill_in_open_page(context, "Title", title)
+  end
+
+  step "the huddl I am writing is still called {string}", %{args: [title]} = context do
+    assert_still_filled_in(context, "Title", title)
+  end
+
+  step "I start changing my display name to {string}", %{args: [name]} = context do
+    fill_in_open_page(context, "Display name", name)
+  end
+
+  step "the display name I am changing is still {string}", %{args: [name]} = context do
+    assert_still_filled_in(context, "Display name", name)
+  end
+
+  defp fill_in_open_page(context, label, value) do
+    session = fill_in(context.session, label, with: value, exact: false)
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  defp assert_still_filled_in(context, label, value) do
+    assert_has(context.session, "input", label: label, value: value, exact: false)
+    context
+  end
+
   defp open_page(context, path) do
     session = visit(context.session, path)
     Map.merge(context, %{session: session, conn: session})

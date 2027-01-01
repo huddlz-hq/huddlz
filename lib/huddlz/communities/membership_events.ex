@@ -62,9 +62,10 @@ defmodule Huddlz.Communities.MembershipEvents do
   def notify(%Ash.Notifier.Notification{
         resource: Huddlz.Communities.Group,
         action: %{name: :destroy},
-        changeset: %Ash.Changeset{context: %{group_member_ids: user_ids}}
+        changeset: %Ash.Changeset{context: %{group_member_ids: user_ids}},
+        data: %{id: group_id}
       }) do
-    Enum.each(user_ids, &AccessEvents.changed/1)
+    Enum.each(user_ids, &AccessEvents.changed(&1, group_id))
   end
 
   def notify(_notification), do: :ok
@@ -93,8 +94,9 @@ defmodule Huddlz.Communities.MembershipEvents do
   end
 
   @doc """
-  A role changed or a membership ended. Besides the usual refresh, every page
-  the affected people have open decides again whether they may see it.
+  A role changed or a membership ended. Besides the usual refresh, the pages
+  the affected people have open that show the group decide again whether they
+  may see it.
   """
   def broadcast_access_change(group_id, affected_user_ids) when is_binary(group_id) do
     # The affected people hear this first: their pages visit themselves again
@@ -102,7 +104,7 @@ defmodule Huddlz.Communities.MembershipEvents do
     affected_user_ids
     |> List.wrap()
     |> Enum.uniq()
-    |> Enum.each(&AccessEvents.changed/1)
+    |> Enum.each(&AccessEvents.changed(&1, group_id))
 
     broadcast(group_id, affected_user_ids)
   end
