@@ -68,6 +68,38 @@ defmodule Huddlz.Notifications.DateTimeFormatter do
     end
   end
 
+  @doc """
+  How near a huddl is, to head a reminder with and to say in a sentence:
+  `{"Tomorrow", "starts tomorrow"}`. In its last two hours it is starting soon,
+  and past tomorrow it goes by its date.
+  """
+  @spec countdown(DateTime.t(), String.t() | nil, DateTime.t()) :: {String.t(), String.t()}
+  def countdown(%DateTime{} = starts_at, time_zone, now \\ DateTime.utc_now()) do
+    cond do
+      DateTime.diff(starts_at, now, :minute) <= 120 ->
+        {"Starting soon", "starts soon"}
+
+      day = day_word(starts_at, time_zone, now) ->
+        {String.capitalize(day), "starts #{day}"}
+
+      true ->
+        date = starts_at |> shift_or_default(time_zone) |> Calendar.strftime("%a %b %-d")
+        {date, "starts on #{date}"}
+    end
+  end
+
+  @doc ~s(A number of minutes in the largest unit it is a whole number of: `"1 week"`, `"5 hours"`.)
+  @spec span(pos_integer()) :: String.t()
+  def span(minutes) do
+    {unit, size} =
+      Enum.find([{"week", 10_080}, {"day", 1440}, {"hour", 60}, {"minute", 1}], fn {_unit, size} ->
+        rem(minutes, size) == 0
+      end)
+
+    count = div(minutes, size)
+    "#{count} #{unit}#{if count != 1, do: "s"}"
+  end
+
   defp shift_or_default(datetime, time_zone) do
     case DateTime.shift_zone(datetime, normalize_time_zone(time_zone)) do
       {:ok, shifted} -> shifted

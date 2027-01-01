@@ -13,9 +13,14 @@ defmodule Huddlz.Notifications.Triggers do
     * `:default` — the boolean preference value used when the user has not
       explicitly opted in or out. Digests are off until asked for.
 
+  Some triggers go out ahead of a huddl, at times each person chooses. One of
+  those is named with its time in minutes: `{:huddl_reminder, 1440}` is the
+  reminder a day before, and has switches of its own.
+
   See `docs/notifications.md` for the full spec and rationale.
   """
 
+  alias Huddlz.Notifications.DateTimeFormatter
   alias Huddlz.Notifications.Senders
 
   @registry [
@@ -44,6 +49,8 @@ defmodule Huddlz.Notifications.Triggers do
 
     # C — Huddl lifecycle
     huddl_new: {:activity, Senders.HuddlNew, "New huddl scheduled in a group I'm in"},
+    huddl_coming_up:
+      {:activity, Senders.HuddlComingUp, "Reminder before a huddl I haven't RSVPd to"},
     huddl_updated:
       {:activity, Senders.HuddlUpdated, "A huddl I'm going to or waiting for was updated"},
     huddl_cancelled:
@@ -63,10 +70,7 @@ defmodule Huddlz.Notifications.Triggers do
        "Someone reported a message in the chat of a huddl I organize"},
 
     # D — Huddl reminders
-    huddl_reminder_24h:
-      {:activity, Senders.HuddlReminder24h, "24-hour reminder for a huddl I'm going to"},
-    huddl_reminder_1h:
-      {:activity, Senders.HuddlReminder1h, "1-hour reminder for a huddl I'm going to"},
+    huddl_reminder: {:activity, Senders.HuddlReminder, "Reminder before a huddl I'm going to"},
 
     # E — RSVPs
     rsvp_received: {:activity, Senders.RsvpReceived, "Someone RSVPd to a huddl I organize"},
@@ -109,20 +113,52 @@ defmodule Huddlz.Notifications.Triggers do
     # Apple asks for an explicit opt-in before a push that promotes something.
     group_join_suggestion: :off,
     # The phone the RSVP was made on already said so.
-    rsvp_confirmation: :off
+    rsvp_confirmation: :off,
+    # They heard about the huddl when it was announced.
+    huddl_coming_up: :off
   }
+
+  # Triggers that go out at the times a person chose, and where those are kept.
+  @timed %{huddl_coming_up: :coming_up_times, huddl_reminder: :reminder_times}
+  @shortest 10
+  @longest 4 * 7 * 24 * 60
+
+  @type t :: atom() | {atom(), pos_integer()}
+
+  @doc "Whether a person can choose to hear this many minutes ahead: 10 minutes to 4 weeks."
+  defguard is_time_ahead(minutes) when is_integer(minutes) and minutes in @shortest..@longest
 
   @doc "All trigger entries, keyed by atom."
   @spec all() :: %{atom() => map()}
   def all, do: @triggers
 
   @doc "Fetch a single trigger entry. Returns `:error` if the trigger is unknown."
-  @spec fetch(atom()) :: {:ok, map()} | :error
+  @spec fetch(t()) :: {:ok, map()} | :error
+  def fetch({trigger, minutes}) when is_map_key(@timed, trigger) and is_time_ahead(minutes) do
+    entry = Map.fetch!(@triggers, trigger)
+    label = String.replace(entry.label, "before", "#{DateTimeFormatter.span(minutes)} before")
+    {:ok, %{entry | label: label}}
+  end
+
   def fetch(trigger), do: Map.fetch(@triggers, trigger)
 
   @doc "Fetch a single trigger entry. Raises if the trigger is unknown."
-  @spec fetch!(atom()) :: map()
-  def fetch!(trigger), do: Map.fetch!(@triggers, trigger)
+  @spec fetch!(t()) :: map()
+  def fetch!(trigger) do
+    case fetch(trigger) do
+      {:ok, entry} -> entry
+      :error -> raise KeyError, key: trigger, term: @triggers
+    end
+  end
+
+  @doc "The trigger as `user` gets it: once for each time they chose, if it has any."
+  @spec chosen(atom(), struct()) :: [t()]
+  def chosen(trigger, user) do
+    case @timed do
+      %{^trigger => times} -> for minutes <- Map.fetch!(user, times), do: {trigger, minutes}
+      _ -> [trigger]
+    end
+  end
 
   @doc """
   How a trigger behaves on a phone with notifications on:
@@ -134,7 +170,9 @@ defmodule Huddlz.Notifications.Triggers do
   Follows the category unless `@push` says otherwise. Digests have no
   senders yet, so they have nothing to push either.
   """
-  @spec push(atom()) :: :always | :on | :off | :never
+  @spec push(t()) :: :always | :on | :off | :never
+  def push({trigger, _minutes}), do: push(trigger)
+
   def push(trigger) do
     %{category: category} = fetch!(trigger)
     Map.get(@push, trigger, @push_by_category[category])
@@ -158,12 +196,34 @@ defmodule Huddlz.Notifications.Triggers do
   def for_staff?(trigger), do: trigger in @staff
 
   @doc """
-  The string key used in `User.notification_preferences` and
-  `User.push_preferences` for this trigger.
-
-  JSONB keys come back from postgres as strings, so we store and look up with
-  the string form.
+  The name a trigger is stored under: in `User.notification_preferences` and
+  `User.push_preferences`, on inbox rows, and in queued jobs and email links.
+  A time is part of the name, as in `"huddl_reminder_24h"`.
   """
-  @spec preference_key(atom()) :: String.t()
+  @spec preference_key(t()) :: String.t()
+  def preference_key({trigger, minutes}) when rem(minutes, 60) == 0,
+    do: "#{trigger}_#{div(minutes, 60)}h"
+
+  def preference_key({trigger, minutes}), do: "#{trigger}_#{minutes}m"
   def preference_key(trigger) when is_atom(trigger), do: Atom.to_string(trigger)
+
+  @doc "The trigger stored under a name, or `:error` when there is none."
+  @spec from_key(String.t()) :: {:ok, t()} | :error
+  def from_key(key) do
+    trigger =
+      case Regex.run(~r/^(.+)_(\d{1,5})([hm])$/, key) do
+        [_, name, number, "h"] -> {named(name), String.to_integer(number) * 60}
+        [_, name, number, "m"] -> {named(name), String.to_integer(number)}
+        nil -> named(key)
+      end
+
+    with {:ok, _entry} <- fetch(trigger),
+         true <- preference_key(trigger) == key and not is_map_key(@timed, trigger) do
+      {:ok, trigger}
+    else
+      _ -> :error
+    end
+  end
+
+  defp named(name), do: Enum.find(Map.keys(@triggers), &(Atom.to_string(&1) == name))
 end

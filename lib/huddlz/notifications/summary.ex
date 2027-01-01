@@ -24,8 +24,8 @@ defmodule Huddlz.Notifications.Summary do
           source_url: String.t() | nil
         }
 
-  @spec summarize(atom(), map()) :: result()
-  def summarize(trigger, payload) when is_atom(trigger) and is_map(payload) do
+  @spec summarize(Triggers.t(), map()) :: result()
+  def summarize(trigger, payload) when is_map(payload) do
     %{
       title: title(trigger, payload),
       description: description(trigger, payload),
@@ -99,11 +99,11 @@ defmodule Huddlz.Notifications.Summary do
   defp title(:message_reported, %{"huddl_title" => huddl}), do: "A message was reported: #{huddl}"
 
   # Reminders
-  defp title(:huddl_reminder_24h, %{"huddl_title" => huddl}),
-    do: "Reminder: #{huddl} (24h)"
+  defp title({:huddl_reminder, minutes}, %{"huddl_title" => huddl}),
+    do: "Reminder: #{huddl} (#{DateTimeFormatter.span(minutes)} before)"
 
-  defp title(:huddl_reminder_1h, %{"huddl_title" => huddl}),
-    do: "Reminder: #{huddl} (1h)"
+  defp title({:huddl_coming_up, _minutes}, %{"group_name" => group, "huddl_title" => huddl}),
+    do: "Coming up in #{group}: #{huddl}"
 
   # RSVPs
   defp title(:rsvp_received, %{"huddl_title" => huddl, "rsvper_display_name" => name}),
@@ -149,7 +149,7 @@ defmodule Huddlz.Notifications.Summary do
   # description would just restate the title.
 
   defp description(trigger, %{"starts_at_iso" => _iso} = payload)
-       when trigger in [:rsvp_confirmation, :huddl_new, :huddl_reminder_24h, :huddl_reminder_1h],
+       when trigger in [:rsvp_confirmation, :huddl_new] or is_tuple(trigger),
        do: maybe_absolute_date("Starts ", payload)
 
   defp description(:huddl_updated, payload),

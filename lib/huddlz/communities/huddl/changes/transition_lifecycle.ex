@@ -40,9 +40,14 @@ defmodule Huddlz.Communities.Huddl.Changes.TransitionLifecycle do
 
   defp apply_transition(changeset, %{published_at: nil} = draft, :published, actor_id) do
     if DateTime.after?(draft.ends_at, DateTime.utc_now()) do
+      now = DateTime.utc_now()
+
       changeset
-      |> Ash.Changeset.force_change_attribute(:published_at, DateTime.utc_now())
-      |> Ash.Changeset.force_change_attribute(:published_by_id, actor_id)
+      |> Ash.Changeset.force_change_attributes(%{
+        published_at: now,
+        published_by_id: actor_id,
+        reminded_at: now
+      })
       |> Ash.Changeset.put_context(:lifecycle_transition, :published)
     else
       Ash.Changeset.add_error(

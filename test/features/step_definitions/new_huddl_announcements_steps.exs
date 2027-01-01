@@ -6,6 +6,8 @@ defmodule NewHuddlAnnouncementsSteps do
   import Huddlz.Test.Helpers.Authentication, only: [login: 2]
   import PhoenixTest
 
+  alias Huddlz.Accounts
+  alias Huddlz.Communities
   alias Huddlz.Communities.Huddl
 
   step "{string} has a member, and an organizer besides its owner", %{args: [name]} = context do
@@ -46,12 +48,51 @@ defmodule NewHuddlAnnouncementsSteps do
   end
 
   step "the organizer drafted a huddl", context do
-    draft =
-      generate(
-        huddl(title: "Catan", group_id: context.group.id, draft: true, actor: context.organizer)
-      )
+    Map.put(context, :draft, schedule(context, context.organizer, draft: true))
+  end
 
-    Map.put(context, :draft, draft)
+  step "the organizer drafted {string} for 3 weeks from now", %{args: [title]} = context do
+    Map.put(context, :draft, schedule(context, context.organizer, title: title, draft: true))
+  end
+
+  step "the owner scheduled {string} for 3 weeks from now", %{args: [title]} = context do
+    schedule(context, context.owner, title: title)
+    Map.put(context, :emails, emails_since())
+  end
+
+  step "the owner scheduled {string} for 3 weeks from now, with room for {int} people",
+       %{args: [title, room]} = context do
+    schedule(context, context.owner, title: title, max_attendees: room)
+    Map.put(context, :emails, emails_since())
+  end
+
+  step "the organizer RSVPs to {string}", %{args: [title]} = context do
+    Communities.rsvp_huddl!(huddl(context, title), actor: context.organizer)
+    emails_since()
+    context
+  end
+
+  step "the member joins the waitlist for {string}", %{args: [title]} = context do
+    Communities.join_waitlist_huddl!(huddl(context, title), actor: context.member)
+    context
+  end
+
+  step "the owner gives up their spot on {string}", %{args: [title]} = context do
+    Communities.cancel_rsvp_huddl!(huddl(context, title), actor: context.owner)
+    context
+  end
+
+  step "the member blocked the owner", context do
+    Accounts.block_group_owner!(context.group.id, actor: context.member)
+    context
+  end
+
+  step "the member chose to hear about new huddlz 2 weeks and 1 day before", context do
+    Accounts.choose_times!(context.member, %{coming_up_times: [20_160, 1440]},
+      actor: context.member
+    )
+
+    context
   end
 
   step "the owner publishes the draft", context do
@@ -104,6 +145,26 @@ defmodule NewHuddlAnnouncementsSteps do
     context
   end
 
+  step "the {word} hears nothing", %{args: [person]} = context do
+    {context, emails} = latest(context)
+    assert to(emails, person(context, person)) == []
+    context
+  end
+
+  step "the owner, who is going, hears nothing", context do
+    {context, emails} = latest(context)
+    assert to(emails, context.owner) == []
+    context
+  end
+
+  step "the {word} gets one email, saying {string} is coming up",
+       %{args: [person, title]} = context do
+    {context, emails} = latest(context)
+    assert [email] = to(emails, person(context, person))
+    assert email.subject == "Coming up in Board Gamers: #{title}"
+    context
+  end
+
   defp schedule_series(context) do
     context.conn
     |> login(context.owner)
@@ -120,6 +181,28 @@ defmodule NewHuddlAnnouncementsSteps do
     |> assert_path("/groups/#{context.group.slug}/huddlz/*")
 
     Map.put(context, :emails, emails_since())
+  end
+
+  defp schedule(context, creator, opts \\ []) do
+    [
+      title: "Catan",
+      group_id: context.group.id,
+      date: Date.add(eastern_today(), 21),
+      actor: creator
+    ]
+    |> Keyword.merge(opts)
+    |> huddl()
+    |> generate()
+  end
+
+  defp huddl(context, title), do: Enum.find(dates(context), &(to_string(&1.title) == title))
+
+  defp person(context, name), do: Map.fetch!(context, String.to_existing_atom(name))
+
+  # What arrived since reminders last went out.
+  defp latest(context) do
+    emails = context.emails ++ emails_since()
+    {Map.put(context, :emails, emails), emails}
   end
 
   defp dates(context) do

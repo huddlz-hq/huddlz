@@ -17,6 +17,7 @@ defmodule Huddlz.Notifications.PushWorker do
   alias Huddlz.Notifications
   alias Huddlz.Notifications.Apns
   alias Huddlz.Notifications.PushDevice
+  alias Huddlz.Notifications.Triggers
 
   require Ash.Query
   require Logger
@@ -35,12 +36,13 @@ defmodule Huddlz.Notifications.PushWorker do
     # turned off, or moved to someone else, at any point until then.
     with %User{} = user <-
            Ash.get!(User, args["user_id"], authorize?: false, not_found_error?: false),
-         {:ok, message} <-
-           Notifications.push_message(user, String.to_existing_atom(trigger), payload),
+         {:ok, trigger} <- Triggers.from_key(trigger),
+         {:ok, message} <- Notifications.push_message(user, trigger, payload),
          %PushDevice{} = device <- registered_phone(args) do
       message |> Apns.push(device, collapse_id: collapse_id(job_id)) |> settle(device)
     else
       :skipped -> :ok
+      :error -> {:cancel, "unknown trigger"}
       nil -> {:cancel, "the phone is no longer registered to this person"}
     end
   end

@@ -37,13 +37,13 @@ defmodule Huddlz.Notifications.VirtualAccessTest do
       "group_slug" => ctx.group.slug,
       "group_name" => ctx.group.name,
       "virtual_link" => ctx.huddl.virtual_link,
-      "changed_fields" => ["virtual_link"]
+      "changed_fields" => ["virtual_link"],
+      "minutes_before" => 60
     }
 
     senders = [
       Senders.HuddlUpdated,
-      Senders.HuddlReminder1h,
-      Senders.HuddlReminder24h,
+      Senders.HuddlReminder,
       Senders.RsvpConfirmation,
       Senders.WaitlistPromoted
     ]

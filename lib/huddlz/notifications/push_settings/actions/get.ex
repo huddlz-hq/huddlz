@@ -28,9 +28,8 @@ defmodule Huddlz.Notifications.PushSettings.Actions.Get do
     |> Enum.filter(fn {trigger, _entry} ->
       User.admin?(user) or not Triggers.for_staff?(trigger)
     end)
-    |> Enum.sort_by(fn {_trigger, entry} -> entry.label end)
-    |> Enum.map(fn {trigger, entry} ->
-      {trigger, %{key: Triggers.preference_key(trigger), label: entry.label}}
-    end)
+    |> Enum.flat_map(fn {trigger, _entry} -> Triggers.chosen(trigger, user) end)
+    |> Enum.map(&{&1, %{key: Triggers.preference_key(&1), label: Triggers.fetch!(&1).label}})
+    |> Enum.sort_by(fn {_trigger, item} -> item.label end)
   end
 end

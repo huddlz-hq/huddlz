@@ -101,8 +101,8 @@ defmodule Huddlz.Notifications.Senders.LayoutCoverageTest do
       huddl_cancelled: Map.put(huddl_payload, "cancellation_reason", "Rain all weekend"),
       huddl_series_updated: Map.put(huddl_payload, "changed_fields", ["schedule"]),
       recurring_huddl_generation_failed: huddl_payload,
-      huddl_reminder_24h: %{"huddl_id" => huddl.id},
-      huddl_reminder_1h: %{"huddl_id" => huddl.id},
+      huddl_coming_up: Map.put(huddl_payload, "minutes_before", 10_080),
+      huddl_reminder: %{"huddl_id" => huddl.id, "minutes_before" => 60},
       rsvp_received: Map.put(huddl_payload, "rsvper_display_name", "Jordan Lee"),
       rsvp_cancelled: Map.put(huddl_payload, "rsvper_display_name", "Jordan Lee"),
       rsvp_confirmation: %{"huddl_id" => huddl.id},
@@ -167,8 +167,8 @@ defmodule Huddlz.Notifications.Senders.LayoutCoverageTest do
           :huddl_updated,
           :huddl_cancelled,
           :huddl_series_updated,
-          :huddl_reminder_24h,
-          :huddl_reminder_1h,
+          :huddl_coming_up,
+          :huddl_reminder,
           :rsvp_confirmation,
           :waitlist_promoted
         ] do

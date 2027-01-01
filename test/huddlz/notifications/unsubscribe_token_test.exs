@@ -29,6 +29,20 @@ defmodule Huddlz.Notifications.UnsubscribeTokenTest do
     test "rejects garbage" do
       assert {:error, _} = Notifications.verify_unsubscribe_token("not-a-token")
     end
+
+    test "a link from before people chose their own times still names its reminder" do
+      user = generate(user())
+
+      token =
+        Phoenix.Token.sign(
+          HuddlzWeb.Endpoint,
+          "notifications:unsubscribe",
+          {user.id, :huddl_reminder_24h}
+        )
+
+      assert Notifications.verify_unsubscribe_token(token) ==
+               {:ok, {user.id, {:huddl_reminder, 1440}}}
+    end
   end
 
   defp sign_with_age(user, trigger, signed_at_ms) do

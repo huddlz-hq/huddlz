@@ -44,6 +44,75 @@ defmodule NotificationPreferencesSteps do
     context
   end
 
+  step "{string} lists {string}", %{args: [list, expected]} = context do
+    names =
+      context
+      |> session()
+      |> page_html()
+      |> Floki.parse_document!()
+      |> Floki.find("[aria-labelledby=#{heading(list)}] .row-title")
+      |> Enum.map_join(", ", &(&1 |> Floki.text() |> String.trim()))
+
+    assert names == expected
+    context
+  end
+
+  step "I add {string} to {string}", %{args: [time, list]} = context do
+    in_list(context, list, &(&1 |> open_picker() |> click_button(time)))
+  end
+
+  step "I add {int} {string} to {string}", %{args: [number, unit, list]} = context do
+    in_list(context, list, fn page ->
+      page
+      |> open_picker()
+      |> fill_in("How many", with: number)
+      |> select("Unit", option: unit)
+      |> click_button("button[type=submit]", "Add")
+    end)
+  end
+
+  step "I remove {string} from {string}", %{args: [time, list]} = context do
+    in_list(context, list, &click_button(&1, "[aria-label='Remove #{time}']", ""))
+  end
+
+  step "I can't add another time to {string}", %{args: [list]} = context do
+    in_list(context, list, fn page ->
+      page |> refute_has("button", text: "Add a") |> assert_has("p", text: "That's all 5.")
+    end)
+  end
+
+  step "I turn off the email {string} a huddl I'm going to", %{args: [time]} = context do
+    in_list(
+      context,
+      "Reminders",
+      &click_button(&1, "[aria-label='Email: #{time}']", "Email")
+    )
+  end
+
+  step "the email {string} a huddl I'm going to is {word}", %{args: [time, state]} = context do
+    pressed = to_string(state == "on")
+
+    in_list(context, "Reminders", fn page ->
+      assert_has(page, "button[aria-label='Email: #{time}'][aria-pressed=#{pressed}]")
+    end)
+  end
+
+  step "nothing on the page mentions a phone", context do
+    refute_has(session(context), "main", text: "Phone")
+    context
+  end
+
+  # A list is open to add to until something is added.
+  defp open_picker(page), do: click_button(page, "Add a")
+
+  defp in_list(context, list, fun) do
+    session = within(session(context), "[aria-labelledby=#{heading(list)}]", fun)
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  defp heading("New huddlz in your groups"), do: "coming_up_times-title"
+  defp heading("Reminders"), do: "reminder_times-title"
+
   defp session(context), do: context[:session] || context[:conn]
 
   # Follow the visible label to its switch and read the switch's state:

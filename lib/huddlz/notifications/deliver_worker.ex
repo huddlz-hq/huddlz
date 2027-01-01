@@ -25,6 +25,7 @@ defmodule Huddlz.Notifications.DeliverWorker do
 
   alias Huddlz.Accounts.User
   alias Huddlz.Notifications
+  alias Huddlz.Notifications.Triggers
 
   @impl true
   def perform(%Oban.Job{args: args} = job) do
@@ -49,11 +50,9 @@ defmodule Huddlz.Notifications.DeliverWorker do
   end
 
   defp fetch_trigger(args) do
-    with {:ok, trigger_str} <- fetch_arg(args, "trigger") do
-      {:ok, String.to_existing_atom(trigger_str)}
-    end
-  rescue
-    ArgumentError -> {:cancel, "unknown trigger"}
+    with {:ok, name} <- fetch_arg(args, "trigger"),
+         :error <- Triggers.from_key(name),
+         do: {:cancel, "unknown trigger"}
   end
 
   defp fetch_user(user_id) do

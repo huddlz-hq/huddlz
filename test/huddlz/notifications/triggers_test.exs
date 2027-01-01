@@ -33,8 +33,8 @@ defmodule Huddlz.Notifications.TriggersTest do
           :huddl_updated,
           :huddl_cancelled,
           :huddl_series_updated,
-          :huddl_reminder_24h,
-          :huddl_reminder_1h,
+          :huddl_reminder,
+          :huddl_coming_up,
           :rsvp_received,
           :rsvp_cancelled,
           :rsvp_confirmation,
@@ -95,7 +95,32 @@ defmodule Huddlz.Notifications.TriggersTest do
   describe "preference_key/1" do
     test "returns the string form of an atom" do
       assert Triggers.preference_key(:password_changed) == "password_changed"
-      assert Triggers.preference_key(:huddl_reminder_24h) == "huddl_reminder_24h"
     end
+
+    test "a chosen time is part of the name" do
+      assert Triggers.preference_key({:huddl_reminder, 1440}) == "huddl_reminder_24h"
+      assert Triggers.preference_key({:huddl_reminder, 90}) == "huddl_reminder_90m"
+      assert Triggers.preference_key({:huddl_coming_up, 10_080}) == "huddl_coming_up_168h"
+    end
+  end
+
+  describe "from_key/1" do
+    test "reads back every name" do
+      for trigger <- [:rsvp_received, {:huddl_reminder, 60}, {:huddl_coming_up, 45}] do
+        assert trigger |> Triggers.preference_key() |> Triggers.from_key() == {:ok, trigger}
+      end
+    end
+
+    test "refuses what isn't a name: no time, one out of reach, or another way to write it" do
+      for key <- ~w(unknown huddl_reminder huddl_reminder_5m huddl_reminder_9999h
+                    huddl_reminder_60m huddl_reminder_060m rsvp_received_24h) do
+        assert Triggers.from_key(key) == :error
+      end
+    end
+  end
+
+  test "a chosen time is part of the label" do
+    assert Triggers.fetch!({:huddl_reminder, 300}).label ==
+             "Reminder 5 hours before a huddl I'm going to"
   end
 end

@@ -19,11 +19,11 @@ defmodule Huddlz.Notifications.SummaryTest do
     end
 
     test "Reminder titles avoid time-relative wording" do
-      r24 = Summary.summarize(:huddl_reminder_24h, %{"huddl_title" => "Boat Drinks"})
-      r1 = Summary.summarize(:huddl_reminder_1h, %{"huddl_title" => "Boat Drinks"})
+      r24 = Summary.summarize({:huddl_reminder, 1440}, %{"huddl_title" => "Boat Drinks"})
+      r1 = Summary.summarize({:huddl_reminder, 60}, %{"huddl_title" => "Boat Drinks"})
 
-      assert r24.title == "Reminder: Boat Drinks (24h)"
-      assert r1.title == "Reminder: Boat Drinks (1h)"
+      assert r24.title == "Reminder: Boat Drinks (1 day before)"
+      assert r1.title == "Reminder: Boat Drinks (1 hour before)"
     end
 
     test "description uses absolute date when starts_at_iso is present" do

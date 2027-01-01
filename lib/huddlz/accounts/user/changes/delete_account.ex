@@ -65,6 +65,8 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
       home_time_zone: nil,
       notification_preferences: %{},
       push_preferences: %{},
+      coming_up_times: [],
+      reminder_times: [],
       rules_check_agreed_at: nil,
       deleted_at: DateTime.utc_now()
     })

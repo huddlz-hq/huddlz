@@ -21,17 +21,22 @@ defmodule Huddlz.Notifications.Push.MessageTest do
   describe "words" do
     test "reminders say how soon, and when in the huddl's own time" do
       assert %{title: "Tomorrow: Board Games", body: body} =
-               Message.build(:huddl_reminder_24h, @huddl, ~U[2027-01-14 23:05:00Z])
+               Message.build({:huddl_reminder, 1440}, @huddl, ~U[2027-01-14 23:05:00Z])
 
       assert body == "Fri Jan 15, 2027 at 6:00 PM EST · Portland Players"
-      assert Message.build(:huddl_reminder_1h, @huddl).title == "Starting soon: Board Games"
+
+      assert Message.build({:huddl_reminder, 60}, @huddl, ~U[2027-01-15 22:05:00Z]).title ==
+               "Starting soon: Board Games"
+
+      assert Message.build({:huddl_reminder, 10_080}, @huddl, ~U[2027-01-08 23:05:00Z]).title ==
+               "Fri Jan 15: Board Games"
     end
 
-    test "a reminder for a huddl published the same day does not call it tomorrow" do
+    test "a reminder of a huddl later the same day does not call it tomorrow" do
       # Already the 16th in UTC, still the 15th where the huddl is.
       late = %{@huddl | "starts_at_iso" => "2027-01-16T01:00:00Z"}
 
-      assert Message.build(:huddl_reminder_24h, late, ~U[2027-01-15 17:00:00Z]).title ==
+      assert Message.build({:huddl_reminder, 480}, late, ~U[2027-01-15 17:00:00Z]).title ==
                "Today: Board Games"
     end
 
@@ -124,7 +129,11 @@ defmodule Huddlz.Notifications.Push.MessageTest do
   end
 
   test "a reminder is dropped once the huddl starts; other news waits for the phone" do
-    assert Message.build(:huddl_reminder_1h, @huddl).expires_at == ~U[2027-01-15 23:00:00Z]
+    assert Message.build({:huddl_reminder, 60}, @huddl).expires_at == ~U[2027-01-15 23:00:00Z]
+
+    assert Message.build({:huddl_coming_up, 10_080}, @huddl).expires_at ==
+             ~U[2027-01-15 23:00:00Z]
+
     assert Message.build(:huddl_cancelled, @huddl).expires_at == nil
   end
 end

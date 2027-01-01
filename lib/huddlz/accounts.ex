@@ -20,6 +20,7 @@ defmodule Huddlz.Accounts do
       define :count_users_by_email, action: :count_by_email, args: [:email, :suspended]
       define :update_notification_preferences, action: :update_notification_preferences
       define :update_push_preferences, action: :update_push_preferences, args: [:preferences]
+      define :choose_times, action: :choose_times
       define :get_current_user, action: :me
       # Define proper code interfaces for actions
       define :search_by_email, action: :search_by_email, args: [:email]

@@ -54,12 +54,11 @@ defmodule Huddlz.Notifications.Senders.HeaderSafeIntegrationTest do
   defp payload_variants(trigger, huddl)
        when trigger in [
               :group_join_suggestion,
-              :huddl_reminder_24h,
-              :huddl_reminder_1h,
+              :huddl_reminder,
               :rsvp_confirmation,
               :waitlist_promoted
             ] do
-    [{"default", %{"huddl_id" => huddl.id}}]
+    [{"default", %{"huddl_id" => huddl.id, "minutes_before" => 60}}]
   end
 
   defp payload_variants(_trigger, _huddl), do: [{"default", malicious_payload()}]
@@ -73,6 +72,7 @@ defmodule Huddlz.Notifications.Senders.HeaderSafeIntegrationTest do
       "huddl_id" => Ash.UUID.generate(),
       "huddl_title" => @malicious,
       "joiner_display_name" => @malicious,
+      "minutes_before" => 60,
       "new_owner_display_name" => @malicious,
       "new_role" => @malicious,
       "old_email" => "old@example.com",
