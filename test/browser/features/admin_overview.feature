@@ -5,7 +5,7 @@ Feature: The admin overview on a phone
     And the chart of people who joined is out of the way
     When I ask to see it over time and open "Neighborhood watch"
     And I switch to "12 months"
-    Then I can see the chart of people who joined
+    Then the chart of people who joined covers the last 12 months
     And I can read how the "Neighborhood watch" is counted
 
   Scenario: Letting go of a day leaves the keyboard with the list

@@ -87,7 +87,7 @@ defmodule HuddlzWeb.AdminLive do
       </.page_head>
 
       <div class="overview">
-        <.next_days huddlz={@stats.coming_up} today={@today} day={@day} />
+        <.next_days huddlz={@stats.coming_up} time_zone={@time_zone} today={@today} day={@day} />
 
         <section aria-labelledby="looking-back">
           <div class="looking-back">
@@ -351,13 +351,13 @@ defmodule HuddlzWeb.AdminLive do
           <p>
             Days end at midnight UTC, and today counts so far. We compare with the complete period before.
             <span :if={@period == "12m"}>12 months covers this month and the previous eleven.</span>
-            The next 30 days use each huddl's own time zone.
+            The next 30 days use the time zone you're in.
           </p>
         </div>
         <div>
           <h3>Joined and deleted</h3>
           <p>
-            Joined counts confirmed accounts on the day they signed up. Deleted accounts count on the day they were deleted, and aren't part of the people confirmed now.
+            Only confirmed accounts count here: as joined on the day they signed up, and as deleted on the day they were deleted. Deleted accounts aren't part of the people confirmed now.
             <span :if={@stats.people.estimated > 0}>
               {ngettext(
                 "1 account signed up before we recorded dates, so it isn't counted as joined.",

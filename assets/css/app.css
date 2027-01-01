@@ -2246,7 +2246,7 @@ body #active-groups :is(th, td) { padding: 7px 5px; border-bottom: 1px solid var
 body #active-groups thead th { color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
 body #active-groups th:first-child { max-width: 310px; padding-left: 0; text-align: left; }
 body #active-groups tbody th { padding: 0; }
-body #active-groups tbody a { display: flex; align-items: center; min-height: 44px; padding-block: 6px; color: var(--text); font-size: 15px; font-weight: 680; }
+body #active-groups tbody a { display: flex; align-items: center; min-height: 44px; padding-block: 6px; color: var(--text); font-size: 15px; font-weight: 680; overflow-wrap: anywhere; }
 body #active-groups tbody a:hover { color: var(--violet); text-decoration: underline; text-underline-offset: 3px; }
 body #active-groups :is(th, td):nth-child(2) { width: 36%; padding-left: 20px; text-align: left; }
 body #active-groups td i { display: inline-block; width: calc(var(--share) * 0.78%); height: 12px; margin-right: 9px; border-radius: 0 4px 4px 0; background: var(--accent); vertical-align: -1px; }

@@ -37,18 +37,21 @@ defmodule BrowserAdminOverviewSteps do
   end
 
   step "I switch to {string}", %{args: [period]} = context do
-    conn =
-      context.conn |> click_link(period) |> assert_path("/admin", query_params: %{period: "12m"})
-
-    Map.put(context, :conn, conn)
+    Map.put(context, :conn, click_link(context.conn, period))
   end
 
-  step "I can see the chart of people who joined", context do
-    # Twelve months of them, so the new period is on the page.
+  step "the chart of people who joined covers the last {int} months",
+       %{args: [months]} = context do
+    first_month =
+      Date.utc_today()
+      |> Date.beginning_of_month()
+      |> Date.shift(month: 1 - months)
+      |> Calendar.strftime("%b")
+
     assert_browser(context.conn, """
     (() => {
       const chart = document.querySelector("#{@chart}");
-      return chart.checkVisibility() && chart.children.length === 12;
+      return chart.checkVisibility() && chart.ariaLabel.includes("#{first_month}: ");
     })()
     """)
 

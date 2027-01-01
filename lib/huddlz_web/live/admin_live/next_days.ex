@@ -4,13 +4,12 @@ defmodule HuddlzWeb.AdminLive.NextDays do
   with one dot per huddl, and the huddlz themselves, either the soonest few or
   those of the day picked in the month.
 
-  Each huddl sits on the date it has where it meets.
+  The days are the administrator's own, so each huddl sits on the date it
+  starts for them, which can differ from the date where it meets.
   """
   use HuddlzWeb, :html
 
   import HuddlzWeb.Components.Homes
-
-  alias HuddlzWeb.HuddlSchedule
 
   @days 30
   @shown 6
@@ -18,12 +17,13 @@ defmodule HuddlzWeb.AdminLive.NextDays do
   @room_for_dates 4
 
   attr :huddlz, :list, required: true, doc: "soonest first, each with its group and RSVPs so far"
+  attr :time_zone, :string, required: true, doc: "the administrator's"
   attr :today, Date, required: true
   attr :day, Date, default: nil, doc: "the day picked, sent as `pick_day`"
 
-  def next_days(%{today: today} = assigns) do
+  def next_days(%{today: today, time_zone: time_zone} = assigns) do
     dates = Date.range(today, Date.add(today, @days - 1))
-    by_date = Enum.group_by(assigns.huddlz, &date/1)
+    by_date = Enum.group_by(assigns.huddlz, &date(&1, time_zone))
     huddlz = Enum.flat_map(dates, &Map.get(by_date, &1, []))
     day = if Map.has_key?(by_date, assigns.day), do: assigns.day
     listed = if day, do: by_date[day], else: Enum.take(huddlz, @shown)
@@ -36,7 +36,7 @@ defmodule HuddlzWeb.AdminLive.NextDays do
         huddlz: huddlz,
         rsvps: huddlz |> Enum.map(& &1.rsvp_count) |> Enum.sum(),
         groups: huddlz |> Enum.uniq_by(& &1.group_id) |> length(),
-        listed: Enum.chunk_by(listed, &date/1)
+        listed: Enum.chunk_by(listed, &date(&1, time_zone))
       )
 
     ~H"""
@@ -79,8 +79,9 @@ defmodule HuddlzWeb.AdminLive.NextDays do
         <div aria-live="polite" class={@day && "is-one-day"}>
           <p :if={@huddlz == []} class="muted">Nothing scheduled in the next 30 days.</p>
           <div :for={[first | _] = huddlz <- @listed} class="next-days-day">
-            <time datetime={date(first)}>
-              {Calendar.strftime(date(first), "%b")} <b>{date(first).day}</b>
+            <time datetime={date(first, @time_zone)}>
+              {Calendar.strftime(date(first, @time_zone), "%b")}
+              <b>{date(first, @time_zone).day}</b>
             </time>
             <div>
               <.link
@@ -169,7 +170,8 @@ defmodule HuddlzWeb.AdminLive.NextDays do
     """
   end
 
-  defp date(huddl), do: huddl |> HuddlSchedule.local_starts_at() |> DateTime.to_date()
+  defp date(%{starts_at: starts_at}, time_zone),
+    do: starts_at |> DateTime.shift_zone!(time_zone) |> DateTime.to_date()
 
   # "January 1 – 30", or "January 15 – February 13" across two months.
   defp date_range(%{first: first, last: last}, month) do

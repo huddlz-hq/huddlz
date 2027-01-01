@@ -110,6 +110,14 @@ Feature: Admin platform overview
     When I click "Back to up next"
     Then the next 30 days list "Story swap"
 
+  Scenario: The next 30 days follow my clock, not the one where a huddl meets
+    Given the huddl "Beach walk" in "Founder Coffee" starts in Pago Pago an hour from now
+    And the huddl "Night market" in "Founder Coffee" starts in Kiritimati two hours from now
+    And I am signed in as "admin553@example.com"
+    When I open the admin overview from Kiritimati, where it is a day later than in Pago Pago
+    Then the next 30 days show 2 huddlz and 0 RSVPs
+    And the next 30 days list "Beach walk" before "Night market"
+
   @dashboard_overview
   Scenario: Platform figures are available through the dashboard only
     Given the in-person huddl "Kickoff" in "Admin Overview Portland Elixir" ended 10 days ago with 4 RSVPs
@@ -126,6 +134,16 @@ Feature: Admin platform overview
     And the platform "Joined" figure shows "3"
     And the platform "Deleted accounts" figure shows "1" and "was 0"
     And the last bar of the "Joined and deleted" chart reads "3 joined, 1 deleted"
+
+  Scenario: Deleting an account that was never confirmed changes nothing
+    Given "member553@example.com" has not confirmed their address
+    And the account "member553@example.com" has been deleted
+    And I am signed in as "admin553@example.com"
+    When I visit "/admin"
+    Then the platform "People" figure shows "2"
+    And the platform "Joined" figure shows "2"
+    And the platform "Deleted accounts" figure shows "0"
+    And I should see "Only confirmed accounts count here"
 
   Scenario: The chart can show active people instead
     Given usage measurement began 200 days ago

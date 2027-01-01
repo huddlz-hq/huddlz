@@ -5,6 +5,7 @@ defmodule AdminOverviewSteps do
   import Huddlz.Generator
   import HuddlzWeb.ApiCase
   import Phoenix.ConnTest, only: [build_conn: 0, json_response: 2]
+  import Phoenix.LiveViewTest, only: [put_connect_params: 2]
   import PhoenixTest
 
   require Ash.Query
@@ -225,6 +226,38 @@ defmodule AdminOverviewSteps do
     context
   end
 
+  step "the next 30 days list {string} before {string}",
+       %{args: [first, second], session: session} = context do
+    session
+    |> assert_has("#coming-up a[href*='/huddlz/']", text: first, at: 1)
+    |> assert_has("#coming-up a[href*='/huddlz/']", text: second, at: 2)
+
+    context
+  end
+
+  step "the huddl {string} in {string} starts in Pago Pago an hour from now",
+       %{args: [title, group]} = context do
+    start(title, group, 1, "Pacific/Pago_Pago")
+    context
+  end
+
+  step "the huddl {string} in {string} starts in Kiritimati two hours from now",
+       %{args: [title, group]} = context do
+    start(title, group, 2, "Pacific/Kiritimati")
+    context
+  end
+
+  step "I open the admin overview from Kiritimati, where it is a day later than in Pago Pago",
+       context do
+    session =
+      build_conn()
+      |> Authentication.login(context.current_user)
+      |> put_connect_params(%{"timezone" => "Pacific/Kiritimati"})
+      |> visit("/admin")
+
+    Map.merge(context, %{conn: session, session: session})
+  end
+
   step "I pick the day {int} days from now", %{args: [days], session: session} = context do
     day = "America/New_York" |> DateTime.now!() |> DateTime.to_date() |> Date.add(days)
     session = click_button(session, "#coming-up button[phx-value-day='#{day}']", "#{day.day}")
@@ -252,6 +285,24 @@ defmodule AdminOverviewSteps do
 
   defp find_user(email) do
     User |> Ash.Query.filter(email == ^email) |> Ash.read_one!(authorize?: false)
+  end
+
+  # Seeded, for a start the form would not take.
+  defp start(title, group_name, hours, time_zone) do
+    group = find_group(group_name)
+    starts_at = DateTime.add(DateTime.utc_now(), hours, :hour)
+
+    generate(
+      past_huddl(
+        title: title,
+        group_id: group.id,
+        creator_id: group.owner_id,
+        is_private: false,
+        starts_at: starts_at,
+        ends_at: DateTime.add(starts_at, 1, :hour),
+        time_zone: time_zone
+      )
+    )
   end
 
   defp find_group(name) do

@@ -37,9 +37,9 @@ defmodule Huddlz.Admin.PlatformStats do
     * `starts_on`, `ends_on`, `unit`, `buckets` — the UTC dates covered, and
       the weeks, fortnights or months they are charted by. Every `over_time`
       below has one number per bucket, nil where nobody measured yet
-    * `people` — confirmed accounts now; how many signed up (`joined`) and
-      deleted their account (`deleted`) in the period and the one before, and
-      over time. Estimated sign-up dates are left out of `joined`, which has a
+    * `people` — confirmed accounts now; how many of the confirmed signed up
+      (`joined`) and deleted their account (`deleted`) in the period and the
+      one before, and over time. Estimated sign-up dates are left out of `joined`, which has a
       `previous` only when every date since then was recorded
     * `active` — distinct people who used huddlz on a day in the period,
       the count for the period before (nil unless measurement covers all
@@ -137,7 +137,8 @@ defmodule Huddlz.Admin.PlatformStats do
     %{
       count: length(accounts) - length(deleted),
       estimated: length(estimated),
-      # Everyone who signed up before sign-ups were recorded has an estimate.
+      # Whoever signed up before recording began has an estimated date, never
+      # earlier than the real one. So nobody is missing after the last estimate.
       joined:
         recorded
         |> Enum.map(& &1.inserted_at)
