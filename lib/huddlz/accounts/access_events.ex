@@ -40,6 +40,16 @@ defmodule Huddlz.Accounts.AccessEvents do
     Phoenix.PubSub.broadcast_from(@pubsub, self(), topic(user_id), {:access_changed, user_id})
   end
 
+  @doc "What the person may do changed in one group, and nowhere else."
+  def changed(user_id, group_id) when is_binary(user_id) and is_binary(group_id) do
+    Phoenix.PubSub.broadcast_from(
+      @pubsub,
+      self(),
+      topic(user_id),
+      {{:access_changed, group_id}, user_id}
+    )
+  end
+
   def subscribe(user_id) when is_binary(user_id) do
     Phoenix.PubSub.subscribe(@pubsub, topic(user_id))
   end

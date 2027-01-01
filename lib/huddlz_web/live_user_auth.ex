@@ -338,6 +338,10 @@ defmodule HuddlzWeb.LiveUserAuth do
         {signal, ^admin_id}, socket when signal in [:access_changed, :account_suspended] ->
           refresh_viewing(socket, session)
 
+        # Their own groups are no part of the page they are viewing.
+        {{:access_changed, _group_id}, ^admin_id}, socket ->
+          {:halt, socket}
+
         _message, socket ->
           {:cont, socket}
       end)
@@ -479,6 +483,14 @@ defmodule HuddlzWeb.LiveUserAuth do
 
   defp hear(:access_changed, socket), do: {:halt, revisit(socket)}
 
+  # A visit starts the page over, and what someone was writing goes with it.
+  # A page about something else keeps going, and only its sidebar follows.
+  defp hear({:access_changed, group_id}, socket) do
+    if about_something_else?(socket, group_id),
+      do: {:halt, refresh_sidebar_groups(socket)},
+      else: {:halt, revisit(socket)}
+  end
+
   defp hear(:account_suspended, socket),
     do: {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/account-suspended?signed_out=1")}
 
@@ -495,6 +507,17 @@ defmodule HuddlzWeb.LiveUserAuth do
   end
 
   defp hear(_news, socket), do: {:cont, socket}
+
+  @pages_without_groups [
+    HuddlzWeb.GroupLive.New,
+    HuddlzWeb.ProfileLive,
+    HuddlzWeb.ProfileLive.ApiKeys,
+    HuddlzWeb.ProfileLive.Notifications
+  ]
+
+  defp about_something_else?(%{assigns: %{group: %{id: id}}}, group_id), do: id != group_id
+  defp about_something_else?(%{assigns: %{huddl: %{group_id: id}}}, group_id), do: id != group_id
+  defp about_something_else?(%{view: view}, _group_id), do: view in @pages_without_groups
 
   defp organizer_access_result(%{view: HuddlzWeb.GroupsLive} = socket), do: {:cont, socket}
   defp organizer_access_result(socket), do: {:halt, socket}
