@@ -21,28 +21,30 @@ defmodule Huddlz.Notifications.Notification.Preparations.ResolveAttribution do
     end)
   end
 
-  # A stored notification can name a trigger that is gone.
+  # A stored notification can name a trigger that is gone. It stays a name.
   defp trigger(name) do
     case Triggers.from_key(name) do
       {:ok, trigger} -> trigger
-      :error -> String.to_existing_atom(name)
+      :error -> name
     end
   end
+
+  defp name(trigger) when is_binary(trigger), do: trigger
+  defp name(trigger), do: Triggers.preference_key(trigger)
 
   defp resolve(notification, :unavailable) do
     %{notification | title: "Huddl update", description: nil, source_url: nil, payload: %{}}
   end
 
   defp resolve(notification, {trigger, payload}) do
-    if notification.payload == payload and
-         notification.trigger == Triggers.preference_key(trigger) do
+    if notification.payload == payload and notification.trigger == name(trigger) do
       notification
     else
       summary = Summary.summarize(trigger, payload)
 
       notification
       |> Map.merge(summary)
-      |> Map.merge(%{trigger: Triggers.preference_key(trigger), payload: payload})
+      |> Map.merge(%{trigger: name(trigger), payload: payload})
     end
   end
 end

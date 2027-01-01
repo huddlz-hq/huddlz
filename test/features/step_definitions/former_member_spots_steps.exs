@@ -27,6 +27,24 @@ defmodule FormerMemberSpotsSteps do
     context
   end
 
+  step "{string} is told they were removed from {string} and lost their RSVPs",
+       %{args: [email, group]} = context do
+    lost = "lost access to its members-only huddlz, and any RSVPs you had to upcoming ones."
+    user = Accounts.get_by_email!(email, authorize?: false)
+
+    Oban.drain_queue(queue: :notifications)
+    subject = "You were removed from #{group}"
+    assert_received {:email, %{subject: ^subject, text_body: body}}
+    assert body =~ lost
+
+    assert %{results: [notification]} =
+             Notifications.list_for_user!(actor: user, page: [limit: 1])
+
+    assert notification.title == "Removed from #{group}"
+    assert notification.description =~ lost
+    context
+  end
+
   step "{string} still has their RSVP to {string}", %{args: [email, title]} = context do
     user = Accounts.get_by_email!(email, authorize?: false)
 

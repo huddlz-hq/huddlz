@@ -92,6 +92,20 @@ Feature: Reminders for the people who are going
       | Starting soon: Board Games |
       | Starting soon: Board Games |
 
+  Scenario: A huddl moved from a page opened before its reminder went out reminds people again
+    Given the owner opens "Board Games" to edit it
+    When "Board Games" is 1 hour away and reminders go out
+    And the owner moves it an hour later from the page they have open
+    And "Board Games" is 1 hour away and reminders go out
+    Then "theo+reminders@example.com" is emailed these reminders:
+      | Starting soon: Board Games |
+      | Starting soon: Board Games |
+
+  Scenario: However many reminders go out, the bell counts a huddl once
+    When "Board Games" is 1 day away and reminders go out
+    And "Board Games" is 1 hour away and reminders go out
+    Then the bell shows "theo+reminders@example.com" one unread notification, "Reminder: Board Games (1 hour before)"
+
   Scenario: A reminder's link stops that one and leaves the others
     When "Board Games" is 1 day away and reminders go out
     And "theo+reminders@example.com" follows the link in that reminder to stop getting it

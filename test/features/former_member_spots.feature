@@ -26,6 +26,7 @@ Feature: Spots are released when a membership ends
     Then "fran-spots@example.com" is no longer attending "Chapter Night"
     And "wren-spots@example.com" is confirmed for "Chapter Night"
     And "wren-spots@example.com" has one notification about getting a spot at "Chapter Night"
+    And "fran-spots@example.com" is told they were removed from "Quiet Readers" and lost their RSVPs
 
   Scenario: Leaving a group releases a place on the waitlist
     Given "Chapter Night" has room for 1 people

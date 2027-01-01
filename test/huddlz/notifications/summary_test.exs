@@ -95,6 +95,14 @@ defmodule Huddlz.Notifications.SummaryTest do
       assert result.source_url == "/notifications"
     end
 
+    test "a deleted group isn't called archived" do
+      archived = %{"group_name" => "Quiet Club", "archived_at" => "2026-12-31T00:00:00Z"}
+      assert Summary.summarize(:group_archived, archived).title == "Archived: Quiet Club"
+
+      assert Summary.summarize(:group_archived, %{"group_name" => "Quiet Club"}).title ==
+               "Deleted: Quiet Club"
+    end
+
     test "source_url falls back to a group page when only group_slug is present" do
       result = Summary.summarize(:group_member_joined, %{"group_slug" => "founder-coffee"})
       assert result.source_url == "/groups/founder-coffee"
@@ -102,7 +110,6 @@ defmodule Huddlz.Notifications.SummaryTest do
 
     test "source_url is /profile for account-level triggers" do
       assert Summary.summarize(:password_changed, %{}).source_url == "/profile"
-      assert Summary.summarize(:email_changed, %{}).source_url == "/profile"
       assert Summary.summarize(:account_role_changed, %{}).source_url == "/profile"
     end
 

@@ -21,3 +21,14 @@ Feature: Individual notification read state
     Then I should see "Invites 0"
     And I should see "No pending invitations"
     And I should not see "Waitlist promoted: Elixir Picnic"
+
+  Scenario: Opening a notification marks it read
+    Given I am signed in as "opener@example.com" with password "Password123!"
+    And I confirm the registration email sent to "opener@example.com"
+    And I have an unread waitlist promotion notification for "Elixir Picnic"
+    When I visit "/notifications"
+    And I open the notification "Waitlist promoted: Elixir Picnic"
+    Then persistent navigation should show no unread notifications
+    When I visit "/notifications"
+    Then I should see "Inbox 0 unread"
+    And I should see "Waitlist promoted: Elixir Picnic"

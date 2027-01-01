@@ -29,7 +29,7 @@ defmodule UnavailableNotificationTargetSteps do
       )
 
     {:ok, _job} =
-      Notifications.deliver(user, :rsvp_confirmation, %{
+      Notifications.deliver(user, :waitlist_promoted, %{
         "huddl_id" => huddl.id,
         "huddl_title" => huddl.title,
         "group_slug" => group.slug,

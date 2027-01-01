@@ -1210,11 +1210,6 @@ defmodule Huddlz.Communities.Huddl do
       default &DateTime.utc_now/0
     end
 
-    # Not used since people choose their own reminders. To be dropped once no
-    # running release reads them.
-    attribute :reminder_24h_sent_at, :utc_datetime_usec
-    attribute :reminder_1h_sent_at, :utc_datetime_usec
-
     create_timestamp :inserted_at, public?: true
     update_timestamp :updated_at
   end

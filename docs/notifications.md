@@ -30,7 +30,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 | A1 | User registers | New user | Transactional | EXISTS (`SendNewUserConfirmationEmail`) |
 | A2 | Password reset requested | User | Transactional | EXISTS (`SendPasswordResetEmail`) |
 | A3 | Password successfully changed, in settings or through a reset link | User | Transactional | "If this wasn't you…" security notice |
-| A4 | Email address changed | Old + new email | Transactional | Security notice on both addresses |
+| A4 | Email address change requested | Old + new email | Transactional | Each address gets a link to approve it, and nothing changes until both have. Sent by `EmailChangeDelivery` and not through a trigger, see "Email-change approvals". |
 | A5 | Account role changed by admin | User | Activity | Triggered from `lib/huddlz_web/live/admin_live/users.ex` |
 
 ### B. Group membership
@@ -39,7 +39,7 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 |---|---|---|---|---|
 | B1 | User joins a public group | Group owner + organizers | Activity | One email per join. Cap at N/day if a group goes viral. |
 | B2 | User added to a private group | The added user | Activity | "You're now a member of X" |
-| B3 | User removed from a group | The removed user | Transactional | They lose access |
+| B3 | User removed from a group | The removed user | Transactional | They lose access, and any RSVPs they had to its upcoming members-only huddlz. It says both. |
 | B4 | User's role changed (member ↔ organizer, etc.) | The user | Activity | |
 | B5 | User leaves a group on their own | — | None | They did it themselves |
 | B6 | Group deleted/archived | All members | Transactional | They lose access to data they care about. Neither is possible while the group has upcoming huddlz, so everyone going hears of each cancellation (C3) first. |
@@ -143,7 +143,7 @@ Two lists come first. Each row has an email button, and a phone button for peopl
 
 One toggle per item below (and the trigger it maps to):
 
-- Account security alerts (A3, A4 — always on, shown disabled for transparency)
+- Account security alerts (A3 — always on, shown disabled for transparency)
 - A huddl I'm going to or waiting for was updated (C2)
 - An organizer sent an update about a huddl I'm going to (C5)
 - Someone reported a message in the chat of a huddl I organize (C7)
@@ -158,6 +158,14 @@ One toggle per item below (and the trigger it maps to):
 
 Unsubscribe links in email footers deep-link to a confirmation page, then a POST flips a single key via signed token and redirects.
 
+## Inbox
+
+Every trigger leaves a row in the inbox, whatever the email and push switches say. What counts as unread:
+
+- An RSVP confirmation (E3) arrives read, since the person just RSVPd.
+- A new reminder (D1, D2) marks the earlier ones about the same huddl as read, so a huddl counts once however many go out.
+- Opening a notification marks it read.
+
 ## Push notifications
 
 The iOS app shows the same triggers as email, through the Apple Push Notification service. Email and push are independent: each has its own switches, and turning one off leaves the other alone.
@@ -167,7 +175,7 @@ The iOS app shows the same triggers as email, through the Apple Push Notificatio
 | Always sent, no switch | Transactional triggers |
 | Switch, starts ON | Activity triggers |
 | Switch, starts OFF | RSVP confirmation (E3), because the phone already said so; join suggestion (B8) and a huddl they haven't RSVPd to (D2), because Apple requires an opt-in for a push that promotes something |
-| Never pushed | A3, A4 and suspension, because the account's phones are signed out or the email is the point; digests, which have no senders |
+| Never pushed | A3 and suspension, because the account's phones are signed out or the email is the point; digests, which have no senders |
 
 A trigger follows its category unless its registry entry sets `:push`; `Triggers.push/1` is the one place that decides. A new trigger appears in the app's settings without an app release.
 
@@ -233,7 +241,7 @@ Email changes remain pending until both the current and proposed inboxes approve
 
 Profile settings offer cancellation and resending to outstanding inboxes. Resends allow one request per minute and five per hour per account, even across replacement requests. They do not extend the request's three-day lifetime or invalidate its earlier links. Completion, cancellation, replacement, and expiry make obsolete approvals unusable. No missed activity emails are replayed and preferences remain unchanged.
 
-Both inboxes are required even if the current address was never confirmed. There is no lost-inbox override; someone without access to both inboxes needs a new account. The `email_changed` informational sender below is retained for existing queued notifications; new requests use the approval flow.
+Both inboxes are required even if the current address was never confirmed. There is no lost-inbox override; someone without access to both inboxes needs a new account.
 
 ### Recovery advice in security notices
 
@@ -243,8 +251,6 @@ Include a `/reset` link **only when the recipient's address is the current accou
 |---|---|---|---|
 | `password_changed` | current email | yes | yes |
 | `account_suspended` | current email | n/a — the account cannot sign in until restored | no — direct to support |
-| `email_changed` (audience: "old") | previous email | **no** — reset email goes to the new (possibly attacker-controlled) address | no — direct to support |
-| `email_changed` (audience: "new") | new email | n/a — confirmation only | no |
 
 When the channel has moved, lead with "contact support" and explicitly note that `/reset` won't help. Anything else gives the user a false sense of recovery.
 

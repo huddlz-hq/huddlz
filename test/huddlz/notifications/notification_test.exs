@@ -27,7 +27,8 @@ defmodule Huddlz.Notifications.NotificationTest do
 
       assert notification.source_url == "/groups/phoenix-elixir-meetup/huddlz/#{huddl.id}"
 
-      assert is_nil(notification.read_at)
+      # They just RSVPd, so it isn't news.
+      assert notification.read_at
     end
 
     test "does not persist a duplicate row when Oban rejects a duplicate job" do
@@ -89,7 +90,7 @@ defmodule Huddlz.Notifications.NotificationTest do
       user = generate(user(confirmed_at: DateTime.utc_now()))
 
       Notifications.deliver(user, :password_changed, %{})
-      Notifications.deliver(user, :email_changed, %{"old_email" => "a@b.com"})
+      Notifications.deliver(user, :account_role_changed, %{})
 
       {:ok, %{results: results}} = Notifications.list_for_user(actor: user, page: [limit: 10])
 

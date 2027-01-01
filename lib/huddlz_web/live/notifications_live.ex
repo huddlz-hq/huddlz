@@ -55,6 +55,7 @@ defmodule HuddlzWeb.NotificationsLive do
 
     with {:ok, notification} <- Notifications.get_notification(id, actor: user),
          {:available, destination} <- Target.resolve(notification, user) do
+      _ = Notifications.mark_read(notification, actor: user)
       {:noreply, go_to(socket, destination)}
     else
       _ ->
