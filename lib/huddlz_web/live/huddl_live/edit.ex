@@ -157,7 +157,8 @@ defmodule HuddlzWeb.HuddlLive.Edit do
         <div>
           <h1>Editing {@huddl.title}</h1>
           <p id="attendee-notification-explanation">
-            {if @huddl.status == :draft, do: "This is a draft, so only organizers can see it."} Updates to the title, time, location, or privacy will notify affected people who RSVPd or are on the waitlist.
+            {if @huddl.status == :draft and not @changed?,
+              do: "This is a draft, so only organizers can see it."} Updates to the title, time, location, or privacy will notify affected people who RSVPd or are on the waitlist.
           </p>
         </div>
       </div>
@@ -467,13 +468,14 @@ defmodule HuddlzWeb.HuddlLive.Edit do
     :virtual_link,
     :max_attendees,
     :is_private,
+    :published_at,
     :cancelled_at
   ]
 
   defp edited?(huddl, {:ok, latest}), do: shown(huddl) != shown(latest)
   defp edited?(_huddl, {:error, :not_found}), do: true
 
-  @schedule [:starts_at_local, :ends_at_local, :interval, :unit, :repeat_until]
+  @schedule [:starts_at_local, :ends_at_local, :time_zone, :interval, :unit, :repeat_until]
 
   defp shown(%{huddl_template: series} = huddl),
     do: {Map.take(huddl, @edited), Map.take(series || %{}, @schedule)}

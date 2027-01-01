@@ -41,3 +41,11 @@ Feature: I hear when the huddl I am editing is changed by someone else
   Scenario: Someone joining is no reason to tell me
     When "maya-edit@example.com" RSVPs to "Ridge walk" in another session
     Then I should not see "This huddl was changed while you had it open"
+
+  Scenario: I am told when the draft I am editing is published
+    Given the draft huddl "Canyon walk" exists in group "Editing Hikers"
+    And I edit the draft "Canyon walk"
+    And I should see "This is a draft, so only organizers can see it."
+    When the owner publishes the draft "Canyon walk"
+    Then the page I have open says "This huddl was changed while you had it open"
+    And I should not see "This is a draft, so only organizers can see it."

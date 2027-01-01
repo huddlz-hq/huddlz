@@ -21,6 +21,18 @@ defmodule LiveEditingSteps do
     context
   end
 
+  step "I edit the draft {string}", %{args: [title]} = context do
+    %{id: id, group: group} = draft(context, title)
+    session = visit(context.session, "/groups/#{group.slug}/huddlz/#{id}/edit")
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "the owner publishes the draft {string}", %{args: [title]} = context do
+    draft = draft(context, title)
+    Communities.publish_huddl!(draft, actor: draft.group.owner)
+    context
+  end
+
   step "the description I am editing is {string}", %{args: [description]} = context do
     session =
       assert_has(context.session, "textarea[name='form[description]']",
@@ -29,5 +41,11 @@ defmodule LiveEditingSteps do
       )
 
     Map.merge(context, %{session: session, conn: session})
+  end
+
+  defp draft(context, title) do
+    context.huddls
+    |> Enum.find(&(&1.title == title))
+    |> Ash.load!([group: :owner], authorize?: false)
   end
 end

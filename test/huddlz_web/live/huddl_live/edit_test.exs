@@ -356,9 +356,15 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
       until = Date.add(Date.utc_today(), 60)
       conn = login(conn, owner)
 
+      far_west =
+        generate(
+          group_location(group_id: group.id, time_zone: "America/Los_Angeles", actor: owner)
+        )
+
       for changes <- [
             %{repeat_until: Date.add(until, 30)},
-            %{repeat_until: until, start_time: ~T[21:15:00], duration_minutes: 60}
+            %{repeat_until: until, start_time: ~T[21:15:00], duration_minutes: 60},
+            %{repeat_until: until, event_type: :in_person, group_location_id: far_west.id}
           ] do
         huddl = create_recurring_huddl(owner, group, title: "Weekly walk", repeat_until: until)
         path = ~p"/groups/#{group.slug}/huddlz/#{huddl.id}/edit?edit_type=all"
