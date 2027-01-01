@@ -9,7 +9,7 @@ defmodule Huddlz.Generator do
   alias Huddlz.Communities.GroupMember
   alias Huddlz.Communities.Huddl
 
-  # Always the same day, and never tomorrow, which pages and reminders treat differently.
+  # Well past tomorrow, which pages and reminders treat differently.
   @days_ahead 10
 
   def expired_api_key(owner, name) do
