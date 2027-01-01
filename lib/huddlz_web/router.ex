@@ -113,7 +113,7 @@ defmodule HuddlzWeb.Router do
 
   scope "/uploads", HuddlzWeb do
     pipe_through :picture
-    get "/:kind/:directory/:filename", PictureController, :show
+    get "/:kind/*path", PictureController, :show
   end
 
   scope "/gql" do

@@ -4,7 +4,7 @@ defmodule HuddlzWeb.PictureController do
   alias Huddlz.Storage
   alias Huddlz.Storage.PictureAccess
 
-  def show(conn, %{"kind" => kind, "directory" => directory, "filename" => filename}) do
+  def show(conn, %{"kind" => kind, "path" => path}) do
     actor = conn.assigns[:current_user]
 
     conn =
@@ -14,7 +14,7 @@ defmodule HuddlzWeb.PictureController do
       |> put_resp_header("x-content-type-options", "nosniff")
       |> put_resp_header("content-security-policy", "default-src 'none'; sandbox")
 
-    case PictureAccess.resolve(kind, directory, filename, actor) do
+    case PictureAccess.resolve(kind, path, actor) do
       {:ok, path, type, access} when type in ["image/jpeg", "image/png", "image/webp"] ->
         serve(conn, path, type, access)
 
