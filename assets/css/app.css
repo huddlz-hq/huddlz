@@ -7468,7 +7468,9 @@ body .page-nav:disabled {
   body .filter-bar .chip { padding: 0 14px; }
   body .chip-group .chip { white-space: nowrap; }
   body .discover-meta { margin-bottom: 14px; }
-  body .discover-new { justify-content: flex-end; }
+  /* Below the sorting, between the first card's date and its tag. */
+  body .discover-new { top: 24px; }
+  body .discover-new .btn-primary { margin-top: 56px; }
   body .grid { gap: 16px; }
   body .insight-strip { gap: 8px; }
   /* Listings on org pages: collapse multi-column rows */
