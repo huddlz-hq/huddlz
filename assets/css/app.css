@@ -2557,6 +2557,8 @@ body .organizer-group-copy .row-title { overflow-wrap: anywhere; }
 
 /* Watch page: one row for each group a person is watching. */
 body .row.watch-row { grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; }
+body #watches:focus { outline: none; }
+body .watch-copy { overflow-wrap: anywhere; }
 body .watch-copy h2 { margin: 0; }
 body .watch-copy p { margin: 4px 0 0; line-height: 1.5; color: var(--soft); }
 body .watch-copy strong { color: var(--text); }
@@ -5952,6 +5954,7 @@ body .btn-secondary.muted-btn {
   border-color: transparent;
 }
 body .btn-secondary.muted-btn:hover { color: var(--text); border-color: transparent; background: var(--panel-2); }
+body .btn-secondary.muted-btn:focus-visible { border-color: var(--accent); }
 
 body .profile-photo-row {
   display: flex;

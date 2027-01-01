@@ -160,7 +160,7 @@ defmodule HuddlzWeb.GroupLive.Show do
     |> assign(:can_create_huddl, open? && Ash.can?({Huddl, :create, in_group}, user))
     |> assign(:can_join_group, open? && Ash.can?({GroupMember, :join_group, in_group}, user))
     |> assign(:can_leave_group, can_leave?(membership, user))
-    |> assign(:watch, user && get_watch(group, user))
+    |> assign(:watch, user && is_nil(membership) && get_watch(group, user))
     |> assign_member_grid(membership && get_members(group, user))
     |> refresh_huddlz()
   end
@@ -289,16 +289,13 @@ defmodule HuddlzWeb.GroupLive.Show do
                   Join group
                 </.button>
                 <%= if !@is_member and @can_join_group do %>
-                  <.button :if={!@watch} variant={:secondary} phx-click="watch_group">
-                    <.icon name="hero-home" class="size-4" /> Watch
-                  </.button>
                   <.button
-                    :if={@watch}
+                    id="watch-button"
                     variant={:secondary}
-                    phx-click="unwatch_group"
-                    phx-disable-with="Stopping..."
+                    phx-click={if @watch, do: "unwatch_group", else: "watch_group"}
                   >
-                    Stop watching
+                    <.icon :if={!@watch} name="hero-home" class="size-4" />
+                    {if @watch, do: "Stop watching", else: "Watch"}
                   </.button>
                   <p :if={!@watch} class="side-actions-note">
                     Not sure yet? Watch to see how the group is doing. They won't know.
@@ -565,7 +562,7 @@ defmodule HuddlzWeb.GroupLive.Show do
     end
   end
 
-  def handle_event("unwatch_group", _, %{assigns: %{watch: watch}} = socket) do
+  def handle_event("unwatch_group", _, %{assigns: %{watch: %{} = watch}} = socket) do
     case Communities.unwatch_group(watch, actor: socket.assigns.current_user) do
       :ok ->
         {:noreply,
@@ -577,6 +574,8 @@ defmodule HuddlzWeb.GroupLive.Show do
         {:noreply, put_flash(socket, :error, "We couldn't save that. Please try again.")}
     end
   end
+
+  def handle_event("unwatch_group", _, socket), do: {:noreply, socket}
 
   def handle_event("show_all_members", _, socket),
     do: {:noreply, socket |> assign(:all_members?, true) |> refresh_membership_state()}

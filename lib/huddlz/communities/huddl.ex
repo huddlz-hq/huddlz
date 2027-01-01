@@ -653,16 +653,6 @@ defmodule Huddlz.Communities.Huddl do
       prepare build(sort: [starts_at: :desc])
     end
 
-    read :recent_and_upcoming do
-      description "The last 12 weeks of huddlz and everything still to come, soonest first."
-
-      filter expr(published and not cancelled and starts_at > ago(12, :week))
-
-      prepare Huddlz.Communities.Huddl.Preparations.FilterByVisibility
-      prepare Huddlz.Communities.Huddl.Preparations.HideBlockedOrganizers
-      prepare build(sort: [starts_at: :asc])
-    end
-
     read :siblings_in_series do
       description """
       Every later instance in the same recurring series, used internally when

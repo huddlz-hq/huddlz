@@ -76,7 +76,7 @@ _Avoid_: Mute, ban
 A community that organizes huddlz and has a home location.
 
 **Watch**:
-A person's private choice to keep an eye on a public group they have not joined, to see how it is doing before deciding. Their **Neighborhood watch** says so in words, from huddlz and RSVP counts anyone can see. Nobody else is told, the group's organizers included, and watching sends nothing. Joining the group ends it.
+A person's private choice to keep an eye on a public group they have not joined, to see how it is doing before deciding. Their **Neighborhood watch** says so in words, from huddlz and RSVP counts anyone can see. Nobody else is told, the group's organizers included, and watching sends nothing. A group they join leaves the list, and returns if they leave it again.
 _Avoid_: Follow, favorite, star, subscribe
 
 **Archived group**:

@@ -31,7 +31,7 @@ Feature: Watching a group before joining it
     And I am watching "Watched Tuesday Runners"
     When I visit "/watch"
     Then my watch on "Watched Tuesday Runners" says "Gone quiet"
-    And my watch on "Watched Tuesday Runners" says "Nothing planned right now"
+    And my watch on "Watched Tuesday Runners" says "Nothing public planned right now"
 
   Scenario: Stopping from the list
     Given I am watching "Watched Tuesday Runners"
@@ -47,13 +47,16 @@ Feature: Watching a group before joining it
     And I visit "/watch"
     Then I should see "You're not watching any groups yet"
 
-  Scenario: Joining ends the watch
+  Scenario: Joining takes the group off the list until I leave it
     Given I am watching "Watched Tuesday Runners"
     When I visit "/watch"
     And I click the "Join group" button
     Then I should see "You joined Watched Tuesday Runners."
     And I should see "You're not watching any groups yet"
     And the join of "wren.w@example.com" to "Watched Tuesday Runners" is recorded as coming from "the Watch page"
+    When "wren.w@example.com" leaves "Watched Tuesday Runners"
+    And I visit "/watch"
+    Then my watch on "Watched Tuesday Runners" says "Just starting out"
 
   Scenario: Members have no need to watch
     Given "wren.w@example.com" is a member of "Watched Tuesday Runners"

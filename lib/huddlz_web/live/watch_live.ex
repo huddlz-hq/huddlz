@@ -58,22 +58,25 @@ defmodule HuddlzWeb.WatchLive do
         See how groups are doing before you join. They don't know you're watching.
       </.page_head>
 
-      <.empty_state
-        :if={@watches == []}
-        icon="hero-home"
-        title="You're not watching any groups yet"
-        data-first-run
-      >
-        Open a group you're curious about and choose Watch. You'll see here how it's doing.
-        <:action>
-          <.button variant={:primary} navigate={~p"/discover?scope=groups"}>
-            <.icon name="hero-magnifying-glass" class="size-4" /> Browse groups
-          </.button>
-        </:action>
-      </.empty_state>
+      <%!-- Takes the keyboard focus when a row goes away. --%>
+      <div id="watches" tabindex="-1">
+        <.empty_state
+          :if={@watches == []}
+          icon="hero-home"
+          title="You're not watching any groups yet"
+          data-first-run
+        >
+          Open a group you're curious about and choose Watch. You'll see how it's doing here.
+          <:action>
+            <.button variant={:primary} navigate={~p"/discover?scope=groups"}>
+              <.icon name="hero-magnifying-glass" class="size-4" /> Browse groups
+            </.button>
+          </:action>
+        </.empty_state>
 
-      <div :if={@watches != []} class="panel row-list">
-        <.watched_group :for={watch <- @watches} watch={watch} group={watch.group} />
+        <div :if={@watches != []} class="panel row-list">
+          <.watched_group :for={watch <- @watches} watch={watch} group={watch.group} />
+        </div>
       </div>
     </Layouts.app>
     """
@@ -82,22 +85,8 @@ defmodule HuddlzWeb.WatchLive do
   attr :watch, :map, required: true
   attr :group, :map, required: true
 
-  defp watched_group(assigns) do
-    now = DateTime.utc_now()
-
-    {past, ahead} =
-      Enum.split_with(
-        assigns.group.recent_and_upcoming_huddlz,
-        &DateTime.before?(&1.ends_at, now)
-      )
-
-    assigns =
-      assign(assigns,
-        doing: doing(assigns.group, past, ahead, now),
-        lately: lately(past),
-        last: List.last(past),
-        next: List.first(ahead)
-      )
+  defp watched_group(%{group: group} = assigns) do
+    assigns = assign(assigns, next: group.next_huddl, last: List.first(group.recent_huddlz))
 
     ~H"""
     <article id={"watching-#{@group.id}"} class="row watch-row">
@@ -106,30 +95,32 @@ defmodule HuddlzWeb.WatchLive do
         <h2 class="row-title">
           <.link navigate={~p"/groups/#{@group.slug}"}>{@group.name}</.link>
         </h2>
-        <p><strong>{@doing}.</strong> {@lately}</p>
+        <p><strong>{doing(@group)}.</strong> {lately(@group.recent_huddlz)}</p>
         <p :if={@next}>
           {if @next.status == :in_progress, do: "Happening now", else: "Next"}:
           <.link navigate={~p"/groups/#{@group.slug}/huddlz/#{@next.id}"}>{@next.title}</.link>
           on {HuddlSchedule.short_date(@next)} · {@next.rsvp_count} going
         </p>
         <p :if={!@next}>
-          Nothing planned right now.
+          Nothing public planned right now.
           <span :if={@last}>The last huddl was {HuddlSchedule.short_date(@last)}.</span>
         </p>
       </div>
       <div class="watch-actions">
         <.button
           variant={:secondary}
-          phx-click="join_group"
+          phx-click={JS.focus(to: "#watches") |> JS.push("join_group")}
           phx-value-id={@group.id}
+          aria-label={"Join group: #{@group.name}"}
           phx-disable-with="Joining..."
         >
           Join group
         </.button>
         <.button
           variant={:muted}
-          phx-click="unwatch_group"
+          phx-click={JS.focus(to: "#watches") |> JS.push("unwatch_group")}
           phx-value-id={@watch.id}
+          aria-label={"Stop watching #{@group.name}"}
           phx-disable-with="Stopping..."
         >
           Stop watching
@@ -139,29 +130,30 @@ defmodule HuddlzWeb.WatchLive do
     """
   end
 
-  defp doing(group, past, ahead, now) do
-    new? = weeks_since(group.created_at, now) < 12
-    recent? = past != [] and weeks_since(List.last(past).starts_at, now) < 6
+  defp doing(%{recent_huddlz: recent, next_huddl: next} = group) do
+    count = length(recent)
+    new? = weeks_since(group.created_at) < 12
+    met_lately? = recent != [] and weeks_since(hd(recent).starts_at) < 6
 
     cond do
-      ahead == [] and not recent? and not new? -> "Gone quiet"
-      length(past) >= 10 -> "Going strong"
-      length(past) >= 4 -> "Steady"
+      is_nil(next) and not met_lately? and not new? -> "Gone quiet"
+      count >= 10 -> "Going strong"
+      count >= 4 -> "Steady"
       new? -> "Just starting out"
       true -> "Now and then"
     end
   end
 
-  defp weeks_since(time, now), do: DateTime.diff(now, time, :day) / 7
+  defp weeks_since(time), do: DateTime.diff(DateTime.utc_now(), time, :day) / 7
 
-  defp lately([]), do: "No huddlz in the last 12 weeks."
+  defp lately([]), do: "No public huddlz in the last 12 weeks."
 
   defp lately([huddl]),
     do: "1 huddl in the last 12 weeks, with #{rsvps(huddl.rsvp_count)}."
 
-  defp lately(past) do
-    each = round(Enum.sum_by(past, & &1.rsvp_count) / length(past))
-    "#{length(past)} huddlz in the last 12 weeks, with about #{rsvps(each)} each."
+  defp lately(recent) do
+    each = round(Enum.sum_by(recent, & &1.rsvp_count) / length(recent))
+    "#{length(recent)} huddlz in the last 12 weeks, with about #{rsvps(each)} each."
   end
 
   defp rsvps(count), do: ngettext("1 RSVP", "%{count} RSVPs", count)
@@ -170,7 +162,13 @@ defmodule HuddlzWeb.WatchLive do
     watches =
       Communities.list_group_watches!(
         actor: socket.assigns.current_user,
-        load: [group: [:current_image_url, recent_and_upcoming_huddlz: [:rsvp_count, :status]]]
+        load: [
+          group: [
+            :current_image_url,
+            recent_huddlz: [:rsvp_count],
+            next_huddl: [:rsvp_count, :status]
+          ]
+        ]
       )
 
     assign(socket, :watches, watches)

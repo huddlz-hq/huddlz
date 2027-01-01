@@ -68,18 +68,24 @@ defmodule Huddlz.Communities.GroupWatchTest do
   end
 
   test "only huddlz the watcher could open count", %{owner: owner, group: group, watcher: watcher} do
-    shown = generate(huddl(group_id: group.id, creator_id: owner.id, is_private: false))
-    generate(huddl(group_id: group.id, creator_id: owner.id, is_private: true))
-    generate(huddl(group_id: group.id, creator_id: owner.id, is_private: false, draft: true))
+    shown = [group_id: group.id, creator_id: owner.id, is_private: false]
+    hidden = Keyword.put(shown, :is_private, true)
+    recent = generate(past_huddl(shown))
+    generate(past_huddl(hidden))
+    generate(huddl(shown ++ [date: days_ahead(1), draft: true]))
+    generate(huddl(hidden ++ [date: days_ahead(2)]))
+    generate(huddl(shown ++ [date: days_ahead(9)]))
+    next = generate(huddl(shown ++ [date: days_ahead(4)]))
     Communities.watch_group!(group.id, actor: watcher)
 
-    [watch] =
+    [%{group: group}] =
       Communities.list_group_watches!(
         actor: watcher,
-        load: [group: [:recent_and_upcoming_huddlz]]
+        load: [group: [:recent_huddlz, :next_huddl]]
       )
 
-    assert Enum.map(watch.group.recent_and_upcoming_huddlz, & &1.id) == [shown.id]
+    assert Enum.map(group.recent_huddlz, & &1.id) == [recent.id]
+    assert group.next_huddl.id == next.id
   end
 
   test "deleting an account removes its watches", %{group: group} do
@@ -92,4 +98,6 @@ defmodule Huddlz.Communities.GroupWatchTest do
 
     assert {:error, _} = Ash.get(Huddlz.Communities.GroupWatch, watch.id, authorize?: false)
   end
+
+  defp days_ahead(days), do: Date.add(eastern_today(), days)
 end
