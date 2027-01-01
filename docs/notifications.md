@@ -63,8 +63,8 @@ Each trigger has an ID (e.g. C3) used throughout the doc and the GitHub issues.
 
 | ID | Trigger | Recipient | Category | Notes |
 |---|---|---|---|---|
-| D1 | A huddl is coming up (`huddl_reminder`) | Everyone going, at the times each of them chose | Activity | Starts as 1 day and 1 hour before. Includes `.ics`. Opens with the date, or "Tomorrow", "Today" or "Starting soon" when it is, going by the moment it is sent and not by the time chosen. "Starting soon" has the virtual link as its button; the others open the huddl. |
-| D2 | A huddl in a group is coming up and they haven't RSVPd (`huddl_coming_up`) | Group members without an RSVP or waitlist spot, at the times each of them chose, except the people C1 leaves out | Activity | Starts as 1 week before, by email only. Every date of a series counts on its own, so this is how the group hears about the dates C1 doesn't announce. |
+| D1 | A huddl is coming up (`huddl_reminder`) | Everyone going, at the times each of them chose | Activity | Starts as 1 day and 1 hour before. Includes `.ics`. Opens with the date, or "Tomorrow", "Today" or "Starting soon" when it is, going by the moment it is sent and not by the time chosen. When there is a virtual link, "Starting soon" has it as the button; otherwise the button opens the huddl. |
+| D2 | A huddl in a group is coming up and they haven't RSVPd (`huddl_coming_up`) | Group members without an RSVP or waitlist spot, at the times each of them chose, except the people C1 leaves out | Activity | Starts as 1 week before, with email on and push off. Every date of a series counts on its own, so this is how the group hears about the dates C1 doesn't announce. |
 | D3 | Huddl ended (post-event) | RSVPs who attended | Digest | Recap, photos, "rate this huddl". Not in v1. |
 
 People pick their own times on the notifications page, up to five in each list, from 10 minutes to 4 weeks before. The organizer doesn't choose.

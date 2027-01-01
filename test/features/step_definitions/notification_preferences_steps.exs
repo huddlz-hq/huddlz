@@ -62,9 +62,17 @@ defmodule NotificationPreferencesSteps do
   end
 
   # The page that was already open doesn't know.
-  step "I add {string} to {string} on another device", %{args: [time, list]} = context do
+  step "I add {string} to {string} on another device, with its email off",
+       %{args: [time, list]} = context do
     other = visit(session(context), "/profile/notifications")
-    in_list(%{session: other}, list, &(&1 |> open_picker() |> click_button(time)))
+
+    in_list(%{session: other}, list, fn page ->
+      page
+      |> open_picker()
+      |> click_button(time)
+      |> click_button("[aria-label='Email: #{time} before']", "Email")
+    end)
+
     context
   end
 

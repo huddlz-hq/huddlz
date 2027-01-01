@@ -145,8 +145,12 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
 
   # Someone can change their times on another device while this page is open.
   defp with_latest_times(user) do
-    latest = Ash.reload!(user, actor: user)
-    Map.merge(user, Map.take(latest, [:coming_up_times, :reminder_times]))
+    latest =
+      user
+      |> Ash.reload!(actor: user)
+      |> Map.take(~w(coming_up_times reminder_times notification_preferences push_preferences)a)
+
+    Map.merge(user, latest)
   end
 
   defp answer(socket, user, outcome) do

@@ -64,9 +64,10 @@ Feature: Notification preferences
   Scenario: A time added on another device stays
     Given I am signed in as "devices@example.com" with password "Password123!"
     When I visit "/profile/notifications"
-    And I add "2 days" to "Reminders" on another device
+    And I add "2 days" to "Reminders" on another device, with its email off
     And I remove "1 hour before" from "Reminders"
     Then "Reminders" lists "2 days before, 1 day before"
+    And the email "2 days before" a huddl I'm going to is off
 
   Scenario: A time that is too close is refused
     Given I am signed in as "close@example.com" with password "Password123!"
