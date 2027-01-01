@@ -1,7 +1,7 @@
 # huddlz Privacy Policy
 
-**Effective date:** December 31, 2026
-**Version:** 2026-12-31
+**Effective date:** January 1, 2027
+**Version:** 2027-01-01
 
 This Privacy Policy explains how huddlz collects, uses, shares, and retains
 personal information when you use huddlz.com and related services (the
@@ -26,6 +26,8 @@ Depending on how you use the Service, you may provide:
   waitlist status, and cancellations;
 - messages you write to other people on the Service, such as updates to the
   people going to a huddl, or messages in a huddl's chat;
+- the look you pick for your character on the Outside page, and the waves you
+  leave there;
 - communications and support information you send to us;
 - API credentials you create; and
 - other content you choose to submit.
@@ -47,6 +49,13 @@ When you use the Service, our systems may automatically process:
 
 huddlz does not currently use third-party advertising pixels or behavioral
 analytics tools.
+
+To learn whether people prefer the Outside page or Discover, we count visits to
+those two pages ourselves. For each day we record that you visited, whether you
+opened a huddl from there, and whether you RSVPd. We do not record which huddl.
+If you are signed in, this is kept with your account and deleted with it. If you
+are not, it is kept under a code that changes every day and that does not
+identify you.
 
 ### Location information
 
@@ -94,6 +103,8 @@ made by you or a group organizer:
 - updates an organizer sends about a huddl may be read by the people going to it
   and by the group's organizers, and may reach the people going by email or phone
   notification, depending on their settings;
+- a wave you leave on the Outside page shows the look of your character to
+  anyone, without your name;
 - messages in a huddl's chat may be read, with your display name and profile
   image, by anyone signed in who can open the huddl. For a public huddl, that is
   anyone with an account;
