@@ -4805,7 +4805,7 @@ body .group-hero .hero-media {
 body .huddl-hero .hero-img { object-fit: cover; }
 
 /* Without a photo the cover is a short band, so the title stays in view. */
-body .huddl-hero .hero-media:has(.hero-fallback) { aspect-ratio: auto; height: clamp(112px, 16vw, 168px); }
+body .huddl-hero .hero-media:not(:has(.cover-image)) { aspect-ratio: auto; height: clamp(112px, 16vw, 168px); }
 
 body .huddl-hero .hero-fallback {
   position: absolute;

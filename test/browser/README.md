@@ -43,6 +43,7 @@ The command builds the actual app assets, starts the test endpoint and Chromium,
 | Profile picture | Real file upload and image decode; removal button hit testing and pointer confirmation; dialog Tab containment, Escape, and focus restoration |
 | Mobile navigation | 320px drawer, native focus wrapping, inert background, dismissal and navigation |
 | Group cover | Valid, missing, and failed images; long details fit at 320px and on desktop |
+| Huddl cover | When a huddl's cover cannot be loaded, the group's initials show in its place in the organizer's list, on the group's page, in the agenda and on the huddl's page |
 | Keyboard focus | The skip link is the first Tab stop on app, auth and landing pages and focuses the main content landmark; failed saves focus their invalid fields, including registration's agreement, group location pickers, address creation, invitations, turnout and social schedules; a clean save leaves focus on the button |
 | Crop on upload | The crop sheet opens on choosing a picture, real pointer drags move it, and the upload is the 16:9 crop that was chosen; full-screen sheet at 320px |
 | Refused copy | A copy that can no longer be made leaves for the group's empty new huddl page: characters and a save already on their way are dropped, and moving on with Tab is not undone. A reconnect puts back what was typed into a copy that is still allowed and nothing into the form left after its huddl is deleted |
