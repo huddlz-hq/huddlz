@@ -22,7 +22,7 @@ defmodule GroupMembershipVisibilitySteps do
 
   step "I open the promotion confirmation for {string}", %{args: [name]} = context do
     session =
-      within(context.session, "[role='menu'][aria-label='Manage #{name}']", fn session ->
+      within(context.session, "[role='menu'][aria-label='Options for #{name}']", fn session ->
         click_button(session, "Promote")
       end)
 
@@ -32,6 +32,21 @@ defmodule GroupMembershipVisibilitySteps do
 
   step "the membership action confirmation should be closed", context do
     refute_has(context.session, "#member-action-dialog")
+    context
+  end
+
+  step "{int} more people have joined {string}", %{args: [count, name]} = context do
+    group = Enum.find(context.groups, &(to_string(&1.name) == name))
+
+    for _ <- 1..count do
+      Huddlz.Communities.join_group!(group.id, actor: generate(user()))
+    end
+
+    context
+  end
+
+  step "I should see {int} of the group's members", %{args: [count]} = context do
+    assert_has(context.session, "#member-grid .member-mark", count: count)
     context
   end
 
@@ -117,7 +132,7 @@ defmodule GroupMembershipVisibilitySteps do
     Phoenix.ConnTest.build_conn()
     |> login(context.current_user)
     |> visit("/groups/#{group.slug}")
-    |> click_button("Leave Group")
+    |> click_button("Leave group")
     |> click_button("Yes, leave group")
 
     follow_open_page(context)
@@ -181,7 +196,7 @@ defmodule GroupMembershipVisibilitySteps do
     |> login(owner)
     |> visit("/organize/#{group.slug}/members")
     |> within(
-      "[role='menu'][aria-label='Manage #{context.current_user.display_name}']",
+      "[role='menu'][aria-label='Options for #{context.current_user.display_name}']",
       fn session ->
         click_button(session, action)
       end
@@ -206,8 +221,13 @@ defmodule GroupMembershipVisibilitySteps do
     Map.merge(context, %{session: session, conn: session})
   end
 
-  step "the group edit action should be hidden", context do
-    refute_has(context.session, "a", text: "Edit group")
+  step "the group settings should be offered", context do
+    assert_has(context.session, "a", text: "Group settings")
+    context
+  end
+
+  step "the group settings should not be offered", context do
+    refute_has(context.session, "a", text: "Group settings")
     context
   end
 

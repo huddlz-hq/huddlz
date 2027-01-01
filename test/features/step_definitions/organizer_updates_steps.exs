@@ -148,7 +148,7 @@ defmodule OrganizerUpdatesSteps do
        %{args: [quote, rule]} = context do
     context.session
     |> assert_has("[role=alert]", text: "“#{quote}” looks like #{rule}")
-    |> assert_has("[role=alert]", text: "Change the words.")
+    |> assert_has("[role=alert]", text: "Reword it and send it again.")
 
     context
   end

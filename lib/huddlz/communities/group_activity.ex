@@ -90,7 +90,12 @@ defmodule Huddlz.Communities.GroupActivity do
 
       prepare build(
                 sort: [occurred_at: :desc, id: :desc],
-                load: [:user, :huddl, :not_a_member_yet, :rsvped_first]
+                load: [
+                  :huddl,
+                  :not_a_member_yet,
+                  :rsvped_first,
+                  user: [:current_profile_picture_url]
+                ]
               )
 
       prepare fn query, _context -> Ash.Query.limit(query, query.arguments.limit) end

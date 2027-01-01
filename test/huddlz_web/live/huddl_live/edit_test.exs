@@ -231,6 +231,22 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
       )
     end
 
+    # Someone who drafted it holds a spot, and dates after it may be published.
+    test "says a draft's changes can still notify people", %{
+      conn: conn,
+      owner: owner,
+      group: group
+    } do
+      draft =
+        generate(huddl(group_id: group.id, creator_id: owner.id, actor: owner, draft: true))
+
+      conn
+      |> login(owner)
+      |> visit(~p"/groups/#{group.slug}/huddlz/#{draft.id}/edit")
+      |> assert_has("p", text: "This is a draft, so only organizers can see it.")
+      |> assert_has("p", text: "will notify affected people who RSVPd")
+    end
+
     test "shows calculated end time", %{
       conn: conn,
       owner: owner,
@@ -318,6 +334,18 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
       assert_has(session, "input[type='hidden'][name='form[edit_type]'][value='all']")
       assert_has(session, "select[name='form[frequency]']")
       assert_has(session, "input[name='form[repeat_until]']")
+    end
+
+    # The date opened may have been moved off the weekday the rest run on.
+    test "whole-series editing doesn't name a weekday for the series", %{
+      conn: conn,
+      owner: owner,
+      group: group,
+      huddl: huddl
+    } do
+      conn
+      |> open_whole_series_edit(owner, group, huddl)
+      |> assert_has("#repeat-summary", text: "Repeats every week, from")
     end
 
     test "whole-series editing preserves an every-two-weeks cadence", %{
@@ -500,7 +528,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
 
       conn
       |> open_whole_series_edit(owner, group, hybrid_huddl)
-      |> choose("Virtual")
+      |> choose("Online")
       |> save_whole_series()
 
       assert Enum.all?(load_series_huddlz(hybrid_huddl, owner), fn huddl ->
@@ -557,7 +585,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
         |> fill_in("Title", with: "Updated Title")
         |> click_button("Save changes")
 
-      assert_has(session, "*", text: "Huddl updated successfully!")
+      assert_has(session, "*", text: "Huddl updated.")
 
       updated_huddl =
         Huddl
@@ -584,7 +612,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
         |> select("Duration", option: "1.5 hours")
         |> click_button("Save changes")
 
-      assert_has(session, "*", text: "Huddl updated successfully!")
+      assert_has(session, "*", text: "Huddl updated.")
 
       updated_huddl =
         Huddl
@@ -668,7 +696,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
         |> refute_has("#form_max_attendees-error-0")
         |> click_button("Save changes")
 
-      assert_has(session, "*", text: "Huddl updated successfully!")
+      assert_has(session, "*", text: "Huddl updated.")
 
       reloaded =
         Huddl
@@ -865,7 +893,7 @@ defmodule HuddlzWeb.HuddlLive.EditTest do
   defp save_whole_series(session) do
     session
     |> click_button("Save changes")
-    |> assert_has("*", text: "Huddl updated successfully!")
+    |> assert_has("*", text: "Huddl updated.")
   end
 
   defp load_series_huddlz(huddl, owner) do

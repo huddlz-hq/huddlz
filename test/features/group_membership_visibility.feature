@@ -15,30 +15,39 @@ Feature: Group membership visibility
     And I am signed in as "member311@example.com"
     When I visit the group page for "Membership Visibility"
     Then I should see the huddl card "Private planning"
-    When I click the "Leave Group" button
+    When I click the "Leave group" button
     Then the leave confirmation should explain that RSVPs are preserved
     When I click the "Yes, leave group" button
     Then I should not see the huddl card "Private planning"
     And the group member count should be 1
-    And the "Join Group" button should be visible
+    And the "Join group" button should be visible
 
   Scenario: Joining and rejoining reveal private huddlz and member identities
     Given I am signed in as "member311@example.com"
     When I visit the group page for "Membership Visibility"
     Then I should not see the huddl card "Private planning"
     And group member identities should be hidden
-    When I click the "Join Group" button
+    When I click the "Join group" button
     Then I should see the huddl card "Private planning"
     And I should see the group member "Owner Olive"
     And the group member count should be 2
-    When I click the "Leave Group" button
+    When I click the "Leave group" button
     And I click the "Yes, leave group" button
     Then I should not see the huddl card "Private planning"
     And group member identities should be hidden
-    When I click the "Join Group" button
+    When I click the "Join group" button
     Then I should see the huddl card "Private planning"
     And I should see the group member "Owner Olive"
     And the group member count should be 2
+
+  Scenario: A member sees everyone in a bigger group
+    Given "member311@example.com" is a member of "Membership Visibility"
+    And 8 more people have joined "Membership Visibility"
+    And I am signed in as "member311@example.com"
+    When I visit the group page for "Membership Visibility"
+    Then I should see 7 of the group's members
+    When I click the "Show 3 more members" button
+    Then I should see 10 of the group's members
 
   Scenario: Removal clears a mounted past tab and a pending leave dialog
     Given "member311@example.com" is a member of "Membership Visibility"
@@ -47,7 +56,7 @@ Feature: Group membership visibility
     When I visit the group page for "Membership Visibility"
     And I click link "Past"
     Then I should see the huddl card "Private retrospective"
-    When I click the "Leave Group" button
+    When I click the "Leave group" button
     And the owner removes me from "Membership Visibility" in another session
     Then I should not see the huddl card "Private retrospective"
     And group member identities should be hidden
@@ -55,7 +64,7 @@ Feature: Group membership visibility
     When I submit stale group interactions
     Then I should not see the huddl card "Private planning"
     And I should not see the huddl card "Private retrospective"
-    And the "Join Group" button should be visible
+    And the "Join group" button should be visible
 
   Scenario: Organizer demotion removes privileged group actions
     Given "member311@example.com" is an organizer of "Membership Visibility"
@@ -70,7 +79,7 @@ Feature: Group membership visibility
     Given "member311@example.com" is a member of "Membership Visibility"
     And I am signed in as "member311@example.com"
     When I visit the group page for "Membership Visibility"
-    And I click the "Leave Group" button
+    And I click the "Leave group" button
     And I click the "Yes, leave group" button
     And I try to open the private huddl directly
     Then I should see the branded not found recovery page

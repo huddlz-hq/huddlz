@@ -138,11 +138,10 @@ defmodule HuddlzWeb.Components.Card do
   end
 
   @doc """
-  Renders a card type tag (used inside a `<:cover>` slot of `card`).
-
-  Variants: `:in_person`, `:online`, `:hybrid`.
+  Renders a card tag (used inside a `<:cover>` slot of `card`): how people
+  meet, or what's true of the huddl right now.
   """
-  attr :variant, :atom, values: [:in_person, :online, :hybrid], required: true
+  attr :variant, :atom, values: [:in_person, :online, :hybrid, :live, :full], required: true
   slot :inner_block, required: true
 
   def card_tag(assigns) do
@@ -154,6 +153,8 @@ defmodule HuddlzWeb.Components.Card do
   defp tag_class(:in_person), do: "in-person"
   defp tag_class(:online), do: "online"
   defp tag_class(:hybrid), do: "hybrid"
+  defp tag_class(:live), do: "is-live"
+  defp tag_class(:full), do: "is-full"
 
   @doc """
   Initials for a group name, accepting the `Ash.CiString` the resource
@@ -173,7 +174,4 @@ defmodule HuddlzWeb.Components.Card do
       [first, second | _] -> String.upcase(String.first(first) <> String.first(second))
     end
   end
-
-  @doc "The colour of a group's initials tile, by its place in a list."
-  def group_mark_variant(index), do: elem({"", "mark-magenta", "mark-warm"}, rem(index, 3))
 end

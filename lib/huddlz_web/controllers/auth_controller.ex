@@ -53,10 +53,10 @@ defmodule HuddlzWeb.AuthController do
     message =
       case activity do
         {:confirm_new_user, :confirm} ->
-          "Your email address has now been confirmed"
+          "Your email address is confirmed."
 
         {:password, :reset} ->
-          "Your password has successfully been reset"
+          "Your new password is set."
 
         {:magic_link, :sign_in} ->
           "You are now signed in"
@@ -108,7 +108,7 @@ defmodule HuddlzWeb.AuthController do
         if caused_by?(reason, ConfirmationAddressChanged) do
           "That confirmation link was for a previous address. Confirm from the email sent to your current address."
         else
-          "That confirmation link no longer works. If your email is confirmed, just sign in."
+          "That confirmation link no longer works. Sign in, and you can get a new one if you still need it."
         end
 
       _ ->

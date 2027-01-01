@@ -62,16 +62,15 @@ defmodule Huddlz.Notifications.Layout do
         }
 
   @font "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
-  @bg "#f4f7f7"
+  @bg "#f6f4ee"
   @panel "#ffffff"
-  @panel2 "#eef3f3"
-  @line "#dde5e6"
-  @text "#0f1a1b"
-  @soft "#3f4f52"
-  @muted "#5c6b6e"
-  @accent "#0b7c83"
-  @ink "#0a6c72"
-  @on_accent "#ffffff"
+  @panel2 "#f6f4ee"
+  @line "#e4e0d3"
+  @text "#1b1503"
+  @soft "#4b4430"
+  @muted "#69614a"
+  @ink "#1b1503"
+  @sun "#ffd21f"
 
   @doc """
   Builds the `Swoosh.Email` for a spec that also carries `:to` and
@@ -134,14 +133,14 @@ defmodule Huddlz.Notifications.Layout do
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">#{esc(preheader(spec))}</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#{@bg};">
     <tr><td align="center" style="padding:24px 16px;">
-    <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:100%;">
-    <tr><td style="background-color:#{@panel};border:1px solid #{@line};border-radius:12px;">
+    <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
+    <tr><td style="background-color:#{@panel};border:1px solid #{@line};border-radius:18px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-    <tr><td style="padding:20px 32px;border-bottom:1px solid #{@line};">
+    <tr><td style="padding:18px 32px;background-color:#{@sun};border-radius:17px 17px 0 0;">
     #{brand_html()}
     </td></tr>
     <tr><td style="padding:28px 32px 32px;font-family:#{@font};">
-    #{kicker_html(spec[:kicker])}<h1 style="margin:0 0 16px;font-family:#{@font};font-size:22px;font-weight:700;line-height:1.25;letter-spacing:-0.01em;color:#{@text};">#{title}</h1>
+    #{kicker_html(spec[:kicker])}<h1 style="margin:0 0 16px;font-family:#{@font};font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-0.02em;color:#{@text};">#{title}</h1>
     #{paragraphs_html(spec[:paragraphs] || [])}#{facts_html(spec[:facts] || [])}#{paragraphs_html(spec[:closing] || [])}#{action_html(spec[:action])}#{aside_html(spec[:aside])}
     </td></tr>
     </table>
@@ -159,10 +158,7 @@ defmodule Huddlz.Notifications.Layout do
 
   defp brand_html do
     """
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-    <td width="32" height="32" align="center" valign="middle" style="width:32px;height:32px;background-color:#{@accent};border-radius:8px;color:#{@on_accent};font-family:#{@font};font-size:17px;font-weight:700;line-height:32px;">h</td>
-    <td style="padding-left:10px;font-family:#{@font};font-size:16px;font-weight:700;letter-spacing:-0.01em;color:#{@text};">huddlz</td>
-    </tr></table>
+    <span style="font-family:#{@font};font-size:24px;font-weight:900;letter-spacing:-0.04em;color:#{@ink};">huddlz</span>
     """
   end
 
@@ -170,7 +166,7 @@ defmodule Huddlz.Notifications.Layout do
   defp kicker_html(""), do: ""
 
   defp kicker_html(kicker) do
-    ~s(<p style="margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#{@muted};">#{esc(kicker)}</p>\n)
+    ~s(<p style="margin:0 0 8px;font-size:13px;font-weight:600;color:#{@muted};">#{esc(kicker)}</p>\n)
   end
 
   defp paragraphs_html(paragraphs) do
@@ -213,14 +209,14 @@ defmodule Huddlz.Notifications.Layout do
 
         """
         <tr>
-        <td valign="top" width="64" style="width:64px;padding:12px 16px 12px 0;#{border}font-family:#{@font};font-size:12px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:#{@muted};">#{esc(label)}</td>
+        <td valign="top" width="64" style="width:64px;padding:12px 16px 12px 0;#{border}font-family:#{@font};font-size:13px;font-weight:600;color:#{@muted};">#{esc(label)}</td>
         <td valign="top" style="padding:12px 0;#{border}font-family:#{@font};font-size:15px;font-weight:600;line-height:1.4;color:#{@text};">#{esc(value)}#{sub_html}</td>
         </tr>
         """
       end)
 
     """
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;background-color:#{@panel2};border-radius:10px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;background-color:#{@panel2};border-radius:14px;">
     <tr><td style="padding:4px 20px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
     #{rows}</table>
@@ -234,8 +230,8 @@ defmodule Huddlz.Notifications.Layout do
   defp action_html({label, url}) do
     """
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 16px;">
-    <tr><td style="background-color:#{@accent};border-radius:8px;">
-    <a href="#{esc(url)}" style="display:inline-block;padding:13px 22px;font-family:#{@font};font-size:15px;font-weight:700;color:#{@on_accent};text-decoration:none;">#{esc(label)}</a>
+    <tr><td style="background-color:#{@ink};border-radius:999px;">
+    <a href="#{esc(url)}" style="display:inline-block;padding:14px 26px;font-family:#{@font};font-size:15px;font-weight:700;color:#{@sun};text-decoration:none;">#{esc(label)}</a>
     </td></tr>
     </table>
     """

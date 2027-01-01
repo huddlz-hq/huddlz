@@ -12,7 +12,7 @@ Feature: Password change notification email
       | password              | NewPassword456! |
       | password_confirmation | NewPassword456! |
     And I click "Update password"
-    Then I should see "Password updated successfully"
+    Then I should see "Password changed."
     And a password-changed notification should be sent to "secure@example.com"
 
   Scenario: A security notice is emailed after a password reset
@@ -26,5 +26,5 @@ Feature: Password change notification email
       | password              | NewSecurePass456! |
       | password_confirmation | NewSecurePass456! |
     And I submit the password reset form
-    Then I should see "Your password has successfully been reset"
+    Then I should see "Your new password is set"
     And a password-changed notification should be sent to "forgot@example.com"

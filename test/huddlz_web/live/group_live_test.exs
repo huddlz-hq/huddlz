@@ -216,8 +216,7 @@ defmodule HuddlzWeb.GroupLiveTest do
       |> assert_has(".hero h1", text: to_string(group.name))
       |> assert_has(".huddl-intro p", text: to_string(group.description))
       |> assert_has(".hero .meta span", text: group.location)
-      |> assert_has(".facts .value", text: group.location)
-      |> refute_has("a", text: "Edit Group")
+      |> refute_has("a", text: "Edit group")
     end
 
     test "renders v3 hero and side panel for signed-in members", %{
@@ -231,7 +230,7 @@ defmodule HuddlzWeb.GroupLiveTest do
       |> assert_has("aside.sidebar")
       |> assert_has("header.hero .hero-content h1", text: to_string(group.name))
       |> assert_has("header.hero .hero-content .pill", text: "Public group")
-      |> assert_has(".huddl-side .facts .label", text: "Members")
+      |> assert_has(".huddl-side h3", text: "Members")
     end
 
     test "does not list draft huddlz on the group page", %{

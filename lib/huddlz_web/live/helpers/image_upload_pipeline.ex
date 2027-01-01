@@ -160,8 +160,7 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
         errors ->
           cover_error = errors[:pending_image_id]
 
-          {cover_error,
-           cover_error || Enum.join(AshPhoenix.Form.errors(form, format: :plaintext), ". ")}
+          {cover_error, cover_error || refusal(errors)}
       end
 
     socket
@@ -169,6 +168,11 @@ defmodule HuddlzWeb.Live.Helpers.ImageUploadPipeline do
     |> put_flash(:error, message)
     |> FormFocus.first_error(form_id)
   end
+
+  # The fields show their own errors. One about the whole form, such as the
+  # group closing meanwhile, has no field to show it.
+  defp refusal(errors),
+    do: errors[:base] || "Something needs fixing. Check the highlighted fields."
 
   @doc "Show the published cover when a form error leaves a replacement pending for retry."
   def edit_cover_error(nil, %{source: %{just_submitted?: true}}, pending_id)

@@ -23,8 +23,13 @@ const loadStage = async () => (canDraw() ? import("./stage.mjs") : null)
 export function openPlaza() {
   if (!document.getElementById("plaza")) return
   document.documentElement.dataset.plazaHour = timeOfDay()
-  loadStage().catch(() => {})
+  loadStage()
+    .then(stage => showEmpty(!stage))
+    .catch(() => {})
 }
+
+// With no crowd to stand under, the question takes the middle of the page.
+const showEmpty = empty => document.documentElement.toggleAttribute("data-plaza-empty", empty)
 
 // Reduced motion is there for people whom large movements make ill, so they
 // start with a still picture and a Play button. Whatever a visitor chooses,
@@ -65,6 +70,7 @@ export function createPlazaHook() {
         delete page.dataset.plaza
         delete page.dataset.plazaHour
         delete page.dataset.plazaStill
+        showEmpty(false)
         page.style.removeProperty("--plaza-ground")
       }
 
@@ -83,9 +89,13 @@ export function createPlazaHook() {
       })
 
       loadStage()
-        .then(stage => stage && !this.left && this.draw(stage))
+        .then(stage => {
+          if (this.left) return
+          showEmpty(!stage)
+          if (stage) this.draw(stage)
+        })
         // The crowd didn't load: the page is fine without it.
-        .catch(() => {})
+        .catch(() => !this.left && showEmpty(true))
     },
 
     draw({createStage}) {
@@ -120,6 +130,7 @@ export function createPlazaHook() {
           this.stage = null
           this.input.placeholder = "Type anything"
           delete page.dataset.plaza
+          showEmpty(true)
         },
       })
       this.stage.type(this.input.value)

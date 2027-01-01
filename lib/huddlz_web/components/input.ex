@@ -262,15 +262,31 @@ defmodule HuddlzWeb.Components.Input do
   end
 
   defp translate_error({msg, opts}) do
-    Enum.reduce(opts, msg, fn {key, value}, acc ->
+    opts
+    |> Enum.reduce(msg, fn {key, value}, acc ->
       String.replace(acc, "%{#{key}}", fn _ -> to_string(value) end)
     end)
+    |> as_sentence()
   end
+
+  # Ash words its errors to follow the name of a field ("is required"). Under
+  # the field itself they need a subject and a full stop. The API keeps saying
+  # "virtual", which people here know as online.
+  defp as_sentence(message) do
+    message
+    |> String.replace("virtual huddlz", "online huddlz")
+    |> String.replace(~r/^(is|must|has|does|should|can|cannot|contains) /, "This \\0")
+    |> String.replace(~r/(?<=[[:alnum:]])$/u, ".")
+  end
+
+  # A blank field is named, so the message makes sense on its own.
+  defp name_blank("This is required.", label) when is_binary(label), do: "#{label} is required."
+  defp name_blank(error, _label), do: error
 
   defp from_field(%{field: field} = assigns) do
     assigns
     |> assign(field: nil, id: assigns.id || field.id)
-    |> assign(:errors, visible_errors(field))
+    |> assign(:errors, field |> visible_errors() |> Enum.map(&name_blank(&1, assigns[:label])))
     |> assign_new(:name, fn -> field.name end)
     |> assign_new(:value, fn -> field.value end)
   end

@@ -291,6 +291,15 @@ Feature: Confirmed members report accounts to an administrator queue
     When I report "owner589@example.com" for "spam" saying "" through JSON:API
     Then the JSON:API report is accepted
 
+  Scenario: Someone reported again after being handled shows as still open
+    Given "member589@example.com" has reported "spam589@example.com" for "spam"
+    And I am signed in as "admin589@example.com"
+    When I visit "/admin/reports"
+    And I choose "Mark handled" from the menu for "Crypto Kings Promo"
+    And "owner589@example.com" has reported "spam589@example.com" for "harassment"
+    And I click "Handled"
+    Then "Crypto Kings Promo" is listed once with "1 still open"
+
   @reopen_report
   Scenario: An administrator reopens an accidentally handled report
     Given "member589@example.com" has reported "spam589@example.com" for "spam"

@@ -20,7 +20,7 @@ defmodule RecurrenceBoundariesSteps do
       |> login(owner)
       |> visit("/groups/#{group.slug}/huddlz/new")
       |> fill_in("Title", with: "Boundary validation")
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Online link", with: "https://example.com/recurrence")
       |> fill_in("Date", with: "2030-09-08")
       |> fill_in("Start time", with: "23:30")
@@ -55,7 +55,7 @@ defmodule RecurrenceBoundariesSteps do
     context.session
     |> fill_in("Repeat until", with: "2030-09-23")
     |> click_button("Schedule huddl")
-    |> assert_path("/groups/#{context.group.slug}")
+    |> assert_path("/groups/#{context.group.slug}/huddlz/*")
 
     [huddl] = Ash.read!(Huddl, actor: context.owner)
 
@@ -110,7 +110,7 @@ defmodule RecurrenceBoundariesSteps do
       context.session
       |> fill_in("Repeat until", with: "2030-09-08")
       |> click_button("Schedule huddl")
-      |> assert_path("/groups/#{context.group.slug}")
+      |> assert_path("/groups/#{context.group.slug}/huddlz/*")
 
     Map.put(context, :session, session)
   end

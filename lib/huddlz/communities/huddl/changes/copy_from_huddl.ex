@@ -131,7 +131,8 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   # A copy is scheduled either by date (start time and duration default to
   # the source's) or by a start timestamp (the end defaults to the source's
   # length). Either way the action's FutureStart validation requires it to
-  # start in the future.
+  # start in the future. One sent blank was cleared on purpose, so it is left
+  # for `CalculateDateTimeFromInputs` to ask for.
   defp put_schedule(changeset, source) do
     if supplied?(changeset, :starts_at) do
       default_ends_at(changeset, source)
@@ -154,7 +155,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   end
 
   defp require_date(changeset) do
-    if is_nil(Ash.Changeset.get_argument(changeset, :date)) do
+    if Ash.Changeset.fetch_argument(changeset, :date) == :error do
       Ash.Changeset.add_error(changeset,
         field: :date,
         message: "is required when copying a huddl"
@@ -165,7 +166,7 @@ defmodule Huddlz.Communities.Huddl.Changes.CopyFromHuddl do
   end
 
   defp default_argument(changeset, argument, value) do
-    if is_nil(Ash.Changeset.get_argument(changeset, argument)) do
+    if Ash.Changeset.fetch_argument(changeset, argument) == :error do
       Ash.Changeset.set_argument(changeset, argument, value.())
     else
       changeset

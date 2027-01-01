@@ -132,7 +132,7 @@ defmodule HuddlzWeb.PasswordResetFullFlowTest do
         end)
 
       # Should see only the success message (no error flash)
-      assert_has(session, "*", text: "Your password has successfully been reset")
+      assert_has(session, "*", text: "Your new password is set.")
       refute_has(session, "*", text: "Incorrect email or password")
     end
 
@@ -192,7 +192,7 @@ defmodule HuddlzWeb.PasswordResetFullFlowTest do
         end)
 
       # Verify the reset succeeded (controller processed it)
-      assert_has(session, "*", text: "Your password has successfully been reset")
+      assert_has(session, "*", text: "Your new password is set.")
 
       # Sign in with the new password on a fresh connection
       session =

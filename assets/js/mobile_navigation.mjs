@@ -38,15 +38,16 @@ export class MobileNavigation {
   }
 
   resolveElements() {
-    const trigger = this.document.querySelector("[data-mobile-nav-trigger]")
+    const triggers = Array.from(this.document.querySelectorAll("[data-mobile-nav-trigger]"))
     const drawer = this.document.querySelector("#mobile-navigation-drawer")
     const scrim = this.document.querySelector("[data-mobile-nav-scrim]")
     const background = this.document.querySelector("[data-mobile-nav-background]")
     const closeButton = this.document.querySelector("[data-mobile-nav-close]")
 
-    if (!trigger || !drawer || !scrim || !background || !closeButton) return false
+    if (triggers.length === 0 || !drawer || !scrim || !background || !closeButton) return false
 
-    Object.assign(this, {trigger, drawer, scrim, background, closeButton})
+    Object.assign(this, {triggers, drawer, scrim, background, closeButton})
+    this.openedBy = triggers[0]
     return true
   }
 
@@ -71,10 +72,12 @@ export class MobileNavigation {
     this.close({restoreFocus: false})
   }
 
-  open() {
+  // A group's page has a second way in, so remember which one to go back to.
+  open(trigger = this.triggers[0]) {
     if (!this.mobileQuery.matches || this.opened) return
 
     this.opened = true
+    this.openedBy = trigger
     this.syncDomState()
     this.closeButton.focus()
   }
@@ -85,7 +88,7 @@ export class MobileNavigation {
     this.opened = false
     this.syncDomState()
 
-    if (wasOpen && restoreFocus && this.mobileQuery.matches) this.trigger.focus()
+    if (wasOpen && restoreFocus && this.mobileQuery.matches) this.openedBy.focus()
   }
 
   syncResponsiveState() {
@@ -98,27 +101,31 @@ export class MobileNavigation {
   }
 
   syncDomState() {
+    for (const trigger of this.triggers) {
+      this.setAttribute(trigger, "aria-expanded", String(this.opened))
+    }
+
     if (this.opened) {
       this.setDatasetState("open")
       this.setAttribute(this.drawer, "inert", false)
       this.setAttribute(this.background, "inert", true)
-      this.setAttribute(this.trigger, "aria-expanded", "true")
       this.document.body.classList.add("mobile-nav-open")
     } else {
       this.setDatasetState(this.mobileQuery.matches ? "closed" : "desktop")
       this.setAttribute(this.drawer, "inert", this.mobileQuery.matches)
       this.setAttribute(this.background, "inert", false)
-      this.setAttribute(this.trigger, "aria-expanded", "false")
       this.document.body.classList.remove("mobile-nav-open")
     }
   }
 
   handleClick(event) {
-    if (event.target.closest("[data-mobile-nav-trigger]")) {
+    const trigger = event.target.closest("[data-mobile-nav-trigger]")
+
+    if (trigger) {
       if (this.opened) {
         this.close()
       } else {
-        this.open()
+        this.open(trigger)
       }
 
       return
@@ -188,7 +195,7 @@ export class MobileNavigation {
 
     this.observer = new this.window.MutationObserver(() => this.syncDomState())
 
-    for (const element of [this.trigger, this.drawer, this.background]) {
+    for (const element of [...this.triggers, this.drawer, this.background]) {
       this.observer.observe(element, {attributes: true})
     }
   }

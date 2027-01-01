@@ -25,27 +25,34 @@ defmodule HuddlzWeb.GroupsLiveTest do
       |> assert_has(".sb-item.active", text: "Groups")
     end
 
-    test "shows three filter chips with counts", %{conn: conn, member: member} do
+    test "offers a filter for each kind of group", %{conn: conn, member: member} do
+      generate(group(name: "Hosted Crew", is_public: true, owner_id: member.id, actor: member))
+
       conn
       |> login(member)
       |> visit("/groups")
       |> assert_has(".filters .chip", text: "All")
       |> assert_has(".filters .chip", text: "Hosting")
       |> assert_has(".filters .chip", text: "Joined")
+      |> assert_has(".filters .chip", text: "Archived")
     end
 
     test "All chip is active by default", %{conn: conn, member: member} do
+      generate(group(name: "Hosted Crew", is_public: true, owner_id: member.id, actor: member))
+
       conn
       |> login(member)
       |> visit("/groups")
       |> assert_has(".filters .chip.is-active", text: "All")
     end
 
-    test "Start a group CTA links to /groups/new", %{conn: conn, member: member} do
+    test "Create a group CTA links to /groups/new", %{conn: conn, member: member} do
+      generate(group(name: "Hosted Crew", is_public: true, owner_id: member.id, actor: member))
+
       conn
       |> login(member)
       |> visit("/groups")
-      |> assert_has(".page-head a[href='/groups/new']", text: "Start a group")
+      |> assert_has(".page-head a[href='/groups/new']", text: "Create a group")
     end
   end
 
@@ -82,7 +89,7 @@ defmodule HuddlzWeb.GroupsLiveTest do
         text: "Browse groups"
       )
       |> assert_has(".empty-state a.btn-secondary[href='/groups/new']", text: "Start your own")
-      |> assert_has(".page-head a.btn-secondary", text: "Start a group")
+      |> refute_has(".page-head a", text: "Create a group")
     end
   end
 
@@ -112,7 +119,7 @@ defmodule HuddlzWeb.GroupsLiveTest do
       conn
       |> login(member)
       |> visit("/groups?filter=hosting")
-      |> assert_has(".empty-state p", text: "Start a group and its huddlz will show up here.")
+      |> assert_has(".empty-state p", text: "Create a group and its huddlz will show up here.")
       |> refute_has(".empty-state a")
     end
   end
@@ -152,6 +159,8 @@ defmodule HuddlzWeb.GroupsLiveTest do
 
   describe "URL filtering" do
     test "unknown filter falls back to All", %{conn: conn, member: member} do
+      generate(group(name: "Hosted Crew", is_public: true, owner_id: member.id, actor: member))
+
       conn
       |> login(member)
       |> visit("/groups?filter=garbage")
@@ -172,7 +181,7 @@ defmodule HuddlzWeb.GroupsLiveTest do
       |> login(member)
       |> visit("/groups")
       |> refute_has(".grid .card .card-title", text: "Strangers Only")
-      |> assert_has(".filters .chip", text: "All 0")
+      |> assert_has("h3", text: "No groups yet")
     end
   end
 

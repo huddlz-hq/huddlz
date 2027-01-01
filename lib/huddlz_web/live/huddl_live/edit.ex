@@ -154,7 +154,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
         <div>
           <h1>Editing {@huddl.title}</h1>
           <p id="attendee-notification-explanation">
-            Updates to the title, time, location, or privacy will notify affected people who've RSVP'd.
+            {if @huddl.status == :draft, do: "This is a draft, so only organizers can see it."} Updates to the title, time, location, or privacy will notify affected people who RSVPd.
           </p>
         </div>
       </div>
@@ -203,31 +203,6 @@ defmodule HuddlzWeb.HuddlLive.Edit do
           </div>
         <% end %>
 
-        <.cover_image_panel
-          id="huddl-cover-upload"
-          upload={@uploads.huddl_cover_image}
-          image_url={cover_url(@pending_preview_url, @huddl)}
-          caption={cover_caption(@pending_preview_url, @huddl)}
-          processing?={@upload_processing}
-          image_error={ImageUploadPipeline.edit_cover_error(@image_error, @form, @pending_image_id)}
-          saved_image_url={cover_url(nil, @huddl)}
-        >
-          <:actions>
-            <.cover_slot_button :if={@pending_preview_url} phx-click="cancel_pending_image">
-              Discard
-            </.cover_slot_button>
-            <.cover_slot_button
-              :if={!@pending_preview_url && @huddl.current_image_url}
-              phx-click="remove_current_image"
-            >
-              Remove
-            </.cover_slot_button>
-          </:actions>
-        </.cover_image_panel>
-        <.button :if={@image_error} variant={:muted} type="button" phx-click="cancel_pending_image">
-          Discard replacement
-        </.button>
-
         <.basics_panel form={@form} />
 
         <.format_panel form={@form} />
@@ -252,6 +227,31 @@ defmodule HuddlzWeb.HuddlLive.Edit do
           selected_location={@selected_location}
           new_location_path={~p"/groups/#{@group_slug}/huddlz/#{@huddl.id}/edit/locations/new"}
         />
+
+        <.cover_image_panel
+          id="huddl-cover-upload"
+          upload={@uploads.huddl_cover_image}
+          image_url={cover_url(@pending_preview_url, @huddl)}
+          caption={cover_caption(@pending_preview_url, @huddl)}
+          processing?={@upload_processing}
+          image_error={ImageUploadPipeline.edit_cover_error(@image_error, @form, @pending_image_id)}
+          saved_image_url={cover_url(nil, @huddl)}
+        >
+          <:actions>
+            <.cover_slot_button :if={@pending_preview_url} phx-click="cancel_pending_image">
+              Discard
+            </.cover_slot_button>
+            <.cover_slot_button
+              :if={!@pending_preview_url && @huddl.current_image_url}
+              phx-click="remove_current_image"
+            >
+              Remove
+            </.cover_slot_button>
+          </:actions>
+        </.cover_image_panel>
+        <.button :if={@image_error} variant={:muted} type="button" phx-click="cancel_pending_image">
+          Discard replacement
+        </.button>
 
         <.capacity_panel form={@form} is_public={@huddl.group.is_public} />
 
@@ -377,7 +377,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
       {:ok, _huddl} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Huddl updated successfully!")
+         |> put_flash(:info, "Huddl updated.")
          |> redirect(
            to: ~p"/groups/#{socket.assigns.huddl.group.slug}/huddlz/#{socket.assigns.huddl.id}"
          )}
@@ -408,7 +408,7 @@ defmodule HuddlzWeb.HuddlLive.Edit do
   end
 
   def handle_info(:address_book_location_failed, socket) do
-    {:noreply, put_flash(socket, :error, "Failed to save location")}
+    {:noreply, put_flash(socket, :error, "We couldn't save that location. Please try again.")}
   end
 
   @impl true

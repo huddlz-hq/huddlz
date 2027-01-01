@@ -3,6 +3,8 @@ defmodule UnsubscribeSteps do
 
   import PhoenixTest
   import ExUnit.Assertions
+  import Huddlz.Generator
+  import Huddlz.Test.Helpers.Authentication, only: [login: 2]
   require Ash.Query
 
   alias Huddlz.Accounts.User
@@ -16,6 +18,26 @@ defmodule UnsubscribeSteps do
 
     session = context[:session] || context[:conn]
     session = visit(session, "/unsubscribe/#{token}")
+
+    {:ok, Map.merge(context, %{session: session, conn: session})}
+  end
+
+  step "I visit the unsubscribe URL for trigger {string} on a device where I'm signed out",
+       %{args: [trigger], current_user: user} = context do
+    token = Notifications.unsubscribe_token(user, String.to_existing_atom(trigger))
+    session = Phoenix.ConnTest.build_conn() |> visit("/unsubscribe/#{token}")
+
+    {:ok, Map.merge(context, %{session: session, conn: session})}
+  end
+
+  step "I visit the unsubscribe URL for trigger {string} on a device where someone else is signed in",
+       %{args: [trigger], current_user: user} = context do
+    token = Notifications.unsubscribe_token(user, String.to_existing_atom(trigger))
+
+    session =
+      Phoenix.ConnTest.build_conn()
+      |> login(generate(user(role: :user)))
+      |> visit("/unsubscribe/#{token}")
 
     {:ok, Map.merge(context, %{session: session, conn: session})}
   end

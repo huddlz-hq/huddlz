@@ -14,7 +14,7 @@ defmodule BrowserNotificationPreferencesSteps do
       |> sign_in(member)
       |> visit("/profile/notifications")
       |> assert_has(".phx-connected")
-      |> assert_has("h1", text: "Notifications")
+      |> assert_has("h1", text: "Email settings")
 
     Map.merge(context, %{conn: conn, member: member})
   end

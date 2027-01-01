@@ -3,7 +3,10 @@ defmodule LocationBasedTimeZonesSteps do
 
   import ExUnit.Assertions
   import Huddlz.Generator
-  import Huddlz.Test.Helpers.LocationSelection, only: [select_location: 2]
+
+  import Huddlz.Test.Helpers.LocationSelection,
+    only: [select_location: 2, select_saved_location: 2]
+
   import Huddlz.Test.Helpers.Authentication, only: [login: 2]
   import PhoenixTest
 
@@ -284,6 +287,28 @@ defmodule LocationBasedTimeZonesSteps do
     Map.put(context, :physical_huddl, huddl)
   end
 
+  step "I try to move the huddl to a venue in {string} without a start time",
+       %{args: [_time_zone]} = context do
+    huddl = Ash.load!(context.physical_huddl, :group, authorize?: false)
+
+    session =
+      (context[:session] || context[:conn])
+      |> visit("/groups/#{huddl.group.slug}/huddlz/#{huddl.id}/edit")
+      |> select_saved_location(context.mountain_location)
+      |> fill_in("Start time", with: "", exact: false)
+      |> click_button("Save changes")
+
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "the huddl is still at 9:00 AM in {string}", %{args: [time_zone]} = context do
+    huddl = Ash.reload!(context.physical_huddl, authorize?: false)
+
+    assert huddl.time_zone == time_zone
+    assert DateTime.shift_zone!(huddl.starts_at, time_zone).hour == 9
+    context
+  end
+
   step "the moved huddl is at 9:00 AM in {string}",
        %{args: [time_zone]} = context do
     assert context.physical_huddl.time_zone == time_zone
@@ -457,7 +482,7 @@ defmodule LocationBasedTimeZonesSteps do
 
     session =
       session
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Date", with: "2030-11-03", exact: false)
       |> fill_in("Start time", with: "01:30", exact: false)
 
@@ -470,11 +495,29 @@ defmodule LocationBasedTimeZonesSteps do
     session =
       session
       |> visit("/groups/#{List.first(context.groups).slug}/huddlz/new")
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Title", with: "Spring Forward Huddl", exact: false)
       |> fill_in("Date", with: "2030-03-10", exact: false)
       |> fill_in("Start time", with: "02:30", exact: false)
       |> fill_in("Online link", with: "https://example.com/spring", exact: false)
+      |> click_button("Schedule huddl")
+
+    Map.merge(context, %{session: session, conn: session})
+  end
+
+  step "I try to schedule a weekly virtual huddl without a date or start time", context do
+    session = context[:session] || context[:conn]
+
+    session =
+      session
+      |> visit("/groups/#{List.first(context.groups).slug}/huddlz/new")
+      |> choose("Online")
+      |> check("Recurring huddl")
+      |> fill_in("Title", with: "Undated Huddl", exact: false)
+      |> fill_in("Date", with: "", exact: false)
+      |> fill_in("Start time", with: "", exact: false)
+      |> fill_in("Repeat until", with: Date.to_iso8601(Date.add(Date.utc_today(), 30)))
+      |> fill_in("Online link", with: "https://example.com/undated", exact: false)
       |> click_button("Schedule huddl")
 
     Map.merge(context, %{session: session, conn: session})
@@ -496,7 +539,7 @@ defmodule LocationBasedTimeZonesSteps do
     session =
       (context[:session] || context[:conn])
       |> visit("/groups/#{group.slug}/huddlz/new")
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Title", with: "Earlier Today Huddl", exact: false)
       |> fill_in("Date", with: Date.to_iso8601(DateTime.to_date(now)), exact: false)
       |> fill_in("Start time", with: start_time, exact: false)

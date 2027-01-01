@@ -244,7 +244,7 @@ defmodule SeriesEditsSteps do
     |> click_button("Whole series")
     |> edit.()
     |> click_button("Save changes")
-    |> assert_has("#flash-info", text: "Huddl updated successfully!")
+    |> assert_has("#flash-info", text: "Huddl updated.")
 
     Map.put(context, :emails, emails_since())
   end

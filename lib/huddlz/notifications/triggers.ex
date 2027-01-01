@@ -44,9 +44,9 @@ defmodule Huddlz.Notifications.Triggers do
 
     # C — Huddl lifecycle
     huddl_new: {:activity, Senders.HuddlNew, "New huddl scheduled in a group I'm in"},
-    huddl_updated: {:activity, Senders.HuddlUpdated, "A huddl I'm RSVPd to was updated"},
+    huddl_updated: {:activity, Senders.HuddlUpdated, "A huddl I'm going to was updated"},
     huddl_cancelled:
-      {:transactional, Senders.HuddlCancelled, "A huddl I'm RSVPd to was cancelled"},
+      {:transactional, Senders.HuddlCancelled, "A huddl I'm going to was cancelled"},
     huddl_series_updated:
       {:activity, Senders.HuddlSeriesUpdated, "A recurring huddl series I'm in was updated"},
     recurring_huddl_generation_failed:
@@ -62,9 +62,9 @@ defmodule Huddlz.Notifications.Triggers do
 
     # D — Huddl reminders
     huddl_reminder_24h:
-      {:activity, Senders.HuddlReminder24h, "24-hour reminder for a huddl I'm RSVPd to"},
+      {:activity, Senders.HuddlReminder24h, "24-hour reminder for a huddl I'm going to"},
     huddl_reminder_1h:
-      {:activity, Senders.HuddlReminder1h, "1-hour reminder for a huddl I'm RSVPd to"},
+      {:activity, Senders.HuddlReminder1h, "1-hour reminder for a huddl I'm going to"},
 
     # E — RSVPs
     rsvp_received: {:activity, Senders.RsvpReceived, "Someone RSVPd to a huddl I organize"},

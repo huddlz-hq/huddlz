@@ -29,7 +29,7 @@ Feature: Password Authentication
     And I click "Create account"
     Then I should see "Choose a display name without links or email addresses."
     And I should not be signed in
-    When I fill in "Display Name" with "Dr. Smith"
+    When I fill in "Display name" with "Dr. Smith"
     And I click "Create account"
     Then I should be signed in
 
@@ -118,7 +118,7 @@ Feature: Password Authentication
       | password              | NewPassword123! |
       | password_confirmation | NewPassword123! |
     And I click "Update password"
-    Then I should see "Password updated successfully"
+    Then I should see "Password changed."
 
   Scenario: Password changes explain a blank current password
     Given I am signed in as "blank-current@example.com" with password "OldPassword123!"
@@ -138,7 +138,7 @@ Feature: Password Authentication
       | password              | short         |
       | password_confirmation | different     |
     And I submit the password form
-    Then I should see "Failed to update password. Please check the errors below."
+    Then I should see "Your password wasn't changed. See what to fix below."
     And the password fields should be empty
 
   Scenario: User requests password reset
@@ -178,7 +178,7 @@ Feature: Password Authentication
       | password              | NewSecurePass456! |
       | password_confirmation | NewSecurePass456! |
     And I submit the password reset form
-    Then I should see "Your password has successfully been reset"
+    Then I should see "Your new password is set."
 
   Scenario: User can sign in with new password after reset
     Given a confirmed user exists with email "resetpwd@example.com" and password "OldPassword123!"
@@ -191,7 +191,7 @@ Feature: Password Authentication
       | password              | NewSecurePass456! |
       | password_confirmation | NewSecurePass456! |
     And I submit the password reset form
-    Then I should see "Your password has successfully been reset"
+    Then I should see "Your new password is set."
     And I should be signed in
     When I visit "/agenda"
     And I sign out and sign in again as "resetpwd@example.com" with password "NewSecurePass456!"

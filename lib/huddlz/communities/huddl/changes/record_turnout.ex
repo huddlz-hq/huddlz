@@ -40,7 +40,7 @@ defmodule Huddlz.Communities.Huddl.Changes.RecordTurnout do
   end
 
   defp require(changeset, field, nil, message) do
-    Ash.Changeset.add_error(changeset, field: field, message: "is required: #{message}")
+    Ash.Changeset.add_error(changeset, field: field, message: "Enter #{message}")
   end
 
   defp require(changeset, _field, _value, _message), do: changeset

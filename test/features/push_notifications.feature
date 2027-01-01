@@ -15,7 +15,7 @@ Feature: Push notifications in the huddlz app
     And Maya is also emailed "Starting soon: Board Games"
 
   Scenario: Turning one kind off on the phone leaves its email on
-    Given Maya turns off "1-hour reminder for a huddl I'm RSVPd to" in the app
+    Given Maya turns off "1-hour reminder for a huddl I'm going to" in the app
     When the one-hour reminder for "Board Games" goes out
     Then Maya's phone stays quiet
     And Maya is also emailed "Starting soon: Board Games"
@@ -29,7 +29,7 @@ Feature: Push notifications in the huddlz app
   Scenario: Essentials reach the phone without a switch
     When the organizer cancels "Board Games"
     Then Maya's phone shows "Cancelled: Board Games"
-    And the app offers no switch for "A huddl I'm RSVPd to was cancelled"
+    And the app offers no switch for "A huddl I'm going to was cancelled"
 
   Scenario: Someone else signs in on the same phone
     Given Theo signs in on Maya's phone and turns notifications on
@@ -49,8 +49,8 @@ Feature: Push notifications in the huddlz app
 
   Scenario: What the app offers to begin with
     Then these are on in the app:
-      | 1-hour reminder for a huddl I'm RSVPd to       |
-      | 24-hour reminder for a huddl I'm RSVPd to      |
+      | 1-hour reminder for a huddl I'm going to       |
+      | 24-hour reminder for a huddl I'm going to      |
       | New huddl scheduled in a group I'm in          |
       | Someone RSVPd to a huddl I organize            |
     And these are off in the app:

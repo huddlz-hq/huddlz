@@ -156,15 +156,13 @@ defmodule HuddlzWeb.GroupsLive do
     %{
       all: count_for(user, :all),
       hosting: count_for(user, :hosting),
-      joined: count_for(user, :joined)
+      joined: count_for(user, :joined),
+      archived: count_for(user, :archived)
     }
   end
 
-  defp count_for(user, relationship) do
-    case Communities.groups_for_actor(relationship,
-           actor: user,
-           page: [limit: 1, offset: 0, count: true]
-         ) do
+  defp count_for(user, filter) do
+    case list_groups(filter, actor: user, page: [limit: 1, offset: 0, count: true]) do
       {:ok, %{count: count}} when is_integer(count) -> count
       _ -> 0
     end
@@ -214,14 +212,15 @@ defmodule HuddlzWeb.GroupsLive do
           <p>{filter_blurb(@filter)}</p>
         </div>
         <.button
-          variant={if @counts.all == 0, do: :secondary, else: :primary}
+          :if={@filter != :all or @counts.all > 0}
+          variant={:primary}
           navigate={~p"/groups/new"}
         >
-          <.icon name="hero-plus" class="size-4" /> Start a group
+          <.icon name="hero-plus" class="size-4" /> Create a group
         </.button>
       </div>
 
-      <div class="filters">
+      <div :if={@counts.all + @counts.archived > 0} class="filters">
         <.chip patch={filter_path(:all, 1)} active={@filter == :all} count={@counts.all}>
           All
         </.chip>
@@ -235,7 +234,13 @@ defmodule HuddlzWeb.GroupsLive do
         <.chip patch={filter_path(:joined, 1)} active={@filter == :joined} count={@counts.joined}>
           Joined
         </.chip>
-        <.chip patch={filter_path(:archived, 1)} active={@filter == :archived}>Archived</.chip>
+        <.chip
+          patch={filter_path(:archived, 1)}
+          active={@filter == :archived}
+          count={@counts.archived}
+        >
+          Archived
+        </.chip>
       </div>
 
       <%= if Enum.empty?(@groups) do %>
@@ -320,7 +325,7 @@ defmodule HuddlzWeb.GroupsLive do
         <h3 class="card-title">
           <.link navigate={~p"/groups/#{@drop_in.group.slug}"}>{@drop_in.group.name}</.link>
         </h3>
-        <div class="card-meta dropped-in-fact">
+        <div class="dropped-in-fact">
           <.icon name={spot_icon(@drop_in.spot)} class="size-4" />
           <span>{spot_line(@drop_in)}</span>
         </div>
@@ -387,6 +392,6 @@ defmodule HuddlzWeb.GroupsLive do
   defp empty_message(:all),
     do: "Groups are where huddlz come from. Join one to follow its huddlz, or start your own."
 
-  defp empty_message(:hosting), do: "Start a group and its huddlz will show up here."
+  defp empty_message(:hosting), do: "Create a group and its huddlz will show up here."
   defp empty_message(:joined), do: "Join a group to follow its huddlz here."
 end

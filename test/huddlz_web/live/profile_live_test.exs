@@ -146,7 +146,6 @@ defmodule HuddlzWeb.ProfileLiveTest do
         text: "Upload a photo…"
       )
       |> assert_has(".profile-photo-actions #avatar-upload-help.form-help")
-      |> assert_has(".form-control.read-only .pill", text: "User")
       |> assert_has("label.form-label[for='profile-location-input']", text: "Location")
     end
 
@@ -167,7 +166,7 @@ defmodule HuddlzWeb.ProfileLiveTest do
       |> visit("/profile")
       |> fill_in("Display name", with: new_name)
       |> click_button("Save changes")
-      |> assert_has("*", text: "Display name updated successfully")
+      |> assert_has("*", text: "Display name saved.")
       |> assert_has(~s|input[name="form[display_name]"][value="#{new_name}"]|)
     end
 
@@ -181,21 +180,21 @@ defmodule HuddlzWeb.ProfileLiveTest do
       session
       |> fill_in("Display name", with: "")
       |> click_button("Save changes")
-      |> assert_has("*", text: "Failed to update display name")
+      |> assert_has("#flash-error", text: "That name can't be saved yet")
 
-      # Test too long (> 30 chars)
-      long_name = String.duplicate("a", 31)
+      # Test too long (> 70 chars)
+      long_name = String.duplicate("a", 71)
 
       session
       |> fill_in("Display name", with: long_name)
       |> click_button("Save changes")
-      |> assert_has("*", text: "Failed to update display name")
+      |> assert_has("#flash-error", text: "That name can't be saved yet")
 
       # Test single character (should be allowed)
       session
       |> fill_in("Display name", with: "A")
       |> click_button("Save changes")
-      |> assert_has("*", text: "Display name updated successfully")
+      |> assert_has("*", text: "Display name saved.")
     end
 
     test "display name validation on change", %{conn: conn, user: user} do
@@ -595,7 +594,7 @@ defmodule HuddlzWeb.ProfileLiveTest do
              )
 
       render_upload(upload, "avatar.jpg", 51)
-      assert has_element?(view, "#flash-info", "Profile picture updated successfully")
+      assert has_element?(view, "#flash-info", "Profile picture saved.")
       assert has_element?(view, "#profile-avatar[src*='_thumb.jpg']")
       assert has_element?(view, "#sidebar-user img.avatar[src*='_thumb.jpg']")
     end
@@ -714,7 +713,7 @@ defmodule HuddlzWeb.ProfileLiveTest do
       refute has_element?(view, "#avatar-upload-error")
 
       render_upload(replacement_upload, "replacement.jpg", 99)
-      assert has_element?(view, "#flash-info", "Profile picture updated successfully")
+      assert has_element?(view, "#flash-info", "Profile picture saved.")
     end
   end
 
@@ -771,7 +770,7 @@ defmodule HuddlzWeb.ProfileLiveTest do
       render_async(view)
 
       html = render(view)
-      assert html =~ "Home location updated"
+      assert html =~ "Home location saved."
       assert html =~ ~s(class="location-current")
       assert html =~ ~s(hero-map-pin)
       assert html =~ "Change location…"

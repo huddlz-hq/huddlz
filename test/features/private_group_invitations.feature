@@ -44,8 +44,8 @@ Feature: Private group invitations
     Then I should see "Invitation sent to new-maker@example.com."
     And an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
     When I follow that invitation email while signed out
-    Then I should see "Sign in"
-    When I click "Sign up"
+    Then I should see "Sign in or join to see your invitation."
+    When I click "Join huddlz"
     And I complete registration as "new-maker@example.com"
     And I confirm the registration email sent to "new-maker@example.com"
     Then I should see "Group invitation"
@@ -65,7 +65,7 @@ Feature: Private group invitations
     And I submit a member invitation for "new-maker@example.com"
     Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
     When I follow that invitation email while signed out
-    And I click "Sign up"
+    And I click "Join huddlz"
     And I complete registration as "different-maker@example.com"
     Then I should see "Sign in with the email address that received it"
     And I should not see "Accept invitation"
@@ -121,9 +121,11 @@ Feature: Private group invitations
     And I submit a member invitation for "new-maker@example.com"
     Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
     When I click "Revoke"
+    Then I should see "Take back this invitation?"
+    When I click "Yes, revoke it"
     Then I should see "Revoked"
     When I follow that invitation email while signed out
-    And I click "Sign up"
+    And I click "Join huddlz"
     And I complete registration as "new-maker@example.com"
     Then I should see "That invitation isn't available."
     And I should not see "Accept invitation"
@@ -136,7 +138,7 @@ Feature: Private group invitations
     And I submit a member invitation for "new-maker@example.com"
     Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
     When I follow that invitation email while signed out
-    And I click "Sign up"
+    And I click "Join huddlz"
     And I complete registration as "new-maker@example.com"
     And I confirm the registration email sent to "new-maker@example.com"
     And I click "Decline"
@@ -161,7 +163,7 @@ Feature: Private group invitations
     Then I should see "Invitation sent to new-maker@example.com."
     And I should see "Awaiting response"
     When I follow that invitation email while signed out
-    And I click "Sign up"
+    And I click "Join huddlz"
     And I complete registration as "new-maker@example.com"
     Then I should see "That invitation isn't available."
     And I should not see "Accept invitation"
@@ -255,7 +257,7 @@ Feature: Private group invitations
     And I submit a member invitation for "new-maker@example.com"
     Then an invitation email should be sent to "new-maker@example.com" for "Quiet Makers"
     When I follow that invitation email while signed out
-    And I click "Sign up"
+    And I click "Join huddlz"
     And I complete registration as "new-maker@example.com"
     Then I should see "Group invitation"
     And I should see "Quiet Makers"

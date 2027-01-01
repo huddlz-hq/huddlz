@@ -152,9 +152,9 @@ defmodule HuddlzWeb.NotificationsLiveTest do
       |> assert_has(".filters .chip.is-active .chip-count", text: "1 unread")
       |> assert_has(".filters .chip .chip-count", text: "0", exact: true)
       |> assert_has("section.notif-panel #notification-items.row-list.notif-list")
-      |> assert_has("#notification-#{unread.id}.notif-row.unread .notif-mark.cyan")
+      |> assert_has("#notification-#{unread.id}.notif-row.unread .notif-mark")
       |> assert_has("#notification-#{unread.id} .notif-body .row-title", text: "Boat Drinks")
-      |> assert_has("#mark-notification-read-#{unread.id}.pill.is-primary", text: "Mark read")
+      |> assert_has("#mark-notification-read-#{unread.id}", text: "Mark read")
       |> assert_has("#notification-#{read.id}.notif-row:not(.unread) .notif-mark.muted")
       |> refute_has("#notifications-empty")
     end
@@ -168,8 +168,8 @@ defmodule HuddlzWeb.NotificationsLiveTest do
       |> login(user)
       |> visit("/notifications?filter=invites")
       |> assert_has("section.notif-panel #invitation-items.notif-list .row.notif-row")
-      |> assert_has("#invitation-#{invitation.id} .notif-mark.cyan")
-      |> assert_has("#open-invitation-#{invitation.id}.pill", text: "Open")
+      |> assert_has("#invitation-#{invitation.id} .notif-mark")
+      |> assert_has("#open-invitation-#{invitation.id}", text: "Open")
     end
   end
 

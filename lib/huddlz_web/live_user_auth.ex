@@ -124,6 +124,20 @@ defmodule HuddlzWeb.LiveUserAuth do
     Phoenix.LiveView.redirect(socket, to: AuthReturnTo.path(~p"/sign-in", return_to))
   end
 
+  # What a page sends by itself, as someone comes and goes.
+  @unprompted ~w(read_chat leave_chat)
+
+  # An error is about the last thing someone did. The next thing they do
+  # replaces it, so it never sits beside the news that all went well. Filling
+  # in a form (which names its `_target`) isn't that: they may be fixing it.
+  defp drop_old_errors(socket) do
+    Phoenix.LiveView.attach_hook(socket, :drop_old_errors, :handle_event, fn
+      event, _params, socket when event in @unprompted -> {:cont, socket}
+      _event, %{"_target" => _field}, socket -> {:cont, socket}
+      _event, _params, socket -> {:cont, Phoenix.LiveView.clear_flash(socket, :error)}
+    end)
+  end
+
   # Listening comes first, and what was loaded is checked once the page is
   # listening: the account was read from the session a moment before, and a
   # change that committed in between would otherwise never be heard.
@@ -132,7 +146,9 @@ defmodule HuddlzWeb.LiveUserAuth do
 
     case as_it_stands(socket, session) do
       {:ok, socket} ->
-        reject_suspended(socket, fn -> {:cont, load_app(session, socket)} end)
+        reject_suspended(socket, fn ->
+          {:cont, session |> load_app(socket) |> drop_old_errors()}
+        end)
 
       :session_ended ->
         to = AuthReturnTo.for_live_view(socket, params) || ~p"/"

@@ -75,7 +75,7 @@ defmodule OrganizerMembersPageSteps do
     context
   end
 
-  defp menu_for(name), do: ~s([role="menu"][aria-label="Manage #{name}"])
+  defp menu_for(name), do: ~s([role="menu"][aria-label="Options for #{name}"])
 
   # Resolve the roster region by its accessible heading.
   defp role_section(session, heading) do

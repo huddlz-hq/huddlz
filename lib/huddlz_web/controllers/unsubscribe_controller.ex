@@ -6,7 +6,8 @@ defmodule HuddlzWeb.UnsubscribeController do
   The URL carries a `Phoenix.Token` payload of `{user_id, trigger}`.
   GET shows a confirmation page. POST sets
   `notification_preferences[trigger] = false` for that user, then redirects to
-  `/profile/notifications` with a flash message.
+  `/profile/notifications` with a flash message, or says so on its own page
+  when they aren't signed in.
 
   No authentication required — the token itself is the authorization.
   """
@@ -21,10 +22,14 @@ defmodule HuddlzWeb.UnsubscribeController do
 
   def show(conn, %{"token" => token}) do
     case verify(token) do
-      {:ok, _user_id, _trigger, entry} ->
+      {:ok, user_id, _trigger, entry} ->
         conn
         |> assign(:body_class, "is-auth")
-        |> render(:confirmation, token: token, entry: entry)
+        |> render(:confirmation,
+          token: token,
+          entry: entry,
+          other_account?: other_account?(conn.assigns[:current_user], user_id)
+        )
 
       :error ->
         invalid_link(conn)
@@ -36,12 +41,7 @@ defmodule HuddlzWeb.UnsubscribeController do
          :ok <- check_recipient(conn.assigns[:current_user], user_id),
          {:ok, user} <- Accounts.get_user(user_id, authorize?: false),
          {:ok, _updated} <- opt_out(user, trigger, conn.assigns[:current_user]) do
-      conn
-      |> put_flash(
-        :info,
-        "Unsubscribed from \"#{entry.label}\". You can re-enable it any time below."
-      )
-      |> redirect(to: ~p"/profile/notifications")
+      unsubscribed(conn, user_id, entry)
     else
       :recipient_mismatch ->
         conn
@@ -54,6 +54,25 @@ defmodule HuddlzWeb.UnsubscribeController do
       _ ->
         invalid_link(conn)
     end
+  end
+
+  defp other_account?(%User{id: id}, user_id), do: id != user_id
+  defp other_account?(nil, _user_id), do: false
+
+  defp unsubscribed(%{assigns: %{current_user: %User{id: id}}} = conn, id, entry) do
+    conn
+    |> put_flash(
+      :info,
+      "You won't get \"#{entry.label}\" emails any more. You can turn them back on in your email settings."
+    )
+    |> redirect(to: ~p"/profile/notifications")
+  end
+
+  # Their settings need a sign-in, so anyone else is answered here.
+  defp unsubscribed(conn, _user_id, entry) do
+    conn
+    |> assign(:body_class, "is-auth")
+    |> render(:unsubscribed, entry: entry)
   end
 
   defp check_recipient(

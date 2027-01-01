@@ -271,7 +271,7 @@ defmodule HuddlzWeb.GroupInvitationLive do
             @invitation.status == :pending && is_nil(@invitation.group.archived_at) &&
               not is_nil(@current_user.confirmed_at)
           }
-          class="actions mt-6"
+          class="mt-6 flex flex-wrap gap-3"
         >
           <button id="accept-invitation" type="button" class="btn-primary" phx-click="accept">
             Accept invitation
@@ -331,7 +331,7 @@ defmodule HuddlzWeb.GroupInvitationLive do
     "This invitation was combined with your other invitation to this group. Answer that one from Invites."
   end
 
-  defp invitation_status_class(:accepted), do: "cyan"
+  defp invitation_status_class(:accepted), do: "sun"
 
   defp invitation_status_class(status)
        when status in [:revoked, :expired, :already_member, :superseded],

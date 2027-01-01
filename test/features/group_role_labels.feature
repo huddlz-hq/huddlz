@@ -48,12 +48,12 @@ Feature: Actual group role labels
     Given I am signed in as "<email>"
     When I visit the group page for "Role Labels"
     Then I should have no group role label
-    When I click the "Join Group" button
+    When I click the "Join group" button
     Then my group role should be "Member"
-    When I click the "Leave Group" button
+    When I click the "Leave group" button
     And I click the "Yes, leave group" button
     Then I should have no group role label
-    When I click the "Join Group" button
+    When I click the "Join group" button
     Then my group role should be "Member"
 
     Examples:
@@ -69,7 +69,7 @@ Feature: Actual group role labels
     Then my group role should be "Organizer"
     And my navigation role for "Role Labels" should be "Organizer"
     When I open the organizer roster for "Role Labels"
-    Then the group edit action should be hidden
+    Then the group settings should not be offered
     When I visit the edit page for "Role Labels"
     Then I should see "You don't have permission to edit this group"
 

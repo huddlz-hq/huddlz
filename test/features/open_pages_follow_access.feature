@@ -38,7 +38,7 @@ Feature: Open pages follow a person's current access
       | password              | NewPassword456! |
       | password_confirmation | NewPassword456! |
     And I submit the password form
-    Then I should see "Password updated successfully"
+    Then I should see "Password changed."
     And the page open on the other device asks them to sign in
 
   Scenario: Resetting a password signs out the pages already open

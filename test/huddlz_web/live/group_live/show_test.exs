@@ -72,7 +72,7 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       conn
       |> visit(~p"/groups/#{group.slug}")
       |> assert_has("header#group-detail-hero.group-hero .hero-media .group-cover--hero")
-      |> assert_has("header#group-detail-hero .hero-content .pill.cyan", text: "Public group")
+      |> assert_has("header#group-detail-hero .hero-content .pill", text: "Public group")
       |> assert_has("header#group-detail-hero .hero-content h1", text: "Phoenix Elixir")
       |> assert_has(".group-hero-meta .group-hero-location", text: "Phoenix, AZ")
       |> assert_has(".group-hero-meta .meta-item", text: "1 member")
@@ -90,11 +90,11 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       |> assert_has(".side-actions .role-pill .pill", text: "Owner")
       |> assert_has(
         ".side-actions a.side-actions-primary[href='/groups/#{group.slug}/huddlz/new']",
-        text: "Create Huddl"
+        text: "Schedule a huddl"
       )
-      |> assert_has(".side-actions-row a[href='/groups/#{group.slug}/edit']", text: "Edit Group")
+      |> assert_has(".side-actions-row a[href='/groups/#{group.slug}/edit']", text: "Edit group")
       |> assert_has(".side-actions-row a[href='/groups/#{group.slug}/locations']",
-        text: "Locations"
+        text: "Address book"
       )
     end
 
@@ -128,8 +128,9 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}")
       |> assert_has("#group-huddl-grid-empty p", text: "Members will see your next huddl here.")
-      |> assert_has("#group-huddl-grid-empty a[href='/groups/#{group.slug}/huddlz/new']",
-        text: "Schedule a huddl"
+      |> assert_has("a[href='/groups/#{group.slug}/huddlz/new']",
+        text: "Schedule a huddl",
+        count: 1
       )
     end
 
@@ -192,7 +193,7 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       conn
       |> login(visitor)
       |> visit(~p"/groups/#{group.slug}")
-      |> assert_has("button[phx-disable-with='Joining...']", text: "Join Group")
+      |> assert_has("button[phx-disable-with='Joining...']", text: "Join group")
     end
 
     test "leave button opens an in-app confirmation without changing membership", %{
@@ -215,8 +216,8 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
         conn
         |> login(member)
         |> visit(~p"/groups/#{group.slug}")
-        |> refute_has("button[data-confirm]", text: "Leave Group")
-        |> click_button("Leave Group")
+        |> refute_has("button[data-confirm]", text: "Leave group")
+        |> click_button("Leave group")
         |> assert_has("#leave-group-dialog [role='dialog']")
         |> assert_has("#leave-group-dialog-title", text: "Leave Membership Test Group?")
         |> assert_has("#leave-group-dialog", text: "member roster")
@@ -232,7 +233,7 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
         click_button(session, "Cancel")
       end)
       |> refute_has("#leave-group-dialog")
-      |> assert_has("button", text: "Leave Group")
+      |> assert_has("button", text: "Leave group")
     end
 
     test "confirming leave updates the group page and Groups", %{
@@ -254,15 +255,15 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       conn
       |> login(member)
       |> visit(~p"/groups/#{group.slug}")
-      |> assert_has(".facts li", text: "Members 2")
-      |> click_button("Leave Group")
+      |> assert_has(".group-hero", text: "2 members")
+      |> click_button("Leave group")
       |> within("#leave-group-dialog", fn session ->
         click_button(session, "Yes, leave group")
       end)
-      |> assert_has("*", text: "Successfully left the group")
-      |> assert_has(".facts li", text: "Members 1")
-      |> refute_has("button", text: "Leave Group")
-      |> assert_has("button", text: "Join Group")
+      |> assert_has("*", text: "You left the group.")
+      |> assert_has(".group-hero", text: "1 member")
+      |> refute_has("button", text: "Leave group")
+      |> assert_has("button", text: "Join group")
       |> visit(~p"/groups")
       |> refute_has("*", text: "Membership Test Group")
     end
@@ -276,17 +277,17 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       conn
       |> login(visitor)
       |> visit(~p"/groups/#{group.slug}")
-      |> assert_has(".facts li", text: "Members 1")
-      |> click_button("Join Group")
-      |> assert_has("*", text: "Successfully joined the group!")
-      |> assert_has(".facts li", text: "Members 2")
+      |> assert_has(".group-hero", text: "1 member")
+      |> click_button("Join group")
+      |> assert_has("*", text: "You're in! Welcome to the group.")
+      |> assert_has(".group-hero", text: "2 members")
     end
 
     test "owner cannot open the leave dialog", %{conn: conn, owner: owner, group: group} do
       conn
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}")
-      |> refute_has("button", text: "Leave Group")
+      |> refute_has("button", text: "Leave group")
       |> refute_has("#leave-group-dialog")
     end
   end
@@ -311,7 +312,7 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
 
       conn
       |> visit(~p"/groups/#{group.slug}")
-      |> assert_has("aside.huddl-side h3", text: "Share")
+      |> assert_has(".huddl-side h3", text: "Share")
       |> assert_has("#share-group-modal-email[href^='mailto:?subject=Share%20Test%20Group']")
       |> assert_has("#share-group-modal-open[phx-click*='share-group-modal']")
       |> assert_has("#share-group-modal-url[value='#{group_url}']")

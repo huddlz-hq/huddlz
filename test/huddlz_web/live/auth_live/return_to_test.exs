@@ -14,9 +14,9 @@ defmodule HuddlzWeb.AuthLive.ReturnToTest do
       )
       |> assert_has(
         "a[href='/register?return_to=%2Fgroups%2Fbook-club%2Fhuddlz%2F123']",
-        text: "Sign up"
+        text: "Join huddlz"
       )
-      |> click_link("Sign up")
+      |> click_link("Join huddlz")
       |> assert_path("/register", query_params: %{"return_to" => return_to})
       |> assert_has(
         "a[href='/sign-in?return_to=%2Fgroups%2Fbook-club%2Fhuddlz%2F123']",
@@ -28,7 +28,7 @@ defmodule HuddlzWeb.AuthLive.ReturnToTest do
       conn
       |> visit("/sign-in?return_to=https%3A%2F%2Fevil.example")
       |> assert_has("form[action='/auth/user/password/sign_in']")
-      |> assert_has("a[href='/register']", text: "Sign up")
+      |> assert_has("a[href='/register']", text: "Join huddlz")
     end
   end
 end

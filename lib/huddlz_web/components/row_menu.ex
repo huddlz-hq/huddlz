@@ -24,7 +24,7 @@ defmodule HuddlzWeb.Components.RowMenu do
         id={"#{@id}-trigger"}
         class="icon-pill member-menu-trigger"
         popovertarget={@id}
-        aria-label={"Manage #{@name}"}
+        aria-label={"Options for #{@name}"}
         aria-haspopup="menu"
       >
         <.icon name="hero-ellipsis-horizontal" class="size-4" />
@@ -46,7 +46,7 @@ defmodule HuddlzWeb.Components.RowMenu do
       class="row-menu"
       popover="auto"
       role="menu"
-      aria-label={"Manage #{@name}"}
+      aria-label={"Options for #{@name}"}
       phx-hook="PopoverMenu"
     >
       {render_slot(@inner_block)}

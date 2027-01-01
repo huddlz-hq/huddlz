@@ -92,7 +92,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
 
       view |> element("button", "RSVP to this huddl") |> render_click()
       assert_patch(view, path.(renamed.slug))
-      assert render(view) =~ "Successfully RSVPed"
+      assert render(view) =~ "You&#39;re going! See you there."
       assert has_element?(view, "button", "Cancel RSVP")
 
       view |> element("button", "Show all 7") |> render_click()
@@ -139,7 +139,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> assert_has(".huddl-frame .huddl-intro.prose p", text: huddl.description)
       |> assert_has("aside.huddl-side h3", text: "RSVP")
       |> assert_has(".facts .label", text: "When")
-      |> assert_has(".facts .label", text: "Virtual access")
+      |> assert_has(".facts .label", text: "Online")
       |> assert_has(".facts .label", text: "Capacity")
       |> assert_has(".facts .value", text: "1 person attending")
     end
@@ -292,11 +292,11 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> login(member)
       |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
       |> assert_has("button", text: "RSVP to this huddl")
-      |> refute_has(".rsvp-banner.cyan", text: "You're attending")
+      |> refute_has(".rsvp-banner", text: "You're attending")
       # Click RSVP button
       |> click_button("RSVP to this huddl")
       # Check UI updates after RSVP
-      |> assert_has(".rsvp-banner.cyan", text: "You're attending")
+      |> assert_has(".rsvp-banner", text: "You're attending")
       |> refute_has("button", text: "RSVP to this huddl")
       # The creator and member are both attending.
       |> assert_has(".facts .value", text: "2 people attending")
@@ -336,12 +336,12 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> login(member)
       |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
       # Before RSVP, virtual link is not visible
-      |> assert_has(".facts .value .muted", text: "Virtual link available after RSVP")
-      |> refute_has("a", text: "Join virtually")
+      |> assert_has(".facts .value .muted", text: "RSVP to see the link")
+      |> refute_has("a", text: "Join online")
       # RSVP
       |> click_button("RSVP to this huddl")
       # After RSVP, virtual link is visible
-      |> assert_has("a.virtual-link-text", text: "Join virtually")
+      |> assert_has("a", text: "Join online")
     end
 
     test "an open page withdraws the virtual link when the huddl ends", %{
@@ -361,11 +361,11 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
         conn
         |> login(member)
         |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
-        |> assert_has("a.virtual-link-text", text: "Join virtually")
+        |> assert_has("a", text: "Join online")
 
       # Nothing is written when a huddl ends, so the page has to notice itself.
       session
-      |> refute_has("a.virtual-link-text", timeout: 8_000)
+      |> refute_has("a", text: "Join online", timeout: 8_000)
       |> assert_has(".facts .value .muted", text: "Link expired")
     end
 
@@ -386,18 +386,19 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
         |> assert_has(".rsvp-banner.warn", text: "On waitlist")
         |> assert_has(
           ".facts .value .muted",
-          text: "Virtual link available when your RSVP is confirmed"
+          text: "The link appears once you have a spot"
         )
-        |> refute_has("a.virtual-link-text", text: "Join virtually")
+        |> refute_has("a", text: "Join online")
 
       Communities.cancel_rsvp_huddl!(huddl, actor: owner)
 
       session
-      |> assert_has(".rsvp-banner.cyan", text: "You're attending")
-      |> assert_has("a.virtual-link-text", text: "Join virtually")
+      |> assert_has(".rsvp-banner", text: "You're attending")
+      |> assert_has("a", text: "Join online")
       |> click_button("Cancel RSVP")
-      |> assert_has(".facts .value .muted", text: "Virtual link available after RSVP")
-      |> refute_has("a.virtual-link-text", text: "Join virtually")
+      |> click_button("Yes, give up my spot")
+      |> assert_has(".facts .value .muted", text: "RSVP to see the link")
+      |> refute_has("a", text: "Join online")
     end
 
     test "capacity promotion and huddl cancellation update an open attendee page", %{
@@ -415,20 +416,20 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
         |> login(member)
         |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
         |> assert_has(".rsvp-banner.warn", text: "On waitlist")
-        |> refute_has("a.virtual-link-text")
+        |> refute_has("a", text: "Join online")
 
       Communities.update_huddl!(huddl, %{max_attendees: 2}, actor: owner)
 
       session =
         session
-        |> assert_has(".rsvp-banner.cyan", text: "You're attending")
-        |> assert_has("a.virtual-link-text")
+        |> assert_has(".rsvp-banner", text: "You're attending")
+        |> assert_has("a", text: "Join online")
 
       Communities.cancel_huddl!(huddl, "Cancelled", actor: owner)
 
       session
       |> assert_has(".hero .eyebrow", text: "Cancelled")
-      |> refute_has("a.virtual-link-text")
+      |> refute_has("a", text: "Join online")
     end
 
     test "prevents duplicate RSVPs", %{conn: conn, member: member, group: group, huddl: huddl} do
@@ -442,7 +443,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> login(member)
       |> visit(~p"/groups/#{group.slug}/huddlz/#{updated_huddl.id}")
       # Should already show as attending
-      |> assert_has(".rsvp-banner.cyan", text: "You're attending")
+      |> assert_has(".rsvp-banner", text: "You're attending")
       |> refute_has("button", text: "RSVP to this huddl")
       |> assert_has(".facts .value", text: "2 people attending")
     end
@@ -556,7 +557,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
     } do
       conn
       |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
-      |> assert_has(".facts .value .muted", text: "Sign in and RSVP to get virtual link")
+      |> assert_has(".facts .value .muted", text: "Sign in and RSVP to see the link")
       |> refute_has("button", text: "RSVP to this huddl")
       |> assert_has(
         "a[href='/sign-in?return_to=%2Fgroups%2F#{group.slug}%2Fhuddlz%2F#{huddl.id}']",
@@ -598,7 +599,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
         "a.map-link[href='#{map_href(in_person_huddl)}']",
         text: "View on map"
       )
-      |> refute_has(".facts .label", text: "Virtual access")
+      |> refute_has(".facts .label", text: "Online")
 
       # Create hybrid huddl
       hybrid_huddl =
@@ -629,11 +630,11 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
         "a.map-link[href='#{map_href(hybrid_huddl)}']",
         text: "View on map"
       )
-      |> assert_has(".facts .label", text: "Virtual access")
-      |> assert_has(".facts .value .muted", text: "Virtual link available after RSVP")
+      |> assert_has(".facts .label", text: "Online")
+      |> assert_has(".facts .value .muted", text: "RSVP to see the link")
       # RSVP to see virtual link
       |> click_button("RSVP to this huddl")
-      |> assert_has("a.virtual-link-text", text: "Join virtually")
+      |> assert_has("a", text: "Join online")
     end
 
     test "private huddl is indistinguishable from a missing huddl", %{
@@ -706,7 +707,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> assert_has("button", text: "Cancel RSVP")
       |> refute_has("button", text: "RSVP to this huddl")
       # Should still show attending status
-      |> assert_has(".rsvp-banner.cyan", text: "You're attending")
+      |> assert_has(".rsvp-banner", text: "You're attending")
     end
 
     test "Cancel RSVP button only shows for upcoming huddls", %{
@@ -761,7 +762,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> click_button("Cancel RSVP")
       # Check UI updates after cancel
       |> assert_has("button", text: "RSVP to this huddl")
-      |> refute_has(".rsvp-banner.cyan", text: "You're attending")
+      |> refute_has(".rsvp-banner", text: "You're attending")
       |> refute_has("button", text: "Cancel RSVP")
       # The creator remains attending.
       |> assert_has(".facts .value", text: "1 person attending")
@@ -813,7 +814,7 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       # RSVP again
       |> click_button("RSVP to this huddl")
       # Check UI updates after second RSVP
-      |> assert_has(".rsvp-banner.cyan", text: "You're attending")
+      |> assert_has(".rsvp-banner", text: "You're attending")
       |> assert_has(".facts .value", text: "2 people attending")
     end
 
@@ -887,6 +888,33 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> refute_has("button", text: "Delete huddl")
     end
 
+    test "publishing one date of a drafted series says the others still wait", %{
+      conn: conn,
+      owner: owner,
+      group: group
+    } do
+      draft =
+        generate(
+          huddl(
+            group_id: group.id,
+            actor: owner,
+            draft: true,
+            date: Date.add(Date.utc_today(), 7),
+            start_time: ~T[18:00:00],
+            duration_minutes: 60,
+            is_recurring: true,
+            frequency: "weekly",
+            repeat_until: Date.add(Date.utc_today(), 28)
+          )
+        )
+
+      conn
+      |> login(owner)
+      |> visit(~p"/groups/#{group.slug}/huddlz/#{draft.id}")
+      |> click_button("Publish this date")
+      |> assert_has("*", text: "Any other draft dates in the series still need publishing.")
+    end
+
     test "shows Organize section with edit and cancel for owner", %{
       conn: conn,
       owner: owner,
@@ -949,7 +977,9 @@ defmodule HuddlzWeb.HuddlLive.ShowTest do
       |> assert_has("#cancel-huddl-modal [role='dialog']")
       |> assert_has("#cancel-huddl-modal-title", text: "Cancel this huddl?")
       |> assert_has("#cancel-huddl-modal", text: huddl.title)
-      |> assert_has("#cancel-huddl-modal", text: "remain in calendars and RSVP history")
+      |> assert_has("#cancel-huddl-modal",
+        text: "stays on people's calendars, marked as cancelled"
+      )
       |> assert_has("#cancel-huddl-modal [role='dialog'][aria-modal='true'][tabindex='0']")
       |> assert_has(
         "#cancel-huddl-modal-container[phx-key='escape'][phx-window-keydown][phx-click-away]"

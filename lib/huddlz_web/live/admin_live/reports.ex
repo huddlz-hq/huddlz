@@ -279,12 +279,18 @@ defmodule HuddlzWeb.AdminLive.Reports do
                   {report.reported_user.display_name}
                   <.pill
                     :if={not report.handled and report.reported_user.open_report_count > 1}
-                    variant={:cyan}
+                    variant={:sun}
                   >
                     {report.reported_user.open_report_count} reports
                   </.pill>
+                  <.pill
+                    :if={report.handled and report.reported_user.open_report_count > 0}
+                    variant={:warn}
+                  >
+                    {report.reported_user.open_report_count} still open
+                  </.pill>
                   <.pill :if={report.reported_user.chat_paused} variant={:warn}>Chat paused</.pill>
-                  <.pill :if={User.suspended?(report.reported_user)} variant={:magenta}>
+                  <.pill :if={User.suspended?(report.reported_user)} variant={:violet}>
                     Suspended {format_date(report.reported_user.suspended_at)}
                   </.pill>
                 </div>
@@ -340,7 +346,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
         icon="hero-no-symbol"
         danger
         id={"suspend-#{@report.reported_user_id}"}
-        phx-click="open_action"
+        phx-click={JS.push_focus(to: "##{@menu_id}-trigger") |> JS.push("open_action")}
         phx-value-id={@report.reported_user_id}
       >
         Suspend account
@@ -416,7 +422,7 @@ defmodule HuddlzWeb.AdminLive.Reports do
             :if={@can_suspend}
             id={"review-suspend-#{@user.id}"}
             variant={:destructive}
-            phx-click="open_action"
+            phx-click={JS.push_focus() |> JS.push("open_action")}
             phx-value-id={@user.id}
           >
             <.icon name="hero-no-symbol" class="size-4" /> Suspend account
@@ -457,8 +463,8 @@ defmodule HuddlzWeb.AdminLive.Reports do
     """
   end
 
-  defp reason_variant(%{held_words: words}) when is_binary(words), do: :magenta
-  defp reason_variant(%{reason: :threat}), do: :magenta
+  defp reason_variant(%{held_words: words}) when is_binary(words), do: :violet
+  defp reason_variant(%{reason: :threat}), do: :violet
   defp reason_variant(%{reason: :spam}), do: :warn
   defp reason_variant(_report), do: :muted
 

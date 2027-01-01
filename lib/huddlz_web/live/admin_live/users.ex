@@ -119,10 +119,10 @@ defmodule HuddlzWeb.AdminLive.Users do
 
     case Accounts.update_role(user, role, actor: socket.assigns.current_user) do
       {:ok, _user} ->
-        socket |> put_flash(:info, "User role updated successfully") |> load_people()
+        socket |> put_flash(:info, "Role updated.") |> load_people()
 
       {:error, _reason} ->
-        put_flash(socket, :error, "Failed to update user role")
+        put_flash(socket, :error, "We couldn't change that role. Please try again.")
     end
   end
 
@@ -291,8 +291,8 @@ defmodule HuddlzWeb.AdminLive.Users do
           <div class="member-copy">
             <div class="row-title">
               {user.display_name}
-              <.pill :if={User.admin?(user)} variant={:magenta}>Admin</.pill>
-              <.pill :if={user.id == @current_user.id} variant={:cyan}>You</.pill>
+              <.pill :if={User.admin?(user)} variant={:violet}>Admin</.pill>
+              <.pill :if={user.id == @current_user.id} variant={:sun}>You</.pill>
             </div>
             <div class="meta">{user.email} · Joined {format_date(user.inserted_at)}</div>
           </div>
@@ -346,7 +346,7 @@ defmodule HuddlzWeb.AdminLive.Users do
         icon={icon}
         danger={action == :suspend}
         id={"#{String.replace(to_string(action), "_", "-")}-#{@user.id}"}
-        phx-click="open_action"
+        phx-click={JS.push_focus(to: "##{@menu_id}-trigger") |> JS.push("open_action")}
         phx-value-id={@user.id}
         phx-value-action={action}
       >
@@ -444,7 +444,7 @@ defmodule HuddlzWeb.AdminLive.Users do
           <button type="button" class="link-btn" phx-click="collapse_review">Collapse</button>
           <.button
             id={"review-restore-#{@review.user.id}"}
-            phx-click="open_action"
+            phx-click={JS.push_focus() |> JS.push("open_action")}
             phx-value-id={@review.user.id}
             phx-value-action="restore"
           >

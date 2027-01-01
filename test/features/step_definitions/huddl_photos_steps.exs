@@ -282,7 +282,11 @@ defmodule HuddlPhotosSteps do
   end
 
   step "I see that deletion failed and can still view the gallery", context do
-    assert has_element?(context.gallery, "#flash-error", "Failed to delete photo.")
+    assert has_element?(
+             context.gallery,
+             "#flash-error",
+             "We couldn't delete that photo. Please try again."
+           )
 
     assert has_element?(
              context.gallery,

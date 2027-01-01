@@ -33,7 +33,12 @@ defmodule HuddlzWeb.Live.AddressBookLocationFormTest do
         })
         |> render_submit()
 
-        assert has_element?(view, "#flash-error", "Failed to save location")
+        assert has_element?(
+                 view,
+                 "#flash-error",
+                 "We couldn't save that location. Please try again."
+               )
+
         assert has_element?(view, "#location-name-input[value='Final name']")
         assert has_element?(view, "#location-address-input", invalid_address)
         assert has_element?(view, "[data-testid=location-display]", "123 Main St")

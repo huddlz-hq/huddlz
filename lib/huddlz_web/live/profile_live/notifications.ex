@@ -16,6 +16,9 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
 
   use HuddlzWeb, :live_view
 
+  @hosting ~w(rsvp_received rsvp_cancelled message_reported group_member_joined)a
+  @membership ~w(group_invitation group_member_added group_role_changed group_join_suggestion account_role_changed)a
+
   import HuddlzWeb.Components.Input, only: [toggle: 1]
 
   alias Huddlz.Accounts.User
@@ -32,7 +35,7 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
 
     {:ok,
      socket
-     |> assign(:page_title, "Notifications")
+     |> assign(:page_title, "Email settings")
      |> assign(:form, preferences_form(user))
      |> assign(:saved, nil)
      |> assign(:failed, nil)
@@ -77,15 +80,16 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
       sidebar_owned_groups={@sidebar_owned_groups}
       active="preferences"
     >
-      <.page_head title="Notifications">
+      <.page_head title="Email settings">
         Choose which emails huddlz sends you. Changes save as you flip them.
       </.page_head>
 
       <form id="notification-preferences" phx-change="toggle" class="settings-stack">
         <.category_panel
-          title="Activity"
-          description="Things that happen in groups and huddlz you're part of."
-          triggers={triggers(:activity)}
+          :for={{title, description, triggers} <- activity_panels()}
+          title={title}
+          description={description}
+          triggers={triggers}
           form={@form}
           saved={@saved}
           failed={@failed}
@@ -172,6 +176,26 @@ defmodule HuddlzWeb.ProfileLive.Notifications do
     Enum.filter(triggers(:transactional), fn {trigger, _entry} ->
       User.admin?(user) or not Triggers.for_staff?(trigger)
     end)
+  end
+
+  # The activity emails by the part someone plays in them. What isn't named
+  # above is about huddlz they go to, so a new email always has a place.
+  defp activity_panels do
+    by_part =
+      Enum.group_by(triggers(:activity), fn {trigger, _entry} ->
+        cond do
+          trigger in @hosting -> :hosting
+          trigger in @membership -> :membership
+          true -> :going
+        end
+      end)
+
+    [
+      {"When you're going", "New huddlz, reminders, and changes to your plans.", by_part.going},
+      {"When you're hosting", "What people do in the groups and huddlz you organize.",
+       by_part.hosting},
+      {"Your groups and account", "Invitations and changes to your role.", by_part.membership}
+    ]
   end
 
   defp triggers(category) do

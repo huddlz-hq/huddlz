@@ -1,12 +1,12 @@
 defmodule HuddlzWeb.Components.Button do
   @moduledoc """
-  V3 button — `btn-primary` (cyan fill, one per surface) or `btn-secondary`
+  V3 button — `btn-primary` (accent fill, one per surface) or `btn-secondary`
   (outline). Renders a `<button>` by default; pass `href`/`navigate`/`patch`
   to render a `<.link>`.
 
   Variants:
 
-    * `:primary` — headline action, cyan fill
+    * `:primary` — headline action, accent fill
     * `:secondary` — outline (default)
     * `:muted` — outline with muted text colour
     * `:destructive` — outline using the warn/error colour

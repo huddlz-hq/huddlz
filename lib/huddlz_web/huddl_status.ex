@@ -38,10 +38,10 @@ defmodule HuddlzWeb.HuddlStatus do
     },
     cancelled: %{
       label: "Cancelled",
-      variant: :magenta,
+      variant: :danger,
       hero_class: "is-cancelled",
-      eyebrow_class: "eyebrow-magenta",
-      banner_class: "magenta",
+      eyebrow_class: "eyebrow-danger",
+      banner_class: "danger",
       banner_text: "This huddl was cancelled"
     }
   }

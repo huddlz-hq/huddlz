@@ -14,18 +14,18 @@ defmodule HuddlzWeb.ComponentsTest do
 
       assert html =~ "Going"
       assert html =~ ~s(class="pill)
-      refute html =~ "cyan"
+      refute html =~ "sun"
       refute html =~ "warn"
     end
 
-    test "renders cyan/warn/muted variants" do
+    test "renders sun/warn/muted variants" do
       assigns = %{}
 
-      cyan = rendered_to_string(~H"<.pill variant={:cyan}>Hosting</.pill>")
+      sun = rendered_to_string(~H"<.pill variant={:sun}>Hosting</.pill>")
       warn = rendered_to_string(~H"<.pill variant={:warn}>Waitlist</.pill>")
       muted = rendered_to_string(~H"<.pill variant={:muted}>Past</.pill>")
 
-      assert cyan =~ "pill cyan"
+      assert sun =~ "pill sun"
       assert warn =~ "pill warn"
       assert muted =~ "pill muted"
     end
@@ -185,7 +185,7 @@ defmodule HuddlzWeb.ComponentsTest do
             <div class="card-title">Ash workshop</div>
           </:body>
           <:foot>
-            <.pill variant={:cyan}>Hosting</.pill>
+            <.pill variant={:sun}>Hosting</.pill>
           </:foot>
         </.card>
         """)
@@ -199,7 +199,7 @@ defmodule HuddlzWeb.ComponentsTest do
       assert html =~ "Hybrid"
       assert html =~ "Ash workshop"
       assert html =~ "card-foot"
-      assert html =~ "pill cyan"
+      assert html =~ "pill sun"
     end
   end
 

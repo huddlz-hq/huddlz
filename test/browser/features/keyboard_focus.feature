@@ -41,7 +41,7 @@ Feature: Keyboard focus past navigation and onto form errors
       | password reset    | Email         |
       | profile           | Display name  |
       | new group         | Group name    |
-      | edit group        | Group Name    |
+      | edit group        | Group name    |
       | new huddl         | Title         |
       | edit huddl        | Title         |
       | address book      | Address       |

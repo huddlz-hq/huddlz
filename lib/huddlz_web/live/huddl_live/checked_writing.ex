@@ -133,6 +133,14 @@ defmodule HuddlzWeb.HuddlLive.CheckedWriting do
         readonly={@sending?}
         phx-debounce="200"
       />
+      <.link
+        :if={not_sent?(@form, :blocked)}
+        href={~p"/code-of-conduct"}
+        target="_blank"
+        class="update-rules"
+      >
+        Read the Code of Conduct
+      </.link>
       <div class="update-actions">
         <.button
           type="submit"

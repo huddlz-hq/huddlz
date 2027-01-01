@@ -810,7 +810,7 @@ defmodule Huddlz.Communities.HuddlRsvpTest do
       )
       |> Ash.create!()
 
-      # Create huddl
+      # Schedule a huddl
       huddl =
         Huddl
         |> Ash.Changeset.for_create(

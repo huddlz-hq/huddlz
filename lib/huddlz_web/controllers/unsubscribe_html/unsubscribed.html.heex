@@ -1,0 +1,12 @@
+<Layouts.auth_shell flash={@flash} current_user={@current_user}>
+  <h1>Unsubscribed</h1>
+
+  <p class="lede">
+    The address this link was sent to won't get <strong>“{@entry.label}”</strong> emails any
+    more. Its other huddlz emails stay as they are.
+  </p>
+
+  <div :if={!@current_user} class="auth-aside">
+    <.link navigate={~p"/profile/notifications"}>Sign in to choose your emails</.link>
+  </div>
+</Layouts.auth_shell>

@@ -38,6 +38,6 @@ Feature: Notification preferences
   Scenario: User can reach notification preferences from the sidebar
     Given I am signed in as "linknav@example.com" with password "Password123!"
     When I go to my profile page
-    And I click "Notifications" in the sidebar
+    And I click "Email settings" in the sidebar
     Then I should see "Choose which emails huddlz sends you"
-    And the sidebar marks "Notifications" as the current page
+    And the sidebar marks "Email settings" as the current page

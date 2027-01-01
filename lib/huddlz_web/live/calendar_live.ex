@@ -37,22 +37,22 @@ defmodule HuddlzWeb.CalendarLive do
   # What an entry says about the person's part in it, and in what order the
   # legend lists it.
   @statuses %{
-    hosting_going: %{key: "hosting-going", label: "Hosting + Going", variant: :magenta, rank: 0},
-    hosting: %{key: "hosting", label: "Hosting", variant: :magenta, rank: 1},
-    going: %{key: "going", label: "Going", variant: :cyan, rank: 2},
+    hosting_going: %{key: "hosting-going", label: "Hosting & going", variant: :violet, rank: 0},
+    hosting: %{key: "hosting", label: "Hosting", variant: :violet, rank: 1},
+    going: %{key: "going", label: "Going", variant: :sun, rank: 2},
     waitlisted: %{key: "waitlist", label: "Waitlist", variant: :warn, rank: 3},
     open: %{key: "open", label: "No RSVP", variant: :outline, rank: 9}
   }
   @past_statuses %{
     hosting_going: %{
       key: "past-hosting-attended",
-      label: "Hosting + Attended · Past",
+      label: "Hosted & attended",
       variant: :muted,
       rank: 4
     },
-    hosting: %{key: "past-hosting", label: "Hosting · Past", variant: :muted, rank: 5},
-    going: %{key: "past-attended", label: "Attended · Past", variant: :muted, rank: 6},
-    waitlisted: %{key: "past-waitlisted", label: "Waitlisted · Past", variant: :muted, rank: 7}
+    hosting: %{key: "past-hosting", label: "Hosted", variant: :muted, rank: 5},
+    going: %{key: "past-attended", label: "Attended", variant: :muted, rank: 6},
+    waitlisted: %{key: "past-waitlisted", label: "Waitlisted", variant: :muted, rank: 7}
   }
 
   # How many days with huddlz the agenda shows after today before pointing
@@ -165,12 +165,9 @@ defmodule HuddlzWeb.CalendarLive do
   defp page_title(:agenda), do: "Agenda"
   defp page_title(_view), do: "Calendar"
 
-  defp lead(:agenda),
-    do:
-      "What's next across the huddlz you're hosting, attending, or watching from the waitlist. Times use"
-
-  defp lead(_view),
-    do: "huddlz you're hosting, attending, or watching from the waitlist. Calendar dates use"
+  # "America/New_York" as people say it: "New York".
+  defp place_of(time_zone),
+    do: time_zone |> String.split("/") |> List.last() |> String.replace("_", " ")
 
   defp nav_key(:agenda), do: "agenda"
   defp nav_key(_view), do: "calendar"
@@ -337,20 +334,34 @@ defmodule HuddlzWeb.CalendarLive do
     case entry_status(entry, today).variant do
       :muted -> "cal-pill past"
       :warn -> "cal-pill tentative waitlisted"
-      :magenta -> "cal-pill hosting"
-      :cyan -> "cal-pill going"
+      :danger -> "cal-pill cancelled"
+      :violet -> "cal-pill hosting"
+      :sun -> "cal-pill going"
       :outline -> "cal-pill open"
     end
   end
 
   defp format_pill_tooltip(%{huddl: %{title: title}} = entry, today) do
-    "#{HuddlSchedule.start_time(entry.huddl)} · #{title} · #{entry_status(entry, today).label}"
+    times = Enum.join([HuddlSchedule.start_time(entry.huddl) | your_time(entry)], " · ")
+    "#{times} · #{title} · #{entry_status(entry, today).label}"
   end
 
   defp format_calendar_link_label(entry, today) do
     local = HuddlCardHelpers.local_starts_at(entry.huddl)
     date_and_time = Calendar.strftime(local, "%A, %B %-d, %Y at %-I:%M %p %Z")
-    "#{entry.huddl.title}, #{calendar_status_label(entry, today)}, #{date_and_time}"
+
+    [entry.huddl.title, calendar_status_label(entry, today), date_and_time | your_date(entry)]
+    |> Enum.join(", ")
+  end
+
+  defp your_time(entry), do: for(time <- List.wrap(local_start(entry)), do: "#{time} your time")
+
+  # A huddl late in the day can fall on another date for the person looking.
+  defp your_date(%{huddl: huddl, calendar_starts_at: mine} = entry) do
+    same_date? = DateTime.to_date(mine) == DateTime.to_date(HuddlSchedule.local_starts_at(huddl))
+
+    for time <- your_time(entry),
+        do: if(same_date?, do: time, else: Calendar.strftime(mine, "%A, %B %-d at ") <> time)
   end
 
   # How a screen reader hears the status; the label on the page is shorter.
@@ -430,7 +441,9 @@ defmodule HuddlzWeb.CalendarLive do
       active={nav_key(@view_mode)}
     >
       <.page_head title={page_title(@view_mode)}>
-        {lead(@view_mode)} <strong id="calendar-time-zone">{@time_zone}</strong>.
+        {scope_blurb(@scope)} Days follow
+        <strong id="calendar-time-zone">{place_of(@time_zone)}</strong>
+        time, and each huddl shows the time where it happens.
       </.page_head>
 
       <div class="cal-toolbar">
@@ -549,6 +562,11 @@ defmodule HuddlzWeb.CalendarLive do
     """
   end
 
+  defp scope_blurb(:mine),
+    do: "The huddlz you're hosting, going to, or on the waitlist for."
+
+  defp scope_blurb(:groups), do: "Your huddlz, plus everything coming up in your groups."
+
   # Previous / Today / Next for the month and week views. The labels are
   # visually hidden text rather than aria-labels so a test can click them
   # by name the way a person reads them.
@@ -612,7 +630,7 @@ defmodule HuddlzWeb.CalendarLive do
                       id={"calendar-day-link-#{Date.to_iso8601(day)}"}
                       patch={calendar_path(@nav, day: day)}
                       class={day_num_class(day, @today)}
-                      aria-label={"Open " <> format_full_date(day)}
+                      aria-label={open_day_label(day, @entries_by_day)}
                     >
                       {day.day}
                     </.link>
@@ -647,6 +665,7 @@ defmodule HuddlzWeb.CalendarLive do
                       >
                         {HuddlSchedule.start_time(entry.huddl)}
                       </time>
+                      <span :for={time <- your_time(entry)} class="cal-pill-yours">{time}</span>
                       <span class="cal-pill-separator">·</span>
                       <span class="cal-pill-title">{entry.huddl.title}</span>
                     </span>
@@ -903,6 +922,7 @@ defmodule HuddlzWeb.CalendarLive do
       huddl={@entry.huddl}
       class="cal-agenda-entry"
       data-status={@status.key}
+      data-ended={@entry.huddl.status == :completed}
     >
       <div class="cal-agenda-thumb">
         <%= if @entry.huddl.group && @entry.huddl.display_image_url do %>
@@ -920,6 +940,7 @@ defmodule HuddlzWeb.CalendarLive do
       <div class="cal-agenda-body">
         <time class="cal-agenda-time" datetime={DateTime.to_iso8601(@entry.huddl.starts_at)}>
           {HuddlSchedule.start_time(@entry.huddl)}
+          <span :if={local = local_start(@entry)} class="cal-agenda-local">{local} your time</span>
         </time>
         <span class="cal-agenda-title">{@entry.huddl.title}</span>
         <span :if={@entry.huddl.group} class="cal-agenda-meta">
@@ -929,6 +950,7 @@ defmodule HuddlzWeb.CalendarLive do
         </span>
       </div>
       <div class="cal-agenda-side">
+        <.card_tag :if={@entry.huddl.status == :in_progress} variant={:live}>Happening now</.card_tag>
         <.pill
           :if={@status.variant != :outline}
           variant={@status.variant}
@@ -937,7 +959,10 @@ defmodule HuddlzWeb.CalendarLive do
         >
           {@status.label}
         </.pill>
-        <span :if={countdown?(@status)} class="cal-agenda-relative">
+        <span
+          :if={countdown?(@status) and @entry.huddl.status != :in_progress}
+          class="cal-agenda-relative"
+        >
           {HuddlCardHelpers.relative_time(@entry.huddl,
             time_zone: @entry.calendar_starts_at.time_zone
           )}
@@ -945,6 +970,23 @@ defmodule HuddlzWeb.CalendarLive do
       </div>
     </.calendar_entry>
     """
+  end
+
+  # On a phone the day is the only link in its cell, so it says what's inside.
+  defp open_day_label(day, entries_by_day) do
+    case length(Map.get(entries_by_day, day, [])) do
+      0 -> "Open " <> format_full_date(day)
+      1 -> "Open #{format_full_date(day)}, 1 huddl"
+      count -> "Open #{format_full_date(day)}, #{count} huddlz"
+    end
+  end
+
+  # When a huddl starts on the clock of the person looking, if theirs differs.
+  defp local_start(%{huddl: huddl, calendar_starts_at: mine}) do
+    theirs = HuddlSchedule.local_starts_at(huddl)
+
+    if NaiveDateTime.compare(DateTime.to_naive(mine), DateTime.to_naive(theirs)) != :eq,
+      do: Calendar.strftime(mine, "%-I:%M %p")
   end
 
   # The agenda window: today, then the next @agenda_days days that have

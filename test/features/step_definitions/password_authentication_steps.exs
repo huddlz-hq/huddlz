@@ -58,13 +58,13 @@ defmodule PasswordAuthenticationSteps do
               fill_in(s, "Email", with: value)
 
             "display_name" ->
-              fill_in(s, "Display Name", with: value)
+              fill_in(s, "Display name", with: value)
 
             "password" ->
               fill_in(s, "Password", with: value)
 
             "password_confirmation" ->
-              fill_in(s, "Confirm Password", with: value)
+              fill_in(s, "Confirm password", with: value)
 
             _ ->
               s

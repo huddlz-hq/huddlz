@@ -31,7 +31,7 @@ Feature: Confirming before participation
     Given I start in a signed-out browser
     When I visit the "Making Night" huddl page
     And I click "Sign in to RSVP"
-    And I click "Sign up"
+    And I click "Join huddlz"
     And I complete registration as "new575@example.com"
     Then I should be on the huddl page for "Making Night"
     And I should see "Confirm your email before you RSVP"
@@ -51,14 +51,14 @@ Feature: Confirming before participation
     And I fill in "Password" with "Password123!"
     And I click "Sign in"
     Then I should see "Confirm your email before you join"
-    And I should not see "Join Group"
+    And I should not see "Join group"
     When I click "Resend email"
     And I confirm the email for "member575@example.com" in another browser
     Then I should see "Makers 575"
-    And I should see "Join Group"
-    And I should not see "Leave Group"
-    When I click "Join Group"
-    Then I should see "Successfully joined the group!"
+    And I should see "Join group"
+    And I should not see "Leave group"
+    When I click "Join group"
+    Then I should see "You're in! Welcome to the group."
 
   Scenario: An invitation waits for confirmation in another browser and explicit acceptance
     Given a private group "Private Makers 575" exists with owner "owner575@example.com"
@@ -67,7 +67,7 @@ Feature: Confirming before participation
     And I submit a member invitation for "invited575@example.com"
     Then an invitation email should be sent to "invited575@example.com" for "Private Makers 575"
     When I follow that invitation email while signed out
-    And I click "Sign up"
+    And I click "Join huddlz"
     And I complete registration as "invited575@example.com"
     Then I should see "Confirm your email before you accept an invitation"
     And I should not see "Accept invitation"
@@ -82,8 +82,8 @@ Feature: Confirming before participation
     Given "owner575@example.com" has not confirmed their address
     And I am signed in as "owner575@example.com"
     When I visit "/groups/makers-575"
-    Then I should not see "Create Huddl"
-    And I should not see "Edit Group"
+    Then I should not see "Schedule a huddl"
+    And I should not see "Edit group"
     When I visit "/organize/makers-575"
     Then I should see "Confirm your email before organizing"
     And my email is shown as "Not confirmed"
@@ -98,7 +98,7 @@ Feature: Confirming before participation
     When I click "RSVP to this huddl"
     Then I should see "Confirm your email before participating"
     And I should not see "You're attending"
-    And I should see "Review confirmation and resend email"
+    And I should see "Resend the email"
 
   Scenario: Availability is checked after confirmation
     Given I am signed in as "member575@example.com"
@@ -118,7 +118,7 @@ Feature: Confirming before participation
     And I submit a member invitation for "expired575@example.com"
     Then an invitation email should be sent to "expired575@example.com" for "Private Makers 575"
     When I follow that invitation email while signed out
-    And I click "Sign up"
+    And I click "Join huddlz"
     And I complete registration as "expired575@example.com"
     And the pending invitation to "expired575@example.com" for "Private Makers 575" has expired
     And I confirm the email for "expired575@example.com" in another browser

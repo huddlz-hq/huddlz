@@ -210,7 +210,7 @@ defmodule HuddlzWeb.HuddlSearchTest do
     test "filters by event type", %{conn: conn} do
       conn
       |> visit("/discover")
-      |> click_link(".chip-group a.chip", "Virtual")
+      |> click_link(".chip-group a.chip", "Online")
       |> assert_has("h3", text: "Virtual Book Club")
       |> refute_has("h3", text: "Morning Yoga Session")
       |> refute_has("h3", text: "Hybrid Workshop")
@@ -253,7 +253,7 @@ defmodule HuddlzWeb.HuddlSearchTest do
     test "combines multiple filters", %{conn: conn} do
       conn
       |> visit("/discover?q=book")
-      |> click_link(".chip-group a.chip", "Virtual")
+      |> click_link(".chip-group a.chip", "Online")
       |> click_link(".chip-group a.chip", "This week")
       |> assert_has("h3", text: "Virtual Book Club")
       |> refute_has("h3", text: "Morning Yoga Session")
@@ -263,7 +263,7 @@ defmodule HuddlzWeb.HuddlSearchTest do
     test "active chips reflect URL state", %{conn: conn} do
       conn
       |> visit("/discover?event_type=virtual&date_filter=this_week&sort=newest")
-      |> assert_has(".chip-group a.chip.is-active", text: "Virtual")
+      |> assert_has(".chip-group a.chip.is-active", text: "Online")
       |> assert_has(".chip-group a.chip.is-active", text: "This week")
       |> assert_has(".chip-group a.chip.is-active", text: "Newest")
     end
@@ -279,7 +279,7 @@ defmodule HuddlzWeb.HuddlSearchTest do
       conn
       |> visit("/discover")
       |> assert_has(".discover-meta", text: "3 huddlz")
-      |> click_link(".chip-group a.chip", "Virtual")
+      |> click_link(".chip-group a.chip", "Online")
       |> assert_has(".discover-meta", text: "1 huddl")
     end
 
@@ -306,10 +306,10 @@ defmodule HuddlzWeb.HuddlSearchTest do
       conn
       |> visit("/discover")
       |> assert_has(".filter-bar")
-      |> assert_has(".filter-label", text: "Within")
-      |> assert_has(".filter-label", text: "Type")
-      |> assert_has(".filter-label", text: "When")
-      |> assert_has(".filter-label", text: "Sort")
+      |> assert_has("[role=group][aria-label='Where']")
+      |> assert_has("[role=group][aria-label='Type']")
+      |> assert_has("[role=group][aria-label='When']")
+      |> assert_has("[role=group][aria-label='Sort']")
     end
 
     test "location input is associated with its LiveView change form", %{conn: conn} do
@@ -324,10 +324,10 @@ defmodule HuddlzWeb.HuddlSearchTest do
     test "groups expose location filtering without huddl-specific controls", %{conn: conn} do
       conn
       |> visit("/discover?scope=groups")
-      |> assert_has(".filter-label", text: "Within")
-      |> refute_has(".filter-label", text: "Type")
-      |> refute_has(".filter-label", text: "When")
-      |> refute_has(".filter-label", text: "Sort")
+      |> assert_has("[role=group][aria-label='Where']")
+      |> refute_has("[role=group][aria-label='Type']")
+      |> refute_has("[role=group][aria-label='When']")
+      |> refute_has("[role=group][aria-label='Sort']")
     end
 
     test "Sort: Newest patches URL and marks chip active", %{conn: conn} do

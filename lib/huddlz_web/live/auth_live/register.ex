@@ -43,7 +43,7 @@ defmodule HuddlzWeb.AuthLive.Register do
     ~H"""
     <Layouts.auth_shell flash={@flash}>
       <h1>Create your account</h1>
-      <p class="lede">Names aren't unique on huddlz — pick anything you like.</p>
+      <p class="lede">Join a group, RSVP to a huddl, meet some people.</p>
 
       <.form
         for={@form}
@@ -65,8 +65,8 @@ defmodule HuddlzWeb.AuthLive.Register do
           <.input
             field={@form[:display_name]}
             type="text"
-            label="Display Name"
-            placeholder="First and Last Name"
+            label="Display name"
+            placeholder="How people will know you"
             autocomplete="name"
           />
 
@@ -82,7 +82,6 @@ defmodule HuddlzWeb.AuthLive.Register do
             field={@form[:password]}
             type="password"
             label="Password"
-            placeholder="At least 8 characters"
             autocomplete="new-password"
             help="At least 8 characters."
             phx-debounce="blur"
@@ -91,7 +90,7 @@ defmodule HuddlzWeb.AuthLive.Register do
           <.input
             field={@form[:password_confirmation]}
             type="password"
-            label="Confirm Password"
+            label="Confirm password"
             placeholder="Type your password again"
             autocomplete="new-password"
             phx-debounce="blur"
@@ -118,16 +117,9 @@ defmodule HuddlzWeb.AuthLive.Register do
                   )
                 }
               />
-              <span>{Legal.acceptance_text()}</span>
+              <.acceptance />
             </label>
-            <p class="legal-acceptance-links">
-              Read the <a href={~p"/terms"} target="_blank" rel="noopener">Terms of Service</a>, <a
-                href={~p"/code-of-conduct"}
-                target="_blank"
-                rel="noopener"
-              >Code of Conduct</a>, and <a href={~p"/privacy"} target="_blank" rel="noopener">Privacy Policy</a>.
-              Each opens in a new tab.
-            </p>
+            <p class="legal-acceptance-note">Each link opens in a new tab.</p>
             <.field_errors field={@form[:legal_acceptance]} />
           </div>
 
@@ -204,6 +196,27 @@ defmodule HuddlzWeb.AuthLive.Register do
     do: {:bot_check, "Too many tries. Wait a minute, then try again.", []}
 
   defp form_error(_changeset, error), do: error
+
+  @legal_links %{
+    "Terms of Service" => "/terms",
+    "Code of Conduct" => "/code-of-conduct",
+    "Privacy Policy" => "/privacy"
+  }
+
+  # The words people agree to, with each document they name a tap away.
+  defp acceptance(assigns) do
+    titles = @legal_links |> Map.keys() |> Enum.map_join("|", &Regex.escape/1)
+
+    assigns =
+      assign(assigns,
+        parts: Regex.split(~r/#{titles}/, Legal.acceptance_text(), include_captures: true),
+        links: @legal_links
+      )
+
+    ~H"""
+    <span phx-no-format><%= for part <- @parts do %><%= if path = @links[part] do %><a href={path} target="_blank" rel="noopener">{part}</a><% else %>{part}<% end %><% end %></span>
+    """
+  end
 
   defp refuse(socket, form),
     do: socket |> assign_form(form) |> FormFocus.first_error("registration-form")

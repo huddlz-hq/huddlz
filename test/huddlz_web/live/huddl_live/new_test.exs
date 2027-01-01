@@ -245,7 +245,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/huddlz/new")
       # Change to virtual
-      |> choose("Virtual")
+      |> choose("Online")
       |> refute_has("#saved-location-picker")
       |> assert_has("input[name='form[virtual_link]'][type='text'][inputmode='url']")
     end
@@ -289,7 +289,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       session = click_button(session, "Schedule huddl")
 
       # Should redirect to group page
-      assert_path(session, ~p"/groups/#{group.slug}")
+      assert_path(session, "/groups/#{group.slug}/huddlz/*")
 
       # Verify huddl was created
       huddl =
@@ -362,7 +362,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
 
       session
       |> click_button("Schedule huddl")
-      |> assert_path(~p"/groups/#{group.slug}")
+      |> assert_path("/groups/#{group.slug}/huddlz/*")
 
       huddl =
         Huddl
@@ -396,12 +396,15 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> check("Recurring huddl")
         |> select("Frequency", option: "Every two weeks")
         |> fill_in("Repeat until", with: Date.to_iso8601(repeat_until))
+        |> assert_has("#repeat-summary",
+          text: "every two weeks on #{Calendar.strftime(first_date, "%A")}, from"
+        )
 
       select_physical_location(session.view, group, owner, "123 Main St")
 
       session
       |> click_button("Schedule huddl")
-      |> assert_path(~p"/groups/#{group.slug}")
+      |> assert_path("/groups/#{group.slug}/huddlz/*")
 
       template =
         Huddl
@@ -426,7 +429,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> login(owner)
         |> visit(~p"/groups/#{private_group.slug}/huddlz/new")
         # First change to virtual to show the virtual_link field
-        |> choose("Virtual")
+        |> choose("Online")
         |> fill_in("Title", with: "Private Group Huddl")
         |> fill_in("Description", with: "A huddl in a private group")
         |> fill_in("Date", with: date)
@@ -436,7 +439,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> click_button("Schedule huddl")
 
       # Should redirect to group page
-      assert_path(session, ~p"/groups/#{private_group.slug}")
+      assert_path(session, "/groups/#{private_group.slug}/huddlz/*")
 
       # Verify huddl was created as private
       huddl =
@@ -473,7 +476,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       conn
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/huddlz/new")
-      |> choose("Virtual")
+      |> choose("Online")
       |> fill_in("Title", with: "Virtual Huddl")
       |> fill_in("Date", with: tomorrow)
       |> fill_in("Start time", with: "14:00")
@@ -518,7 +521,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
 
       session
       |> click_button("Schedule huddl")
-      |> assert_path(~p"/groups/#{group.slug}")
+      |> assert_path("/groups/#{group.slug}/huddlz/*")
 
       huddl =
         Huddl
@@ -764,7 +767,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       session = click_button(session, "Schedule huddl")
 
       # Should redirect to group page (successful creation)
-      assert_path(session, ~p"/groups/#{group.slug}")
+      assert_path(session, "/groups/#{group.slug}/huddlz/*")
 
       # Verify huddl was created with the exact time
       huddl =
@@ -797,7 +800,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       session = click_button(session, "Schedule huddl")
 
       # Should redirect to group page
-      assert_path(session, ~p"/groups/#{group.slug}")
+      assert_path(session, "/groups/#{group.slug}/huddlz/*")
 
       # Verify huddl was created with correct duration
       huddl =
@@ -832,7 +835,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
       session = click_button(session, "Schedule huddl")
 
       # Should redirect to group page
-      assert_path(session, ~p"/groups/#{group.slug}")
+      assert_path(session, "/groups/#{group.slug}/huddlz/*")
 
       # Verify huddl was created
       huddl =
@@ -880,9 +883,9 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> login(owner)
         |> visit(~p"/groups/#{group.slug}")
 
-      assert session.conn.resp_body =~ "Create Huddl"
-      # Verify the Create Huddl link exists
-      assert_has(session, "a", text: "Create Huddl")
+      assert session.conn.resp_body =~ "Schedule a huddl"
+      # Verify the Schedule a huddl link exists
+      assert_has(session, "a", text: "Schedule a huddl")
     end
 
     test "shows create button for organizer", %{conn: conn, organizer: organizer, group: group} do
@@ -891,9 +894,9 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> login(organizer)
         |> visit(~p"/groups/#{group.slug}")
 
-      assert session.conn.resp_body =~ "Create Huddl"
-      # Verify the Create Huddl link exists
-      assert_has(session, "a", text: "Create Huddl")
+      assert session.conn.resp_body =~ "Schedule a huddl"
+      # Verify the Schedule a huddl link exists
+      assert_has(session, "a", text: "Schedule a huddl")
     end
 
     test "does not show create button for regular member", %{
@@ -906,7 +909,7 @@ defmodule HuddlzWeb.HuddlLive.NewTest do
         |> login(member)
         |> visit(~p"/groups/#{group.slug}")
 
-      refute session.conn.resp_body =~ "Create Huddl"
+      refute session.conn.resp_body =~ "Schedule a huddl"
       refute_has(session, "a[href='/groups/#{group.slug}/huddlz/new']")
     end
   end

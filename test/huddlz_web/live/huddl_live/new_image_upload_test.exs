@@ -58,8 +58,9 @@ defmodule HuddlzWeb.HuddlLive.NewImageUploadTest do
       })
       |> render_submit()
 
-      # Should redirect to group page
-      assert_redirected(view, ~p"/groups/#{group.slug}")
+      # Should redirect to the new huddl's page
+      {path, _flash} = assert_redirect(view)
+      assert path =~ "/groups/#{group.slug}/huddlz/"
 
       # Verify huddl was created without image
       huddl =
@@ -184,8 +185,9 @@ defmodule HuddlzWeb.HuddlLive.NewImageUploadTest do
       })
       |> render_submit()
 
-      # Should redirect to group page
-      assert_redirected(view, ~p"/groups/#{group.slug}")
+      # Should redirect to the new huddl's page
+      {path, _flash} = assert_redirect(view)
+      assert path =~ "/groups/#{group.slug}/huddlz/"
 
       # Verify huddl has image
       huddl =

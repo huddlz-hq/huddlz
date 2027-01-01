@@ -60,12 +60,6 @@ defmodule HuddlzWeb.AdminLive do
         </:actions>
       </.page_head>
 
-      <p id="overview-summary-scope" class="mb-3 text-sm text-[var(--muted)]">
-        People counts confirmed accounts; groups excludes archived groups. Both are current totals.
-        Active people counts signed-in people who used huddlz on a day in the period.
-        Days end at midnight UTC; today is included so far. Comparisons use complete preceding periods.
-        <span :if={@period == "12m"}>12 months covers this month and the previous eleven.</span>
-      </p>
       <div class="kpis platform" aria-describedby="overview-summary-scope">
         <div
           :for={figure <- figures(@stats, @period)}
@@ -83,6 +77,13 @@ defmodule HuddlzWeb.AdminLive do
           <.sparkline id={"spark-#{figure.id}"} points={figure.spark} />
         </div>
       </div>
+
+      <p id="overview-summary-scope" class="mb-6 text-sm text-[var(--muted)]">
+        People counts confirmed accounts; groups excludes archived groups. Both are current totals.
+        Active people counts signed-in people who used huddlz on a day in the period.
+        Days end at midnight UTC; today is included so far. Comparisons use complete preceding periods.
+        <span :if={@period == "12m"}>12 months covers this month and the previous eleven.</span>
+      </p>
 
       <p :if={@stats.people.estimated > 0} class="mb-4 text-sm text-[var(--muted)]">
         {estimated_signups(@stats.people.estimated)}
@@ -158,14 +159,12 @@ defmodule HuddlzWeb.AdminLive do
             </thead>
             <tbody>
               <tr
-                :for={{group, idx} <- Enum.with_index(@stats.active_groups.groups)}
+                :for={group <- @stats.active_groups.groups}
                 id={"active-group-#{group.id}"}
               >
                 <td data-label="Group">
                   <.link navigate={~p"/groups/#{group.slug}"} class="group-name">
-                    <span class={["group-mark", group_mark_variant(idx)]}>
-                      {group_initials(group.name)}
-                    </span>
+                    <span class="group-mark" aria-hidden="true">{group_initials(group.name)}</span>
                     {group.name}
                   </.link>
                 </td>

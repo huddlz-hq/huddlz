@@ -5,7 +5,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
   import Huddlz.Test.Helpers.LocationSelection
   import Phoenix.LiveViewTest
 
-  describe "Edit Group" do
+  describe "Edit group" do
     setup do
       owner = generate(user(role: :user))
       non_owner = generate(user(role: :user))
@@ -29,7 +29,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       conn
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/edit")
-      |> assert_has("h1", text: "Edit Group")
+      |> assert_has("h1", text: "Edit group")
       |> assert_has("input[name='form[name]'][value='Group Edit Test Group']")
       |> assert_has("input[name='form[slug]'][value='group-edit-test-group']")
       |> assert_has("#group-visibility-current", text: "Public")
@@ -37,7 +37,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       |> assert_has(
         "#group-is-public[role='switch'][aria-checked='true'][aria-labelledby='group-public-toggle-label'][aria-describedby='group-visibility-description group-visibility-consequence']"
       )
-      |> assert_has("#group-visibility-consequence", text: "No visibility change pending")
+      |> refute_has("#group-visibility-consequence", text: "When you save")
     end
 
     test "renders v3 chrome with the three panels in order", %{
@@ -49,8 +49,8 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/edit")
       |> assert_has("aside.sidebar")
-      |> assert_has(".panel:nth-of-type(1) h2", text: "Cover image")
-      |> assert_has(".panel:nth-of-type(2) h2", text: "The basics")
+      |> assert_has(".panel:nth-of-type(1) h2", text: "The basics")
+      |> assert_has(".panel:nth-of-type(2) h2", text: "Cover image")
       |> assert_has(".panel:nth-of-type(3) h2", text: "Visibility")
       |> assert_has(".slug-control .slug-prefix", text: "huddlz.com/groups/")
     end
@@ -67,7 +67,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
         conn
         |> login(owner)
         |> visit(~p"/groups/#{group.slug}/edit")
-        |> fill_in("Group Name", with: "Updated Group Name")
+        |> fill_in("Group name", with: "Updated Group Name")
         |> fill_in("Description", with: "Updated description", exact: false)
 
       session
@@ -77,8 +77,8 @@ defmodule HuddlzWeb.GroupLive.EditTest do
         latitude: 40.71,
         longitude: -74.01
       )
-      |> click_button("Save Changes")
-      |> assert_has("div[role='alert']", text: "Group updated successfully")
+      |> click_button("Save changes")
+      |> assert_has("div[role='alert']", text: "Group updated.")
       |> assert_has("h1", text: "Updated Group Name")
       |> assert_has("p", text: "Updated description")
       |> assert_has(".hero .meta span", text: "Updated location")
@@ -92,7 +92,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       conn
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/edit")
-      |> fill_in("Group Name", with: "ab")
+      |> fill_in("Group name", with: "ab")
       |> assert_has(
         "input[name='form[name]'][aria-invalid='true'][aria-describedby='form_name-error-0']"
       )
@@ -165,10 +165,10 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/edit")
       |> uncheck("Public group")
-      |> click_button("Save Changes")
+      |> click_button("Save changes")
       |> assert_has(
         "div[role='alert']",
-        text: "Group updated successfully. Visibility is now private."
+        text: "Group updated. Visibility is now private."
       )
     end
 
@@ -191,9 +191,11 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       conn
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/edit")
-      |> fill_in("URL Slug", with: "new-slug")
-      |> assert_has("h3", text: "Warning: URL Change")
-      |> assert_has(".slug-warn p", text: "Changing the slug will break existing links")
+      |> fill_in("Web address", with: "new-slug")
+      |> assert_has("h3", text: "Old links will stop working")
+      |> assert_has(".slug-warn p",
+        text: "Anyone who saved the old address will need the new one."
+      )
       |> assert_has(".slug-warn span", text: "/groups/group-edit-test-group")
       |> assert_has(".slug-warn span", text: "/groups/new-slug")
     end
@@ -207,7 +209,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/edit")
       |> refute_has("input[name='form[slug]'][pattern]")
-      |> fill_in("URL Slug", with: "Not A Valid Slug")
+      |> fill_in("Web address", with: "Not A Valid Slug")
       |> assert_has(
         "input[name='form[slug]'][aria-invalid='true'][aria-describedby='form_slug-error-0']"
       )
@@ -221,9 +223,9 @@ defmodule HuddlzWeb.GroupLive.EditTest do
       conn
       |> login(owner)
       |> visit(~p"/groups/#{group.slug}/edit")
-      |> fill_in("URL Slug", with: "new-group-slug")
-      |> click_button("Save Changes")
-      |> assert_has("div[role='alert']", text: "Group updated successfully")
+      |> fill_in("Web address", with: "new-group-slug")
+      |> click_button("Save changes")
+      |> assert_has("div[role='alert']", text: "Group updated.")
       # After redirect, we should be on the new slug page
       |> assert_has("h1", text: "Group Edit Test Group")
     end
@@ -240,7 +242,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
 
       session
       |> select_location(display_text: String.duplicate("x", 501), main_text: "Too Long")
-      |> click_button("Save Changes")
+      |> click_button("Save changes")
       |> assert_path(~p"/groups/#{group.slug}/edit")
       |> assert_has("p.form-error", text: "length must be less than or equal to 500")
     end
@@ -284,7 +286,7 @@ defmodule HuddlzWeb.GroupLive.EditTest do
         |> login(owner)
         |> live(~p"/groups/#{group.slug}/edit")
 
-      refute html =~ "Save Address"
+      refute html =~ "Save address"
       refute html =~ "Location Name"
     end
 
@@ -296,8 +298,8 @@ defmodule HuddlzWeb.GroupLive.EditTest do
 
       session
       |> select_location()
-      |> click_button("Save Changes")
-      |> assert_has("div[role='alert']", text: "Group updated successfully")
+      |> click_button("Save changes")
+      |> assert_has("div[role='alert']", text: "Group updated.")
       |> assert_has(".hero .meta span", text: "Austin, TX, USA")
     end
   end

@@ -27,6 +27,14 @@ Feature: Copy a huddl
     And I schedule the huddl
     Then the group has a new huddl starting an hour from now
 
+  Scenario: A copy doesn't put back a date or start time I cleared
+    Given I organize a group with a past huddl "Hands-on with Ash Framework"
+    When I visit that huddl and choose to copy it
+    And I clear the date and start time
+    And I schedule the huddl
+    Then I am asked once each for a date and a start time
+    And the group has no new huddl
+
   Scenario: Copying from the organizer list
     Given I organize a group with a past huddl "Hands-on with Ash Framework"
     When I copy it from the past huddlz on the organizer page

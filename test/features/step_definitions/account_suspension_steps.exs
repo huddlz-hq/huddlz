@@ -265,9 +265,9 @@ defmodule AccountSuspensionSteps do
       |> within("#registration-form", fn s ->
         s
         |> fill_in("Email", with: email)
-        |> fill_in("Display Name", with: "Fresh Start")
+        |> fill_in("Display name", with: "Fresh Start")
         |> fill_in("Password", with: "Password456!")
-        |> fill_in("Confirm Password", with: "Password456!")
+        |> fill_in("Confirm password", with: "Password456!")
         |> check(
           "I agree to the Terms of Service and Code of Conduct and acknowledge the Privacy Policy."
         )

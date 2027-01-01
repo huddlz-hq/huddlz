@@ -20,16 +20,16 @@ defmodule HuddlzWeb.ProfileLive.NotificationsTest do
       conn
       |> login(user)
       |> visit("/profile/notifications")
-      |> assert_has("h1", text: "Notifications")
+      |> assert_has("h1", text: "Email settings")
       |> assert_has("aside.sidebar")
-      |> assert_has(".sb-item.active", text: "Notifications")
+      |> assert_has(".sb-item.active", text: "Email settings")
     end
 
     test "renders the activity and always-sent panels", %{conn: conn, user: user} do
       conn
       |> login(user)
       |> visit("/profile/notifications")
-      |> assert_has(".panel-head h2", text: "Activity")
+      |> assert_has(".panel-head h2", text: "When you're going")
       |> assert_has(".panel-head h2", text: "Always sent")
       |> refute_has(".panel-head h2", text: "Digests")
     end

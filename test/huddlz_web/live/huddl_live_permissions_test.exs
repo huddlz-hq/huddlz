@@ -64,7 +64,7 @@ defmodule HuddlzWeb.HuddlLivePermissionsTest do
       |> login(member)
       |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
       |> assert_has("h1", text: "Virtual Huddl")
-      |> assert_has("span", text: "Virtual link available after RSVP")
+      |> assert_has("span", text: "RSVP to see the link")
     end
 
     test "user can see public huddl in public group", %{
@@ -90,7 +90,7 @@ defmodule HuddlzWeb.HuddlLivePermissionsTest do
       conn
       |> visit(~p"/groups/#{group.slug}/huddlz/#{huddl.id}")
       |> assert_has("h1", text: "Virtual Huddl")
-      |> assert_has("span", text: "Sign in and RSVP to get virtual link")
+      |> assert_has("span", text: "Sign in and RSVP to see the link")
       |> refute_has("button", text: "RSVP to this huddl")
     end
   end

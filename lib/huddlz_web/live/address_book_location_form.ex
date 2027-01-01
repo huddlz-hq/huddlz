@@ -112,7 +112,7 @@ defmodule HuddlzWeb.Live.AddressBookLocationForm do
         name="location_name"
         value={@name}
         phx-debounce="100"
-        label="Location name (optional)"
+        label="Name (optional)"
         placeholder="e.g., Community Center"
       />
 

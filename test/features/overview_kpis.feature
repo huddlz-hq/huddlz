@@ -16,7 +16,7 @@ Feature: Overview KPIs over a period
   Scenario: Summary headings stay consistent when switching the period
     When I visit "/organize/kpi-portland-elixir"
     Then the summary headings omit the selected range
-    And I should see "RSVPs and show rate cover the selected period. Members and waitlisted counts are current totals."
+    And I should see "RSVPs and show rate cover the time you pick. Members and waitlisted are how things stand now."
     When I click "30 days"
     Then the summary headings omit the selected range
     And the overview URL records the period "30d"

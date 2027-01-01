@@ -17,7 +17,7 @@ defmodule HuddlzWeb.AuthLive.EmailValidationTest do
 
       assert_email_error(view, "#user_email", "Enter a valid email address.")
       assert has_element?(view, "#user_email[value='not-an-email']")
-      refute has_element?(view, "#flash-error", "Incorrect email or password")
+      refute render(view) =~ "Incorrect email or password"
     end
 
     test "shows an inline error for a blank email", %{conn: conn} do
@@ -39,7 +39,7 @@ defmodule HuddlzWeb.AuthLive.EmailValidationTest do
       )
       |> render_submit()
 
-      assert has_element?(view, "#flash-error", "Incorrect email or password")
+      assert has_element?(view, "#password-sign-in-form", "Incorrect email or password.")
       refute has_element?(view, "#user_email[aria-invalid='true']")
     end
   end

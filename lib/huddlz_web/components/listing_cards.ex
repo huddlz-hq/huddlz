@@ -8,7 +8,7 @@ defmodule HuddlzWeb.Components.ListingCards do
   import HuddlzWeb.Live.Helpers.HuddlCardHelpers
 
   attr :huddl, :map, required: true
-  attr :label, :string, required: true, doc: "the line above the title"
+  attr :label, :string, default: nil, doc: "the line above the title"
   attr :cover_id, :string, required: true
   attr :distance, :float, default: nil, doc: "miles from the place searched for"
   attr :rest, :global
@@ -27,23 +27,21 @@ defmodule HuddlzWeb.Components.ListingCards do
           <.cover_fallback name={@huddl.group.name} />
         <% end %>
         <.date_stamp month={huddl_month(@huddl)} day={huddl_day(@huddl)} />
-        <.card_tag variant={tag_variant(@huddl.event_type)}>
-          {tag_label(@huddl.event_type)}
-        </.card_tag>
+        <div class="card-tags">
+          <.card_tag :if={@huddl.status == :in_progress} variant={:live}>Live now</.card_tag>
+          <.card_tag :if={full?(@huddl)} variant={:full}>Full</.card_tag>
+          <.card_tag variant={tag_variant(@huddl.event_type)}>
+            {tag_label(@huddl.event_type)}
+          </.card_tag>
+        </div>
       </:cover>
       <:body>
-        <span class="card-group">{@label}</span>
+        <span :if={@label} class="card-group">{@label}</span>
         <h3 class="card-title">{@huddl.title}</h3>
         <div class="card-meta">
           <span>{format_meta_when(@huddl)}</span>
-          <%= if @distance do %>
-            <span class="dot"></span>
-            <span>{format_distance(@distance)}</span>
-          <% end %>
-          <%= if @huddl.rsvp_count > 0 || @huddl.max_attendees do %>
-            <span class="dot"></span>
-            <span>{rsvp_label(@huddl)}</span>
-          <% end %>
+          <span :if={@distance}>{format_distance(@distance)}</span>
+          <span :if={@huddl.rsvp_count > 0 || @huddl.max_attendees}>{rsvp_label(@huddl)}</span>
         </div>
       </:body>
     </.card>
@@ -82,9 +80,11 @@ defmodule HuddlzWeb.Components.ListingCards do
     <.card navigate={~p"/groups/#{@group.slug}"}>
       <:cover>
         <.group_cover id={@cover_id} group={@group} />
-        <span :if={@role} class={["card-tag", @role != :member && to_string(@role)]}>
-          {HuddlzWeb.GroupRole.label(@role)}
-        </span>
+        <div :if={@role} class="card-tags">
+          <span class={["card-tag", @role != :member && to_string(@role)]}>
+            {HuddlzWeb.GroupRole.label(@role)}
+          </span>
+        </div>
       </:cover>
       <:body>
         <span :if={@group.location} class="card-group">{@group.location}</span>

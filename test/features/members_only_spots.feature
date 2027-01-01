@@ -19,7 +19,7 @@ Feature: Attendance when a huddl becomes members only
     When I visit the edit page for huddl "Game Night"
     And I check "Members only"
     And I click the "Save changes" button
-    Then I should see "Huddl updated successfully"
+    Then I should see "Huddl updated."
     And "next@example.com" is confirmed for "Game Night"
     And "next@example.com" has one notification about getting a spot at "Game Night"
     And "guest@example.com" is no longer attending "Game Night"

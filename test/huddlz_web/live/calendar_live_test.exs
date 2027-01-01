@@ -264,11 +264,11 @@ defmodule HuddlzWeb.CalendarLiveTest do
       |> visit(calendar_path_for(Date.add(Huddlz.Generator.eastern_today(), -2)))
       |> assert_has(
         "#calendar-entry-#{past.id}.cal-pill.past[data-status=past-attended]",
-        text: "Attended · Past"
+        text: "Attended"
       )
       |> assert_has(
         "#calendar-legend [data-status=past-attended]",
-        text: "Attended · Past"
+        text: "Attended"
       )
     end
 
@@ -287,11 +287,11 @@ defmodule HuddlzWeb.CalendarLiveTest do
         |> visit(calendar_path_for(DateTime.to_date(local_starts_at)))
         |> assert_has(
           ~s(#calendar-entry-#{past.id}.cal-pill[data-status=past-hosting][aria-label="Hosted Retrospective, Hosted, past, #{when_label}"]),
-          text: "Hosting · Past"
+          text: "Hosted"
         )
         |> assert_has(
           "#calendar-legend [data-status=past-hosting]",
-          text: "Hosting · Past"
+          text: "Hosted"
         )
 
       # The agenda starts at today, so the past hosted huddl stays in the grid.
@@ -333,7 +333,7 @@ defmodule HuddlzWeb.CalendarLiveTest do
         |> assert_has(".cal-month-count", text: "1 huddl")
         |> assert_has(
           "#calendar-entry-#{huddl.id}[data-status=hosting-going]",
-          text: "Hosting + Going"
+          text: "Hosting & going"
         )
 
       assert session.view
@@ -460,7 +460,7 @@ defmodule HuddlzWeb.CalendarLiveTest do
         |> put_connect_params(%{"timezone" => "Asia/Beirut"})
         |> live("/calendar/month?month=2026-04")
 
-      assert has_element?(view, "#calendar-time-zone", "Asia/Beirut")
+      assert has_element?(view, "#calendar-time-zone", "Beirut")
       assert has_element?(view, "#calendar-day-link-2026-03-29")
     end
 
@@ -527,7 +527,7 @@ defmodule HuddlzWeb.CalendarLiveTest do
       )
     end
 
-    test "agenda uses the same combined Hosting + Going status without duplication", %{
+    test "agenda uses the same combined Hosting & going status without duplication", %{
       conn: conn,
       host: host,
       public_group: public_group
@@ -540,7 +540,7 @@ defmodule HuddlzWeb.CalendarLiveTest do
         |> visit("/agenda")
         |> assert_has(
           "#calendar-entry-#{huddl.id} .cal-entry-status[data-status=hosting-going]",
-          text: "Hosting + Going"
+          text: "Hosting & going"
         )
 
       assert session.view

@@ -22,7 +22,7 @@ defmodule HuddlzWeb.GroupSlugAutoUpdateTest do
       assert has_element?(
                view,
                "#group-slug-preview",
-               "URL: #{HuddlzWeb.Endpoint.url()}/groups/..."
+               "Web address: #{HuddlzWeb.Endpoint.url()}/groups/..."
              )
 
       assert has_element?(view, "#form_name-error-0", "Must be between 3 and 100 characters")
@@ -33,7 +33,7 @@ defmodule HuddlzWeb.GroupSlugAutoUpdateTest do
       assert has_element?(
                view,
                "#group-slug-preview",
-               "URL: #{HuddlzWeb.Endpoint.url()}/groups/..."
+               "Web address: #{HuddlzWeb.Endpoint.url()}/groups/..."
              )
 
       # Type "Ash" - now valid, slug should be generated
@@ -42,7 +42,7 @@ defmodule HuddlzWeb.GroupSlugAutoUpdateTest do
       assert has_element?(
                view,
                "#group-slug-preview",
-               "URL: #{HuddlzWeb.Endpoint.url()}/groups/ash"
+               "Web address: #{HuddlzWeb.Endpoint.url()}/groups/ash"
              )
 
       # Add space and more text
@@ -51,7 +51,7 @@ defmodule HuddlzWeb.GroupSlugAutoUpdateTest do
       assert has_element?(
                view,
                "#group-slug-preview",
-               "URL: #{HuddlzWeb.Endpoint.url()}/groups/ash-framework"
+               "Web address: #{HuddlzWeb.Endpoint.url()}/groups/ash-framework"
              )
     end
 

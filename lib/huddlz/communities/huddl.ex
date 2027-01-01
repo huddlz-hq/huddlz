@@ -814,6 +814,16 @@ defmodule Huddlz.Communities.Huddl do
       change Huddlz.Communities.Huddl.Changes.PromoteFromWaitlist
     end
 
+    update :leave_waitlist do
+      change Huddlz.Communities.Changes.RequireActiveGroup
+
+      description "Leave the waitlist for this huddl as the current actor. A spot they got meanwhile stays theirs."
+
+      require_atomic? false
+
+      change {Huddlz.Communities.Huddl.Changes.CancelRsvp, only: :waitlisted}
+    end
+
     update :join_waitlist do
       change Huddlz.Communities.Changes.RequireActiveGroup
       description "Join the waitlist for this huddl as the current actor when full"
@@ -966,7 +976,7 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     # RSVP, cancellation, and waitlist all share the same visibility rule
-    policy action([:rsvp, :cancel_rsvp, :join_waitlist]) do
+    policy action([:rsvp, :cancel_rsvp, :join_waitlist, :leave_waitlist]) do
       description "Users can manage their attendance on huddlz they have access to, until the huddl ends"
       forbid_unless expr(live)
       authorize_if expr(is_private == false and group.is_public == true)

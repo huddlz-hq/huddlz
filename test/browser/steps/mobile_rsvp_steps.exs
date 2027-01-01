@@ -81,7 +81,7 @@ defmodule BrowserMobileRsvpSteps do
   step "the dock shows I am attending and offers to cancel", context do
     conn =
       context.conn
-      |> assert_has(".rsvp-state[data-dock] .rsvp-banner.cyan", text: "You're attending")
+      |> assert_has(".rsvp-state[data-dock] .rsvp-banner", text: "You're attending")
       |> assert_has(".rsvp-state[data-dock] button", text: "Cancel RSVP")
 
     assert_browser(conn, """

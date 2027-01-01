@@ -31,7 +31,7 @@ defmodule HuddlzWeb.GroupLive.NewTest do
         |> form("#group-form", form: %{name: "Founder Coffee", description: "Weekly coffee"})
         |> render_submit()
 
-      assert html =~ "is required"
+      assert html =~ "Pick your city from the list."
     end
   end
 end

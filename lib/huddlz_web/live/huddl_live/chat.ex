@@ -340,7 +340,7 @@ defmodule HuddlzWeb.HuddlLive.Chat do
     <div class="message-copy">
       <header>
         <strong>{@message.author.display_name}</strong>
-        <.pill :if={@message.by_organizer} variant={:cyan}>Organizer</.pill>
+        <.pill :if={@message.by_organizer} variant={:sun}>Organizer</.pill>
         <.pill :for={reason <- Reason.values()} :if={reason in @message.reported_as} variant={:warn}>
           Reported: {Reason.label(reason)}
         </.pill>

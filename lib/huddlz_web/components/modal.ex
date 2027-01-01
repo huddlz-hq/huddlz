@@ -102,7 +102,7 @@ defmodule HuddlzWeb.Components.Modal do
         </div>
 
         <div class="delete-confirm-copy">
-          <span :if={@eyebrow} class="eyebrow eyebrow-magenta">{@eyebrow}</span>
+          <span :if={@eyebrow} class="eyebrow eyebrow-danger">{@eyebrow}</span>
           <h2 id={"#{@id}-title"}>{@title}</h2>
           {render_slot(@inner_block)}
         </div>

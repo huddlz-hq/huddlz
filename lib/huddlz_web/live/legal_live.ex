@@ -56,6 +56,15 @@ defmodule HuddlzWeb.LegalLive do
           </.link>
         </nav>
 
+        <details class="legal-contents">
+          <summary>In this document</summary>
+          <ul>
+            <li :for={{{:heading, 2, text}, index} <- Enum.with_index(@document.blocks)}>
+              <a href={"#legal-section-#{index}"}>{text}</a>
+            </li>
+          </ul>
+        </details>
+
         <div class="legal-document-body">
           <.legal_block
             :for={{block, index} <- Enum.with_index(@document.blocks)}

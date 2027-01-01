@@ -8,6 +8,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
 
   import HuddlzWeb.HuddlLive.FormHelpers,
     only: [
+      group_error: 2,
       group_location_field: 1,
       inject_group_location_param: 2,
       put_group_location: 2,
@@ -44,12 +45,13 @@ defmodule HuddlzWeb.GroupLive.Edit do
     form =
       AshPhoenix.Form.for_update(group, :update_details,
         actor: socket.assigns.current_user,
-        forms: [auto?: true]
+        forms: [auto?: true],
+        transform_errors: &group_error/2
       )
       |> to_form()
 
     socket
-    |> assign(:page_title, "Edit Group")
+    |> assign(:page_title, "Edit group")
     |> assign(:group, group)
     |> assign(:form, form)
     |> assign(:original_slug, group.slug)
@@ -83,10 +85,10 @@ defmodule HuddlzWeb.GroupLive.Edit do
       unread_notification_count={@unread_notification_count}
       sidebar_owned_groups={@sidebar_owned_groups}
       active_group_slug={@group.slug}
-      active_organize_section={:overview}
+      active_organize_section={:settings}
     >
-      <.page_head title="Edit Group">
-        Update group details, photo, and visibility. Changes save when you hit save.
+      <.page_head title="Edit group">
+        Change what people see, and who can find this group.
       </.page_head>
 
       <.form
@@ -96,6 +98,51 @@ defmodule HuddlzWeb.GroupLive.Edit do
         phx-change="validate"
         phx-submit="update_group"
       >
+        <div class="panel">
+          <.panel_head title="The basics" />
+          <div class="form-grid">
+            <.input
+              field={@form[:name]}
+              label="Group name"
+              autocomplete="off"
+            />
+
+            <.input
+              field={@form[:slug]}
+              label="Web address"
+              control_class="slug-control"
+              help={
+                !@slug_changed &&
+                  "Your group is available at: #{url(~p"/groups/#{@form[:slug].value || "..."}")}"
+              }
+            >
+              <:prefix>
+                <span class="slug-prefix">huddlz.com/groups/</span>
+              </:prefix>
+              <:details :if={@slug_changed}>
+                <div class="slug-warn">
+                  <h3>Old links will stop working</h3>
+                  <p>Anyone who saved the old address will need the new one.</p>
+                  <p>Old: <span class="mono">{url(~p"/groups/#{@original_slug}")}</span></p>
+                  <p>New: <span class="mono">{url(~p"/groups/#{@form[:slug].value}")}</span></p>
+                </div>
+              </:details>
+            </.input>
+
+            <.textarea
+              field={@form[:description]}
+              label="Description"
+              rows="4"
+            />
+
+            <.group_location_field
+              form={@form}
+              selected={@selected_location_data}
+              placeholder="Search for a city or region..."
+            />
+          </div>
+        </div>
+
         <div class="panel">
           <.panel_head title="Cover image" />
 
@@ -136,51 +183,6 @@ defmodule HuddlzWeb.GroupLive.Edit do
           <.button :if={@image_error} variant={:muted} type="button" phx-click="cancel_pending_image">
             Discard replacement
           </.button>
-        </div>
-
-        <div class="panel">
-          <.panel_head title="The basics" />
-          <div class="form-grid">
-            <.input
-              field={@form[:name]}
-              label="Group Name"
-              autocomplete="off"
-            />
-
-            <.input
-              field={@form[:slug]}
-              label="URL Slug"
-              control_class="slug-control"
-              help={
-                !@slug_changed &&
-                  "Your group is available at: #{url(~p"/groups/#{@form[:slug].value || "..."}")}"
-              }
-            >
-              <:prefix>
-                <span class="slug-prefix">huddlz.com/groups/</span>
-              </:prefix>
-              <:details :if={@slug_changed}>
-                <div class="slug-warn">
-                  <h3>Warning: URL Change</h3>
-                  <p>Changing the slug will break existing links to this group.</p>
-                  <p>Old URL: <span class="mono">{url(~p"/groups/#{@original_slug}")}</span></p>
-                  <p>New URL: <span class="mono">{url(~p"/groups/#{@form[:slug].value}")}</span></p>
-                </div>
-              </:details>
-            </.input>
-
-            <.textarea
-              field={@form[:description]}
-              label="Description"
-              rows="4"
-            />
-
-            <.group_location_field
-              form={@form}
-              selected={@selected_location_data}
-              placeholder="Search for a city or region..."
-            />
-          </div>
         </div>
 
         <div class="panel">
@@ -227,36 +229,25 @@ defmodule HuddlzWeb.GroupLive.Edit do
                   aria-describedby="group-visibility-description group-visibility-consequence"
                 />
                 <span class="track"></span>
-                <span class="toggle-text">
-                  {visibility_label(@selected_public?)}
-                </span>
               </label>
             </div>
           </div>
           <div
             id="group-visibility-consequence"
-            class={[
-              "visibility-consequence",
-              @visibility_changed? && "visibility-consequence-pending"
-            ]}
+            class={@visibility_changed? && "visibility-consequence visibility-consequence-pending"}
             role="status"
             aria-live="polite"
           >
-            <.icon
-              name={
-                if @visibility_changed?,
-                  do: "hero-arrow-right",
-                  else: "hero-check"
-              }
-              class="visibility-consequence-icon size-4"
-            />
-            <span>{visibility_consequence(@group.is_public, @selected_public?)}</span>
+            <%= if @visibility_changed? do %>
+              <.icon name="hero-arrow-right" class="visibility-consequence-icon size-4" />
+              <span>{visibility_consequence(@group.is_public, @selected_public?)}</span>
+            <% end %>
           </div>
         </div>
 
         <div class="form-foot">
           <.button variant={:primary} type="submit" phx-disable-with="Saving...">
-            Save Changes
+            Save changes
           </.button>
           <.button variant={:secondary} navigate={~p"/groups/#{@original_slug}"}>
             Cancel
@@ -273,7 +264,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
           :if={is_nil(@group.archived_at)}
           id="archive-group"
           variant={:secondary}
-          phx-click="open_archive_dialog"
+          phx-click={JS.push_focus() |> JS.push("open_archive_dialog")}
         >Archive group</.button>
         <.button
           :if={@group.archived_at}
@@ -364,7 +355,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
   end
 
   def handle_event("validate", %{"form" => params}, socket) do
-    params = mark_untouched_group_location(params, socket.assigns.selected_location_data)
+    params = mark_untouched_group_location(params, socket.assigns)
 
     form =
       socket.assigns.form.source
@@ -428,7 +419,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
         {:noreply,
          socket
          |> assign(:remove_image_dialog_open, false)
-         |> put_flash(:error, "Failed to remove image")}
+         |> put_flash(:error, "We couldn't remove that picture. Please try again.")}
     end
   end
 
@@ -444,7 +435,7 @@ defmodule HuddlzWeb.GroupLive.Edit do
          socket
          |> put_flash(
            :info,
-           "Group updated successfully. Visibility is now #{visibility_value(updated_group.is_public)}."
+           "Group updated. Visibility is now #{visibility_value(updated_group.is_public)}."
          )
          |> redirect(to: ~p"/groups/#{updated_group.slug}")}
 
@@ -507,10 +498,6 @@ defmodule HuddlzWeb.GroupLive.Edit do
 
   defp visibility_description(false),
     do: "Access is limited to current members and platform admins for this group and its huddlz."
-
-  defp visibility_consequence(saved_public?, saved_public?),
-    do:
-      "No visibility change pending. Saving keeps this group #{visibility_value(saved_public?)}."
 
   defp visibility_consequence(true, false),
     do:

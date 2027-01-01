@@ -111,6 +111,7 @@ function setup({mobile = true} = {}) {
     ["[data-mobile-nav-close]", closeButton]
   ])
   documentRef.querySelector = selector => elements.get(selector)
+  documentRef.querySelectorAll = selector => [elements.get(selector)].flat().filter(Boolean)
 
   const mediaQuery = new FakeEventTarget()
   mediaQuery.matches = mobile
@@ -173,6 +174,22 @@ test("Escape closes the drawer and restores focus to the hamburger", () => {
   assert.equal(background.hasAttribute("inert"), false)
   assert.equal(trigger.attributes.get("aria-expanded"), "false")
   assert.equal(documentRef.activeElement, trigger)
+})
+
+test("closing goes back to the trigger that opened the drawer", () => {
+  const {navigation, documentRef, elements, trigger} = setup()
+  const second = new FakeElement(documentRef)
+  second.closestMatches.add("[data-mobile-nav-trigger]")
+  elements.set("[data-mobile-nav-trigger]", [trigger, second])
+  navigation.resolveElements()
+
+  navigation.handleClick({target: second})
+  assert.equal(trigger.attributes.get("aria-expanded"), "true")
+  assert.equal(second.attributes.get("aria-expanded"), "true")
+
+  navigation.handleKeydown(keyEvent("Escape"))
+  assert.equal(second.attributes.get("aria-expanded"), "false")
+  assert.equal(documentRef.activeElement, second)
 })
 
 test("Tab and Shift+Tab wrap within the drawer", () => {

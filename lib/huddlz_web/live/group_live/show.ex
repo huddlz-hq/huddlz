@@ -5,7 +5,6 @@ defmodule HuddlzWeb.GroupLive.Show do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.ListingCards, only: [huddl_card: 1, member_count_label: 1]
-  import HuddlzWeb.Live.Helpers.HuddlCardHelpers, only: [tag_label: 1]
   import HuddlzWeb.Live.Helpers.ParamHelpers
   import HuddlzWeb.ReportAccount, only: [report_menu: 1, report_account_dialog: 1]
 
@@ -40,6 +39,7 @@ defmodule HuddlzWeb.GroupLive.Show do
      |> assign(:subscribed_group_id, nil)
      |> assign(:members_visible?, false)
      |> assign(:member_grid_extras, 0)
+     |> assign(:all_members?, false)
      |> assign(:huddl_count, 0)
      |> stream(:member_grid, [])
      |> stream(:huddlz, [])}
@@ -194,7 +194,7 @@ defmodule HuddlzWeb.GroupLive.Show do
               />
             </div>
             <div class="hero-content">
-              <.pill variant={if @group.is_public, do: :cyan, else: :warn}>
+              <.pill variant={if @group.is_public, do: :sun, else: :warn}>
                 {if @group.is_public, do: "Public group", else: "Private group"}
               </.pill>
               <h1>{@group.name}</h1>
@@ -237,144 +237,137 @@ defmodule HuddlzWeb.GroupLive.Show do
           </div>
         </div>
 
-        <aside class="huddl-side">
-          <ul class="facts">
-            <li>
-              <.stroke_icon name="people" aria-hidden="true" />
-              <div>
-                <div class="label">Members</div>
-                <div class="value">{@group.member_count}</div>
-              </div>
-            </li>
-            <li :if={@group.location}>
-              <.stroke_icon name="place" aria-hidden="true" />
-              <div>
-                <div class="label">Where</div>
-                <div class="value">{@group.location}</div>
-              </div>
-            </li>
-            <li>
-              <.stroke_icon name={if @group.is_public, do: "globe", else: "lock"} aria-hidden="true" />
-              <div>
-                <div class="label">Visibility</div>
-                <div class="value">{if @group.is_public, do: "Public", else: "Private"}</div>
-              </div>
-            </li>
-          </ul>
-
-          <.button
-            :if={is_nil(@current_user) and @group.is_public and is_nil(@group.archived_at)}
-            variant={:primary}
-            navigate={
-              AuthReturnTo.path(~p"/sign-in", with_join_source(@auth_return_to, @join_source))
-            }
-          >
-            Sign in to join
-          </.button>
-          <%= if @current_user do %>
-            <div class="side-actions">
-              <Layouts.confirmation_required :if={is_nil(@current_user.confirmed_at)} action="join" />
-              <div :if={role_pill(assigns)} class="role-pill">
-                <.pill variant={:cyan}>{role_pill(assigns)}</.pill>
-              </div>
-              <.button
-                :if={@can_create_huddl}
-                variant={:primary}
-                class="side-actions-primary"
-                navigate={~p"/groups/#{@group.slug}/huddlz/new"}
-              >
-                <.icon name="hero-plus" class="size-4" /> Create Huddl
-              </.button>
-              <div :if={@can_edit_group or @can_manage_locations} class="side-actions-row">
+        <aside class="group-side">
+          <div class="huddl-side group-side-actions">
+            <.button
+              :if={is_nil(@current_user) and @group.is_public and is_nil(@group.archived_at)}
+              variant={:primary}
+              navigate={
+                AuthReturnTo.path(~p"/sign-in", with_join_source(@auth_return_to, @join_source))
+              }
+            >
+              Sign in to join
+            </.button>
+            <%= if @current_user do %>
+              <div class="side-actions">
+                <Layouts.confirmation_required :if={is_nil(@current_user.confirmed_at)} action="join" />
+                <div :if={role_pill(assigns)} class="role-pill">
+                  <.pill variant={:sun}>{role_pill(assigns)}</.pill>
+                </div>
                 <.button
-                  :if={@can_edit_group}
-                  variant={:secondary}
-                  navigate={~p"/groups/#{@group.slug}/edit"}
+                  :if={@can_create_huddl}
+                  variant={:primary}
+                  class="side-actions-primary"
+                  navigate={~p"/groups/#{@group.slug}/huddlz/new"}
                 >
-                  Edit Group
+                  <.icon name="hero-plus" class="size-4" /> Schedule a huddl
                 </.button>
-                <.button
-                  :if={@can_manage_locations}
-                  variant={:secondary}
-                  navigate={~p"/groups/#{@group.slug}/locations"}
-                >
-                  Locations
-                </.button>
-              </div>
-              <.button
-                :if={!@is_member and @can_join_group}
-                variant={:primary}
-                class="side-actions-primary"
-                phx-click="join_group"
-                phx-disable-with="Joining..."
-              >
-                Join Group
-              </.button>
-              <.button
-                :if={@can_leave_group}
-                variant={:muted}
-                phx-click="open_leave_dialog"
-              >
-                Leave Group
-              </.button>
-            </div>
-          <% end %>
-
-          <div class="huddl-side-section">
-            <h3>Share</h3>
-            <.share_actions
-              id="share-group-modal"
-              url={@meta.url}
-              title={@page_title}
-              public?={not is_nil(@canonical_url)}
-            />
-          </div>
-
-          <div class="huddl-side-section">
-            <h3>Members</h3>
-            <%= if @members_visible? do %>
-              <div class="member-grid compact">
-                <div id="member-grid" class="contents" phx-update="stream">
-                  <div
-                    :for={{id, entry} <- @streams.member_grid}
-                    id={id}
-                    class="member-mini"
+                <div :if={@can_edit_group or @can_manage_locations} class="side-actions-row">
+                  <.button
+                    :if={@can_edit_group}
+                    variant={:secondary}
+                    navigate={~p"/groups/#{@group.slug}/edit"}
                   >
-                    <%= if entry.reportable do %>
-                      <button
-                        type="button"
-                        id={"member-menu-#{entry.id}-trigger"}
-                        class="member-mark-button"
-                        popovertarget={"member-menu-#{entry.id}"}
-                        aria-label={"Manage #{entry.member.display_name}"}
-                        aria-haspopup="menu"
-                      >
-                        <.grid_mark entry={entry} />
-                      </button>
-                      <.report_menu
-                        id={"member-menu-#{entry.id}"}
-                        name={entry.member.display_name}
-                        user_id={entry.member.id}
-                        source={{:group, @group.id}}
-                      />
-                    <% else %>
-                      <.grid_mark entry={entry} />
-                    <% end %>
-                  </div>
+                    Edit group
+                  </.button>
+                  <.button
+                    :if={@can_manage_locations}
+                    variant={:secondary}
+                    navigate={~p"/groups/#{@group.slug}/locations"}
+                  >
+                    Address book
+                  </.button>
                 </div>
-                <div :if={@member_grid_extras > 0} class="member-mini">
-                  <div class="member-mark m4">+{@member_grid_extras}</div>
-                </div>
-              </div>
-            <% else %>
-              <div class="member-grid-empty muted">
-                <%= if @current_user do %>
-                  Only members can see who's in this group.
-                <% else %>
-                  Sign in to see who's in this group.
-                <% end %>
+                <.button
+                  :if={!@is_member and @can_join_group}
+                  variant={:primary}
+                  class="side-actions-primary"
+                  phx-click="join_group"
+                  phx-disable-with="Joining..."
+                >
+                  Join group
+                </.button>
+                <.button
+                  :if={@can_leave_group}
+                  variant={:muted}
+                  phx-click={JS.push_focus() |> JS.push("open_leave_dialog")}
+                >
+                  Leave group
+                </.button>
               </div>
             <% end %>
+          </div>
+
+          <div class="huddl-side group-side-more">
+            <div class="huddl-side-section">
+              <h3>Share</h3>
+              <.share_actions
+                id="share-group-modal"
+                url={@meta.url}
+                title={@page_title}
+                public?={not is_nil(@canonical_url)}
+              />
+            </div>
+
+            <div class="huddl-side-section">
+              <h3>Members</h3>
+              <%= if @members_visible? do %>
+                <div class="member-grid compact">
+                  <div id="member-grid" class="contents" phx-update="stream">
+                    <div
+                      :for={{id, entry} <- @streams.member_grid}
+                      id={id}
+                      class="member-mini"
+                    >
+                      <%= if entry.reportable do %>
+                        <button
+                          type="button"
+                          id={"member-menu-#{entry.id}-trigger"}
+                          class="member-mark-button"
+                          popovertarget={"member-menu-#{entry.id}"}
+                          aria-label={"Options for #{entry.member.display_name}"}
+                          aria-haspopup="menu"
+                        >
+                          <.grid_mark entry={entry} />
+                        </button>
+                        <.report_menu
+                          id={"member-menu-#{entry.id}"}
+                          name={entry.member.display_name}
+                          user_id={entry.member.id}
+                          source={{:group, @group.id}}
+                        />
+                      <% else %>
+                        <.grid_mark entry={entry} />
+                      <% end %>
+                    </div>
+                  </div>
+                  <div :if={@member_grid_extras > 0} class="member-mini">
+                    <button
+                      type="button"
+                      class="member-mark-button"
+                      phx-click="show_all_members"
+                      aria-label={
+                        ngettext(
+                          "Show 1 more member",
+                          "Show %{count} more members",
+                          @member_grid_extras
+                        )
+                      }
+                    >
+                      <div class="member-mark m4">+{@member_grid_extras}</div>
+                    </button>
+                  </div>
+                </div>
+              <% else %>
+                <div class="member-grid-empty muted">
+                  <%= if @current_user do %>
+                    Only members can see who's in this group.
+                  <% else %>
+                    Sign in to see who's in this group.
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
           </div>
         </aside>
 
@@ -407,7 +400,6 @@ defmodule HuddlzWeb.GroupLive.Show do
               :for={{id, huddl} <- @streams.huddlz}
               id={id}
               huddl={huddl}
-              label={tag_label(huddl.event_type)}
               cover_id={"group-huddl-card-cover-#{huddl.id}"}
             />
           </div>
@@ -418,11 +410,6 @@ defmodule HuddlzWeb.GroupLive.Show do
             title={if @active_tab == "upcoming", do: "Nothing scheduled", else: "No past huddlz"}
           >
             {empty_huddlz_message(@active_tab, @can_create_huddl)}
-            <:action :if={@active_tab == "upcoming" && @can_create_huddl}>
-              <.button variant={:secondary} navigate={~p"/groups/#{@group.slug}/huddlz/new"}>
-                <.icon name="hero-plus" class="size-4" /> Schedule a huddl
-              </.button>
-            </:action>
           </.empty_state>
           <.pagination
             :if={@active_tab == "past" && @past_total_pages > 1}
@@ -534,13 +521,17 @@ defmodule HuddlzWeb.GroupLive.Show do
       {:ok, _} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Successfully joined the group!")
+         |> put_flash(:info, "You're in! Welcome to the group.")
          |> refresh_membership_state()}
 
       {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Failed to join group")}
+        {:noreply,
+         put_flash(socket, :error, "We couldn't add you to the group. Please try again.")}
     end
   end
+
+  def handle_event("show_all_members", _, socket),
+    do: {:noreply, socket |> assign(:all_members?, true) |> refresh_membership_state()}
 
   def handle_event("open_leave_dialog", _, %{assigns: %{can_leave_group: true}} = socket) do
     {:noreply, assign(socket, :leave_dialog_open, true)}
@@ -559,11 +550,12 @@ defmodule HuddlzWeb.GroupLive.Show do
       :ok ->
         {:noreply,
          socket
-         |> put_flash(:info, "Successfully left the group")
+         |> put_flash(:info, "You left the group.")
          |> refresh_membership_state()}
 
       {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Failed to leave group")}
+        {:noreply,
+         put_flash(socket, :error, "We couldn't take you out of the group. Please try again.")}
     end
   end
 
@@ -651,7 +643,9 @@ defmodule HuddlzWeb.GroupLive.Show do
 
     entries =
       members
-      |> Enum.take(@member_grid_visible)
+      |> Enum.take(
+        if socket.assigns.all_members?, do: length(members), else: @member_grid_visible
+      )
       |> Enum.with_index()
       |> Enum.map(fn {member, index} ->
         %{
@@ -664,7 +658,7 @@ defmodule HuddlzWeb.GroupLive.Show do
 
     socket
     |> assign(:members_visible?, true)
-    |> assign(:member_grid_extras, max(length(members) - @member_grid_visible, 0))
+    |> assign(:member_grid_extras, length(members) - length(entries))
     |> stream(:member_grid, entries, reset: true)
   end
 
