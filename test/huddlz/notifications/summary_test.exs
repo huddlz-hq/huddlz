@@ -103,6 +103,17 @@ defmodule Huddlz.Notifications.SummaryTest do
                "Deleted: Quiet Club"
     end
 
+    test "new stickers are named, three at most" do
+      one = Summary.summarize(:sticker_earned, %{"stickers" => ["Octopus"]})
+      assert one.title == "New sticker: Octopus"
+      assert one.description == nil
+      assert one.source_url == "/stickers"
+
+      five = Summary.summarize(:sticker_earned, %{"stickers" => ~w(A B C D E)})
+      assert five.title == "5 new stickers"
+      assert five.description == "A, B, C and 2 more"
+    end
+
     test "source_url falls back to a group page when only group_slug is present" do
       result = Summary.summarize(:group_member_joined, %{"group_slug" => "founder-coffee"})
       assert result.source_url == "/groups/founder-coffee"

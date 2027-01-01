@@ -519,7 +519,10 @@ defmodule HuddlzWeb.LiveUserAuth do
   defp about_something_else?(%{assigns: %{huddl: %{group_id: id}}}, group_id), do: id != group_id
   defp about_something_else?(%{view: view}, _group_id), do: view in @pages_without_groups
 
-  defp organizer_access_result(%{view: HuddlzWeb.GroupsLive} = socket), do: {:cont, socket}
+  defp organizer_access_result(%{view: view} = socket)
+       when view in [HuddlzWeb.CalendarLive, HuddlzWeb.GroupsLive],
+       do: {:cont, socket}
+
   defp organizer_access_result(socket), do: {:halt, socket}
 
   defp maybe_assign_picker_groups(%{assigns: %{owned_groups: _}} = socket, groups) do

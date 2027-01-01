@@ -16,11 +16,13 @@ defmodule HuddlzWeb.GroupsLive do
   use HuddlzWeb, :live_view
 
   import HuddlzWeb.Components.ListingCards, only: [group_card: 1]
+  import HuddlzWeb.GroupUpdates
   import HuddlzWeb.Live.Helpers.ParamHelpers
 
   alias Huddlz.Communities
   alias HuddlzWeb.HuddlSchedule
   alias HuddlzWeb.Layouts
+  alias HuddlzWeb.LiveUserAuth
   require Logger
 
   @group_loads [:current_image_url, :member_count, :viewer_role]
@@ -37,17 +39,36 @@ defmodule HuddlzWeb.GroupsLive do
      socket
      |> assign(:page_title, "Groups")
      |> stream(:drop_ins, [], dom_id: &"dropped-in-#{&1.group.id}")
-     |> assign(:drop_ins_expanded?, false)}
+     |> assign(:drop_ins_expanded?, false)
+     |> follow(rsvps: socket.assigns.current_user.id)}
   end
 
   @impl true
-  def handle_params(params, _uri, socket) do
-    filter = parse_filter(params["filter"])
-    page = parse_page(params["page"])
+  def handle_params(params, _uri, socket),
+    do: load(socket, parse_filter(params["filter"]), parse_page(params["page"]))
+
+  # One of the person's groups changed, or they joined or dropped in on another.
+  @impl true
+  def handle_info({news, _id}, socket)
+      when news in [
+             :group_changed,
+             :group_membership_changed,
+             :huddl_changed,
+             :organizer_access_changed
+           ] do
+    skip_waiting_huddl_changes()
+
+    socket
+    |> LiveUserAuth.refresh_sidebar_groups()
+    |> load(socket.assigns.filter, socket.assigns.page_info.current_page)
+  end
+
+  defp load(socket, filter, page) do
     user = socket.assigns.current_user
 
     socket =
       socket
+      |> follow_own_groups([:details, :members])
       |> assign(:filter, filter)
       |> assign(:counts, load_counts(user))
       |> load_results(filter, page, user)
@@ -60,21 +81,6 @@ defmodule HuddlzWeb.GroupsLive do
     else
       {:noreply, socket}
     end
-  end
-
-  @impl true
-  def handle_info(
-        {:organizer_access_changed, user_id},
-        %{assigns: %{current_user: %{id: user_id}}} = socket
-      ) do
-    user = socket.assigns.current_user
-    filter = socket.assigns.filter
-
-    {:noreply,
-     socket
-     |> assign(:counts, load_counts(user))
-     |> load_results(filter, 1, user)
-     |> push_patch(to: filter_path(filter, 1))}
   end
 
   @impl true
@@ -134,6 +140,7 @@ defmodule HuddlzWeb.GroupsLive do
         socket
         |> assign(:drop_ins_count, count)
         |> stream(:drop_ins, entries, reset: true)
+        |> follow_groups(Enum.map(entries, & &1.group.id), [:details, :huddlz])
 
       {:error, reason} ->
         Logger.warning("GroupsLive drop-ins load failed: #{inspect(reason)}")
@@ -180,7 +187,9 @@ defmodule HuddlzWeb.GroupsLive do
            page: [limit: @page_size, offset: offset, count: true]
          ) do
       {:ok, %Ash.Page.Offset{results: results, count: count}} ->
-        assign(socket, groups: results, page_info: page_info(count, page, @page_size))
+        socket
+        |> assign(groups: results, page_info: page_info(count, page, @page_size))
+        |> follow_groups(Enum.map(results, & &1.id), [:details, :members])
 
       {:error, reason} ->
         Logger.warning("GroupsLive load failed: #{inspect(reason)}")

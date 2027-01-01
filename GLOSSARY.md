@@ -34,6 +34,10 @@ A link sent to an address so its owner can confirm it, minted for that address a
 **Participation history**:
 The record of who joined, left, RSVPed, was promoted from a waitlist or removed, and of each huddl's creation, outcome and turnout, kept for two years with the person who acted separate from the person affected. The same two-year window applies to all audit history, including troubleshooting changes.
 
+**Sticker**:
+Something a person earns for the huddlz, groups and years behind them, such as "Touched grass" for 10 huddlz. A huddl counts once it is over, for everyone with an RSVP; nobody checks who came. Stickers are kept for good, whatever the person leaves or deletes later, and go only with the account. Nobody else can see them, and they are never ranked against anyone's.
+_Avoid_: Badge, achievement, trophy, points, level
+
 **Administrator**:
 A member of the huddlz staff responsible for platform and account administration. This role is distinct from a group's owner, organizer, or member roles.
 

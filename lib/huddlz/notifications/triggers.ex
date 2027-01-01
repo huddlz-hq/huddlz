@@ -28,6 +28,7 @@ defmodule Huddlz.Notifications.Triggers do
     password_changed: {:transactional, Senders.PasswordChanged, "Password changed"},
     account_suspended: {:transactional, Senders.AccountSuspended, "Your account was suspended"},
     account_role_changed: {:activity, Senders.AccountRoleChanged, "Your account role changed"},
+    sticker_earned: {:inbox, nil, "I earned a sticker"},
 
     # B — Group membership
     group_member_joined:

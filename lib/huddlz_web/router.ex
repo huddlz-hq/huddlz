@@ -212,6 +212,7 @@ defmodule HuddlzWeb.Router do
       live "/email-change/:token", EmailChangeLive, :show
       live "/profile", ProfileLive, :index
       live "/profile/notifications", ProfileLive.Notifications, :index
+      live "/stickers", StickersLive, :index
       live "/profile/api-keys", ProfileLive.ApiKeys, :index
 
       # Organizer workspace — per-group structure

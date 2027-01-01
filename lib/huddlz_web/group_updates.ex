@@ -1,10 +1,10 @@
 defmodule HuddlzWeb.GroupUpdates do
   @moduledoc """
-  What an open page about a group hears while it stays open.
+  What an open page about one or more groups hears while it stays open.
 
-    * `{:group_changed, group_id}` - its details, archival or deletion
+    * `{:group_changed, group_id}` - a group's details, archival or deletion
     * `{:group_membership_changed, group_id}` - who belongs to it, and as what
-    * `{:huddl_changed, huddl_id}` - one of its huddlz, if the page follows those
+    * `{:huddl_changed, huddl_id}` - one of its huddlz, or an RSVP to it
 
   The messages carry no details. A page reads again as its own viewer, so it
   never shows more than a fresh visit would.
@@ -13,17 +13,37 @@ defmodule HuddlzWeb.GroupUpdates do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [connected?: 1]
 
+  alias Huddlz.Communities
   alias Huddlz.Communities.MembershipEvents
 
   @doc "Hears about the group and its members."
-  def follow_group(socket, group), do: follow(socket, group, &subscribe_to_group/1)
+  def follow_group(socket, %{id: id}), do: follow(socket, details: id, members: id)
 
   @doc "Hears about the group, its members and its huddlz."
-  def follow_group_and_huddlz(socket, group) do
-    follow(socket, group, fn id ->
-      subscribe_to_group(id)
-      Phoenix.PubSub.subscribe(Huddlz.PubSub, "huddl:group:#{id}")
-    end)
+  def follow_group_and_huddlz(socket, %{id: id}),
+    do: follow(socket, details: id, members: id, huddlz: id)
+
+  @doc "Hears the same news about every group the person is in, on the page or not."
+  def follow_own_groups(socket, news) do
+    user = socket.assigns.current_user
+    groups = Communities.groups_for_actor!(:all, actor: user, query: [select: [:id]])
+    follow_groups(socket, Enum.map(groups, & &1.id), news)
+  end
+
+  @doc "Hears the same news about each group."
+  def follow_groups(socket, group_ids, news),
+    do: follow(socket, for(id <- group_ids, topic <- news, do: {topic, id}))
+
+  @doc """
+  Hears about a group's `:details`, `:members` or `:huddlz`, each with the
+  group's id, or about the `:rsvps` of a person, with theirs. A page comes
+  through here again whenever it reads its groups, and hears each only once.
+  """
+  def follow(socket, sources) do
+    followed = Map.get(socket.assigns, :followed, MapSet.new())
+    new = MapSet.difference(MapSet.new(sources), followed)
+    if connected?(socket), do: Enum.each(new, &subscribe/1)
+    assign(socket, :followed, MapSet.union(followed, new))
   end
 
   @doc """
@@ -38,16 +58,9 @@ defmodule HuddlzWeb.GroupUpdates do
     end
   end
 
-  # A page comes through here again whenever its address changes.
-  defp follow(%{assigns: %{followed_group_id: id}} = socket, %{id: id}, _subscribe), do: socket
-
-  defp follow(socket, group, subscribe) do
-    if connected?(socket), do: subscribe.(group.id)
-    assign(socket, :followed_group_id, group.id)
-  end
-
-  defp subscribe_to_group(id) do
-    :ok = MembershipEvents.subscribe(id)
-    Phoenix.PubSub.subscribe(Huddlz.PubSub, "group:#{id}")
-  end
+  defp subscribe({:members, id}), do: :ok = MembershipEvents.subscribe(id)
+  defp subscribe({:details, id}), do: subscribe("group:#{id}")
+  defp subscribe({:huddlz, id}), do: subscribe("huddl:group:#{id}")
+  defp subscribe({:rsvps, user_id}), do: subscribe("huddl:attendee:#{user_id}")
+  defp subscribe(topic), do: :ok = Phoenix.PubSub.subscribe(Huddlz.PubSub, topic)
 end

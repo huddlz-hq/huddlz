@@ -59,6 +59,11 @@ defmodule Huddlz.Accounts do
       define :record_active_day, action: :record
     end
 
+    resource Huddlz.Accounts.Sticker do
+      define :award_sticker, action: :award
+      define :list_stickers, action: :read
+    end
+
     resource Huddlz.Accounts.Profile do
       define :get_profile, action: :get
     end

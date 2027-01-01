@@ -23,7 +23,7 @@ defmodule Huddlz.Communities.MembershipEvents do
 
   @impl true
   def notify(%Ash.Notifier.Notification{action: %{name: name}, data: member})
-      when name in [:join_group, :add_member, :accept_invitation] do
+      when name in [:join_group, :add_member, :add_owner, :accept_invitation] do
     broadcast(member.group_id, member.user_id)
   end
 
