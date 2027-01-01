@@ -7,13 +7,13 @@ Feature: Administrators page through everyone with an account
   Background:
     Given the following users exist:
       | email                | role  | display_name |
-      | admin880@example.com | admin | Admin Alex   |
+      | admin880@example.com | admin | Zoe Admin    |
     And I am signed in as "admin880@example.com"
 
   Scenario: Accounts come a page at a time, administrators first
     Given 60 people named "Person" have accounts
     When I visit "/admin/users"
-    Then "Admin Alex" is listed under "Administrators"
+    Then "Zoe Admin" is listed under "Administrators"
     And "Person 01" is listed under "People"
     And "Person 60" is not listed among the accounts
     When I click "Next"
