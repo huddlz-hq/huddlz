@@ -496,31 +496,30 @@ export const createWorld = ({ui, atlas, areas, on, calm, look}) => {
     const from = mode
     setMode("fly")
     hovered = null
-    if (paused) {
-      try {
-        enter(await load)
-      } catch {
-        return lost(from)
-      }
-      arrive()
-      on.landed()
-      return still()
-    }
     const a = onMap(camera)
     const across = Math.hypot(there.x - a.x, there.z - a.z)
     const half = (Math.log(a.dist) + Math.log(there.dist)) / 2
     flight = {a, b: there, c: there, at: 0, takes: clamp(2.6 + across / 24000, 2.8, 4.6), rise: Math.max(0, Math.log(Math.max(across * 1.5, 9000)) - half), ready: null, arrive}
-    const mine = flight
-    try {
-      const ready = await load
-      mine.c = ready.pose?.() || there
-      mine.ready = ready
-    } catch {
-      if (flight !== mine) return
+    const ready = await load.catch(() => null)
+    if (over.signal.aborted) return
+    if (!ready) {
       flight = null
       aim = {...camera}
-      lost(from)
+      return lost(from)
     }
+    flight.c = ready.pose?.() || there
+    flight.ready = ready
+    if (paused) land()
+  }
+  const land = () => {
+    const {ready, arrive} = flight
+    if (place !== ready.next) enter(ready)
+    flight = null
+    for (const key in speed) speed[key] = 0
+    arrive()
+    gather() // some may have left a wave here in the meantime
+    if (paused) still()
+    on.landed()
   }
   const lost = from => {
     on.say("That place didn’t load. Try again in a moment.")
@@ -575,12 +574,7 @@ export const createWorld = ({ui, atlas, areas, on, calm, look}) => {
     c.tilt = mix(c.tilt, 0.34, high * 0.85)
     c.dist *= Math.exp(f.rise * high)
     Object.assign(camera, offMap(c))
-    if (f.at < 1) return
-    flight = null
-    for (const key in speed) speed[key] = 0
-    f.arrive()
-    gather() // some may have left a wave here in the meantime
-    on.landed()
+    if (f.at >= 1) land()
   }
   const wide = () => {
     if (flight || mode === "coast") return
@@ -1158,7 +1152,7 @@ export const createWorld = ({ui, atlas, areas, on, calm, look}) => {
     hide: yes => (behind = yes),
     pause(yes) {
       paused = yes
-      if (yes) return
+      if (yes) return flight?.ready && land()
       calm = false
       last = performance.now()
     },

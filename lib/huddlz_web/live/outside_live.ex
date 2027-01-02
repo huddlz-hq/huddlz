@@ -48,6 +48,8 @@ defmodule HuddlzWeb.OutsideLive do
       end)
       |> Enum.reject(&(&1.neighborhoods == []))
 
+    huddlz = huddlz_by_area(areas, user)
+
     {:ok,
      socket
      |> assign(:page_title, "Outside")
@@ -55,33 +57,33 @@ defmodule HuddlzWeb.OutsideLive do
        :meta_description,
        "Paper models of real neighborhoods that take on color where people have met at huddlz."
      )
-     |> assign(areas: areas, days: days(areas, user), area: nil, thanked: false)
+     |> assign(areas: areas, area: nil, first: first_area(areas, huddlz, user), thanked: false)
+     |> assign(:everywhere, Enum.map(areas, &on_map(&1, huddlz[&1.id] || [])))
      |> assign(:character, user && Outside.get_character!(user.id, actor: user))
      |> assign(:feedback, user && Outside.get_feedback!(user.id, actor: user))}
   end
 
   @impl true
-  def handle_params(params, _uri, %{assigns: %{areas: areas, area: before} = assigns} = socket) do
-    case Enum.find(areas, &(&1.id == params["area"])) || first_area(assigns) do
+  def handle_params(params, _uri, %{assigns: %{area: before} = assigns} = socket) do
+    case Enum.find(assigns.areas, &(&1.id == params["area"])) || assigns.first do
       %{} = ^before -> {:noreply, socket}
-      area when is_nil(before) -> {:noreply, socket |> open_area(area) |> assign_first(area)}
+      area when is_nil(before) -> {:noreply, socket |> open_area(area) |> assign_first(params)}
       area -> {:noreply, socket |> open_area(area) |> tell_model()}
     end
   end
 
   # The closest to where somebody lives, or else the one with the most coming up.
-  defp first_area(%{areas: areas, days: days, current_user: user}) do
+  defp first_area(areas, huddlz, user) do
     if home = home(user) do
       Enum.min_by(areas, &far(&1, home), fn -> nil end)
     else
-      Enum.max_by(areas, &coming_up(days[&1.id] || []), fn -> nil end)
+      now = DateTime.utc_now()
+      coming = fn area -> Enum.count(huddlz[area.id] || [], &(not over?(&1, now))) end
+      Enum.max_by(areas, coming, fn -> nil end)
     end
   end
 
-  defp coming_up(days) do
-    today = Date.utc_today()
-    Enum.count(days, &(not Date.before?(&1, today)))
-  end
+  defp over?(huddl, now), do: DateTime.before?(huddl.ends_at, now)
 
   defp home(%{home_latitude: latitude, home_longitude: longitude})
        when is_float(latitude) and is_float(longitude),
@@ -99,7 +101,7 @@ defmodule HuddlzWeb.OutsideLive do
     %{areas: areas, current_user: user} = socket.assigns
     now = DateTime.utc_now()
     pins = pins(area, user)
-    {over, coming} = Enum.split_with(pins, &DateTime.before?(&1.huddl.ends_at, now))
+    {over, coming} = Enum.split_with(pins, &over?(&1.huddl, now))
 
     socket
     |> assign(area: area, elsewhere: List.delete(areas, area), return_to: path_to(area))
@@ -108,14 +110,14 @@ defmodule HuddlzWeb.OutsideLive do
     |> assign_waves(Enum.map(pins, & &1.huddl.id))
   end
 
-  # Somebody who lives far from all of it sees where it is first. `key` tells
-  # when a page that reconnects has to let go of the model it has.
-  defp assign_first(socket, area) do
-    home = home(socket.assigns.current_user)
+  # Somebody who lives far from all of it sees where it is first. A page that
+  # reconnects keeps the model it has, unless `key` says it is about something else.
+  defp assign_first(%{assigns: %{area: area, model: model} = assigns} = socket, params) do
+    home = home(assigns.current_user)
 
     socket
     |> assign(:away, area != nil and home != nil and far(area, home) > 1)
-    |> assign(:key, :erlang.phash2(socket.assigns.model))
+    |> assign(:key, :erlang.phash2({params["area"], model, assigns.everywhere}))
   end
 
   defp tell_model(%{assigns: %{model: model, waves: waves}} = socket),
@@ -127,20 +129,7 @@ defmodule HuddlzWeb.OutsideLive do
   # The model asks for what it shows once it has loaded.
   @impl true
   def handle_event("open", _params, socket) do
-    %{model: model, waves: waves, areas: areas, days: days, away: away} = socket.assigns
-
-    areas =
-      for area <- areas do
-        %{
-          id: area.id,
-          name: area.name,
-          lat: area.latitude,
-          lon: area.longitude,
-          path: path_to(area),
-          days: days[area.id] || []
-        }
-      end
-
+    %{model: model, waves: waves, everywhere: areas, away: away} = socket.assigns
     {:reply, Map.merge(model || %{}, %{waves: drawn(waves), areas: areas, away: away}), socket}
   end
 
@@ -217,21 +206,29 @@ defmodule HuddlzWeb.OutsideLive do
     end
   end
 
-  # The days huddlz start on, for every area.
-  defp days(areas, user) do
+  # When huddlz are in every area, for the map of all of it.
+  defp huddlz_by_area(areas, user) do
     neighborhoods = Enum.flat_map(areas, & &1.neighborhoods)
 
     user
-    |> huddlz_outside([], select: [:latitude, :longitude, :starts_at, :time_zone])
-    |> Enum.group_by(
-      fn huddl ->
-        case Neighborhood.holding(neighborhoods, {huddl.latitude, huddl.longitude}) do
-          {place, _spot} -> place.area_id
-          nil -> nil
-        end
-      end,
-      &(&1 |> HuddlSchedule.local_starts_at() |> DateTime.to_date())
-    )
+    |> huddlz_outside([], select: [:latitude, :longitude, :starts_at, :ends_at, :time_zone])
+    |> Enum.group_by(fn huddl ->
+      case Neighborhood.holding(neighborhoods, {huddl.latitude, huddl.longitude}) do
+        {place, _spot} -> place.area_id
+        nil -> nil
+      end
+    end)
+  end
+
+  defp on_map(area, huddlz) do
+    %{
+      id: area.id,
+      name: area.name,
+      lat: area.latitude,
+      lon: area.longitude,
+      path: path_to(area),
+      days: Enum.map(huddlz, &(&1 |> HuddlSchedule.local_starts_at() |> DateTime.to_date()))
+    }
   end
 
   # Every public huddl with a spot in one of the area's neighborhoods, oldest
@@ -513,7 +510,7 @@ defmodule HuddlzWeb.OutsideLive do
               There are also huddlz in <span :for={area <- @elsewhere}><.link patch={path_to(area)}>{area.name}</.link></span>.
             </span>
           </.page_head>
-          <p class="outside-no-model">
+          <p :if={@area} class="outside-no-model">
             The model didn’t open. It needs 3D graphics, which some browsers don’t have on.
             Here is everything on it.
           </p>
@@ -564,7 +561,12 @@ defmodule HuddlzWeb.OutsideLive do
           </button>
         </section>
 
-        <section class="outside-say" aria-label="What do you think?">
+        <section
+          class="outside-say"
+          aria-label="What do you think?"
+          phx-mounted={JS.ignore_attributes("inert")}
+          data-say
+        >
           <p :if={!@feedback}><strong>Outside is an experiment.</strong> Do you like it?</p>
           <p :if={@feedback} role="status">
             {if @thanked, do: "Thanks. We read every one of these.", else: "Thanks for telling us."}

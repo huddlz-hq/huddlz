@@ -118,6 +118,20 @@ defmodule HuddlzWeb.OutsideLiveTest do
       assert %{area: %{name: "Austin"}, away: true} = model(login(conn, denver))
     end
 
+    test "a visitor starts where the most is still to come", %{conn: conn} = context do
+      from_now = &DateTime.add(DateTime.utc_now(), &1, :hour)
+      for _ <- 1..2, do: meet(context, starts_at: from_now.(-3), ends_at: from_now.(-1))
+
+      meet(context,
+        latitude: 30.266,
+        longitude: -97.744,
+        starts_at: from_now.(-1),
+        ends_at: from_now.(1)
+      )
+
+      assert %{area: %{name: "Austin"}} = model(conn)
+    end
+
     test "every area is on the map, with the days people met there", %{conn: conn} = context do
       meet(context, starts_at: ~U[2026-03-08 06:32:00Z], ends_at: ~U[2026-03-08 08:32:00Z])
 
@@ -146,26 +160,42 @@ defmodule HuddlzWeb.OutsideLiveTest do
       assert has_element?(view, "#outside-list h1", "Austin")
       assert world_id(view) == world
     end
+
+    test "a page that reconnects lets go of an area that is hidden by now", context do
+      %{conn: conn, austin: %{id: id}} = context
+      hide("Downtown")
+      florida = world_id(conn, ~p"/outside")
+
+      assert world_id(conn, ~p"/outside?area=#{id}") != florida
+    end
+
+    test "a page that reconnects gets to know a new area", %{conn: conn} do
+      hide("Downtown")
+      before = world_id(conn, ~p"/outside")
+      show("Downtown")
+
+      assert world_id(conn, ~p"/outside") != before
+    end
   end
 
-  defp hide(name) do
-    Outside.list_neighborhoods!(authorize?: false)
-    |> Enum.find(&(&1.name == name))
-    |> Outside.hide_neighborhood!(authorize?: false)
-  end
+  defp hide(name), do: name |> neighborhood() |> Outside.hide_neighborhood!(authorize?: false)
+  defp show(name), do: name |> neighborhood() |> Outside.show_neighborhood!(authorize?: false)
+
+  defp neighborhood(name),
+    do: Enum.find(Outside.list_neighborhoods!(authorize?: false), &(&1.name == name))
 
   # A page that reconnects has to let go of what it may no longer show.
   test "changed huddlz make it another model", %{conn: conn} = context do
     huddl = meet(context, title: "Morning Cowork")
-    before = world_id(conn)
-    assert world_id(conn) == before
+    before = world_id(conn, ~p"/outside")
+    assert world_id(conn, ~p"/outside") == before
 
     Ash.Seed.update!(huddl, %{is_private: true})
-    assert world_id(conn) != before
+    assert world_id(conn, ~p"/outside") != before
   end
 
-  defp world_id(%Plug.Conn{} = conn) do
-    {:ok, view, _html} = live(conn, ~p"/outside")
+  defp world_id(conn, path) do
+    {:ok, view, _html} = live(conn, path)
     world_id(view)
   end
 

@@ -39,7 +39,7 @@ export const openPage = async (el, data, {calm, send, go, landed}) => {
   let ahead = null // the neighborhood or the area you are flying to
   let latest = data // what the server said last, which is what the address says
   let next = null // the next huddl in the area
-  let waiting = null // for what is in the area you are flying to
+  let waiting = null // for the server to say what is in the area you are flying to
 
   const say = words => {
     hint = ""
@@ -108,17 +108,22 @@ export const openPage = async (el, data, {calm, send, go, landed}) => {
     }, {signal: over.signal})
 
   // To another area: the world sets off right away, while the address changes
-  // and the server says what is on there.
+  // and the server says what is on there. After a flight that went wrong, both
+  // may be there already.
   const visitArea = area => {
+    if (world.flying) return
     touched()
-    if (area.id === atlas.area.id) return world.wide()
-    world.flyTo(area, new Promise((resolve, reject) => {
-      waiting = {id: area.id, resolve}
-      setTimeout(reject, PATIENCE, new Error("no answer"))
-    }).then(openAtlas))
-    go(area.path)
+    const there = latest.area.id === area.id
+    if (area.id === atlas.area.id) world.wide()
+    else world.flyTo(area, (there ? Promise.resolve(latest) : answer()).then(openAtlas))
+    if (!there) go(area.path)
   }
+  const answer = () => new Promise((resolve, reject) => {
+    waiting = resolve
+    setTimeout(reject, PATIENCE, new Error("no answer"))
+  })
   // Somebody went there some other way: by the list, or with the back button.
+  // Or the answer took so long that the world had given up.
   const follow = () => {
     const {id} = latest.area
     if (!world.flying && id !== atlas.area.id) world.flyTo(areas.find(a => a.id === id), openAtlas(latest))
@@ -234,7 +239,7 @@ export const openPage = async (el, data, {calm, send, go, landed}) => {
   // The list slides down over all of it.
   const list = yes => {
     el.classList.toggle("is-listing", yes)
-    stage.inert = yes
+    stage.inert = $("say").inert = yes
     world.hide(yes)
     $(yes ? "list" : "open-list").focus({preventScroll: true})
   }
@@ -266,9 +271,9 @@ export const openPage = async (el, data, {calm, send, go, landed}) => {
     close,
     arrive(data) {
       latest = data
-      if (waiting?.id === data.area.id) waiting.resolve(data)
-      else follow()
+      waiting?.(data)
       waiting = null
+      follow()
     },
     /** `waves` by huddl. With `all`, a huddl that isn't in there has none. */
     waves(waves, all) {
