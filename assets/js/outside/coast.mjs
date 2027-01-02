@@ -7,13 +7,13 @@ import {flatGeometry, flatMaterial, flatShapes, ribbon} from "./city.mjs"
 const SIDES = 72
 const LEAST = 24000 // meters to look at, where the neighborhoods are close together
 
-/** Where the camera sees all of `places` between `top` and `bottom` of the screen, with room for the names. */
-export const frame = (places, {W, H, top, bottom, middle, perPixel, tilt}) => {
+/** Where the camera sees all of `places` between `top` and `bottom` of the screen, with `beside` them for the names. */
+export const frame = (places, {W, H, top, bottom, middle, perPixel, tilt, beside = 190}) => {
   const xs = places.map(p => p.x), zs = places.map(p => p.z)
   const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
   const flat = Math.cos(tilt)
   // A phone on its side has next to nothing between the two.
-  const scale = Math.max(Math.max(LEAST, (z1 - z0) * flat) / Math.max(120, bottom - top), (x1 - x0) / Math.max(120, W - 190))
+  const scale = Math.max(Math.max(LEAST, (z1 - z0) * flat) / Math.max(120, bottom - top), (x1 - x0) / Math.max(120, W - beside))
   return {x: (x0 + x1) / 2, z: (z0 + z1) / 2 - (((top + bottom) / 2 - middle) * scale) / flat, dist: scale * H * perPixel}
 }
 
@@ -75,6 +75,12 @@ export const createCoast = ({scene, coast, places, paint}) => {
         p.blot.scale.setScalar(Math.max(1, p.size))
       }
     },
-    frame: view => frame(places, view),
+    leave() {
+      scene.remove(group)
+      group.traverse(o => {
+        o.geometry?.dispose()
+        o.material?.dispose()
+      })
+    },
   }
 }

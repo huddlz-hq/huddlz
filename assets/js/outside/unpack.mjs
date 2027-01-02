@@ -39,3 +39,19 @@ export const unpackCoast = d => ({
   water: d.water.map(s => s.map(r => walk(r, d.unit))),
   roads: d.roads.map(r => walk(r, d.unit)),
 })
+
+export const unpackLand = d => ({
+  land: d.land.map(s => s.map(r => walk(r, d.unit))),
+  lakes: d.lakes.map(s => s.map(r => walk(r, d.unit))),
+  borders: d.borders.map(r => walk(r, d.unit)),
+})
+
+const DEGREE = 111320 // meters
+/**
+ * Where a spot lies on the map of everywhere. That is a Mercator one: what is
+ * near each other keeps its shape, so an area fits in once it is scaled by `k`.
+ */
+export const onEarth = (lat, lon) => {
+  const turn = Math.PI / 180
+  return {x: lon * DEGREE, z: (-DEGREE / turn) * Math.log(Math.tan(Math.PI / 4 + (lat * turn) / 2)), k: Math.cos(lat * turn)}
+}

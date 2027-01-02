@@ -76,6 +76,14 @@ defmodule OutsideSteps do
     assert_listed(context, "Already happened", title, where)
   end
 
+  step "I look at the past huddlz", context do
+    Map.update!(context, :session, &click_button(&1, "Past"))
+  end
+
+  step "I look at the huddlz coming up", context do
+    Map.update!(context, :session, &click_button(&1, "Coming up"))
+  end
+
   step "I say I like Outside", context do
     Map.update!(context, :session, &click_button(&1, "Yes"))
   end
@@ -230,7 +238,11 @@ defmodule OutsideSteps do
   end
 
   step "I go to {string} from there", %{args: [area]} = context do
-    Map.update!(context, :session, &within(&1, "dialog", fn list -> click_link(list, area) end))
+    Map.update!(
+      context,
+      :session,
+      &within(&1, "#outside-list", fn list -> click_link(list, area) end)
+    )
   end
 
   step "I open the area around {string}", %{args: [name]} = context do

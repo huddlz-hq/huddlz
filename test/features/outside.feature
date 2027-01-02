@@ -20,9 +20,11 @@ Feature: Outside
       | Movie Night     | Boat Drinks over two lines           | -5             |
     When I open Outside
     Then "Morning Cowork" is listed as coming up at "Pour Mike's, County Road 210"
-    And "Evening Talks" is listed as over at "DOS Coffee & Wine, St. Augustine"
+    When I look at the past huddlz
+    Then "Evening Talks" is listed as over at "DOS Coffee & Wine, St. Augustine"
     And "Movie Night" is listed as over at "Boat Drinks, St. Augustine"
-    When I click link "Morning Cowork"
+    When I look at the huddlz coming up
+    And I click link "Morning Cowork"
     Then I should see "Morning Cowork" as the page heading
 
   Scenario: Only what anyone can open is on the map
@@ -119,8 +121,9 @@ Feature: Outside
 
   Scenario: A new part of the world appears where a huddl is coming up
     Given these huddlz of "First Coast Coders":
-      | title           | where  | starts in days |
-      | Stargazing      | Marfa  | 3              |
+      | title           | where                         | starts in days |
+      | Stargazing      | Marfa                         | 3              |
+      | Morning Cowork  | Pour Mike's, County Road 210  | 3              |
     When huddlz makes the neighborhoods that are missing
     And I open Outside
     And I go to "Marfa" from there
@@ -131,6 +134,15 @@ Feature: Outside
     When an administrator hides the neighborhood "Old Marfa"
     And I open Outside
     Then I should not see "Marfa"
+
+  Scenario: A visitor starts where the most is coming up
+    Given these huddlz of "First Coast Coders":
+      | title           | where                         | starts in days |
+      | Morning Cowork  | Pour Mike's, County Road 210  | -3             |
+      | Stargazing      | Marfa                         | 3              |
+    When huddlz makes the neighborhoods that are missing
+    And I open Outside
+    Then "Stargazing" is listed as coming up at "Marfa, Marfa"
 
   Scenario: An administrator sees whether people prefer it to Discover
     Given people came by on these days:

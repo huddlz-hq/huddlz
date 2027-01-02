@@ -1,5 +1,5 @@
 // What the page says around the world, and what you can press.
-import {openAtlas} from "./atlas.mjs"
+import {openAreas, openAtlas} from "./atlas.mjs"
 import {createDial} from "./dial.mjs"
 import {clock, dateOf, dayName, fullDate, monthOf, roughly} from "./time.mjs"
 import {createWorld} from "./world.mjs"
@@ -7,15 +7,17 @@ import {createWorld} from "./world.mjs"
 const plural = n => `${n} ${n === 1 ? "huddl" : "huddlz"}`
 const people = n => `${n} ${n === 1 ? "person" : "people"}`
 const MINE = "huddlz:outside-look" // only for someone with no account to keep it in
+const PATIENCE = 15000 // for the server to say what is in an area
 
 // The months fly by once. Someone who comes back from a huddl's page has seen it.
 let seen = false
 
 /**
- * Opens the world in `el`. `data` is what the server says is on, and `send` tells
- * it something. Gives back `close`, and `waves` for when those change.
+ * Opens the world in `el`. `data` is what the server says is on, `send` tells it
+ * something, and `go` changes the address to another area's. Gives back `close`,
+ * `waves` for when those change, and `arrive` for what is on in another area.
  */
-export const openPage = async (el, data, {calm, send}) => {
+export const openPage = async (el, data, {calm, send, go, landed}) => {
   const $ = name => el.querySelector(`[data-${name}]`)
   const over = new AbortController()
   const press = (name, action) => $(name).addEventListener("click", action, {signal: over.signal})
@@ -28,12 +30,16 @@ export const openPage = async (el, data, {calm, send}) => {
   }
 
   const closet = createCloset($("dress"))
-  const atlas = await openAtlas(data)
+  const areas = openAreas(data.areas)
+  let atlas = await openAtlas(data)
   const first = atlas.places.reduce((a, b) => (b.huddlz.length > a.huddlz.length ? b : a))
-  let hint = "intro" // what the visitor hasn't tried yet
+  let hint = data.away ? "away" : "intro" // what the visitor hasn't tried yet
   let note = "" // something to say for a moment
   let noteUntil = 0
-  let ahead = null // the neighborhood you are flying to
+  let ahead = null // the neighborhood or the area you are flying to
+  let latest = data // what the server said last, which is what the address says
+  let next = null // the next huddl in the area
+  let waiting = null // for what is in the area you are flying to
 
   const say = words => {
     hint = ""
@@ -55,7 +61,16 @@ export const openPage = async (el, data, {calm, send}) => {
   const status = t => {
     if (world.flying) return `On the way to ${ahead?.name || "the next place"}`
     if (note && performance.now() < noteUntil) return note
-    if (world.mode === "coast") return `${plural(atlas.huddlz.filter(h => h.start <= t).length)} around ${atlas.name}. Tap a name to go there.`
+    if (world.mode === "coast") {
+      const n = atlas.huddlz.filter(h => h.start <= t).length
+      return `${n ? plural(n) : "No huddlz yet"} around ${atlas.area.name}. Tap a name to go there.`
+    }
+    if (world.mode === "country") {
+      if (hint === "away") return "Nothing near you yet. Tap a name to go and look."
+      const met = areas.filter(a => a.count)
+      const all = plural(met.reduce((sum, a) => sum + a.count, 0))
+      return met.length === 1 ? `${all}, all around ${met[0].name}` : `${all} in ${met.length} places. Tap a name to go there.`
+    }
     const here = world.place.huddlz
     const met = here.filter(h => h.start <= t).length
     if (world.fast) return `${plural(met)} so far`
@@ -92,8 +107,25 @@ export const openPage = async (el, data, {calm, send}) => {
       send("wave", {id: world.near.id, hello: b.dataset.hello})
     }, {signal: over.signal})
 
+  // To another area: the world sets off right away, while the address changes
+  // and the server says what is on there.
+  const visitArea = area => {
+    touched()
+    if (area.id === atlas.area.id) return world.wide()
+    world.flyTo(area, new Promise((resolve, reject) => {
+      waiting = {id: area.id, resolve}
+      setTimeout(reject, PATIENCE, new Error("no answer"))
+    }).then(openAtlas))
+    go(area.path)
+  }
+  // Somebody went there some other way: by the list, or with the back button.
+  const follow = () => {
+    const {id} = latest.area
+    if (!world.flying && id !== atlas.area.id) world.flyTo(areas.find(a => a.id === id), openAtlas(latest))
+  }
+
   const world = createWorld({
-    atlas, calm, look: closet.look(),
+    atlas, areas, calm, look: closet.look(),
     ui: {stage, canvas: $("canvas"), title: $("title"), signs: $("signs"), hellos: $("hellos"), you: $("you"), panel: $("panel"), over: $("over")},
     on: {
       say,
@@ -119,14 +151,26 @@ export const openPage = async (el, data, {calm, send}) => {
         $("year").hidden = mode === "mirror"
         $("clock").hidden = mode === "near" || mode === "mirror"
         if (mode !== "roam") $("title").hidden = true
-        text("wide", mode === "coast" ? "Back down" : "Whole area")
+        text("wide", mode === "coast" ? "Back down" : mode === "country" ? `Down to ${atlas.area.name}` : "Whole area")
+        $("country").hidden = mode !== "coast"
         if (h) card(h)
       },
       leave: place => (ahead = place),
-      place(place) {
+      area: visitArea,
+      landed() {
+        follow()
+        landed()
+      },
+      place(place, now) {
+        atlas = now
         text("title", `${place.name} is paper until people show up.`)
         $("canvas").setAttribute("aria-label", `A paper model of ${place.name}. The same huddlz are in the list.`)
-        dial.show(atlas.huddlz, place)
+        dial.show(atlas.huddlz, place, world.today)
+        next = atlas.huddlz.find(h => h.start > world.today)
+        $("next").hidden = !next
+        if (next) text("next", `Next up: ${moment(next, world.today, "short")}${stage.clientWidth < 600 ? "" : `, ${next.spot.place.name}`}`)
+        const signIn = $("sign-in")
+        if (signIn) signIn.href = latest.sign_in
       },
     },
   })
@@ -159,7 +203,6 @@ export const openPage = async (el, data, {calm, send}) => {
   })
   press("closer", () => world.zoom(0.7))
   press("wider", () => world.zoom(1.43))
-  press("open-list", () => $("list").showModal())
   press("open-dress", () => {
     touched()
     if (world.mode === "mirror") world.stepBack()
@@ -179,29 +222,40 @@ export const openPage = async (el, data, {calm, send}) => {
     if (world.mode === "coast") world.stepBack()
     else world.wide()
   })
-  const next = atlas.huddlz.find(h => h.start > world.today)
-  if (next) {
-    const where = stage.clientWidth < 600 ? "" : `, ${next.spot.place.name}`
-    text("next", `Next up: ${moment(next, world.today, "short")}${where}`)
-    $("next").hidden = false
-    press("next", () => {
-      touched()
-      world.visit(next)
-    })
+  press("country", () => {
+    touched()
+    world.wholeCountry()
+  })
+  press("next", () => {
+    touched()
+    world.visit(next)
+  })
+
+  // The list slides down over all of it.
+  const list = yes => {
+    el.classList.toggle("is-listing", yes)
+    stage.inert = yes
+    world.hide(yes)
+    $(yes ? "list" : "open-list").focus({preventScroll: true})
   }
+  press("open-list", () => list(true))
+  press("close-list", () => list(false))
   addEventListener("keydown", e => {
-    if (e.key === "Escape" && !$("list").open && world.mode !== "roam") world.stepBack()
+    if (e.key !== "Escape") return
+    if (stage.inert) list(false)
+    else if (world.mode !== "roam") world.stepBack()
   }, {signal: over.signal})
 
   // The panel has to have its size before the world can keep clear of it.
   $("panel").hidden = $("title").hidden = false
   try {
-    await world.open(first, seen)
+    await world.open(first, seen, data.away)
   } catch (error) {
     close()
     throw error
   }
-  if (calm || seen) hint = "sun"
+  if (data.away) $("title").hidden = true
+  else if (calm || seen) hint = "sun"
   else setTimeout(() => hint === "intro" && (hint = "sun"), 9800)
   seen = true
   $("loading").hidden = true
@@ -210,6 +264,12 @@ export const openPage = async (el, data, {calm, send}) => {
 
   return {
     close,
+    arrive(data) {
+      latest = data
+      if (waiting?.id === data.area.id) waiting.resolve(data)
+      else follow()
+      waiting = null
+    },
     /** `waves` by huddl. With `all`, a huddl that isn't in there has none. */
     waves(waves, all) {
       for (const h of atlas.huddlz) if (all || waves[h.id]) h.waves = waves[h.id]

@@ -1,28 +1,33 @@
 // The world: one place, one clock, and you in it. Where you stand is where, and
 // the sun is when. Only the neighborhood you are in is here; the next one
-// arrives while you fly over the coast to it.
+// arrives while you fly over the coast to it, or over the country.
 import * as THREE from "../../vendor/three.mjs"
 import {kindOf} from "../plaza/kinds.mjs"
 import {clamp, DOWN, mix, smooth} from "../plaza/math.mjs"
 import {kit, scenes} from "../plaza/scenes.mjs"
 import {breathe, createCity, createPaint, flatMaterial, MOST, ribbon} from "./city.mjs"
-import {createCoast} from "./coast.mjs"
+import {createCoast, frame as frameAll} from "./coast.mjs"
 import {createLight} from "./light.mjs"
 import {createPeople, wavers} from "./people.mjs"
 import {createStreets} from "./streets.mjs"
-import {hourOf, now, sunHour, WEEK, weekOf} from "./time.mjs"
+import {hourOf, now, settleIn, shortDate, sunHour, WEEK, weekOf} from "./time.mjs"
+import {onEarth} from "./unpack.mjs"
 
 const FIELD_OF_VIEW = 30
 const HALF_VIEW = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180)
 const GATHER = 0.6 // hours before the start that people set out
 const FAST = 5 * 24 // hours in one go that are too many to live through
 const MORNING = 10 // the light while time flies, so that nothing flashes
+// What you see of the country at least: the United States, or most of it.
+const COUNTRY = [onEarth(49.5, -125), onEarth(24.5, -66.5)]
+const [FAR_NORTH, FAR_SOUTH] = [onEarth(72, -180), onEarth(-50, 180)]
 
 /**
  * `ui`: stage (what it all stands in), canvas, title, signs, hellos, you, panel (what covers the bottom), over.
- * `on`: time(t), mode(name, huddl), look({page, ink}), moved(), say(words), leave(place), place(place).
+ * `on`: time(t), mode(name, huddl), look({page, ink}), moved(), say(words), leave(place), place(place, atlas),
+ * area(area) for the area somebody wants to go to, landed().
  */
-export const createWorld = ({ui, atlas, on, calm, look}) => {
+export const createWorld = ({ui, atlas, areas, on, calm, look}) => {
   const {canvas} = ui
   const gl = new THREE.WebGLRenderer({canvas, antialias: true, powerPreference: "high-performance"})
   gl.shadowMap.enabled = true
@@ -37,9 +42,10 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   floor.receiveShadow = true
   floor.frustumCulled = false
   scene.add(floor)
-  const coast = createCoast({scene, coast: atlas.coast, places: atlas.places, paint})
-
-  const today = now()
+  let coast = null
+  let country = null // once somebody goes up that high
+  settleIn(atlas.area)
+  let today = now()
   const END = (weekOf(today) + 9) * WEEK - 0.1
 
   let W = 1
@@ -106,7 +112,6 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
     Object.assign(h, {open: 0, greet: 0, live: false, size: 0})
     return h
   }
-  for (const h of atlas.huddlz) prepare(h)
 
   const signFor = (press, what) => {
     const sign = document.createElement("button")
@@ -123,8 +128,26 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
     o.sign.children[0].textContent = title
     o.sign.children[1].textContent = line
   }
+  // What a place has seen so far, or when somebody meets there for the first time.
+  const soFar = (count, next) => {
+    if (count) return `${plural(count)}${next !== undefined && clock > today - 24 ? ", more coming" : ""}`
+    return next === undefined ? "Blank so far" : `First huddl ${shortDate(next)}`
+  }
   const plural = n => `${n}\u00a0${n === 1 ? "huddl" : "huddlz"}`
-  for (const p of atlas.places) signFor(() => fly(p), p)
+  for (const a of areas) signFor(() => on.area(a), a)
+
+  // An area: its shores, its huddlz, and its clock.
+  const settle = next => {
+    for (const o of coast ? [...atlas.places, ...atlas.places.flatMap(p => p.spots)] : []) o.sign?.remove()
+    coast?.leave()
+    atlas = next
+    settleIn(atlas.area)
+    today = now()
+    coast = createCoast({scene, coast: atlas.coast, places: atlas.places, paint})
+    for (const h of atlas.huddlz) prepare(h)
+    for (const p of atlas.places) signFor(() => fly(p), p)
+  }
+  settle(atlas)
 
   const settleSpot = (s, {root, streets, city}) => {
     s.routes = streets.routesTo(streets.nearest(s.x, s.z))
@@ -170,6 +193,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
       }
       for (const s of place.spots) s.sign.classList.remove("is-up"), (s.up = false)
     }
+    if (ready.atlas) settle(ready.atlas)
     place = ready.next
     ;({root, streets, city, people} = ready)
     scene.add(root)
@@ -184,8 +208,9 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
     root.add(thread)
     thread.visible = false
     coast.settle(place)
+    country?.settle(atlas, place)
     weave()
-    on.place(place)
+    on.place(place, atlas)
     if (!old.place) return
     // The new one borrows the old one's shaders, so let go of those only now.
     gl.compile(scene, eye)
@@ -389,12 +414,23 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
       tilt: 1.02, yaw: h.spot.x > 0 ? 0.16 : -0.16, lift: lift(),
     }
   }
-  const fromAbove = () => {
-    const tilt = 0.28
+  const allOf = (places, more) => {
     const up = lift()
-    const f = coast.frame({W, H, top: tall() ? 160 : 190, bottom: box(ui.panel).top - 84, middle: H * (0.5 - up), perPixel: 1 / (2 * HALF_VIEW), tilt})
-    return {x: f.x - place.x, z: f.z - place.z, y: 0, dist: f.dist, tilt, yaw: 0, lift: up}
+    const f = frameAll(places, {W, H, bottom: box(ui.panel).top - 84, middle: H * (0.5 - up), perPixel: 1 / (2 * HALF_VIEW), ...more})
+    return {x: f.x, z: f.z, y: 0, dist: f.dist, tilt: more.tilt, yaw: 0, lift: up}
   }
+  const fromAbove = ({places} = atlas, {x, z} = place) => {
+    const f = allOf(places, {top: tall() ? 160 : 190, tilt: 0.28})
+    return {...f, x: f.x - x, z: f.z - z}
+  }
+  // On the map of everywhere things lie where they lie, whichever area's
+  // meters and middle the world goes by.
+  const onMap = (c, {at, k} = atlas, {x, z} = place) => ({...c, x: at.x + (c.x + x) / k, z: at.z + (c.z + z) / k, dist: c.dist / k})
+  const offMap = (c, {at, k} = atlas, {x, z} = place) => ({...c, x: (c.x - at.x) * k - x, z: (c.z - at.z) * k - z, dist: c.dist * k})
+  const fromSpace = () => offMap(allOf([...COUNTRY, ...areas], {top: 76, tilt: 0.2, beside: 32}))
+  // As low as the whole map is any good, and as high as there is a point to it.
+  const lowest = () => Math.max(1.2e6, fromAbove().dist * 2.4)
+  const highest = () => fromSpace().dist * 2.2
   // As close as you fit between the buttons and the panel, arms and all.
   const mirror = () => {
     const room = Math.max(120, box(ui.panel).top - 76)
@@ -453,73 +489,127 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   }
 
   // ---------- from one neighborhood to another ----------
-  // Up until the coast shows, across, and down again. At the top the world's
-  // zero moves, and the streets you left make way for the ones ahead.
-  const fly = async (next, h = null) => {
-    if (flight) return
-    if (next === place) return h ? visit(h) : stepBack()
-    const load = build(next)
+  // Up until the coast shows, or the country, across, and down again. At the
+  // top the world's zero moves, and the streets you left make way for the ones
+  // ahead. `there` is where it goes, as well as that can be told from here.
+  const soarTo = async (there, load, arrive) => {
+    const from = mode
     setMode("fly")
-    on.leave?.(next)
-    if (hovered) hovered = null
-    if (h) goTo(momentOf(h), 2.4)
+    hovered = null
     if (paused) {
       try {
         enter(await load)
       } catch {
-        return lost()
+        return lost(from)
       }
-      setMode("roam")
-      aim = overview()
-      if (h) visit(h)
+      arrive()
+      on.landed()
       return still()
     }
-    const end = h ? closeUp(h) : overview(next)
-    const a = {...camera, x: camera.x + place.x, z: camera.z + place.z}
-    const b = {...end, x: end.x + next.x, z: end.z + next.z}
-    const across = Math.hypot(b.x - a.x, b.z - a.z)
-    const half = (Math.log(a.dist) + Math.log(b.dist)) / 2
-    flight = {a, b, at: 0, takes: clamp(2.6 + across / 24000, 2.8, 4.6), rise: Math.max(0, Math.log(Math.max(across * 1.5, 9000)) - half), next, h, ready: null}
+    const a = onMap(camera)
+    const across = Math.hypot(there.x - a.x, there.z - a.z)
+    const half = (Math.log(a.dist) + Math.log(there.dist)) / 2
+    flight = {a, b: there, c: there, at: 0, takes: clamp(2.6 + across / 24000, 2.8, 4.6), rise: Math.max(0, Math.log(Math.max(across * 1.5, 9000)) - half), ready: null, arrive}
     const mine = flight
     try {
-      mine.ready = await load
+      const ready = await load
+      mine.c = ready.pose?.() || there
+      mine.ready = ready
     } catch {
       if (flight !== mine) return
       flight = null
       aim = {...camera}
-      lost()
-      mode = "roam"
-      stepBack()
+      lost(from)
     }
   }
-  const lost = () => on.say("That neighborhood didn’t load. Try again in a moment.")
+  const lost = from => {
+    on.say("That place didn’t load. Try again in a moment.")
+    setMode(from === "country" ? from : "roam")
+    if (mode === "roam") stepBack()
+  }
+  const fly = (next, h = null) => {
+    if (flight) return
+    if (next === place) return h ? visit(h) : stepBack()
+    on.leave(next)
+    if (h) goTo(momentOf(h), 2.4)
+    soarTo(onMap(h ? closeUp(h) : overview(next), atlas, next), build(next), () => {
+      setMode("roam")
+      aim = paused ? overview() : {...camera}
+      if (h) visit(h)
+    })
+  }
+  // To another area, or what there is of it once `loading` is done. You see all
+  // of it first, unless it is a single neighborhood.
+  const flyTo = (area, loading) => {
+    if (flight) return
+    on.leave(area)
+    const load = Promise.all([loading, unfoldCountry()]).then(async ([next]) => {
+      for (const h of next.huddlz) prepare(h)
+      const heart = next.places.reduce((a, b) => (b.huddlz.length > a.huddlz.length ? b : a))
+      const pose = () => onMap(next.places.length > 1 ? fromAbove(next, heart) : overview(heart), next, heart)
+      return {...(await build(heart)), atlas: next, pose}
+    })
+    soarTo({...camera, x: area.x, z: area.z, y: 0, dist: 2.5e5 / area.k, tilt: 0.28, yaw: 0}, load, () => {
+      const one = atlas.places.length === 1
+      setMode(one ? "roam" : "coast")
+      aim = one ? overview() : fromAbove()
+      ease = 1.1
+      // Nobody has met here yet at the time it was where you came from.
+      if (!atlas.huddlz.some(h => h.start <= clock)) goTo(today)
+    })
+  }
+  const between = (a, b, t) => Object.fromEntries(Object.keys(a).map(key => [key, key === "dist" ? Math.exp(mix(Math.log(a.dist), Math.log(b.dist), t)) : mix(a[key], b[key], t)]))
   const soar = dt => {
     const f = flight
     // At the top it waits for what lies ahead.
     f.at = Math.min(f.ready ? 1 : 0.5, f.at + dt / f.takes)
-    if (f.ready && place !== f.next && f.at >= 0.5) enter(f.ready)
+    if (f.ready && place !== f.ready.next && f.at >= 0.5) enter(f.ready)
     const s = smooth((f.at - 0.08) / 0.84)
     const high = Math.sin(Math.PI * smooth(f.at))
     // Across while it is high up, not over empty paper on the way down.
     const over = smooth((f.at - (f.a.dist > 20000 ? 0 : 0.22)) / 0.46)
-    for (const key of ["y", "yaw", "lift"]) camera[key] = mix(f.a[key], f.b[key], s)
-    camera.tilt = mix(mix(f.a.tilt, f.b.tilt, s), 0.34, high * 0.85)
-    camera.x = mix(f.a.x, f.b.x, over) - place.x
-    camera.z = mix(f.a.z, f.b.z, over) - place.z
-    camera.dist = Math.exp(mix(Math.log(f.a.dist), Math.log(f.b.dist), s) + f.rise * high)
+    const b = between(f.b, f.c, smooth(f.at * 2 - 1))
+    const c = between(f.a, b, s)
+    c.x = mix(f.a.x, b.x, over)
+    c.z = mix(f.a.z, b.z, over)
+    c.tilt = mix(c.tilt, 0.34, high * 0.85)
+    c.dist *= Math.exp(f.rise * high)
+    Object.assign(camera, offMap(c))
     if (f.at < 1) return
     flight = null
     for (const key in speed) speed[key] = 0
-    aim = {...camera}
-    setMode("roam")
+    f.arrive()
     gather() // some may have left a wave here in the meantime
-    if (f.h) visit(f.h)
+    on.landed()
   }
   const wide = () => {
     if (flight || mode === "coast") return
     setMode("coast")
     aim = fromAbove()
     ease = 1.5
+    if (paused) still()
+  }
+
+  // ---------- all of the country ----------
+  let unfolding = null
+  const unfoldCountry = () => (unfolding ||= import("./country.mjs").then(({createCountry}) => {
+    country = createCountry({scene, areas, paint})
+    country.settle(atlas, place)
+  }).catch(e => {
+    unfolding = null
+    throw e
+  }))
+  const wholeCountry = async () => {
+    if (flight || mode === "country") return
+    try {
+      await unfoldCountry()
+    } catch {
+      return on.say("The map didn’t load. Try again in a moment.")
+    }
+    if (flight || over.signal.aborted) return
+    setMode("country")
+    aim = fromSpace()
+    ease = 1.2
     if (paused) still()
   }
 
@@ -555,7 +645,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   const gapOf = h => ({x: h.spot.x, z: h.spot.z + h.rz * 0.98 + (h.rz < 60 ? 14 : 0)})
   const stepBack = () => {
     if (flight) return
-    const far = mode === "coast"
+    const far = mode === "coast" || mode === "country"
     setMode("roam")
     const o = overview()
     aim = far ? o : {...o, x: mix(camera.x, o.x, tall() ? 0.35 : 0.6), z: mix(camera.z, o.z, 0.6)}
@@ -585,11 +675,12 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
       if (wanted) {
         const w = o.sign.offsetWidth
         const t = o.sign.offsetHeight
-        // Above it on a pole, or beside it where that is taken.
+        // Above it on a pole, or beside or under it where that is taken.
         const over = [clamp(x - w / 2, 10, W - w - 10), y - t - gap, true]
         const right = [x + beside, y - t / 2]
         const leftOf = [x - beside - w, y - t / 2]
-        const spots = !beside ? [over] : x < W / 2 ? [right, over, leftOf] : [over, leftOf, right]
+        const under = [over[0], y + beside]
+        const spots = !beside ? [over] : x < W / 2 ? [right, over, leftOf, under] : [over, leftOf, right, under]
         const at = front && x > -40 && x < W + 40 && y < bottom && spots.findIndex(([left, top]) =>
           left >= 8 && left + w <= W - 8 && top > 66 && top + t < bottom &&
           placed.every(p => left > p.left + p.w + 8 || left + w + 8 < p.left || top > p.top + p.t + 8 || top + t + 8 < p.top))
@@ -610,9 +701,15 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
 
     const above = mode === "coast" && !flight && camera.dist > 25000
     for (const p of [...atlas.places].sort((a, b) => b.huddlz.length - a.huddlz.length)) {
-      const next = p.huddlz.find(h => h.start > clock)
-      if (above) write(p, p.name, p.count ? `${plural(p.count)}${next && clock > today - 24 ? ", more coming" : ""}` : "Blank so far")
+      if (above) write(p, p.name, soFar(p.count, p.huddlz.find(h => h.start > clock)?.start))
       put(p, above, above ? onScreen(p.x - place.x, 0, p.z - place.z) : [0, 0, false], 12, (p.size / camera.dist / (2 * HALF_VIEW)) * H + 8)
+    }
+
+    const everywhere = mode === "country" && !flight
+    for (const a of [...areas].sort((a, b) => b.starts.length - a.starts.length)) {
+      if (everywhere) write(a, a.name, soFar(a.count, a.starts.find(t => t > clock)))
+      const at = everywhere ? offMap({...a, dist: 1}) : {x: 0, z: 0}
+      put(a, everywhere, everywhere ? onScreen(at.x, 0, at.z) : [0, 0, false], 12, a.size + 8)
     }
 
     const calmly = mode === "roam" && !flight && (!trip || fast())
@@ -677,6 +774,9 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
         clock, hour, night: light.state.night, size: gl.domElement.height / (2 * HALF_VIEW),
       })
     coast.update(dt, camera.dist, clock, quick)
+    const border = country ? fromAbove().dist : 0
+    paint.shared.uHigh.value = country ? smooth((camera.dist / border - 1.25) / 0.9) : 0
+    country?.update(dt, (camera.dist * 2 * HALF_VIEW) / H, clock, quick)
     root.visible = camera.dist < 24000
     light.update(hour)
     pencil.uInk.value.set(light.state.ink)
@@ -728,6 +828,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
     if (mode === "near") aim = closeUp(near)
     if (mode === "mirror") aim = mirror()
     if (mode === "coast") aim = fromAbove()
+    if (mode === "country") aim.lift = lift()
     if (paused) still()
   }
 
@@ -746,13 +847,14 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   }
 
   const over = new AbortController() // the end of it all
+  let behind = false // the list
   let last = 0
   const loop = moment => {
     if (over.signal.aborted) return
     requestAnimationFrame(loop)
     const elapsed = (moment - last) / 1000
     last = moment
-    if (paused || document.hidden) return
+    if (paused || behind || document.hidden) return
     if (!flight) measure(elapsed)
     frame(Math.min(0.04, elapsed))
   }
@@ -767,6 +869,26 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
     const [best] = atlas.places.map(o => ({o, d: Math.hypot(p.x + place.x - o.x, p.z + place.z - o.z)})).sort((a, b) => a.d - b.d)
     return best.d < camera.dist * 0.07 ? best.o : null
   }
+  const areaUnder = (p, within = 0.07) => {
+    if (!p) return null
+    const from = onMap({...p, dist: 1})
+    const [best] = areas.map(a => ({a, d: Math.hypot(from.x - a.x, from.z - a.z) * atlas.k})).sort((a, b) => a.d - b.d)
+    return best.d < camera.dist * within ? best.a : null
+  }
+  // The signs leave the fingers to the model, so that a pinch or a drag may
+  // start on one. This is the one they are on.
+  const signUnder = ({x, y}) => [...areas, ...atlas.places, ...place.spots].find(({up, sign}) => {
+    if (!up) return false
+    const {left, top, w, t} = box(sign)
+    return x > left && x < left + w && y > top && y < top + t
+  })
+  let pointed = null
+  const pointAt = o => {
+    if (pointed === o) return
+    pointed?.sign.classList.remove("is-pointed")
+    pointed = o
+    o?.sign.classList.add("is-pointed")
+  }
   const spread2 = () => {
     const [a, b] = [...fingers.values()]
     return {d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}
@@ -778,8 +900,9 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
     const reach = camera.dist * 0.25
     const dx = clamp(a.x - b.x, -reach, reach)
     const dz = clamp(a.z - b.z, -reach, reach)
-    aim.x = clamp(aim.x + dx, -edge(), edge())
-    aim.z = clamp(aim.z + dz, -edge(), edge())
+    const [low, high] = mode === "country" ? [FAR_NORTH, FAR_SOUTH].map(c => offMap({...c, dist: 1})) : [{x: -edge(), z: -edge()}, {x: edge(), z: edge()}]
+    aim.x = clamp(aim.x + dx, low.x, high.x)
+    aim.z = clamp(aim.z + dz, low.z, high.z)
     camera.x += dx
     camera.z += dz
     speed.x = speed.z = 0
@@ -787,12 +910,25 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   const zoom = (by, at) => {
     if (flight) return
     if (mode === "coast") {
-      // Down to whatever is under the fingers, or back to where you were.
+      // Up higher still, or down to whatever is under the fingers, or back to
+      // where you were.
+      if (by > 1.03) return wholeCountry()
       if (by > 0.97) return
       if (!at) return stepBack()
       const p = at
       const [best] = atlas.places.map(o => ({o, d: Math.hypot(p.x + place.x - o.x, p.z + place.z - o.z)})).sort((a, b) => a.d - b.d)
       return fly(best.o)
+    }
+    if (mode === "country") {
+      const down = aim.dist * by < lowest() && areaUnder(at || camera, 0.3)
+      if (down) return on.area(down)
+      const from = aim.dist
+      aim.dist = clamp(from * by, lowest(), highest())
+      // What is under the fingers stays there, once the camera is where it is going.
+      if (at) for (const key of ["x", "z"]) aim[key] += ((at[key] - camera[key]) / camera.dist) * (from - aim.dist)
+      ease = 0.35
+      if (paused) redraw()
+      return
     }
     if (by > 1 && aim.dist * by > widest() && camera.dist > widest() * 0.8) return wide()
     aim.dist = clamp(aim.dist * by, 380, widest())
@@ -817,8 +953,9 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
     if (!f) {
       if (e.pointerType === "touch" || flight) return
       const p = groundUnder(to.x, to.y)
+      pointAt(signUnder(to))
       hovered = mode === "roam" ? under(p) || null : null
-      canvas.style.cursor = hovered || (mode === "coast" && placeUnder(p)) ? "pointer" : ""
+      canvas.style.cursor = pointed || hovered || (mode === "coast" && placeUnder(p)) || (mode === "country" && areaUnder(p)) ? "pointer" : ""
       return
     }
     moved += Math.hypot(to.x - f.x, to.y - f.y)
@@ -827,9 +964,15 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
       fingers.set(e.pointerId, to)
       const next = spread2()
       const by = pinch.d / Math.max(20, next.d)
+      if (mode === "country") {
+        zoom(by, groundUnder(next.x, next.y))
+        if (!flight) pan(pinch, next)
+        pinch = next
+        return
+      }
       if (mode === "coast" || aim.dist * by > widest() * 1.02) {
         // a clear pinch, not a tremble
-        if (mode === "coast" ? by < 0.85 : by > 1.06) {
+        if (mode === "coast" ? by < 0.85 || by > 1.18 : by > 1.06) {
           zoom(by, groundUnder(next.x, next.y))
           pinch = next
         }
@@ -842,7 +985,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
       pan(pinch, next)
       pinch = next
     } else if (moved > 7) {
-      if (e.shiftKey || e.buttons === 2) aim.yaw -= (to.x - f.x) * 0.005
+      if ((e.shiftKey || e.buttons === 2) && mode !== "country") aim.yaw -= (to.x - f.x) * 0.005
       else if (mode !== "coast") pan(f, to)
       canvas.style.cursor = "grabbing"
       fingers.set(e.pointerId, to)
@@ -856,11 +999,17 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
     canvas.style.cursor = ""
     if (!f || moved > 7 || fingers.size || e.type === "pointercancel" || flight) return
     const at = spotOf(e)
+    const sign = signUnder(at)
+    if (sign) return sign.sign.click()
     const p = groundUnder(at.x, at.y)
     if (!p) return
     if (mode === "coast") {
       const to = placeUnder(p)
       return to && fly(to)
+    }
+    if (mode === "country") {
+      const to = areaUnder(p)
+      return to && on.area(to)
     }
     const s = under(p)
     if (s) return visit(atSpot(s))
@@ -869,6 +1018,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   }
   canvas.addEventListener("pointerup", letGo)
   canvas.addEventListener("pointercancel", letGo)
+  canvas.addEventListener("pointerleave", () => pointAt(null))
   canvas.addEventListener("contextmenu", e => e.preventDefault())
   const leaveIfOver = t => {
     if (mode === "near" && !(t > near.start - GATHER && t < near.end)) stepBack()
@@ -892,7 +1042,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
   sizes.observe(ui.stage)
 
   return {
-    visit, stepBack, zoom, fly, wide, dressUp, wear, today, END,
+    visit, stepBack, zoom, fly, flyTo, wide, wholeCountry, dressUp, wear, END,
     greet: () => people.greet(),
     // Somebody left a wave, or took it back.
     wavesChanged() {
@@ -900,6 +1050,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
       gather()
       if (paused) still()
     },
+    get today() { return today },
     get clock() { return clock },
     get near() { return near },
     get mode() { return mode },
@@ -917,12 +1068,22 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
 
     // The months go by over the first neighborhood, to the last time people met
     // there. Someone who has seen that starts where it ends.
-    async open(first, seen) {
+    // `away` is for someone who lives far from all of it: they see where that is.
+    async open(first, seen, away) {
       enter(await build(first))
+      if (away) await unfoldCountry()
       if (over.signal.aborted) return
       resize()
       last = performance.now()
       requestAnimationFrame(loop)
+      if (away) {
+        clock = before = today
+        setMode("country")
+        aim = fromSpace()
+        jumpToAim()
+        if (paused) still()
+        return
+      }
       const met = first.huddlz.filter(h => h.end < today)
       if (!met.length) {
         clock = before = today
@@ -994,6 +1155,7 @@ export const createWorld = ({ui, atlas, on, calm, look}) => {
       if (next && next.d < within && !(at > next.h.start && at < next.h.end)) goTo(next.h.start + 0.3, 0.35)
       else if (paused) still()
     },
+    hide: yes => (behind = yes),
     pause(yes) {
       paused = yes
       if (yes) return

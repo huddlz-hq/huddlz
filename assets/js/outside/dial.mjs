@@ -167,9 +167,10 @@ export const createDial = ({hills, year, end, today, onScrub, onDrop, onRush, on
   return {
     place: put,
     fast: yes => hills.classList.toggle("is-fast", yes),
-    show(list, here) {
+    show(list, here, now) {
       all = list
       place = here
+      today = now
       count()
       turnTo(week)
     },

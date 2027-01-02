@@ -12,13 +12,14 @@ body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
   --land: #1b1503;
   --sun: #ffd21f;
   --you: #18cbd4;
+  position: relative;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-height: 440px;
-  font-stretch: 112%;
-  font-weight: 600;
+  overflow: clip;
 }
+.outside :is(.outside-world, .outside-say) { font-stretch: 112%; font-weight: 600; }
 .outside [hidden] { display: none; }
 .outside button { cursor: pointer; }
 .outside :focus-visible { outline: 3px solid var(--you); outline-offset: 2px; }
@@ -29,13 +30,14 @@ body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
   min-height: 0;
   overflow: hidden;
   isolation: isolate;
+  touch-action: none;
   background: var(--ground);
   color: var(--ink);
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-.outside-world canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; opacity: 0; transition: opacity 700ms; }
+.outside-world canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; opacity: 0; transition: opacity 700ms; }
 .outside-world.is-ready canvas { opacity: 1; }
 .outside-world:not(.is-ready) :is(.outside-panel, .outside-tools, .outside-title) { visibility: hidden; }
 .outside-loading { position: absolute; inset: 42% 24px auto; text-align: center; font-size: 18px; }
@@ -56,7 +58,7 @@ body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
   filter: drop-shadow(0 0 3px var(--ground)) drop-shadow(0 0 14px var(--ground));
 }
 .outside-tools { position: absolute; z-index: 5; top: 12px; right: 12px; display: flex; gap: 8px; }
-.outside :is(.outside-tools, .outside-over) :is(button, a) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 99px; background: #fff; color: #1b1503; font-size: 15px; font-weight: 800; }
+.outside :is(.outside-tools, .outside-over) button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 99px; background: #fff; color: #1b1503; font-size: 15px; font-weight: 800; }
 
 .outside-world .sign {
   position: absolute;
@@ -72,6 +74,7 @@ body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
   background: #fff;
   color: #1b1503;
   text-align: left;
+  pointer-events: none;
   opacity: 0;
   visibility: hidden;
   transition: opacity 220ms, visibility 220ms;
@@ -156,32 +159,43 @@ body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
 .outside-say form { flex: 1 1 320px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .outside-say input { flex: 1 1 180px; min-width: 0; height: 44px; padding: 0 16px; border-radius: 99px; background: #fff; font-size: 16px; }
 
-.outside-list { width: min(560px, calc(100vw - 24px)); max-height: min(760px, calc(100dvh - 40px)); margin: auto; padding: 0 20px 20px; border-radius: 22px; background: #fff; color: #1b1503; overflow-y: auto; overscroll-behavior: contain; }
-.outside-list::backdrop { background: rgb(27 21 3 / 0.5); }
-.outside-list-bar { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 14px 0 8px; background: inherit; }
-.outside-list h2 { font-size: 26px; font-weight: 800; letter-spacing: -0.04em; }
-.outside-list-bar button { min-height: 44px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
-.outside-list h3 { margin: 16px 0 4px; color: #6b5f3d; font-size: 15px; font-weight: 700; }
-.outside-list li { display: grid; padding: 8px 0; font-size: 14px; }
-.outside-list li a { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
-.outside-list li a:hover { text-decoration: underline; }
-.outside-list li span, .outside-source { color: #5b5030; }
-.outside-waved { display: flex; align-items: center; gap: 10px; }
-.outside-waved button { min-height: 40px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.outside-elsewhere { margin-top: 6px; font-size: 15px; }
-.outside-elsewhere a { margin-left: 6px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
-.outside-source { margin-top: 20px; font-size: 14px; }
+/* The list is a page like the others, that slides down over the model. */
+.outside-list {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  padding: 40px 40px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  color: var(--text);
+  visibility: hidden;
+  transform: translateY(-100%);
+  transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1), visibility 420ms;
+}
+.outside.is-listing .outside-list { visibility: visible; transform: none; }
+.outside-list:focus { outline: none; }
+.outside-list .page-head span > span:not(:last-child)::after { content: ", "; }
+/* Always in reach, however far down the list you are. */
+.outside-back { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; width: max-content; min-height: 48px; margin: 28px auto 0; padding: 0 22px; border-radius: 99px; background: var(--sun); color: #1b1503; font-weight: 750; box-shadow: 0 4px 20px rgb(27 21 3 / 0.3); }
+.outside-count { margin-left: 6px; font-weight: 500; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.outside-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.outside-row:last-child { border-bottom: 0; }
+.outside-row .cal-agenda-entry { flex: 1 1 0; min-width: 0; grid-template-columns: 128px minmax(0, 1fr); border-bottom: 0; }
+.outside-waved { display: flex; align-items: center; gap: 12px; padding-right: 20px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.outside-waved [aria-pressed="true"] { border-color: var(--picked); background: var(--picked); color: var(--on-picked); }
+.outside-source { max-width: 720px; margin-top: 24px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .outside-source a { text-decoration: underline; }
 
 /* With nothing to draw with, the list is the page. */
 body .main:has(.outside.is-plain) { height: auto; }
 .outside:not(.is-plain) .outside-no-model { display: none; }
-.outside.is-plain .outside-world, .outside.is-plain .outside-list-bar form { display: none; }
-.outside.is-plain .outside-list { position: static; flex: 1 1 auto; width: 100%; max-height: none; margin: 0; padding: 8px 32px 32px; background: none; color: var(--text); }
-.outside.is-plain .outside-list :is(h3, li span, .outside-source) { color: var(--soft); }
+.outside.is-plain :is(.outside-world, .outside-back) { display: none; }
+.outside.is-plain .outside-list { position: static; visibility: visible; transform: none; overflow: visible; transition: none; }
+.outside-no-model { margin: 0 0 20px; color: var(--soft); }
 
 @media (hover: hover) {
-  .outside :is(.outside-tools button, .outside-over :is(button, a), .sign):hover { background: #1b1503; color: var(--sun); }
+  .outside :is(.outside-tools button:hover, .outside-over button:hover, .sign.is-pointed) { background: #1b1503; color: var(--sun); }
   .outside-turn button:hover:not(:disabled) { background: rgb(255 255 255 / 0.16); }
 }
 
@@ -209,7 +223,11 @@ body .main:has(.outside.is-plain) { height: auto; }
 @media (max-width: 760px) {
   body.is-signed-out .main:has(.outside) .topbar-search { display: none; }
   .outside-say { gap: 0 14px; padding: 8px 16px; }
-  .outside.is-plain .outside-list { padding-inline: 16px; }
+  .outside-list { padding: 18px 12px; }
+  .outside-row { flex-wrap: wrap; padding-bottom: 12px; }
+  .outside-row .cal-agenda-entry { flex-basis: 100%; grid-template-columns: 84px minmax(0, 1fr); padding: 12px 14px 0; }
+  .outside-row .cal-agenda-title { white-space: normal; }
+  .outside-waved { padding: 8px 14px 0 110px; }
   .outside:has([data-card]:not([hidden])):not(.is-plain) .outside-say { display: none; }
 }
 
@@ -217,11 +235,11 @@ body .main:has(.outside.is-plain) { height: auto; }
 @media (max-height: 520px) {
   body .main:has(.outside) { height: auto; }
   .outside { min-height: 700px; }
-  .outside-world canvas { touch-action: pan-y; }
+  .outside-world { touch-action: pan-y; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .outside-world, .outside-world * { transition: none !important; }
+  .outside-list, .outside-world, .outside-world * { transition: none !important; }
 }
 
 /* What they said, for administrators. */

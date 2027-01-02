@@ -159,7 +159,7 @@ A few kilometers of real streets, buildings and shores in Outside, made from Ope
 _Avoid_: City, level
 
 **Area**:
-A part of the country in Outside, about a hundred kilometers across, that holds the neighborhoods near each other. A visitor sees one area at a time, their own first when they have a home search location in it.
+A part of the country in Outside, about a hundred kilometers across, that holds the neighborhoods near each other. A visitor goes around one area at a time, and sees them all on one map from high up. They start in the one closest to their home search location, or else in the one with the most coming up. Someone who lives far from all of them starts high up.
 _Avoid_: Region, map
 
 **Character**:

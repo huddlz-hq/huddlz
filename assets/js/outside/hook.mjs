@@ -5,6 +5,8 @@ import {canDraw} from "../plaza/hook.mjs"
 // huddlz are on the page as a list.
 export const createOutsideHook = () => ({
   async mounted() {
+    let elsewhere = null // where somebody went before the page was there
+    this.handleEvent("outside:area", data => (this.page ? this.page.arrive(data) : (elsewhere = data)))
     try {
       if (!canDraw()) throw new Error("nothing to draw with")
       const [{openPage}, data] = await Promise.all([
@@ -15,19 +17,22 @@ export const createOutsideHook = () => ({
       const page = await openPage(this.el, data, {
         calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
         send: (event, payload) => this.pushEvent(event, payload).catch(() => {}),
+        go: path => this.js().patch(path),
+        landed: () => this.reconnected(),
       })
       if (this.left) return page.close()
       this.page = page
+      if (elsewhere) page.arrive(elsewhere)
       this.handleEvent("outside:waves", ({waves}) => page.waves(waves))
       await this.reconnected()
     } catch {
       if (this.left) return
       this.el.classList.add("is-plain")
-      this.el.querySelector("[data-list]").show()
     }
   },
 
-  // Waves may have come and gone in the meantime, also while the page opened.
+  // Waves may have come and gone in the meantime, also while the page opened
+  // or you were on your way.
   async reconnected() {
     const {waves} = this.page ? await this.pushEvent("waves").catch(() => ({})) : {}
     if (waves && !this.left) this.page.waves(waves, true)

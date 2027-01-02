@@ -1,7 +1,7 @@
 // The huddlz, where they met, and the neighborhoods those spots are in. A
 // neighborhood's streets and buildings come only when somebody goes there.
-import {hoursUntil, settleIn} from "./time.mjs"
-import {unpackCoast, unpackPlace} from "./unpack.mjs"
+import {hoursUntil} from "./time.mjs"
+import {onEarth, unpackCoast, unpackPlace} from "./unpack.mjs"
 
 const SAME_SPOT = 30 // meters
 
@@ -13,7 +13,6 @@ const json = async path => {
 
 // `data` is what the page says there is: see HuddlzWeb.OutsideLive.
 export const openAtlas = async data => {
-  settleIn(data.area)
   const coast = unpackCoast(await json(data.map))
   const [lat0, lon0] = coast.center
   const places = data.places.map(p => {
@@ -39,5 +38,10 @@ export const openAtlas = async data => {
     place.huddlz.push(huddl)
     return huddl
   })
-  return {name: data.area.name, places, huddlz, coast}
+  // where it lies on the map of everywhere, and how big its meters are there
+  const {k, ...at} = onEarth(lat0, lon0)
+  return {area: data.area, places, huddlz, coast, at, k}
 }
+
+/** Every area there is, with when its huddlz start. */
+export const openAreas = areas => areas.map(({lat, lon, days, ...area}) => ({...area, ...onEarth(lat, lon), starts: days.map(day => hoursUntil(day, 12))}))

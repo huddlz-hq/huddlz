@@ -80,29 +80,72 @@ defmodule HuddlzWeb.OutsideLiveTest do
              []
   end
 
-  test "someone's own part of the country comes first", %{conn: conn} do
-    area =
-      Ash.Seed.seed!(Outside.Area, %{
-        name: "Austin",
+  describe "with another area" do
+    setup do
+      area =
+        Ash.Seed.seed!(Outside.Area, %{
+          name: "Austin",
+          latitude: 30.266,
+          longitude: -97.744,
+          time_zone: "America/Chicago",
+          map: "{}"
+        })
+
+      Ash.Seed.seed!(Outside.Neighborhood, %{
+        area_id: area.id,
+        name: "Downtown",
         latitude: 30.266,
         longitude: -97.744,
-        time_zone: "America/Chicago",
+        reach: 1800,
         map: "{}"
       })
 
-    Ash.Seed.seed!(Outside.Neighborhood, %{
-      area_id: area.id,
-      name: "Downtown",
-      latitude: 30.266,
-      longitude: -97.744,
-      reach: 1800,
-      map: "{}"
-    })
+      %{austin: area}
+    end
 
-    austinite = generate(user(home_latitude: 30.4, home_longitude: -97.7))
+    defp living_at(latitude, longitude),
+      do: generate(user(home_latitude: latitude, home_longitude: longitude))
 
-    assert %{area: %{name: "Northeast Florida"}} = model(conn)
-    assert %{area: %{name: "Austin"}} = model(login(conn, austinite))
+    test "someone's own part of the country comes first", %{conn: conn} do
+      assert %{area: %{name: "Northeast Florida"}, away: false} = model(conn)
+
+      assert %{area: %{name: "Austin"}, away: false} =
+               model(login(conn, living_at(30.4, -97.7)))
+    end
+
+    test "someone who lives far from all of it gets the closest, from far above", %{conn: conn} do
+      denver = living_at(39.74, -104.99)
+      assert %{area: %{name: "Austin"}, away: true} = model(login(conn, denver))
+    end
+
+    test "every area is on the map, with the days people met there", %{conn: conn} = context do
+      meet(context, starts_at: ~U[2026-03-08 06:32:00Z], ends_at: ~U[2026-03-08 08:32:00Z])
+
+      # It was still the day before in Austin.
+      meet(context,
+        latitude: 30.266,
+        longitude: -97.744,
+        time_zone: "America/Chicago",
+        starts_at: ~U[2026-03-08 04:00:00Z],
+        ends_at: ~U[2026-03-08 06:00:00Z]
+      )
+
+      days = Map.new(model(conn).areas, &{&1.name, &1.days})
+      assert %{"Northeast Florida" => [~D[2026-03-08]], "Austin" => [~D[2026-03-07]]} = days
+    end
+
+    test "going there changes the address and tells the model what is on", context do
+      %{conn: conn, austin: %{id: id}} = context
+      {:ok, view, _html} = live(conn, ~p"/outside")
+      world = world_id(view)
+
+      view |> element("#outside-list a", "Austin") |> render_click()
+
+      assert_patch(view, ~p"/outside?area=#{id}")
+      assert_push_event(view, "outside:area", %{area: %{id: ^id}, places: [_], waves: %{}})
+      assert has_element?(view, "#outside-list h1", "Austin")
+      assert world_id(view) == world
+    end
   end
 
   defp hide(name) do
@@ -121,9 +164,12 @@ defmodule HuddlzWeb.OutsideLiveTest do
     assert world_id(conn) != before
   end
 
-  defp world_id(conn) do
+  defp world_id(%Plug.Conn{} = conn) do
     {:ok, view, _html} = live(conn, ~p"/outside")
+    world_id(view)
+  end
 
+  defp world_id(view) do
     [id] =
       view
       |> render()

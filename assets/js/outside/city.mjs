@@ -76,15 +76,16 @@ export const createPaint = () => {
   return {
     shared: {
       uHud: vectors(), uHow: vectors(), uCount: {value: 0}, uNoise: {value: soft},
-      uBlank: color(), uBuilt: color(), uNight: {value: 0}, uLift: {value: 0}, uTime: {value: 0}, uEdge: {value: new THREE.Vector2(1, 2)}, uFar: {value: 0},
+      uBlank: color(), uBuilt: color(), uNight: {value: 0}, uLift: {value: 0}, uTime: {value: 0}, uEdge: {value: new THREE.Vector2(1, 2)}, uFar: {value: 0}, uHigh: {value: 0},
       uWarm: {value: new THREE.Color("#ff9a2e")}, uTeal: {value: new THREE.Color("#18cbd4")},
     },
     layers: {ground: layer(), park: layer(), sand: layer(), water: layer(), road: layer()},
   }
 }
 
-// Flat things come in three sorts: the ground that is always there, the city,
-// which fades out at its edge, and the coast, which takes over from there.
+// Flat things come in four sorts: the ground that is always there, the city,
+// which fades out at its edge, the coast, which takes over from there, and the
+// country, which does when you go up higher still.
 export const flatMaterial = (paint, name, sort = "city") => {
   const m = new THREE.MeshLambertMaterial({depthWrite: false, transparent: sort !== "ground"})
   const water = name === "water"
@@ -95,10 +96,10 @@ export const flatMaterial = (paint, name, sort = "city") => {
       .replace("#include <common>", "#include <common>\nvarying vec2 vP;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvP = (modelMatrix * vec4(position, 1.0)).xz;")
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec2 vP;\nuniform vec3 uPaper, uTrue;\nuniform float uTime, uFar;\n${PAINT}`)
+      .replace("#include <common>", `#include <common>\nvarying vec2 vP;\nuniform vec3 uPaper, uTrue;\nuniform float uTime, uFar, uHigh;\n${PAINT}`)
       .replace("#include <color_fragment>", `
         float rim = ${sort === "ground" ? "edgeOf(vP)" : "max(edgeOf(vP), uFar)"};
-        vec3 pt = ${sort === "coast" ? "vec3(0.0)" : "paintAt(vP)"};
+        vec3 pt = ${sort === "coast" || sort === "country" ? "vec3(0.0)" : "paintAt(vP)"};
         float on = pt.x * (1.0 - rim);
         vec3 bare = uPaper, full = uTrue;
         ${water ? `
@@ -109,10 +110,14 @@ export const flatMaterial = (paint, name, sort = "city") => {
         float wide = vP.y / 1500.0 + sin(vP.x * 0.0005 + uTime * 0.2) * 0.35;
         float ww = fwidth(wide), swell = (1.0 - smoothstep(0.05, 0.05 + ww * 1.5, abs(fract(wide) - 0.5))) * step(0.45, texture2D(uNoise, vP / vec2(19000.0, 5200.0)).r);
         ink = max(ink, swell * uFar * 0.8);` : ""}
+        ${sort === "country" ? `
+        float wide = vP.y / 110000.0 + sin(vP.x * 0.0000065) * 0.35;
+        float ww = fwidth(wide), swell = (1.0 - smoothstep(0.035, 0.035 + ww * 1.5, abs(fract(wide) - 0.5))) * step(0.45, texture2D(uNoise, vP / vec2(1900000.0, 520000.0)).r);
+        ink = swell * 0.7;` : ""}
         bare = mix(bare, bare * vec3(0.66, 0.72, 0.9), ink);
         full = mix(full, vec3(0.75, 0.85, 1.0), ink * 0.45);` : ""}
         diffuseColor.rgb = mix(mix(bare, full, on), uTeal, pt.y * (1.0 - rim));
-        ${sort === "city" ? "diffuseColor.a = 1.0 - rim;" : sort === "coast" ? (water ? "diffuseColor.a = rim;" : "diffuseColor.a = rim * uFar;") : ""}`)
+        ${sort === "city" ? "diffuseColor.a = 1.0 - rim;" : sort === "coast" ? (water ? "diffuseColor.a = rim;" : "diffuseColor.a = rim * uFar;") : sort === "country" ? "diffuseColor.a = uHigh;" : ""}`)
       .replace("#include <emissivemap_fragment>", `
         totalEmissiveRadiance += diffuseColor.rgb * max(on, pt.y) * uLift + uWarm * pt.z * uNight * 0.12;`)
   }
