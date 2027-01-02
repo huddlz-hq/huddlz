@@ -5,6 +5,9 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
   the sort values of the last row on the page.
 
   The audit at the bottom keeps that true for the next hidden field.
+
+  `going_count` and `spots_left` are in the list too: everyone may read them,
+  but no listing offers them for ordering or filtering.
   """
 
   use HuddlzWeb.ApiCase, async: true
@@ -15,6 +18,7 @@ defmodule HuddlzWeb.Api.HiddenFieldOrderingTest do
   @hidden_fields ~w(
     turnout_in_room turnout_on_call turnout_recorded_at turnout_skipped_at
     turnout_total show_rate cancellation_reason visible_virtual_link description physical_location
+    going_count spots_left
   )
 
   setup do

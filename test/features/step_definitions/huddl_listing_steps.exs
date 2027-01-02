@@ -56,6 +56,18 @@ defmodule HuddlListingSteps do
     Map.merge(context, %{huddlz: huddlz, huddlz_count: length(huddlz)})
   end
 
+  step "{string} is hosting {string} at {string}, {string}",
+       %{args: [group_name, title, place, address]} = context do
+    host = generate(user())
+    group = generate(group(name: group_name, is_public: true, actor: host))
+
+    location =
+      generate(group_location(group_id: group.id, name: place, address: address, actor: host))
+
+    generate(huddl(group_id: group.id, title: title, group_location_id: location.id, actor: host))
+    context
+  end
+
   # Visit the discovery page (named "landing page" in legacy step text;
   # the actual discovery surface lives at /discover after Phase 1.1).
   step "I visit the landing page", context do
@@ -144,6 +156,12 @@ defmodule HuddlListingSteps do
         refute_has(acc, "h3", text: title)
       end)
 
+    Map.put(context, :conn, conn)
+  end
+
+  step "I should see only the huddl {string}", %{args: [title]} = context do
+    conn = assert_has(context.conn, "h3", text: title)
+    conn = Enum.reduce(context.huddlz, conn, &refute_has(&2, "h3", text: &1.title))
     Map.put(context, :conn, conn)
   end
 

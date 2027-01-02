@@ -87,6 +87,9 @@ defmodule Huddlz.Communities.Huddl do
       :is_private,
       :thumbnail_url,
       :max_attendees,
+      :at_capacity,
+      :going_count,
+      :spots_left,
       :attendance_state,
       :organized_by_me,
       :published_at,
@@ -569,12 +572,26 @@ defmodule Huddlz.Communities.Huddl do
     read :search do
       description "Discover huddlz matching the supplied filters. Defaults to start time ascending unless an explicit field sort is supplied."
 
-      argument :query, :ci_string
+      argument :query, :ci_string do
+        description "Words in the title, description, group name or place."
+      end
 
       argument :date_filter, :atom do
         allow_nil? false
         default :upcoming
-        constraints one_of: [:upcoming, :this_week, :this_month, :past, :all]
+
+        description "Which days to look at. The ones from today to this_month need search_time_zone and leave out huddlz that have ended; this_weekend is Saturday and Sunday."
+
+        constraints one_of: [
+                      :upcoming,
+                      :today,
+                      :tomorrow,
+                      :this_weekend,
+                      :this_week,
+                      :this_month,
+                      :past,
+                      :all
+                    ]
       end
 
       argument :event_type, :atom do
@@ -1072,6 +1089,16 @@ defmodule Huddlz.Communities.Huddl do
     publish :publish, "published"
   end
 
+  changes do
+    # Loaded before the write, the count is old, and the answer would work out
+    # `at_capacity`, `going_count` and `spots_left` from it.
+    change after_action(fn _changeset, huddl, _context ->
+             {:ok, Ash.Resource.unload(huddl, :rsvp_count)}
+           end),
+           on: [:update],
+           where: action_is([:rsvp, :cancel_rsvp, :update])
+  end
+
   validations do
     validate string_length(:title, min: 3, max: 200) do
       message "Must be between 3 and 200 characters"
@@ -1488,8 +1515,17 @@ defmodule Huddlz.Communities.Huddl do
       calculation Huddlz.Communities.Huddl.Calculations.DistanceMiles
     end
 
-    calculate :searchable_description, :string do
-      calculation expr(if has_readable_group, do: description)
+    calculate :searchable_details, :string do
+      description "What search matches besides the title: only what the viewer may read."
+
+      calculation expr(
+                    if has_readable_group do
+                      string_join(
+                        [description, group.name, location_name, physical_location],
+                        "\n"
+                      )
+                    end
+                  )
     end
 
     calculate :is_publicly_visible, :boolean do
@@ -1503,8 +1539,26 @@ defmodule Huddlz.Communities.Huddl do
     end
 
     calculate :at_capacity, :boolean do
+      public? true
       description "Whether the huddl has reached max_attendees (no open seats remain)"
       calculation expr(not is_nil(max_attendees) and rsvp_count >= max_attendees)
+    end
+
+    calculate :going_count, :integer do
+      public? true
+      allow_nil? false
+      sortable? false
+      filterable? false
+      description "How many people have an RSVP, not counting the waitlist"
+      calculation expr(rsvp_count)
+    end
+
+    calculate :spots_left, :integer do
+      public? true
+      sortable? false
+      filterable? false
+      description "How many more people can RSVP; null when there is no limit"
+      calculation expr(if at_capacity, do: 0, else: max_attendees - rsvp_count)
     end
 
     calculate :turnout_pending, :boolean do
