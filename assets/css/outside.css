@@ -1,0 +1,256 @@
+/* Outside (assets/js/outside): a model of a neighborhood that fills the page
+   beside the side menu, the hours and weeks along its bottom edge, and a
+   question under it. --ground and --ink follow the sun. */
+body .main:has(.outside) { height: 100vh; height: 100dvh; }
+body .main:has(.outside) .content-topbar { flex: 0 0 auto; }
+body .content-body:has(> .outside) { display: flex; flex-direction: column; min-height: 0; padding: 0; }
+body .content-body:has(> .outside) > .page-reminder { margin: 12px; }
+
+.outside {
+  --ground: #f3f0e8;
+  --ink: #1b1503;
+  --land: #1b1503;
+  --sun: #ffd21f;
+  --you: #18cbd4;
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 440px;
+  overflow: clip;
+}
+.outside :is(.outside-world, .outside-say) { font-stretch: 112%; font-weight: 600; }
+.outside [hidden] { display: none; }
+.outside button { cursor: pointer; }
+.outside :focus-visible { outline: 3px solid var(--you); outline-offset: 2px; }
+
+.outside-world {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: none;
+  background: var(--ground);
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.outside-world canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; opacity: 0; transition: opacity 700ms; }
+.outside-world.is-ready canvas { opacity: 1; }
+.outside-world:not(.is-ready) :is(.outside-panel, .outside-tools, .outside-title) { visibility: hidden; }
+.outside-loading { position: absolute; inset: 42% 24px auto; text-align: center; font-size: 18px; }
+
+.outside-title {
+  position: absolute;
+  z-index: 4;
+  top: 68px;
+  left: 16px;
+  max-width: min(13em, calc(100% - 32px));
+  font-size: clamp(32px, 4.2vw, 62px);
+  font-weight: 900;
+  font-stretch: 118%;
+  letter-spacing: -0.045em;
+  line-height: 0.96;
+  text-wrap: balance;
+  pointer-events: none;
+  filter: drop-shadow(0 0 3px var(--ground)) drop-shadow(0 0 14px var(--ground));
+}
+.outside-tools { position: absolute; z-index: 5; top: 12px; right: 12px; display: flex; gap: 8px; }
+.outside :is(.outside-tools, .outside-over) button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 99px; background: #fff; color: #1b1503; font-size: 15px; font-weight: 800; }
+
+.outside-world .sign {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: grid;
+  gap: 1px;
+  width: max-content;
+  max-width: min(270px, calc(100% - 20px));
+  padding: 8px 13px 9px;
+  border-radius: 13px;
+  background: #fff;
+  color: #1b1503;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 220ms, visibility 220ms;
+  will-change: transform;
+}
+.outside-world .sign.is-up { opacity: 1; visibility: visible; }
+.outside-world .sign::after { content: ""; position: absolute; top: 100%; left: var(--pole, 50%); width: 3px; height: 24px; margin-left: -1.5px; background: inherit; }
+.outside-world .sign.is-beside::after { display: none; }
+.outside-world .sign b { font-size: 16px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.15; }
+.outside-world .sign span { font-size: 13.5px; line-height: 1.3; }
+.outside-you { position: absolute; top: 0; left: 0; z-index: 2; padding: 2px 9px 3px; border-radius: 99px; background: var(--you); color: #05191b; font-size: 13px; font-weight: 800; pointer-events: none; }
+
+.outside [data-hellos] span { position: absolute; top: 0; left: 0; z-index: 2; width: 24px; font-size: 20px; line-height: 1; text-align: center; pointer-events: none; }
+
+.outside-panel { position: absolute; inset: auto 0 0; z-index: 3; color: #fff; pointer-events: none; }
+.outside-over { position: absolute; left: 16px; right: 16px; bottom: calc(100% - 12px); display: flex; flex-wrap: wrap; gap: 8px; }
+.outside-over > * { pointer-events: auto; }
+.outside-zoom { display: none; }
+
+.outside :is(.outside-hills, .outside-year) { position: relative; cursor: ew-resize; touch-action: none; pointer-events: auto; outline-offset: -4px; }
+.outside-hills { height: 92px; }
+.outside-year { height: 46px; margin-top: -1px; background: var(--land); }
+.outside-panel svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.outside-hills svg { overflow: visible; }
+.outside-panel .land { fill: var(--land); }
+.outside-panel :is(.days, .months) text { fill: #fff; font-size: 13px; font-weight: 700; opacity: 0.72; }
+.outside-panel .days .is-today { fill: var(--sun); opacity: 1; }
+.outside-panel :is(.sun, .days) { transition: opacity 200ms; }
+.outside-panel .is-fast :is(.sun, .days) { opacity: 0; }
+.outside-panel .grip rect { fill: var(--sun); stroke: var(--land); stroke-width: 3; }
+.outside-panel .is-held .grip rect { fill: #fff; }
+.outside-panel .halo { fill: var(--sun); opacity: 0.28; transition: opacity 200ms; }
+.outside-panel .is-held .halo { opacity: 0.55; }
+.outside-panel .disc { fill: var(--sun); stroke: var(--land); stroke-width: 3; }
+.outside-panel .bite { fill: var(--land); opacity: 0; }
+.outside-panel .is-moon .disc { fill: #fff; }
+.outside-panel .is-moon .halo { fill: #fff; opacity: 0.16; }
+.outside-panel .is-moon .bite { opacity: 1; r: 11px; }
+
+.outside-floor { margin-top: -1px; padding: 6px 16px 14px; background: var(--land); pointer-events: auto; }
+.outside-when { color: rgb(255 255 255 / 0.78); font-size: 14px; }
+.outside-time { font-size: clamp(25px, 2.8vw, 38px); font-weight: 800; font-stretch: 122%; letter-spacing: -0.045em; line-height: 1.05; }
+.outside-time [data-hour] { color: var(--sun); font-variant-numeric: tabular-nums; }
+.outside-status { min-height: 1.4em; margin-top: 3px; font-size: 15px; }
+.outside-card { display: grid; gap: 4px; }
+.outside-card h2 { font-size: clamp(25px, 3vw, 42px); font-weight: 800; font-stretch: 120%; letter-spacing: -0.045em; line-height: 1; text-wrap: balance; }
+.outside-card [data-card-going] { color: var(--sun); }
+.outside-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
+.outside-acts [data-back] { min-height: 44px; margin-left: -12px; padding: 0 12px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+.outside-acts [data-link] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 99px; background: var(--sun); color: #1b1503; font-weight: 800; }
+.outside-hello { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; font-size: 15px; }
+.outside-hello p:empty { display: none; }
+.outside-hello > a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+.outside-hello [role="group"] { display: flex; gap: 4px; }
+.outside-hello button { width: 44px; height: 44px; border-radius: 99px; background: rgb(255 255 255 / 0.14); font-size: 21px; line-height: 1; transition: transform 160ms; }
+.outside-hello button[aria-pressed="true"] { background: var(--sun); }
+.outside-hello button:active { transform: scale(0.88) rotate(-12deg); }
+
+/* What you wear: a row for each thing, that scrolls where there are many. */
+.outside-dress { display: grid; gap: 2px 28px; }
+.outside-dress fieldset { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.outside-dress legend { float: left; flex: 0 0 82px; font-size: 14px; }
+.outside-dress label { position: relative; flex: 0 0 auto; display: grid; place-items: center; min-width: 40px; height: 42px; cursor: pointer; }
+.outside-dress input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.outside-color { width: 28px; height: 28px; border: 2px solid rgb(255 255 255 / 0.35); border-radius: 99px; background: var(--color); }
+.outside-shape { padding: 5px 9px; border-radius: 99px; font-size: 14px; }
+.outside-dress input:checked + .outside-color { border-color: var(--land); outline: 3px solid var(--sun); }
+.outside-dress input:checked + .outside-shape { background: var(--sun); color: #1b1503; font-weight: 800; }
+.outside-dress input:focus-visible + span { outline: 3px solid var(--you); outline-offset: 2px; }
+.outside-dress [data-dressed] { justify-self: start; min-height: 44px; margin-top: 6px; padding: 0 22px; border-radius: 99px; background: var(--sun); color: #1b1503; font-weight: 800; }
+.outside-turn { display: flex; align-items: center; }
+.outside-turn button { width: 44px; height: 44px; border-radius: 99px; font-size: 22px; font-weight: 800; }
+.outside-turn button:disabled { opacity: 0.3; cursor: default; }
+.outside-turn [data-count] { min-width: 4.6em; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* What people think of it. */
+.outside-say { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; background: var(--sun); color: #1b1503; font-size: 15px; }
+.outside-say > a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+.outside-like { display: flex; gap: 6px; }
+.outside-say button { min-height: 44px; padding: 0 16px; border: 2px solid #1b1503; border-radius: 99px; font-weight: 800; white-space: nowrap; }
+.outside-say button[aria-pressed="true"] { background: #1b1503; color: var(--sun); }
+.outside-say form { flex: 1 1 320px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.outside-say input { flex: 1 1 180px; min-width: 0; height: 44px; padding: 0 16px; border-radius: 99px; background: #fff; font-size: 16px; }
+
+/* The list is a page like the others, that slides down over the model. */
+.outside-list {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  padding: 40px 40px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  color: var(--text);
+  visibility: hidden;
+  transform: translateY(-100%);
+  transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1), visibility 420ms;
+}
+.outside.is-listing .outside-list { visibility: visible; transform: none; }
+.outside-list:focus { outline: none; }
+.outside-list .page-head span > span:not(:last-child)::after { content: ", "; }
+/* Always in reach, however far down the list you are. */
+.outside-back { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; width: max-content; min-height: 48px; margin: 28px auto 0; padding: 0 22px; border-radius: 99px; background: var(--sun); color: #1b1503; font-weight: 750; box-shadow: 0 4px 20px rgb(27 21 3 / 0.3); }
+.outside-count { margin-left: 6px; font-weight: 500; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.outside-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.outside-row:last-child { border-bottom: 0; }
+.outside-row .cal-agenda-entry { flex: 1 1 0; min-width: 0; grid-template-columns: 128px minmax(0, 1fr); border-bottom: 0; }
+.outside-waved { display: flex; align-items: center; gap: 12px; padding-right: 20px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.outside-waved [aria-pressed="true"] { border-color: var(--picked); background: var(--picked); color: var(--on-picked); }
+.outside-source { max-width: 720px; margin-top: 24px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.outside-source a { text-decoration: underline; }
+
+/* With nothing to draw with, the list is the page. */
+body .main:has(.outside.is-plain) { height: auto; }
+.outside:not(.is-plain) .outside-no-model { display: none; }
+.outside.is-plain :is(.outside-world, .outside-back) { display: none; }
+.outside.is-plain .outside-list { position: static; visibility: visible; transform: none; overflow: visible; transition: none; }
+.outside-no-model { margin: 0 0 20px; color: var(--soft); }
+
+@media (hover: hover) {
+  .outside :is(.outside-tools button:hover, .outside-over button:hover, .sign.is-pointed) { background: #1b1503; color: var(--sun); }
+  .outside-turn button:hover:not(:disabled) { background: rgb(255 255 255 / 0.16); }
+}
+
+@media (min-width: 761px) {
+  .outside-title { left: 32px; }
+  .outside-tools { right: 24px; }
+  .outside-over { left: 32px; }
+  .outside-floor { padding: 4px 32px 18px; }
+  .outside-hills { height: 98px; }
+  .outside-card { grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; }
+  .outside-card > * { grid-column: 1; }
+  .outside-acts { grid-column: 2; grid-row: 1 / 6; align-self: center; margin: 0; }
+  .outside-dress { grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); }
+  .outside-say { padding: 10px 32px; }
+  .outside-zoom { position: absolute; z-index: 1; right: 24px; bottom: calc(100% - 14px); display: grid; border-radius: 99px; background: #fff; color: #1b1503; pointer-events: auto; }
+  .outside-zoom button { width: 44px; height: 44px; font-size: 22px; font-weight: 800; }
+}
+
+/* Wide enough for the title beside the buttons. */
+@media (min-width: 1360px) {
+  .outside-title { top: 28px; }
+}
+
+/* A phone has no room to spare around the model. */
+@media (max-width: 760px) {
+  body.is-signed-out .main:has(.outside) .topbar-search { display: none; }
+  .outside-say { gap: 0 14px; padding: 8px 16px; }
+  .outside-list { padding: 18px 12px; }
+  .outside-row { flex-wrap: wrap; padding-bottom: 12px; }
+  .outside-row .cal-agenda-entry { flex-basis: 100%; grid-template-columns: 84px minmax(0, 1fr); padding: 12px 14px 0; }
+  .outside-row .cal-agenda-title { white-space: normal; }
+  .outside-waved { padding: 8px 14px 0 110px; }
+  .outside:has([data-card]:not([hidden])):not(.is-plain) .outside-say { display: none; }
+}
+
+/* A phone on its side: as tall as one held upright, and the page scrolls. */
+@media (max-height: 520px) {
+  body .main:has(.outside) { height: auto; }
+  .outside { min-height: 700px; }
+  .outside-world { touch-action: pan-y; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outside-list, .outside-world, .outside-world * { transition: none !important; }
+}
+
+/* What they said, for administrators. */
+.outside-answer { padding: 14px 0; }
+.outside-answer + .outside-answer { border-top: 1px solid var(--line); }
+.outside-compare { width: 100%; max-width: 620px; margin: 14px 0; border-collapse: collapse; }
+.outside-compare :is(th, td) { padding: 11px 0; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.outside-compare :is(th, td):not(:first-child) { padding-left: 16px; }
+.outside-compare th { font-weight: 600; }
+.outside-compare [scope="row"] { text-align: left; }
+.outside-compare td { font-size: 20px; font-weight: 800; }
+.outside-compare small { display: block; color: var(--muted); font-size: 13px; font-weight: 500; }
+.outside-neighborhood { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; }
+.outside-neighborhood input[type="text"] { flex: 1 1 200px; min-width: 0; }

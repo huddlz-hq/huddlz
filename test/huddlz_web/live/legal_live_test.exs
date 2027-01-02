@@ -5,7 +5,7 @@ defmodule HuddlzWeb.LegalLiveTest do
     conn
     |> visit("/terms")
     |> assert_has("#legal-document h1", text: "huddlz Terms of Service")
-    |> assert_has("#legal-document", text: "Version 2026-12-31")
+    |> assert_has("#legal-document", text: "Version 2027-01-01")
     |> assert_has("#legal-document", text: "Real-world interactions and assumption of risk")
     |> assert_has(
       ".legal-document-nav a[aria-current='page'][href='/terms']",

@@ -1,7 +1,7 @@
 # huddlz Code of Conduct
 
-**Effective date:** December 31, 2026
-**Version:** 2026-12-31
+**Effective date:** January 1, 2027
+**Version:** 2027-01-01
 
 huddlz exists to help people build real-life communities. Participation requires
 care for the safety, dignity, privacy, and belonging of other people.

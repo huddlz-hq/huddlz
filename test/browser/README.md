@@ -35,6 +35,7 @@ The command builds the actual app assets, starts the test endpoint and Chromium,
 | Sidebar scroll | A 1280×520 window: the aside is the one scroll region, Tab reaches Sign out with it scrolled into view, and scrolling the account area moves the same content |
 | Home location | ArrowDown/Enter select a suggestion without a native form submission |
 | Landing search | Enter in the landing page's search opens the results in Discover, and Back returns to the question. Test browsers have no graphics card, so this is the page without its crowd |
+| Outside | Test browsers have no graphics card, so this is the page without its model: the same huddlz as a list that leads to them |
 | New on Discover | Far down the list, the offer of new huddlz is in view without the page moving; taking it up with the keyboard starts the list, and the keyboard, from the top |
 | Motion on an open page | A huddl published while a group's page is open moves into the list; a cancelled one fades away, and the copy that fades is gone afterwards |
 | Discover place | On a phone the matching places open over the results, where a finger can reach them, instead of being cut off by the sliding filter row |

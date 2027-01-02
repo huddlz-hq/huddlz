@@ -33,6 +33,7 @@ import {createPopoverMenuHook} from "./popover_menu.mjs"
 import {createNativeShareHook} from "./native_share.mjs"
 import {createBotCheckHook} from "./bot_check.mjs"
 import {createPlazaHook, openPlaza} from "./plaza/hook.mjs"
+import {createOutsideHook} from "./outside/hook.mjs"
 import {createLiveMotion} from "./live_motion.mjs"
 
 // The appearance setting lives on <html data-theme>, outside any LiveView.
@@ -55,6 +56,7 @@ Hooks.NativeShare = createNativeShareHook()
 Hooks.BotCheck = createBotCheckHook()
 Hooks.Plaza = createPlazaHook()
 openPlaza()
+Hooks.Outside = createOutsideHook()
 
 Hooks.LocationAutocomplete = {
   mounted() {

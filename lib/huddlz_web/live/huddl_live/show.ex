@@ -37,6 +37,7 @@ defmodule HuddlzWeb.HuddlLive.Show do
   @going_visible 6
 
   on_mount {HuddlzWeb.LiveUserAuth, :app}
+  on_mount {HuddlzWeb.CountVisit, :huddl}
   on_mount HuddlzWeb.ReportAccount
 
   on_mount {HuddlzWeb.LiveUserAuth,
@@ -1060,12 +1061,16 @@ defmodule HuddlzWeb.HuddlLive.Show do
 
   @impl true
   def handle_event("rsvp", _, socket) do
-    change_rsvp(
-      socket,
-      &Communities.rsvp_huddl/3,
-      "You're going! See you there.",
-      "We couldn't save your RSVP. Please try again."
-    )
+    {:noreply, socket} =
+      change_rsvp(
+        socket,
+        &Communities.rsvp_huddl/3,
+        "You're going! See you there.",
+        "We couldn't save your RSVP. Please try again."
+      )
+
+    if socket.assigns.attendance == :attending, do: HuddlzWeb.CountVisit.rsvped(socket)
+    {:noreply, socket}
   end
 
   def handle_event("join_waitlist", _, socket) do

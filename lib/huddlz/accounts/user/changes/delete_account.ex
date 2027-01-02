@@ -12,12 +12,12 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
   handled, so deleting the account does not escape a suspension.
 
   Inside the transaction: every stored token is revoked, API keys are
-  destroyed, profile pictures, chat messages, group watches, stickers and the
-  record of which days they used huddlz are removed, upcoming RSVP and
-  waitlist spots are released, and the person leaves every group they do not
-  own. Groups they own are archived, so members keep read-only history;
-  archiving needs no upcoming huddlz, so those are cancelled first and their
-  attendees told.
+  destroyed, profile pictures, chat messages, group watches, stickers,
+  everything they left Outside and the record of which days they used huddlz
+  are removed, upcoming RSVP and waitlist spots are released, and the person
+  leaves every group they do not own. Groups they own are archived, so members
+  keep read-only history; archiving needs no upcoming huddlz, so those are
+  cancelled first and their attendees told.
 
   Everything a nested write records is attributed to the person through
   `Huddlz.Audit.nested_opts/2`.
@@ -41,6 +41,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
 
   alias Huddlz.Communities.Huddl.Changes.LockedHuddl
   alias Huddlz.Notifications.Notification
+  alias Huddlz.Outside.{Character, Feedback, Visit, Wave}
 
   require Ash.Query
 
@@ -89,6 +90,7 @@ defmodule Huddlz.Accounts.User.Changes.DeleteAccount do
     destroy_all(WatchDay, user)
     destroy_all(ActiveDay, user)
     destroy_all(Sticker, user)
+    Enum.each([Character, Wave, Visit, Feedback], &destroy_all(&1, user))
     destroy_invitations(user, changeset.data.email, opts)
 
     # Owned groups close first: their huddlz are cancelled, so no one is

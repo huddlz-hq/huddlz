@@ -320,6 +320,7 @@ defmodule HuddlzWeb.LandingLive do
           >
             Start the first one
           </.link>
+          <.link :if={is_nil(@found)} navigate={~p"/outside"}>Walk around outside</.link>
         </p>
       </main>
 
