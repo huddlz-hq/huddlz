@@ -210,7 +210,7 @@ defmodule HuddlzWeb.HuddlLive do
        when is_binary(lat) and is_binary(lng) do
     with {lat, ""} <- Float.parse(lat),
          {lng, ""} <- Float.parse(lng),
-         true <- TimeZone.valid?(params["time_zone"]) do
+         true <- TimeZone.canonical?(params["time_zone"]) do
       {params["location"], lat, lng, params["time_zone"]}
     else
       _ -> @nowhere
