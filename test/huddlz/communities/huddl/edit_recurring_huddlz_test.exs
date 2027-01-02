@@ -6,8 +6,10 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
   alias Huddlz.Communities.Huddl.GeneratedDate
   alias Huddlz.Communities.Huddl.RecurrenceHelper
   alias Huddlz.Communities.HuddlAttendee
+  alias Huddlz.Communities.HuddlCoverImage
   alias Huddlz.Communities.HuddlTemplate
   alias Huddlz.Generator
+  alias Huddlz.Storage.Local
 
   # Builds a recurring series: a source huddl linked to a weekly template plus
   # its generated future instances. `is_public` controls whether the group (and
@@ -201,6 +203,63 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlzTest do
 
     assert missing.starts_at in Enum.map(future_instances(source), & &1.starts_at)
     assert RecurrenceHelper.generation_complete?(template)
+  end
+
+  test "a new cover that can't be saved leaves the drafts a shorter series would drop" do
+    owner = Generator.generate(Generator.user())
+    group = Generator.generate(Generator.group(owner_id: owner.id, actor: owner))
+    today = Generator.eastern_today()
+
+    source =
+      Generator.generate(
+        Generator.huddl(
+          group_id: group.id,
+          actor: owner,
+          draft: true,
+          date: Date.add(today, 1),
+          is_recurring: true,
+          frequency: "weekly",
+          repeat_until: Date.add(today, 15)
+        )
+      )
+
+    Oban.drain_queue(queue: :default)
+    [_kept, dropped] = Enum.sort_by(future_instances(source), & &1.starts_at, DateTime)
+    path = "/uploads/huddl_cover_images/#{dropped.id}/own.jpg"
+    on_exit(fn -> File.rm_rf!("priv/static/uploads/huddl_cover_images/#{dropped.id}") end)
+    {:ok, _} = Local.put("test/fixtures/test_image.jpg", path, "image/jpeg")
+
+    cover = %{
+      filename: "own.jpg",
+      content_type: "image/jpeg",
+      size_bytes: 1,
+      storage_path: path,
+      thumbnail_path: path
+    }
+
+    Communities.create_huddl_cover_image!(Map.put(cover, :huddl_id, dropped.id), actor: owner)
+
+    new_cover =
+      HuddlCoverImage
+      |> Ash.Changeset.for_create(
+        :create_pending,
+        %{cover | storage_path: "#{path}.new"} |> Map.put(:group_id, group.id),
+        actor: owner
+      )
+      |> Ash.create!()
+
+    Mox.stub(Huddlz.MockStorage, :copy, fn _source, _path, _type -> {:error, :down} end)
+
+    assert {:error, _} =
+             Communities.update_huddl(
+               source,
+               %{edit_type: "all", repeat_until: Date.add(today, 8), frequency: "weekly"},
+               private_arguments: %{pending_image_id: new_cover.id},
+               actor: owner
+             )
+
+    assert length(future_instances(source)) == 2
+    assert Local.exists?(path)
   end
 
   test "renaming a series from its one members-only date leaves the others open" do

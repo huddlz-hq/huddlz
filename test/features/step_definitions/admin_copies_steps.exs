@@ -147,7 +147,7 @@ defmodule AdminCopiesSteps do
   end
 
   step "the Copies panel does not compare with the previous period", context do
-    refute_has(context.session, @panel, text: "in the previous")
+    refute_has(context.session, @panel, text: "days before")
     context
   end
 

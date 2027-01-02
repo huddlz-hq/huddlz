@@ -30,6 +30,13 @@ defmodule BrowserHooks do
             viewport: %{width: 1280, height: 520}
           )
 
+        # Half of a laptop's screen: the sidebar stays, and takes a good part of it.
+        Map.get(context, :half_width) ->
+          Map.put(context, :browser_context_opts,
+            timezone_id: "America/New_York",
+            viewport: %{width: 864, height: 1000}
+          )
+
         true ->
           context
       end

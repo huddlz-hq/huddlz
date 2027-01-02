@@ -4,6 +4,7 @@ defmodule RecurringHuddlGenerationSteps do
   import Ecto.Query
   import ExUnit.Assertions
   import Huddlz.Generator
+  import Huddlz.Test.Helpers.Authentication, only: [login: 2]
 
   alias Ecto.Migration.Runner
   alias Huddlz.Communities
@@ -111,6 +112,11 @@ defmodule RecurringHuddlGenerationSteps do
     context
   end
 
+  step "its recurring occurrences are generated in the background", context do
+    Oban.drain_queue(queue: :default)
+    context
+  end
+
   step "its recurring occurrences are generated twice", context do
     assert :ok = perform_job(context.huddl)
     assert :ok = perform_job(context.huddl)
@@ -209,6 +215,22 @@ defmodule RecurringHuddlGenerationSteps do
       assert image.filename == "recurrence.jpg"
       assert Storage.exists?(image.storage_path)
       assert Storage.exists?(image.thumbnail_path)
+    end
+
+    context
+  end
+
+  step "the organizer sees the cover image on every date", context do
+    for occurrence <- future_occurrences(context.huddl) do
+      %{display_image_url: url} = Ash.load!(occurrence, :display_image_url, actor: context.owner)
+
+      cover =
+        context.conn
+        |> login(context.owner)
+        |> Phoenix.ConnTest.dispatch(HuddlzWeb.Endpoint, :get, url, nil)
+        |> Phoenix.ConnTest.response(200)
+
+      assert cover == File.read!("test/fixtures/test_image.jpg")
     end
 
     context

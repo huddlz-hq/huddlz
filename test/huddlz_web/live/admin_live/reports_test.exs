@@ -64,7 +64,9 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
 
     test "what comes in while the page is open isn't marked handled unseen", ctx do
       {:ok, view, _html} = live(ctx.conn, ~p"/admin/reports")
-      reported(ctx.riley, :threat, "Is outside my house")
+      # Later than any reload, which someone else's news can bring at any time.
+      soon = DateTime.add(DateTime.utc_now(), 1, :minute)
+      reported(ctx.riley, :threat, "Is outside my house", soon)
       html = render_click(view, "mark_handled", %{"id" => ctx.riley.id})
 
       assert html =~ "Is outside my house"
@@ -127,12 +129,13 @@ defmodule HuddlzWeb.AdminLive.ReportsTest do
     assert render(chat) =~ "Soup&#39;s on"
   end
 
-  defp reported(person, reason, details) do
+  defp reported(person, reason, details, at \\ DateTime.utc_now()) do
     Ash.Seed.seed!(AccountReport, %{
       reported_user_id: person.id,
       reporter_id: generate(user()).id,
       reason: reason,
       details: details,
+      inserted_at: at,
       expires_at: DateTime.add(DateTime.utc_now(), 1, :day)
     })
   end

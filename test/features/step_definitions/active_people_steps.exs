@@ -6,7 +6,6 @@ defmodule ActivePeopleSteps do
   import Phoenix.ConnTest, only: [build_conn: 0, json_response: 2]
 
   require Ash.Query
-  require Ecto.Query
 
   alias Huddlz.Accounts.{ActiveDay, UsageMeasurement, User}
   alias Huddlz.Communities
@@ -38,9 +37,12 @@ defmodule ActivePeopleSteps do
   end
 
   step "the account {string} has been deleted", %{args: [email]} = context do
-    id = find_user(email).id
-    Huddlz.Repo.delete_all(Ecto.Query.from(user in User, where: user.id == ^id))
-    assert ActiveDay |> Ash.Query.filter(user_id == ^id) |> Ash.count!(authorize?: false) == 0
+    user = find_user(email) |> Ash.Seed.update!(%{hashed_password: Bcrypt.hash_pwd_salt("pass")})
+    Huddlz.Accounts.delete_account!(user, "pass", actor: user)
+
+    assert ActiveDay |> Ash.Query.filter(user_id == ^user.id) |> Ash.count!(authorize?: false) ==
+             0
+
     context
   end
 
@@ -109,7 +111,7 @@ defmodule ActivePeopleSteps do
     assert active.count == count
     assert active.previous == nil
     assert active.measured_from == Date.add(Date.utc_today(), -days)
-    assert Enum.any?(active.spark, &is_nil/1)
+    assert Enum.any?(active.over_time, &is_nil/1)
     context
   end
 

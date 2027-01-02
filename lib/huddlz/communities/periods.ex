@@ -108,20 +108,19 @@ defmodule Huddlz.Communities.Periods do
     }
   end
 
-  def calendar_window(now, %{days: days, buckets: count, growth: unit} = spec) do
+  def calendar_window(now, %{days: days, growth: unit} = spec) do
     today = now |> DateTime.to_date() |> DateTime.new!(~T[00:00:00], "Etc/UTC")
     start = DateTime.add(today, 1 - days, :day)
-    edges = Enum.map(0..(count - 1), &DateTime.add(start, div(days * &1, count), :day))
-    bucket_days = @growth_bucket_days[unit]
-    starts = Enum.map(0..(days - 1)//bucket_days, &DateTime.add(start, &1, :day))
+    starts = Enum.map(0..(days - 1)//@growth_bucket_days[unit], &DateTime.add(start, &1, :day))
+    edges = starts ++ [now]
 
     %{
       now: now,
       spec: spec,
       start: start,
       previous_start: DateTime.add(start, -days, :day),
-      edges: edges ++ [now],
-      buckets: calendar_buckets(starts ++ [now], "%b %-d")
+      edges: edges,
+      buckets: calendar_buckets(edges, "%b %-d")
     }
   end
 

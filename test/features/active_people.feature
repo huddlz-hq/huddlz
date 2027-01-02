@@ -62,14 +62,14 @@ Feature: Active people
     And "quiet564@example.com" used huddlz 100 days ago
     And I am signed in as "admin564@example.com"
     When I visit "/admin"
-    Then the platform "Active people" figure shows "2" and "+100% vs previous 90 days"
+    Then the platform "Active people" figure shows "2" and "was 1"
 
   Scenario: Periods before measurement began are not compared
     Given usage measurement began 3 days ago
     And "member564@example.com" used huddlz 3 days ago
     And I am signed in as "admin564@example.com"
     When I visit "/admin"
-    Then the platform "Active people" figure shows "2" and "Measured since"
+    Then the platform "Active people" figure shows "2" and "since"
 
   Scenario: The overview carries the figure with its coverage
     Given usage measurement began 3 days ago

@@ -20,7 +20,7 @@ Feature: The admin overview shows how often huddlz are copied
     And I am signed in as "admin642@example.com"
     When I visit "/admin"
     Then the Copies panel shows 2 for "Huddlz copied"
-    And the Copies panel says "by 1 organizer in 1 group"
+    And the Copies panel says "1 organizer made 2 copies in 1 group"
     And the Copies panel does not mention unavailable source timing
 
   Scenario: Organizers and groups are counted once each
@@ -29,22 +29,22 @@ Feature: The admin overview shows how often huddlz are copied
     And I am signed in as "admin642@example.com"
     When I visit "/admin"
     Then the Copies panel shows 3 for "Huddlz copied"
-    And the Copies panel says "by 2 organizers in 2 groups"
+    And the Copies panel says "2 organizers made 3 copies in 2 groups"
 
   Scenario: Past and upcoming sources are counted apart
     Given "owner642@example.com" copied a huddl of "Tuesday Runners" that had already happened
     And "owner642@example.com" copied a huddl of "Tuesday Runners" that was still upcoming
     And I am signed in as "admin642@example.com"
     When I visit "/admin"
-    Then the Copies panel shows 1 for "Copied from a past huddl"
-    And the Copies panel shows 1 for "Copied from an upcoming huddl"
+    Then the Copies panel shows 1 for "A past huddl"
+    And the Copies panel shows 1 for "An upcoming huddl"
 
   Scenario: A source counts as it was when it was copied
     Given "owner642@example.com" copied a huddl of "Tuesday Runners" 20 days ago that ended 10 days ago
     And I am signed in as "admin642@example.com"
     When I visit "/admin"
-    Then the Copies panel shows 0 for "Copied from a past huddl"
-    And the Copies panel shows 1 for "Copied from an upcoming huddl"
+    Then the Copies panel shows 0 for "A past huddl"
+    And the Copies panel shows 1 for "An upcoming huddl"
 
   Scenario: The panel follows the period and compares it with the one before
     Given "owner642@example.com" copied a huddl of "Tuesday Runners" 70 days ago
@@ -53,13 +53,13 @@ Feature: The admin overview shows how often huddlz are copied
     And I am signed in as "admin642@example.com"
     When I visit "/admin?period=30d"
     Then the Copies panel shows 1 for "Huddlz copied"
-    And the Copies panel says "1 in the previous 30 days"
+    And the Copies panel says "1 in the 30 days before"
 
   Scenario: Nothing copied
     Given "owner642@example.com" created a huddl of "Tuesday Runners" from scratch
     And I am signed in as "admin642@example.com"
     When I visit "/admin"
-    Then the Copies panel says "No huddlz were copied in this period."
+    Then the Copies panel says "No huddlz were copied"
 
   Scenario: A period that starts before copies were recorded
     Given copy measurement began 10 days ago
@@ -84,8 +84,8 @@ Feature: The admin overview shows how often huddlz are copied
     Given "owner642@example.com" copied a past huddl of "Tuesday Runners" which was later moved into the future
     And I am signed in as "admin642@example.com"
     When I visit "/admin"
-    Then the Copies panel shows 1 for "Copied from a past huddl"
-    And the Copies panel shows 0 for "Copied from an upcoming huddl"
+    Then the Copies panel shows 1 for "A past huddl"
+    And the Copies panel shows 0 for "An upcoming huddl"
 
   Scenario: Measurement coverage exists before the first copy
     Given copy measurement began 10 days ago
@@ -100,7 +100,7 @@ Feature: The admin overview shows how often huddlz are copied
     And the copying organizers are no longer linked to their accounts
     And I am signed in as "admin642@example.com"
     When I visit "/admin"
-    Then the Copies panel says "by 2 organizers in 2 groups"
+    Then the Copies panel says "2 organizers made 3 copies in 2 groups"
 
   Scenario: Aggregate copy counts include private groups without granting group access
     Given copy measurement began 120 days ago
@@ -109,25 +109,25 @@ Feature: The admin overview shows how often huddlz are copied
     And I am signed in as "admin642@example.com"
     When I visit "/admin?period=30d"
     Then the Copies panel shows 1 for "Huddlz copied"
-    And the Copies panel says "0 in the previous 30 days"
+    And the Copies panel says "0 in the 30 days before"
     And the Copies panel does not say when it has been measured since
     And "admin642@example.com" still cannot read the copied huddl
-    And the Copies panel says "Across every group, private ones included."
+    And the Copies panel says "This counts every group, private ones included."
 
   Scenario: Earlier copies with no recorded source timing are counted honestly
     Given "owner642@example.com" made a copy of "Tuesday Runners" before source timing was recorded
     And I am signed in as "admin642@example.com"
     When I visit "/admin"
     Then the Copies panel shows 1 for "Huddlz copied"
-    And the Copies panel shows 0 for "Copied from a past huddl"
-    And the Copies panel shows 0 for "Copied from an upcoming huddl"
+    And the Copies panel shows 0 for "A past huddl"
+    And the Copies panel shows 0 for "An upcoming huddl"
     And the Copies panel shows 1 for "Source timing unavailable"
 
   Scenario: Fully measured periods with no copies still compare
     Given copy measurement began 120 days ago
     And I am signed in as "admin642@example.com"
     When I visit "/admin?period=30d"
-    Then the Copies panel says "0 in the previous 30 days"
+    Then the Copies panel says "0 in the 30 days before"
     And the Copies panel does not say when it has been measured since
 
   Scenario: Aggregate copy counts include private huddlz in public groups
@@ -136,7 +136,7 @@ Feature: The admin overview shows how often huddlz are copied
     And I am signed in as "admin642@example.com"
     When I visit "/admin?period=30d"
     Then the Copies panel shows 1 for "Huddlz copied"
-    And the Copies panel says "1 in the previous 30 days"
+    And the Copies panel says "1 in the 30 days before"
     And "admin642@example.com" still cannot read the copied huddl
 
   Scenario: Aggregate copy counts include drafts without exposing them

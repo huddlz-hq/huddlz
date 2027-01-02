@@ -1,18 +1,19 @@
 defmodule HuddlzWeb.AdminLive do
   @moduledoc """
-  The admin overview at `/admin`: how huddlz as a whole is doing, over a
-  period kept in the URL as `?period=`.
+  The admin overview at `/admin`: what the next 30 days hold, then how huddlz
+  as a whole has been doing over a period kept in the URL as `?period=`.
   """
   use HuddlzWeb, :live_view
 
-  import HuddlzWeb.Components.HeldChart
-  import HuddlzWeb.Components.Sparkline
+  import HuddlzWeb.AdminLive.FeatureUse
+  import HuddlzWeb.AdminLive.NextDays
+  import HuddlzWeb.Components.BarChart
 
   alias Huddlz.Accounts
   alias Huddlz.Admin
   alias Huddlz.Communities.Periods
-  alias HuddlzWeb.HuddlSchedule
   alias HuddlzWeb.Layouts
+  alias HuddlzWeb.Live.Helpers.BrowserTimeZone
 
   # `:app` first: it reads the role as it stands once the page is listening,
   # so the admin gate decides on the current role, not the one just loaded.
@@ -21,7 +22,13 @@ defmodule HuddlzWeb.AdminLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, :page_title, "Admin")}
+    {:ok,
+     assign(socket,
+       page_title: "Admin",
+       time_zone: BrowserTimeZone.for_socket(socket),
+       day: nil,
+       chart: "joined"
+     )}
   end
 
   @impl true
@@ -30,11 +37,22 @@ defmodule HuddlzWeb.AdminLive do
   end
 
   @impl true
+  def handle_event("pick_day", params, socket) do
+    day = params["day"] && Date.from_iso8601!(params["day"])
+    # Picking the same day again is how to let go of it.
+    {:noreply, assign(socket, :day, if(day != socket.assigns.day, do: day))}
+  end
+
+  def handle_event("pick_chart", %{"chart" => chart}, socket),
+    do: {:noreply, assign(socket, :chart, chart)}
+
+  @impl true
   def handle_info({news, _id}, socket) when news in [:account_changed, :report_changed],
     do: {:noreply, load(socket)}
 
-  defp load(%{assigns: %{period: period, current_user: user}} = socket) do
+  defp load(%{assigns: %{period: period, current_user: user, time_zone: time_zone}} = socket) do
     assign(socket,
+      today: time_zone |> DateTime.now!() |> DateTime.to_date(),
       stats: Admin.platform_overview!(period, actor: user),
       open_report_count: Accounts.count_account_reports!(false, actor: user)
     )
@@ -42,6 +60,12 @@ defmodule HuddlzWeb.AdminLive do
 
   @impl true
   def render(assigns) do
+    assigns =
+      assign(assigns,
+        before: "in the #{Periods.period_label(assigns.period)} before",
+        labels: Enum.map(assigns.stats.buckets, &elem(&1, 0))
+      )
+
     ~H"""
     <Layouts.app
       flash={@flash}
@@ -52,617 +76,387 @@ defmodule HuddlzWeb.AdminLive do
       active_admin_section={:overview}
       open_report_count={@open_report_count}
     >
-      <.page_head title="Overview">
-        Account growth across huddlz, plus public groups and private groups you organize.
-        <:actions>
-          <.period_tabs
-            periods={Periods.periods()}
-            period={@period}
-            path={&~p"/admin?period=#{&1}"}
-          />
+      <.page_head title="Overview" class="is-row">
+        <:actions :if={@open_report_count > 0}>
+          <.button navigate={~p"/admin/reports"}>
+            <.icon name="hero-flag" class="size-4 text-[var(--danger)]" />
+            {ngettext("1 open report", "%{count} open reports", @open_report_count)}
+            <.icon name="hero-arrow-right" class="size-4" />
+          </.button>
         </:actions>
       </.page_head>
 
-      <div class="kpis platform" aria-describedby="overview-summary-scope">
-        <div
-          :for={figure <- figures(@stats, @period)}
-          id={"kpi-#{figure.id}"}
-          class="kpi"
-        >
-          <div class="label">{figure.label}</div>
-          <output
-            class={["value block", is_nil(figure.value) && "muted"]}
-            aria-label={figure.label}
-          >
-            {figure.value || "—"}
-          </output>
-          <div class={["delta", figure.delta.tone]}>{figure.delta.text}</div>
-          <.sparkline id={"spark-#{figure.id}"} points={figure.spark} />
-        </div>
-      </div>
+      <div class="overview">
+        <.next_days huddlz={@stats.coming_up} time_zone={@time_zone} today={@today} day={@day} />
 
-      <p id="overview-summary-scope" class="mb-6 text-sm text-[var(--muted)]">
-        People counts confirmed accounts; groups excludes archived groups. Both are current totals.
-        Active people counts signed-in people who used huddlz on a day in the period.
-        Days end at midnight UTC; today is included so far. Comparisons use complete preceding periods.
-        <span :if={@period == "12m"}>12 months covers this month and the previous eleven.</span>
-      </p>
-
-      <p :if={@stats.people.estimated > 0} class="mb-4 text-sm text-[var(--muted)]">
-        {estimated_signups(@stats.people.estimated)}
-      </p>
-
-      <div class="overview-row">
-        <div id="held-panel" class="panel">
-          <.panel_head title="Huddlz held" sub={held_sub(@stats.held.unit)}>
-            <div class="stat">
-              <span class="big">{@stats.held.count}</span>
-              <span class="cmp">{period_delta(@stats.held, @period).text}</span>
+        <section aria-labelledby="looking-back">
+          <div class="looking-back">
+            <div>
+              <h2 id="looking-back">Looking back</h2>
+              <p role="status">{period_dates(@stats, @period)} · UTC</p>
             </div>
-          </.panel_head>
-          <p :if={quiet?(@stats.held)} class="muted">
-            No huddl ended in this period. Once one does, it will show here.
-          </p>
-          <div :if={!quiet?(@stats.held)} class="held-chart-wrap">
-            <.held_chart
-              id="held-chart"
-              class="wide-only"
-              unit={@stats.held.unit}
-              buckets={@stats.held.buckets}
+            <.period_tabs
+              periods={Periods.periods()}
+              period={@period}
+              path={&~p"/admin?period=#{&1}"}
             />
-            <.held_chart
-              id="held-chart-compact"
-              class="compact-only"
-              width={360}
-              compact
-              unit={@stats.held.unit}
-              buckets={Enum.take(@stats.held.buckets, -5)}
-            />
-            <div class="legend">
-              <span><i class="sq room"></i>Held</span>
-              <span :if={@stats.held.cancelled > 0}><i class="sq none"></i>Cancelled</span>
-            </div>
           </div>
-        </div>
 
-        <div id="coverage-panel" class="panel">
-          <.panel_head title="Turnout coverage" sub={coverage_sub(@stats.turnout)} />
-          <p :if={@stats.turnout.past == 0} class="muted">
-            No huddl ended in this period, so there was nothing to count.
-          </p>
-          <div :if={@stats.turnout.past > 0} class="coverage">
-            <.breakdown parts={turnout_parts(@stats.turnout)} shares />
-            <p class="coverage-note">The show rate is measured over the counted huddlz only.</p>
+          <div class="overview-pair">
+            <.people stats={@stats} labels={@labels} chart={@chart} />
+            <.feature_use stats={@stats} period={@period} />
           </div>
-        </div>
-      </div>
 
-      <div class="overview-row">
-        <div id="active-groups-panel" class="panel">
-          <.panel_head
-            title="Most active groups"
-            sub="By RSVPs for huddlz held in the period. Show rate is over the group's counted huddlz."
-          >
-            <span :if={@stats.active_groups.groups != []} class="panel-sub panel-count">
-              {length(@stats.active_groups.groups)} of {@stats.active_groups.ranked}
-            </span>
-          </.panel_head>
-          <p :if={@stats.active_groups.groups == []} class="muted">
-            No group held a huddl in this period.
-          </p>
-          <table :if={@stats.active_groups.groups != []} id="active-groups" class="group-table">
-            <thead>
-              <tr>
-                <th>Group</th>
-                <th class="n">Huddlz</th>
-                <th class="n">RSVPs</th>
-                <th class="n">Show rate</th>
-                <th class="n">Members</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                :for={group <- @stats.active_groups.groups}
-                id={"active-group-#{group.id}"}
-              >
-                <td data-label="Group">
-                  <.link navigate={~p"/groups/#{group.slug}"} class="group-name">
-                    <span class="group-mark" aria-hidden="true">{group_initials(group.name)}</span>
-                    {group.name}
-                  </.link>
-                </td>
-                <td class="n" data-label="Huddlz" data-one={group.held == 1 || nil}>
-                  <output aria-label={"Huddlz held for #{group.name}"}>{group.held}</output>
-                </td>
-                <td class="n" data-label="RSVPs" data-one={group.rsvps == 1 || nil}>
-                  <output aria-label={"RSVPs for #{group.name}"}>{group.rsvps}</output>
-                </td>
-                <td class={["n", is_nil(group.show_rate) && "muted"]} data-label="Show rate">
-                  <output aria-label={"Show rate for #{group.name}"}>{show_rate_value(group)}</output>
-                </td>
-                <td class="n" data-label="Members" data-one={group.members == 1 || nil}>
-                  <output aria-label={"Members for #{group.name}"}>{group.members}</output>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p :if={@stats.active_groups.quiet > 0} class="note-line">
-            <.icon name="hero-calendar" class="size-4" />
-            <span>{quiet_groups_line(@stats.active_groups, @period)}</span>
-          </p>
-        </div>
-
-        <div id="coming-up" class="panel">
-          <.panel_head
-            title="Coming up"
-            sub={"The next #{@stats.coming_up.days} days across the platform"}
-          >
-            <.link navigate={~p"/discover"} class="pill">Discover</.link>
-          </.panel_head>
-          <p :if={@stats.coming_up.count == 0} class="muted">
-            Nothing scheduled in the next {@stats.coming_up.days} days.
-          </p>
-          <div :if={@stats.coming_up.count > 0}>
-            <div class="stat-row">
-              <div id="coming-up-huddlz" class="stat">
-                <output class="big" aria-label="Scheduled huddlz">{@stats.coming_up.count}</output>
-                <span class="cmp">{ngettext("huddl", "huddlz", @stats.coming_up.count)} scheduled</span>
-              </div>
-              <div id="coming-up-rsvps" class="stat">
-                <output class="big" aria-label="Upcoming RSVPs">{@stats.coming_up.rsvps}</output>
-                <span class="cmp">RSVPs so far</span>
-              </div>
-              <div id="coming-up-groups" class="stat">
-                <output class="big" aria-label="Upcoming groups">{@stats.coming_up.groups}</output>
-                <span class="cmp">{ngettext("group", "groups", @stats.coming_up.groups)}</span>
-              </div>
-            </div>
-            <div class="upcoming">
-              <div :for={huddl <- @stats.coming_up.next} class="upcoming-row">
-                <span class="upcoming-date">{HuddlSchedule.short_date(huddl)}</span>
-                <span class="upcoming-copy">
-                  <.link navigate={~p"/groups/#{huddl.group.slug}/huddlz/#{huddl.id}"}>
-                    {huddl.title}
-                  </.link>
-                  <small>{huddl.group.name}</small>
-                </span>
-                <span class="upcoming-count">{signups_figure(huddl)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div id="drop-ins" class="panel">
-        <.panel_head title="Drop-ins" sub={drop_ins_sub(@stats.drop_ins)} />
-        <p :if={@stats.drop_ins.rsvps == 0} class="muted">
-          No RSVPs came from people who weren't members of the group in this period.
-        </p>
-        <div :if={@stats.drop_ins.rsvps > 0} class="stat">
-          <output class="big" aria-label="RSVPs from people who weren't members">
-            {@stats.drop_ins.rsvps}
-          </output>
-          <span class="cmp">{drop_ins_headline(@stats.drop_ins)}</span>
-        </div>
-        <div :if={@stats.drop_ins.rsvps > 0} class="drop-ins-grid">
-          <div id="drop-ins-next" class="coverage counts">
-            <h3>What they did next</h3>
-            <.breakdown parts={next_parts(@stats.drop_ins.next)} />
-          </div>
-          <div id="drop-ins-sources" class="coverage counts">
-            <h3>{join_sources_title(@stats.drop_ins.next.joined)}</h3>
-            <p :if={@stats.drop_ins.next.joined == 0} class="muted">
-              None of them has joined a group yet.
-            </p>
-            <div :if={@stats.drop_ins.next.joined > 0} class="coverage-rows">
-              <.count_row
-                :for={%{source: source, count: count} <- ranked_sources(@stats.drop_ins.join_sources)}
-                label={join_source_label(source)}
-                count={count}
+          <div id="group-activity" class="panel">
+            <.panel_head title="Group activity" />
+            <div class="figures is-wide">
+              <.figure
+                name="Huddlz held"
+                label={ngettext("huddl held", "huddlz held", @stats.held.count)}
+                value={@stats.held.count}
+                detail={"#{@stats.held.previous} #{@before}"}
+              />
+              <.figure
+                name="RSVPs made"
+                label={ngettext("RSVP made", "RSVPs made", @stats.rsvps.count)}
+                value={@stats.rsvps.count}
+                detail={"#{@stats.rsvps.previous} #{@before}"}
+              />
+              <.figure
+                name="Show rate"
+                label="show rate"
+                value={show_rate(@stats.turnout) || "—"}
+                detail={counted(@stats.turnout)}
+              />
+              <.figure
+                name="Groups that held a huddl"
+                label={ngettext("group held a huddl", "groups held a huddl", @stats.groups.held)}
+                value={@stats.groups.held}
+                detail={"#{count_groups(@stats.groups.count)} now · #{@stats.groups.started} started"}
               />
             </div>
+            <details id="turnout-and-held" phx-mounted={JS.ignore_attributes("open")}>
+              <summary>
+                <span>Turnout and huddlz held</span>
+                <.icon name="hero-chevron-down" class="size-4" />
+              </summary>
+              <div class="fold overview-pair">
+                <div>
+                  <h3>
+                    {ngettext("1 huddl held", "%{count} huddlz held", @stats.held.count)} · {@stats.held.cancelled} cancelled
+                  </h3>
+                  <.bar_chart
+                    id="held-chart"
+                    title="Huddlz held"
+                    labels={@labels}
+                    values={@stats.held.over_time}
+                  />
+                  <p class="bars-note">{bars_note(@stats)}</p>
+                </div>
+                <div>
+                  <.counts
+                    title="Did organizers count who came?"
+                    rows={[
+                      {"Counted", @stats.turnout.counted},
+                      {"Skipped it", @stats.turnout.skipped},
+                      {"Didn't answer", @stats.turnout.unanswered}
+                    ]}
+                  />
+                  <p>The show rate only uses the huddlz where someone counted.</p>
+                </div>
+              </div>
+            </details>
           </div>
-          <div id="drop-ins-suggestions" class="coverage counts">
-            <h3>{suggestions_title(@stats.drop_ins.suggestions.emailed)}</h3>
-            <p :if={@stats.drop_ins.suggestions.emailed == 0} class="muted">
-              The suggestion goes out once per group, a day after the huddl.
-            </p>
-            <.breakdown
-              :if={@stats.drop_ins.suggestions.emailed > 0}
-              parts={suggestion_parts(@stats.drop_ins.suggestions)}
-            />
-          </div>
-        </div>
-        <p :if={@stats.drop_ins.rsvps > 0} class="coverage-note">
-          What they did next is counted once per person per group, from their first RSVP of the period. Joining wins over RSVPing again.
-        </p>
-      </div>
 
-      <div id="copies" class="panel">
-        <.panel_head title="Copies" sub={copies_sub(@stats.copies)} />
-        <p :if={@stats.copies.count == 0} class="muted">
-          No huddlz were copied in this period.{copies_previous(@stats.copies, @period, " ")}
-        </p>
-        <div :if={@stats.copies.count > 0} class="copies-grid">
-          <div class="stat">
-            <output class="big" aria-label="Huddlz copied">{@stats.copies.count}</output>
-            <span class="cmp">{copies_headline(@stats.copies, @period)}</span>
-          </div>
-          <div id="copies-sources" class="coverage counts">
-            <h3>What they copied</h3>
-            <.breakdown parts={copy_source_parts(@stats.copies)} />
-          </div>
-        </div>
+          <.active_groups active={@stats.active_groups} period={@period} />
+          <.how_we_count stats={@stats} period={@period} />
+        </section>
       </div>
     </Layouts.app>
     """
   end
 
-  attr :parts, :list,
-    required: true,
-    doc: "maps of `kind`, `label`, `count` and `spoken`, the label as the bar reads it out"
+  # ─── People ───────────────────────────────────────────────────────────
 
-  attr :shares, :boolean, default: false, doc: "show each part's percentage beside its count"
+  attr :stats, :map, required: true
+  attr :labels, :list, required: true
+  attr :chart, :string, required: true
 
-  # A total split into its parts: one bar, then a row for each.
-  defp breakdown(assigns) do
+  defp people(%{stats: %{people: people, active: active}} = assigns) do
+    assigns = assign(assigns, people: people, active: active)
+
     ~H"""
-    <div class="coverage-bar" role="img" aria-label={spoken(@parts)}>
-      <span
-        :for={part <- @parts}
-        class={part.kind}
-        style={"width: #{share(part.count, total(@parts))}%"}
-      ></span>
-    </div>
-    <div class="coverage-rows">
-      <.count_row
-        :for={part <- @parts}
-        kind={part.kind}
-        label={part.label}
-        count={part.count}
-        of={@shares && total(@parts)}
-      />
+    <div id="people" class="panel">
+      <.panel_head title="People">
+        <span class="panel-sub">
+          <output aria-label="People">{@people.count}</output> confirmed now
+        </span>
+      </.panel_head>
+      <div class="figures">
+        <.figure
+          label="Joined"
+          value={@people.joined.count}
+          detail={was(@people.joined, @stats.starts_on)}
+        />
+        <.figure
+          label="Deleted accounts"
+          value={@people.deleted.count}
+          detail={was(@people.deleted, @stats.starts_on)}
+        />
+        <.figure
+          name="Active people"
+          label="Active"
+          value={@active.count}
+          detail={was(@active, @stats.starts_on)}
+        />
+      </div>
+      <.unfold for="people-over-time">See it over time</.unfold>
+      <div id="people-over-time">
+        <div class="bars-head">
+          <form id="people-chart-choice" phx-change="pick_chart">
+            <label for="people-chart-select" class="sr-only">Chart</label>
+            <select id="people-chart-select" name="chart">
+              <option value="joined" selected={@chart == "joined"}>Joined and deleted</option>
+              <option value="active" selected={@chart == "active"}>Active people</option>
+            </select>
+            <.icon name="hero-chevron-down" class="size-4" />
+          </form>
+          <div :if={@chart == "joined"} class="legend" aria-hidden="true">
+            <span><i class="sq room"></i>Joined</span>
+            <span><i class="sq left"></i>Deleted</span>
+          </div>
+        </div>
+        <.bar_chart
+          :if={@chart == "joined"}
+          id="joined-chart"
+          title="People who joined and deleted their account"
+          labels={@labels}
+          values={@people.joined.over_time}
+          unit="joined"
+          below={@people.deleted.over_time}
+          below_unit="deleted"
+        />
+        <.bar_chart
+          :if={@chart == "active"}
+          id="active-chart"
+          title="Active people"
+          labels={@labels}
+          values={@active.over_time}
+        />
+        <p class="bars-note">{bars_note(@stats)}</p>
+      </div>
     </div>
     """
   end
 
-  defp spoken(parts), do: Enum.map_join(parts, ", ", &"#{&1.count} #{&1.spoken}")
+  # A figure is compared only with a period measured all the way through. One
+  # that began before anyone measured says since when instead.
+  defp was(%{previous: previous}, _starts_on) when is_integer(previous), do: "was #{previous}"
 
-  defp total(parts), do: parts |> Enum.map(& &1.count) |> Enum.sum()
+  defp was(%{measured_from: from}, starts_on),
+    do: if(Date.after?(from, starts_on), do: "since #{short_date(from)}")
 
-  attr :kind, :string, default: nil
+  # ─── Most active groups ───────────────────────────────────────────────
+
+  attr :active, :map, required: true
+  attr :period, :string, required: true
+
+  defp active_groups(assigns) do
+    ~H"""
+    <div id="active-groups-panel" class="panel">
+      <.panel_head title="Most active groups">
+        <span :if={@active.ranked > length(@active.groups)} class="panel-sub">
+          Top {length(@active.groups)} of {@active.ranked}
+        </span>
+      </.panel_head>
+      <p :if={@active.groups == []} class="muted">No group held a huddl in this period.</p>
+      <.unfold :if={@active.groups != []} for="active-groups">See the ranking</.unfold>
+      <div :if={@active.groups != []} id="active-groups">
+        <p class="panel-sub">By RSVPs for huddlz held in this period</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Group</th>
+              <th>RSVPs</th>
+              <th>huddlz</th>
+              <th>Show rate</th>
+              <th>Members</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr :for={group <- @active.groups} id={"active-group-#{group.id}"}>
+              <th scope="row">
+                <.link navigate={~p"/groups/#{group.slug}"}>{group.name}</.link>
+              </th>
+              <td data-unit={ngettext("RSVP", "RSVPs", group.rsvps)}>
+                <i style={"--share: #{share(group, @active.groups)}"}></i>
+                <output aria-label={"RSVPs for #{group.name}"}>{group.rsvps}</output>
+              </td>
+              <td data-unit={ngettext("huddl", "huddlz", group.held)}>
+                <output aria-label={"Huddlz held for #{group.name}"}>{group.held}</output>
+              </td>
+              <td data-unit={group.show_rate && "show rate"}>
+                <output aria-label={"Show rate for #{group.name}"}>
+                  {show_rate(group) || "Not counted"}
+                </output>
+              </td>
+              <td data-unit={ngettext("member", "members", group.members)}>
+                <output aria-label={"Members for #{group.name}"}>{group.members}</output>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p :if={@active.quiet > 0} class="quiet-groups">
+        <b>{count_groups(@active.quiet)}</b>
+        held nothing in these {Periods.period_label(@period)}. {never_held(@active)}
+      </p>
+    </div>
+    """
+  end
+
+  # Out of the busiest group's RSVPs, which fill the column.
+  defp share(_group, [%{rsvps: 0} | _rest]), do: 0
+  defp share(%{rsvps: rsvps}, [%{rsvps: most} | _rest]), do: round(rsvps * 100 / most)
+
+  defp never_held(%{never_held: 0}), do: nil
+  defp never_held(%{never_held: 1, quiet: 1}), do: "It never has."
+  defp never_held(%{never_held: count, quiet: count}), do: "None of them ever has."
+
+  defp never_held(%{never_held: count}),
+    do: ngettext("1 of them never has.", "%{count} of them never have.", count)
+
+  # ─── How we count ─────────────────────────────────────────────────────
+
+  attr :stats, :map, required: true
+  attr :period, :string, required: true
+
+  defp how_we_count(assigns) do
+    ~H"""
+    <details id="how-we-count" phx-mounted={JS.ignore_attributes("open")}>
+      <summary>
+        <.icon name="hero-information-circle" class="size-5" />
+        <span>How we count</span>
+        <.icon name="hero-chevron-down" class="size-4" />
+      </summary>
+      <div class="fold overview-pair">
+        <div>
+          <h3>Which groups?</h3>
+          <p>
+            Public groups and private groups you own or organize. Current totals leave out archived groups. Copies include all groups.
+          </p>
+        </div>
+        <div>
+          <h3>Which days?</h3>
+          <p>
+            Days end at midnight UTC, and today counts so far. We compare with the complete period before.
+            <span :if={@period == "12m"}>12 months covers this month and the previous eleven.</span>
+            The next 30 days use the time zone you're in.
+          </p>
+        </div>
+        <div>
+          <h3>Joined and deleted</h3>
+          <p>
+            Only confirmed accounts count here: as joined on the day they signed up, and as deleted on the day they were deleted. Deleted accounts aren't part of the people confirmed now.
+            <span :if={@stats.people.estimated > 0}>
+              {ngettext(
+                "1 account signed up before we recorded dates, so it isn't counted as joined.",
+                "%{count} accounts signed up before we recorded dates, so they aren't counted as joined.",
+                @stats.people.estimated
+              )}
+            </span>
+          </p>
+        </div>
+        <div>
+          <h3>Active people</h3>
+          <p>
+            Each person who used huddlz while signed in counts once, even if they only browsed. We started measuring on {Calendar.strftime(
+              @stats.active.measured_from,
+              "%b %-d, %Y"
+            )}.
+          </p>
+        </div>
+        <div>
+          <h3>Feature use</h3>
+          <p>
+            Opening the Neighborhood watch counts once per person for the period. Open a feature above to see how it's counted.
+          </p>
+        </div>
+        <div>
+          <h3>Held, RSVPs and show rate</h3>
+          <p>
+            Held means a published huddl ended without being cancelled. RSVPs count when they still stand, and a waitlist spot counts once it becomes an RSVP. The show rate is everyone who came divided by everyone who RSVPd, only for huddlz where the organizer counted.
+          </p>
+        </div>
+      </div>
+    </details>
+    """
+  end
+
+  # ─── Shared pieces ────────────────────────────────────────────────────
+
   attr :label, :string, required: true
-  attr :count, :integer, required: true
-  attr :of, :any, default: nil
 
-  # The Drop-ins and Copies panels show counts only, with no share beside them.
-  defp count_row(assigns) do
+  attr :name, :string,
+    default: nil,
+    doc: "names the figure when its label needs the card around it"
+
+  attr :value, :any, required: true
+  attr :detail, :string, default: nil
+
+  defp figure(assigns) do
     ~H"""
-    <div class={["coverage-row", is_nil(@kind) && "plain"]}>
-      <i :if={@kind} class={["sq", @kind]}></i>
-      <span>{@label}</span>
-      <output :if={!@of} aria-label={@label}>{@count}</output>
-      <b :if={@of}>{@count}</b>
-      <small :if={@of}>{share(@count, @of)}%</small>
+    <div>
+      <output aria-label={@name || @label}>{@value}</output>
+      {@label}
+      <small :if={@detail}>{@detail}</small>
     </div>
     """
   end
 
-  defp share(_count, 0), do: 0
-  defp share(count, of), do: round(count * 100 / of)
+  attr :for, :string, required: true, doc: "the id of what it shows"
+  slot :inner_block, required: true
 
-  defp turnout_parts(turnout) do
-    [
-      %{kind: "counted", label: "Counted", spoken: "counted", count: turnout.counted},
-      %{
-        kind: "skipped",
-        label: "Skipped by the organizer",
-        spoken: "skipped",
-        count: turnout.skipped
-      },
-      %{
-        kind: "unanswered",
-        label: "Not answered",
-        spoken: "not answered",
-        count: turnout.unanswered
-      }
-    ]
+  # Shown only where the card is narrow; with room to spare its contents are
+  # always there.
+  defp unfold(assigns) do
+    ~H"""
+    <button
+      type="button"
+      class="unfold"
+      aria-expanded="false"
+      aria-controls={@for}
+      phx-click={JS.toggle_attribute({"aria-expanded", "true", "false"})}
+    >
+      <span>{render_slot(@inner_block)}</span>
+      <.icon name="hero-chevron-down" class="size-4" />
+    </button>
+    """
   end
 
-  defp coverage_sub(%{past: 0}), do: "What organizers did with the turnout prompt after a huddl"
-
-  defp coverage_sub(%{past: past}) do
-    "What organizers did with the turnout prompt after the " <>
-      ngettext("1 huddl", "%{count} huddlz", past) <> " that ended."
+  defp period_dates(%{starts_on: from, ends_on: to}, period) do
+    format = if period == "12m", do: "%b %Y", else: "%b %-d"
+    "#{Calendar.strftime(from, format)} – #{Calendar.strftime(to, format)}"
   end
 
-  # A no-break space keeps the date on one line inside the tile.
-  defp measured_since(from) do
-    format = if from.year == Date.utc_today().year, do: "%b\u00a0%-d", else: "%b\u00a0%-d, %Y"
-    "Measured since #{Calendar.strftime(from, format)}"
+  # The last bar runs up to today, so it covers less than the others.
+  defp bars_note(%{buckets: buckets, ends_on: today, unit: unit}) do
+    {_label, from, _to} = List.last(buckets)
+    days = Date.diff(today, DateTime.to_date(from)) + 1
+    "#{every(unit)} · Last bar covers #{ngettext("1 day", "%{count} days", days)}"
   end
 
-  defp measured_note(nil), do: ""
-  defp measured_note(from), do: " #{measured_since(from)}."
+  defp every(:week), do: "Every week"
+  defp every(:fortnight), do: "Every 2 weeks"
+  defp every(:month), do: "Every month"
 
-  # ─── Copies ───────────────────────────────────────────────────────────
+  defp show_rate(%{show_rate: nil}), do: nil
+  defp show_rate(%{show_rate: rate}), do: "#{rate}%"
 
-  # Unlike the other panels, Copies counts every group (ADR-0004), so the
-  # subtitle says so before anyone compares it with them.
-  defp copies_sub(%{measured_since: from}) do
-    "Huddlz organizers made by copying another huddl. " <>
-      "Across every group, private ones included. Counts, not rates." <> measured_note(from)
-  end
+  defp counted(%{counted: 0}), do: "No turnout recorded yet"
 
-  defp copies_headline(%{count: count, organizers: organizers, groups: groups} = copies, period) do
-    ngettext("huddl", "huddlz", count) <>
-      " copied by " <>
-      ngettext("1 organizer", "%{count} organizers", organizers) <>
-      " in " <> count_groups(groups) <> copies_previous(copies, period, " · ")
-  end
+  defp counted(%{counted: counted}),
+    do: ngettext("From 1 counted huddl", "From %{count} counted huddlz", counted)
 
-  # The period before is compared only when the records cover all of it.
-  defp copies_previous(%{previous: nil}, _period, _separator), do: ""
-
-  defp copies_previous(%{previous: previous}, period, separator),
-    do: "#{separator}#{previous} in the previous #{Periods.period_label(period)}"
-
-  # Only copies made before source timing was recorded lack it, so that part
-  # shows only while such copies fall in the period.
-  defp copy_source_parts(copies) do
-    [
-      %{
-        kind: "copied-past",
-        label: "Copied from a past huddl",
-        spoken: "copied from a past huddl",
-        count: copies.past
-      },
-      %{
-        kind: "copied-upcoming",
-        label: "Copied from an upcoming huddl",
-        spoken: "from an upcoming huddl",
-        count: copies.upcoming
-      }
-    ] ++
-      if copies.unknown > 0,
-        do: [
-          %{
-            kind: "copy-unknown",
-            label: "Source timing unavailable",
-            spoken: "with source timing unavailable",
-            count: copies.unknown
-          }
-        ],
-        else: []
-  end
-
-  # ─── Drop-ins ─────────────────────────────────────────────────────────
-
-  defp drop_ins_sub(%{measured_since: from}) do
-    "People who RSVPd to a huddl of a group they hadn't joined. Counts, not rates." <>
-      measured_note(from)
-  end
-
-  defp drop_ins_headline(%{rsvps: rsvps, total_rsvps: total, people: people, groups: groups}) do
-    "of " <>
-      ngettext("1 RSVP", "%{count} RSVPs", total) <>
-      " " <>
-      ngettext(
-        "came from a person who wasn't a member of the group",
-        "came from people who weren't members of the group",
-        rsvps
-      ) <>
-      " · " <>
-      ngettext("1 person", "%{count} people", people) <> " across " <> count_groups(groups)
-  end
-
-  defp next_parts(next) do
-    [
-      %{
-        kind: "joined",
-        label: "Joined the group",
-        spoken: "joined the group",
-        count: next.joined
-      },
-      %{
-        kind: "rsvped-again",
-        label: "RSVPd again without joining",
-        spoken: "RSVPd again without joining",
-        count: next.rsvped_again
-      },
-      %{
-        kind: "nothing",
-        label: "Haven't RSVPd again",
-        spoken: "haven't RSVPd again",
-        count: next.nothing
-      }
-    ]
-  end
-
-  defp join_sources_title(joined),
-    do: ngettext("Where the 1 join came from", "Where the %{count} joins came from", joined)
-
-  # Most joins first; joins with no recorded source stay last.
-  defp ranked_sources(sources) do
-    {recorded, unrecorded} = Enum.split_with(sources, & &1.source)
-    Enum.sort_by(recorded, &(-&1.count)) ++ unrecorded
-  end
-
-  defp join_source_label(:huddl_page), do: "The huddl page"
-  defp join_source_label(:groups_page), do: "The groups page"
-  defp join_source_label(:watch_page), do: "The Watch page"
-  defp join_source_label(:group_page), do: "The group page"
-  defp join_source_label(:join_suggestion_email), do: "The join suggestion email"
-
-  defp join_source_label(:join_suggestion_notification),
-    do: "The join suggestion in notifications"
-
-  defp join_source_label(:rsvp_confirmation_email), do: "The RSVP confirmation email"
-  defp join_source_label(nil), do: "No recorded source"
-
-  defp suggestions_title(0), do: "No suggestions to join were emailed"
-
-  defp suggestions_title(emailed),
-    do:
-      ngettext(
-        "1 suggestion to join was emailed",
-        "%{count} suggestions to join were emailed",
-        emailed
-      )
-
-  defp suggestion_parts(suggestions) do
-    [
-      %{kind: "joined", label: "Joined since", spoken: "joined since", count: suggestions.joined},
-      %{
-        kind: "dismissed",
-        label: "Chose Not now",
-        spoken: "chose Not now",
-        count: suggestions.dismissed
-      },
-      %{
-        kind: "turned-off",
-        label: "Turned the email off",
-        spoken: "turned the email off",
-        count: suggestions.turned_off
-      },
-      %{kind: "nothing", label: "Nothing yet", spoken: "nothing yet", count: suggestions.nothing}
-    ]
-  end
-
-  defp quiet?(%{count: 0, cancelled: 0}), do: true
-  defp quiet?(_held), do: false
-
-  defp held_sub(unit),
-    do: "Published huddlz that ended in each #{unit}. Dashed means cancelled."
-
-  defp quiet_groups_line(%{quiet: quiet, never_held: never}, period) do
-    "#{count_groups(quiet)} held nothing in these #{Periods.period_label(period)}#{never_held(never)}."
-  end
-
-  defp never_held(0), do: ""
-
-  defp never_held(n),
-    do:
-      "; " <>
-        ngettext(
-          "1 of them has never held a huddl",
-          "%{count} of them have never held a huddl",
-          n
-        )
-
-  defp count_groups(n), do: ngettext("1 group", "%{count} groups", n)
-
-  defp signups_figure(%{capacity: nil, rsvp_count: count}), do: "#{count}"
-  defp signups_figure(%{capacity: capacity, rsvp_count: count}), do: "#{count} / #{capacity}"
-
-  defp estimated_signups(n) do
-    ngettext(
-      "1 account has an estimated sign-up date, excluded from growth.",
-      "%{count} accounts have estimated sign-up dates, excluded from growth.",
-      n
-    )
-  end
-
-  # ─── Figures ──────────────────────────────────────────────────────────
-
-  # The tiles along the top. A `value` of nil means there is no figure yet.
-  defp figures(stats, period) do
-    %{people: people, active: active, groups: groups, held: held, rsvps: rsvps, turnout: turnout} =
-      stats
-
-    [
-      %{
-        id: "people",
-        label: "People",
-        value: people.count,
-        delta: people_delta(people, period),
-        spark: people.spark
-      },
-      %{
-        id: "active",
-        label: "Active people",
-        value: if(active.measured_from, do: active.count),
-        delta: active_delta(active, period),
-        spark: active.spark
-      },
-      %{
-        id: "groups",
-        label: "Groups",
-        value: groups.count,
-        delta: groups_delta(groups),
-        spark: groups.spark
-      },
-      %{
-        id: "huddlz",
-        label: "Huddlz held",
-        value: held.count,
-        delta: period_delta(held, period),
-        spark: held.spark
-      },
-      %{
-        id: "rsvps",
-        label: "RSVPs",
-        value: rsvps.count,
-        delta: period_delta(rsvps, period),
-        spark: rsvps.spark
-      },
-      %{
-        id: "showrate",
-        label: "Show rate",
-        value: if(turnout.counted > 0, do: show_rate_value(turnout)),
-        delta: show_rate_delta(turnout),
-        spark: turnout.spark
-      }
-    ]
-  end
-
-  # What changed reads as a sentence; a zero is muted, never a warning.
-  defp people_delta(%{joined: 0}, period),
-    do: %{tone: "muted", text: "No recorded sign-ups in #{Periods.period_label(period)}"}
-
-  defp people_delta(%{joined: n}, period),
-    do: %{tone: nil, text: "+#{n} recorded in #{Periods.period_label(period)}"}
-
-  # Active people compares only against a fully measured previous period;
-  # before that the line says when measuring began.
-  defp active_delta(%{measured_from: nil}, _period),
-    do: %{tone: "muted", text: "Not measured yet"}
-
-  defp active_delta(%{count: 0, previous: nil}, _period), do: %{tone: "muted", text: "No one yet"}
-
-  defp active_delta(%{previous: nil, measured_from: from}, _period),
-    do: %{tone: "muted", text: measured_since(from)}
-
-  defp active_delta(%{count: 0}, _period), do: %{tone: "muted", text: "No one in this period"}
-  defp active_delta(active, period), do: period_delta(active, period)
-
-  defp period_delta(%{count: 0}, _period), do: %{tone: "muted", text: "Nothing in this period"}
-
-  defp period_delta(%{previous: 0}, period),
-    do: %{tone: "muted", text: "None in the previous #{Periods.period_label(period)}"}
-
-  defp period_delta(%{count: count, previous: previous}, period) do
-    change = round((count - previous) * 100 / previous)
-    sign = if change < 0, do: "−", else: "+"
-
-    %{
-      tone: if(count < previous, do: "muted"),
-      text: "#{sign}#{abs(change)}% vs previous #{Periods.period_label(period)}"
-    }
-  end
-
-  defp groups_delta(%{started: 0, held: 0}), do: %{tone: "muted", text: "Nothing in this period"}
-
-  defp groups_delta(%{started: started, held: held}),
-    do: %{tone: nil, text: "+#{started} started · #{held} held a huddl"}
-
-  defp show_rate_delta(%{counted: 0}), do: %{tone: "muted", text: "No turnout recorded yet"}
-
-  defp show_rate_delta(%{counted: counted, past: past}) do
-    past_huddlz = ngettext("1 past huddl", "%{count} past huddlz", past)
-    %{tone: nil, text: "#{counted} of #{past_huddlz} counted"}
-  end
-
-  defp show_rate_value(%{show_rate: nil}), do: "—"
-  defp show_rate_value(%{show_rate: rate}), do: "#{rate}%"
+  defp count_groups(count), do: ngettext("1 group", "%{count} groups", count)
 end

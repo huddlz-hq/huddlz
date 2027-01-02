@@ -67,6 +67,7 @@ Hooks.LocationAutocomplete = {
     if (!this._input || !this.el.contains(this._input)) {
       this.setupInput()
     }
+    this.el.querySelector("[role='option'].is-active")?.scrollIntoView({block: "nearest"})
   },
 
   destroyed() {
@@ -89,7 +90,10 @@ Hooks.LocationAutocomplete = {
 
   handleKeydown(e) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      // Sent from here, because the field's typing delay drops quick presses.
       e.preventDefault()
+      e.stopPropagation()
+      this.pushEventTo(this.el, "keydown", {key: e.key})
     } else if (e.key === "Enter" && this.el.dataset.hasHighlight === "true") {
       e.preventDefault()
     }

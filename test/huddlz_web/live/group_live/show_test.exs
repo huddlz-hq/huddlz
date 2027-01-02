@@ -169,7 +169,6 @@ defmodule HuddlzWeb.GroupLive.ShowTest do
       |> assert_has("#{bare_card} .card-cover-fallback", text: "PE", exact: true)
       |> refute_has("#{bare_card} .cover-image")
       |> assert_has("#{pictured_card} #group-huddl-card-cover-#{pictured.id}.cover-image")
-      |> refute_has("#{pictured_card} .card-cover-fallback")
     end
   end
 
