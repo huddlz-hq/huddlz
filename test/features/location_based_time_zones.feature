@@ -178,6 +178,10 @@ Feature: Location-based time zones
     When I visit "/groups"
     Then I should see "You're going to Denver Late Night Huddl on Jul 15"
 
+  Scenario: A browser can know my time zone by an older name
+    When I view Calendar from a browser in "Asia/Calcutta"
+    Then Calendar should show "Kolkata" as the zone in use
+
   Scenario: Huddl details use the huddl's own time zone
     Given I am attending a Denver huddl at 11:30 PM on July 15, 2030
     When I open the Denver huddl from a browser in "America/New_York"

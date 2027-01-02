@@ -28,6 +28,32 @@ Feature: Editing a whole series
     And the second date is still on Tuesday at 8:30 PM
     And the visitor gets no email
 
+  Scenario: Choosing a new cover for the series
+    Given its second date has a cover of its own
+    And its third date has a cover of its own
+    When the organizer picks a new cover for the whole series
+    Then they are warned that it replaces the cover of every later date
+    When they save it
+    Then every date shows the new cover
+    And the third date is still cancelled, with its own cover
+    And nobody gets an email
+
+  Scenario: A new cover for the series that can't be saved
+    Given its second date has a cover of its own
+    When the organizer picks a new cover for the whole series
+    And saving it fails partway through the later dates
+    Then they are told that the cover could not be saved
+    And the second date is the only one with a cover
+    When they save it again
+    Then every date shows the new cover
+
+  Scenario: Choosing a new cover for a single date
+    Given its second date has a cover of its own
+    When the organizer picks a new cover for the first date only
+    Then they are not warned about the later dates
+    When they save it
+    Then only the first date shows the new cover
+
   Scenario: Adding dates to the series
     When the organizer extends the series by 2 weeks
     Then the series has 2 new dates, on Sunday at 6:00 PM
@@ -35,6 +61,13 @@ Feature: Editing a whole series
     And the third date is still cancelled
     And the member gets one email, about 2 more dates
     And the visitor gets no email
+
+  Scenario: Adding dates to a series with a cover
+    Given its first date has a cover of its own
+    And its second date has a cover of its own
+    When the organizer extends the series by 2 weeks
+    Then the 2 new dates have the cover of the first date
+    And the second date still has its own cover
 
   Scenario: Adding dates from the date that was moved
     When the organizer extends the series by 2 weeks from its second date
@@ -76,3 +109,14 @@ Feature: Editing a whole series
     When the organizer makes the series repeat every two weeks
     Then only the first and last dates are on
     And the third date is still cancelled
+
+  Scenario: Choosing the whole series after making a change
+    Given the series was changed to repeat every two weeks
+    When the organizer types a new name before choosing the whole series
+    Then every date has the new name
+    And only the first and last dates are on
+
+  Scenario: Going back to one date for a moment after choosing a new schedule
+    When the organizer picks every two weeks, types a new name with one date chosen, and goes back to the whole series
+    Then every date has the new name
+    And only the first and last dates are on

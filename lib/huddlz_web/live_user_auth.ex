@@ -386,18 +386,20 @@ defmodule HuddlzWeb.LiveUserAuth do
   # counted, and a tab reconnecting after a blip is not a person coming
   # back, so only the first connected mount of a view records.
   defp mark_active(socket) do
-    if Phoenix.LiveView.connected?(socket) and first_mount?(socket) do
+    if first_mount?(socket) do
       ActiveDays.mark(socket.assigns[:current_user])
     end
 
     socket
   end
 
-  defp first_mount?(socket) do
-    case Phoenix.LiveView.get_connect_params(socket) do
-      %{"_mounts" => mounts} -> mounts == 0
-      _ -> true
-    end
+  @doc "Whether a view has just been opened, rather than asked for or reconnected."
+  def first_mount?(socket) do
+    Phoenix.LiveView.connected?(socket) and
+      case Phoenix.LiveView.get_connect_params(socket) do
+        %{"_mounts" => mounts} -> mounts == 0
+        _ -> true
+      end
   end
 
   defp set_theme(%{assigns: %{current_user: user}} = socket, theme) do

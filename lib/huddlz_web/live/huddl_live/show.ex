@@ -204,15 +204,15 @@ defmodule HuddlzWeb.HuddlLive.Show do
           </section>
           <header class={["hero", "huddl-hero", HuddlStatus.hero_class(@huddl.status)]}>
             <div class="hero-media">
+              <div class="hero-fallback" aria-hidden="true">
+                <span>{group_initials(@huddl.group.name)}</span>
+              </div>
               <.cover_image
                 :if={@huddl.display_image_url}
                 id={"huddl-cover-#{@huddl.id}"}
                 class="hero-img"
                 image_url={@huddl.display_image_url}
               />
-              <div :if={!@huddl.display_image_url} class="hero-fallback" aria-hidden="true">
-                <span>{group_initials(@huddl.group.name)}</span>
-              </div>
             </div>
             <div class="hero-content">
               <.link

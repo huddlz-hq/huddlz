@@ -67,7 +67,8 @@ defmodule Huddlz.Communities.Huddl.Changes.EditRecurringHuddlz do
                context: %{paper_trail_metadata: changeset.context[:paper_trail_metadata] || %{}},
                previous: previous,
                reschedule: reschedule,
-               changed: CopyDefaults.changed(changeset)
+               changed: CopyDefaults.changed(changeset),
+               new_cover?: Ash.Changeset.get_argument(changeset, :pending_image_id) != nil
              }) do
           :ok ->
             notify_series(huddl, actor, changed_fields)

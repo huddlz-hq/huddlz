@@ -157,6 +157,7 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
                 aria-expanded={to_string(@show_suggestions && @suggestions != [])}
                 aria-autocomplete="list"
                 aria-controls={"#{@id}-listbox"}
+                aria-activedescendant={@suggestion_index >= 0 && "#{@id}-option-#{@suggestion_index}"}
               />
               <button
                 :if={@search_text != ""}
@@ -219,6 +220,7 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
               aria-expanded={to_string(@show_suggestions && @suggestions != [])}
               aria-autocomplete="list"
               aria-controls={"#{@id}-listbox"}
+              aria-activedescendant={@suggestion_index >= 0 && "#{@id}-option-#{@suggestion_index}"}
               aria-invalid={@field_error_ids != [] && "true"}
               aria-describedby={Enum.join(@field_error_ids, " ")}
             />
@@ -250,6 +252,7 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
             type="button"
             id={"#{@id}-option-#{idx}"}
             role="option"
+            aria-selected={to_string(idx == @suggestion_index)}
             phx-click="select"
             phx-value-place-id={s.place_id}
             phx-value-display-text={s.display_text}
@@ -366,7 +369,9 @@ defmodule HuddlzWeb.Live.LocationAutocomplete do
   def handle_event("keydown", %{"key" => "ArrowDown"}, socket) do
     max_idx = length(socket.assigns.suggestions) - 1
     idx = min(socket.assigns.suggestion_index + 1, max_idx)
-    {:noreply, assign(socket, suggestion_index: idx)}
+    # Opens a list that was closed with Escape.
+    open? = socket.assigns.show_suggestions or idx >= 0
+    {:noreply, assign(socket, suggestion_index: idx, show_suggestions: open?)}
   end
 
   def handle_event("keydown", %{"key" => "ArrowUp"}, socket) do

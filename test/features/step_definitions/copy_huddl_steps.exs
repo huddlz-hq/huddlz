@@ -380,6 +380,47 @@ defmodule CopyHuddlSteps do
     context
   end
 
+  step "that huddl's group has a cover image", context do
+    path = "/uploads/group_images/#{context.group.id}/cover.jpg"
+    {:ok, ^path} = Local.put("test/fixtures/test_image.jpg", path, "image/jpeg")
+
+    ExUnit.Callbacks.on_exit(fn ->
+      File.rm_rf!("priv/static/uploads/group_images/#{context.group.id}")
+    end)
+
+    Communities.create_group_image!(
+      %{
+        filename: "cover.jpg",
+        content_type: "image/jpeg",
+        size_bytes: File.stat!("test/fixtures/test_image.jpg").size,
+        storage_path: path,
+        thumbnail_path: path,
+        group_id: context.group.id
+      },
+      actor: context.owner
+    )
+
+    Map.put(context, :group_cover, path)
+  end
+
+  step "the form shows the group's cover", context do
+    context.session
+    |> assert_has("#huddl-cover-upload img[src='#{context.group_cover}']")
+    |> assert_has("*", text: "Using the group's image")
+
+    context
+  end
+
+  step "the new huddl shows the group's cover", context do
+    [copy] = copies(context)
+
+    assert %{display_image_url: url, current_image_url: nil} =
+             Ash.load!(copy, [:display_image_url, :current_image_url], actor: context.owner)
+
+    assert url == context.group_cover
+    context
+  end
+
   step "the cover preview comes from remote storage", context do
     url =
       "https://covers.storage.example.com/uploads/huddl_cover_images/#{context.source.id}/banner_thumb.jpg"
@@ -416,6 +457,23 @@ defmodule CopyHuddlSteps do
 
     expected_cover = served_cover(url, context.conn)
     Map.merge(context, %{session: session, replacement_cover: expected_cover})
+  end
+
+  step "I replace the copied cover with a file that cannot be read", context do
+    session = upload(context.session, "Cover image", "test/fixtures/corrupt_image.jpg")
+    Phoenix.LiveViewTest.render_async(session.view, 5_000)
+    Map.put(context, :session, session)
+  end
+
+  step "the form shows an error beside the copied cover", context do
+    %{current_image_url: url} =
+      Ash.load!(context.source, :current_image_url, actor: context.owner)
+
+    context.session
+    |> assert_has("#huddl-cover-upload .cover-slot-error")
+    |> assert_has("#huddl-cover-upload img[src='#{HuddlCoverImages.url(url)}']")
+
+    context
   end
 
   step "the new huddl shows my replacement cover", context do
