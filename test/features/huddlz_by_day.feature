@@ -75,7 +75,7 @@ Feature: Finding huddlz by day
       | GraphQL  | tomorrow     |
       | GraphQL  | this weekend |
 
-  Scenario Outline: API clients say where the day is
+  Scenario Outline: A day needs a time zone
     When a client asks "<api>" for huddlz "<when>" in "<zone>"
     Then the client is told the search needs a time zone
 
@@ -85,6 +85,7 @@ Feature: Finding huddlz by day
       | JSON:API | tomorrow     | Somewhere |
       | JSON:API | this weekend |           |
       | JSON:API | this week    |           |
+      | JSON:API | this month   | Somewhere |
       | GraphQL  | today        | Somewhere |
       | GraphQL  | tomorrow     |           |
       | GraphQL  | this weekend | Somewhere |

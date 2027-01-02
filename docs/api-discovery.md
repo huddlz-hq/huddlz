@@ -36,7 +36,8 @@ refused whatever `spots_left` says. Check `status` too.
 
 ## Days
 
-`date_filter` (GraphQL: `dateFilter`) says which days to look at:
+`date_filter` (GraphQL: `dateFilter`) says which days to look at. JSON:API
+requires it; GraphQL takes `upcoming` when it is left out.
 
 | Value | Huddlz |
 | --- | --- |
@@ -49,14 +50,15 @@ refused whatever `spots_left` says. Check `status` too.
 | `past` | Every huddl that has ended |
 | `all` | All of them |
 
-Days run from midnight to midnight in `search_time_zone`, which every value
-from `today` to `this_month` needs. Without one, or with a zone that is not a
-canonical IANA one, the search is refused with the code `invalid_argument`.
+The values from `today` to `this_month` need `search_time_zone`
+(`searchTimeZone`), and their days run from midnight to midnight there. Without
+a canonical IANA zone the search is refused with the code `invalid_argument`:
+HTTP 400 in JSON:API, an entry in `errors` in GraphQL.
 
-A huddl is part of every day it is on. One from 10 PM on Friday to 1 AM on
+They find a huddl on every day it is on. One from 10 PM on Friday to 1 AM on
 Saturday is found by both days and by the weekend; one that ends at midnight is
-not part of the day that starts then. Huddlz that have ended are left out, and
-ones under way are kept, so `today` gets shorter as the day goes on.
+not part of the day that starts then. Huddlz under way are kept and ones that
+have ended are left out, so `today` gets shorter as the day goes on.
 
 ```text
 /api/json/huddlz?date_filter=this_weekend&search_time_zone=America%2FNew_York

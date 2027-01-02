@@ -5,7 +5,6 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
   use Ash.Resource.Preparation
   require Ash.Query
 
-  alias Ash.Error.Query.InvalidArgument
   alias Huddlz.TimeZone
 
   @meters_per_mile 1609.344
@@ -54,13 +53,9 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
     time_zone = Ash.Query.get_argument(query, :search_time_zone)
 
     if date_filter in @calendar_periods and not TimeZone.canonical?(time_zone) do
-      Ash.Query.add_error(
-        query,
-        InvalidArgument.exception(
-          field: :search_time_zone,
-          message: "search time zone must be resolved for calendar-period filters",
-          value: time_zone
-        )
+      Ash.Query.add_error(query,
+        field: :search_time_zone,
+        message: "search time zone must be resolved for calendar-period filters"
       )
     else
       filter_by_date(query, date_filter, now, time_zone)
@@ -77,7 +72,7 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
   # A huddl is part of every day it is on, but not once it has ended.
   defp filter_by_date(query, period, now, time_zone) when period in @calendar_periods do
     today = now |> DateTime.shift_zone!(time_zone) |> DateTime.to_date()
-    {first, last} = days(period, today)
+    {first, last} = date_range(period, today)
     from = Enum.max([now, start_of_day(first, time_zone)], DateTime)
     until = start_of_day(Date.add(last, 1), time_zone)
 
@@ -86,22 +81,16 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
 
   defp filter_by_date(query, _date_filter, _now, _time_zone), do: query
 
-  # The first and last day to look at. Huddlz that have ended are left out
-  # anyway, so a week or month under way can start today.
-  defp days(:today, today), do: {today, today}
+  defp date_range(:today, today), do: {today, today}
+  defp date_range(:tomorrow, today), do: date_range(:today, Date.add(today, 1))
 
-  defp days(:tomorrow, today) do
-    tomorrow = Date.add(today, 1)
-    {tomorrow, tomorrow}
-  end
-
-  defp days(:this_weekend, today) do
+  defp date_range(:this_weekend, today) do
     sunday = Date.end_of_week(today)
     {Date.add(sunday, -1), sunday}
   end
 
-  defp days(:this_week, today), do: {today, Date.end_of_week(today, :sunday)}
-  defp days(:this_month, today), do: {today, Date.end_of_month(today)}
+  defp date_range(:this_week, today), do: {today, Date.end_of_week(today, :sunday)}
+  defp date_range(:this_month, today), do: {today, Date.end_of_month(today)}
 
   # Where the clocks change at midnight, a day can start an hour later or have
   # two midnights.

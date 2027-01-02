@@ -431,14 +431,15 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFiltersTest do
     end
   end
 
-  # Santiago's clocks go from 23:59 to 01:00 at the start of September 6, so that
-  # day has no midnight. Havana's go back from 00:59, so November 1 has two.
+  # Santiago's clocks went from 23:59 to 01:00 at the start of September 6, 2026,
+  # so that day has no midnight. Havana's went back from 00:59 to 00:00 on
+  # November 2, 2025, so that day has two.
   describe "a day whose clocks change at midnight" do
     for {zone, now, last_of_today, first_of_tomorrow} <- [
           {"America/Santiago", ~U[2026-09-05 15:00:00Z], ~U[2026-09-06 03:59:00Z],
            ~U[2026-09-06 04:00:00Z]},
-          {"America/Havana", ~U[2026-10-31 15:00:00Z], ~U[2026-11-01 03:59:00Z],
-           ~U[2026-11-01 04:00:00Z]}
+          {"America/Havana", ~U[2025-11-01 15:00:00Z], ~U[2025-11-02 03:59:00Z],
+           ~U[2025-11-02 04:00:00Z]}
         ] do
       test "starts at its first moment in #{zone}", %{group: group} do
         [tonight, tomorrow] =
@@ -453,10 +454,10 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFiltersTest do
             ).id
           end
 
-        found = fn date_filter ->
+        found = fn date_filter, now ->
           Huddlz.Communities.Huddl
           |> Ash.Query.new()
-          |> Ash.Query.set_argument(:now, unquote(Macro.escape(now)))
+          |> Ash.Query.set_argument(:now, now)
           |> Ash.Query.for_read(:search, %{
             date_filter: date_filter,
             search_time_zone: unquote(zone)
@@ -466,10 +467,15 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFiltersTest do
           |> Enum.filter(&(&1 in [tonight, tomorrow]))
         end
 
-        assert found.(:today) == [tonight]
-        assert found.(:tomorrow) == [tomorrow]
-        assert found.(:this_weekend) == [tonight, tomorrow]
-        assert found.(:this_week) == [tonight]
+        saturday = unquote(Macro.escape(now))
+        assert found.(:today, saturday) == [tonight]
+        assert found.(:tomorrow, saturday) == [tomorrow]
+        assert found.(:this_weekend, saturday) == [tonight, tomorrow]
+        assert found.(:this_week, saturday) == [tonight]
+
+        sunday = unquote(Macro.escape(first_of_tomorrow))
+        assert found.(:today, sunday) == [tomorrow]
+        assert found.(:this_week, sunday) == [tomorrow]
       end
     end
   end

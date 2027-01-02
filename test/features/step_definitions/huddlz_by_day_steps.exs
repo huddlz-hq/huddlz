@@ -33,7 +33,7 @@ defmodule HuddlzByDaySteps do
       Huddl
       |> Ash.Query.new()
       |> Ash.Query.set_argument(:now, at(now, zone))
-      |> Ash.Query.for_read(:search, %{date_filter: filter(period), search_time_zone: zone})
+      |> Ash.Query.for_read(:search, %{date_filter: date_filter(period), search_time_zone: zone})
       |> Ash.read!(actor: nil)
 
     Map.put(context, :found, Enum.map(found, & &1.title))
@@ -69,12 +69,12 @@ defmodule HuddlzByDaySteps do
   step "a client asks {string} for huddlz {string} in {string}",
        %{args: [api, period, zone]} = context do
     zone = if zone != "", do: zone
-    Map.merge(context, ask(api, context.conn, filter(period), zone))
+    Map.merge(context, ask(api, context.conn, date_filter(period), zone))
   end
 
   step "the client is told the search needs a time zone", context do
-    assert [error] = context.errors
-    assert inspect(error) =~ "search time zone must be resolved"
+    assert [%{"code" => "invalid_argument"} = error] = context.errors
+    assert (error["detail"] || error["message"]) =~ "search time zone must be resolved"
     context
   end
 
@@ -82,7 +82,7 @@ defmodule HuddlzByDaySteps do
     params = %{"date_filter" => date_filter, "fields" => %{"huddl" => "title"}}
     params = if zone, do: Map.put(params, "search_time_zone", zone), else: params
     conn = dispatch(conn, HuddlzWeb.Endpoint, :get, "/api/json/huddlz", params)
-    response = json_response(conn, conn.status)
+    response = json_response(conn, if(conn.status == 200, do: 200, else: 400))
 
     %{
       found: Enum.map(response["data"] || [], & &1["attributes"]["title"]),
@@ -106,7 +106,7 @@ defmodule HuddlzByDaySteps do
     }
   end
 
-  defp filter(period), do: String.replace(period, " ", "_")
+  defp date_filter(period), do: String.replace(period, " ", "_")
 
   defp at(local, zone) do
     {:ok, moment} =
