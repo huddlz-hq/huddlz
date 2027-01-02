@@ -201,7 +201,7 @@ defmodule Huddlz.Mcp.Tools do
                   ]
 
       argument :query, :string,
-        description: "Words in the title or description.",
+        description: "Words in the title, description, group name or place.",
         constraints: [max_length: 300]
 
       argument :starts_at_or_after, :utc_datetime,

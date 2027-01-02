@@ -431,6 +431,55 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFiltersTest do
     end
   end
 
+  # Santiago's clocks went from 23:59 to 01:00 at the start of September 6, 2026,
+  # so that day has no midnight. Havana's went back from 00:59 to 00:00 on
+  # November 2, 2025, so that day has two.
+  describe "a day whose clocks change at midnight" do
+    for {zone, now, last_of_today, first_of_tomorrow} <- [
+          {"America/Santiago", ~U[2026-09-05 15:00:00Z], ~U[2026-09-06 03:59:00Z],
+           ~U[2026-09-06 04:00:00Z]},
+          {"America/Havana", ~U[2025-11-01 15:00:00Z], ~U[2025-11-02 03:59:00Z],
+           ~U[2025-11-02 04:00:00Z]}
+        ] do
+      test "starts at its first moment in #{zone}", %{group: group} do
+        [tonight, tomorrow] =
+          for starts_at <- [
+                unquote(Macro.escape(last_of_today)),
+                unquote(Macro.escape(first_of_tomorrow))
+              ] do
+            ends_at = DateTime.add(starts_at, 1, :minute)
+
+            generate(
+              huddl_at_location(group_id: group.id, starts_at: starts_at, ends_at: ends_at)
+            ).id
+          end
+
+        found = fn date_filter, now ->
+          Huddlz.Communities.Huddl
+          |> Ash.Query.new()
+          |> Ash.Query.set_argument(:now, now)
+          |> Ash.Query.for_read(:search, %{
+            date_filter: date_filter,
+            search_time_zone: unquote(zone)
+          })
+          |> Ash.read!(actor: nil)
+          |> Enum.map(& &1.id)
+          |> Enum.filter(&(&1 in [tonight, tomorrow]))
+        end
+
+        saturday = unquote(Macro.escape(now))
+        assert found.(:today, saturday) == [tonight]
+        assert found.(:tomorrow, saturday) == [tomorrow]
+        assert found.(:this_weekend, saturday) == [tonight, tomorrow]
+        assert found.(:this_week, saturday) == [tonight]
+
+        sunday = unquote(Macro.escape(first_of_tomorrow))
+        assert found.(:today, sunday) == [tomorrow]
+        assert found.(:this_week, sunday) == [tomorrow]
+      end
+    end
+  end
+
   describe "query sorting" do
     setup %{owner: owner, group: group} do
       # Three huddlz with distinct (starts_at, inserted_at) orderings so

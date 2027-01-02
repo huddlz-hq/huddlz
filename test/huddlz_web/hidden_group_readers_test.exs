@@ -95,16 +95,30 @@ defmodule HuddlzWeb.HiddenGroupReadersTest do
     end
   end
 
-  test "attendance search only matches a description while its host is readable", ctx do
+  test "attendance search only matches private details while the host is readable", ctx do
     agent = McpCase.connect(ctx.reader)
-    args = %{query: ctx.huddl.description, relationship: "attending", anywhere: true}
+    huddl = Ash.load!(ctx.huddl, :location_name, actor: ctx.owner)
 
-    assert [entry] = McpCase.call(agent, "search_huddlz", args)["items"]
-    assert entry["description"] == ctx.huddl.description
-    assert entry["physical_location"] == ctx.huddl.physical_location
+    searches =
+      for query <- [
+            huddl.description,
+            huddl.physical_location,
+            huddl.location_name,
+            to_string(ctx.group.name)
+          ],
+          do: %{query: query, relationship: "attending", anywhere: true}
+
+    for args <- searches do
+      assert [entry] = McpCase.call(agent, "search_huddlz", args)["items"], args.query
+      assert entry["description"] == huddl.description
+      assert entry["physical_location"] == huddl.physical_location
+    end
 
     hide_group(ctx)
-    assert McpCase.call(agent, "search_huddlz", args)["items"] == []
+
+    for args <- searches do
+      assert McpCase.call(agent, "search_huddlz", args)["items"] == [], args.query
+    end
   end
 
   test "a distance search only matches the meeting place while its host is readable", ctx do

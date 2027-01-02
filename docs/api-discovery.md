@@ -2,6 +2,68 @@
 
 Anonymous clients can discover public huddlz with `GET /api/json/huddlz`.
 
+## Search words
+
+`query` finds huddlz with that text in the title, description, group name or
+place, in upper or lower case. The place is the address and, when it has one,
+its name in the group's address book.
+
+## Full huddlz
+
+`at_capacity` is `true` when every spot of a huddl is taken. A new RSVP is then
+refused; offer the waitlist instead (`PATCH /api/json/huddlz/:id/join_waitlist`).
+
+## How many are going
+
+Every huddl says how many people are going and how many spots are left, before
+and after someone RSVPs:
+
+| JSON:API | GraphQL | Value |
+| --- | --- | --- |
+| `going_count` | `goingCount: Int!` | People with an RSVP, not counting the waitlist |
+| `spots_left` | `spotsLeft: Int` | How many more people can RSVP. `null` when there is no limit, `0` when `at_capacity` is `true` |
+
+```json
+{"max_attendees": 12, "going_count": 9, "spots_left": 3, "at_capacity": false}
+```
+
+These are numbers only. Who is going stays visible only to people who are
+going; see [the decision](adr/0008-who-is-going-is-visible-only-to-people-going.md).
+Listings can't be sorted or filtered by them.
+
+A huddl that is cancelled or over keeps its numbers, and RSVPs to it are
+refused whatever `spots_left` says. Check `status` too.
+
+## Days
+
+`date_filter` (GraphQL: `dateFilter`) says which days to look at. JSON:API
+requires it; GraphQL takes `upcoming` when it is left out.
+
+| Value | Huddlz |
+| --- | --- |
+| `upcoming` | Every huddl that has not ended |
+| `today` | On today |
+| `tomorrow` | On tomorrow |
+| `this_weekend` | On Saturday or Sunday. On those days it is the current weekend, otherwise the next one |
+| `this_week` | Until the end of Saturday |
+| `this_month` | Until the end of the month |
+| `past` | Every huddl that has ended |
+| `all` | All of them |
+
+The values from `today` to `this_month` need `search_time_zone`
+(`searchTimeZone`), and their days run from midnight to midnight there. Without
+an IANA time zone the search is refused with the code `invalid_argument`:
+HTTP 400 in JSON:API, an entry in `errors` in GraphQL.
+
+They find a huddl on every day it is on. One from 10 PM on Friday to 1 AM on
+Saturday is found by both days and by the weekend; one that ends at midnight is
+not part of the day that starts then. Huddlz under way are kept and ones that
+have ended are left out, so `today` gets shorter as the day goes on.
+
+```text
+/api/json/huddlz?date_filter=this_weekend&search_time_zone=America%2FNew_York
+```
+
 ## Huddlz near a place
 
 Send `search_latitude` and `search_longitude` to measure from a place.
@@ -91,12 +153,12 @@ For "everywhere", omit both coordinates; the search API does not implicitly
 apply the profile default. A radius alone does not restrict results. Search
 requests do not update the saved home search location.
 
-`this_week` and `this_month` require a canonical IANA `search_time_zone` for
-local calendar boundaries. Use the chosen search location's zone, including
+The named days of [`date_filter`](#days) require an IANA `search_time_zone`
+for local calendar boundaries. Use the chosen search location's zone, including
 when traveling. Without a search location, use the client's local zone (the
-browser zone on the website). If unavailable, ask the user to choose a zone
-or use `upcoming`, which does not require one. A home search location's zone
-is not a general member time-zone preference.
+browser zone on the website). If unavailable, ask the user to choose a zone or
+use `upcoming`, which does not require one. A home search location's zone is
+not a general member time-zone preference.
 
 Fetch the profile again at the start of a subsequent session, or when the
 member refreshes their preferences. Each request reads current saved values;
