@@ -580,12 +580,7 @@ defmodule Huddlz.Communities.Huddl do
         allow_nil? false
         default :upcoming
 
-        description """
-        Which days to look at: upcoming, today, tomorrow, this_weekend
-        (Saturday and Sunday), this_week (until Saturday night), this_month,
-        past or all. The named days need search_time_zone, and include huddlz
-        still going on from an earlier day but none that have ended.
-        """
+        description "Which days to look at. The ones from today to this_month need search_time_zone and leave out huddlz that have ended; this_weekend is Saturday and Sunday."
 
         constraints one_of: [
                       :upcoming,
@@ -1092,6 +1087,16 @@ defmodule Huddlz.Communities.Huddl do
     # Discover hears of huddlz it does not list yet.
     publish_all :create, "published", filter: &published?(&1.data)
     publish :publish, "published"
+  end
+
+  changes do
+    # Loaded before the write, the count is old, and the answer would work out
+    # `at_capacity`, `going_count` and `spots_left` from it.
+    change after_action(fn _changeset, huddl, _context ->
+             {:ok, Ash.Resource.unload(huddl, :rsvp_count)}
+           end),
+           on: [:update],
+           where: action_is([:rsvp, :cancel_rsvp, :update])
   end
 
   validations do

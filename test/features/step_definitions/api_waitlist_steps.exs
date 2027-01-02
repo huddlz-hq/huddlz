@@ -255,11 +255,11 @@ defmodule ApiWaitlistSteps do
   end
 
   defp reported(%{waitlist_api: "JSON:API"} = context, field),
-    do: json_response(context.waitlist_response, 200)["data"]["attributes"][field]
+    do: Map.fetch!(json_response(context.waitlist_response, 200)["data"]["attributes"], field)
 
   defp reported(%{waitlist_api: "GraphQL"} = context, field) do
     response = json_response(context.waitlist_response, 200)
-    response["data"]["getHuddl"][Absinthe.Utils.camelize(field, lower: true)]
+    Map.fetch!(response["data"]["getHuddl"], Absinthe.Utils.camelize(field, lower: true))
   end
 
   defp read_status(conn, id, "JSON:API") do

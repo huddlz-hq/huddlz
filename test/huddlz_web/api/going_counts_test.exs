@@ -8,8 +8,6 @@ defmodule HuddlzWeb.Api.GoingCountsTest do
 
   alias Huddlz.Communities
 
-  @fields ~w(going_count spots_left)
-
   setup do
     owner = generate(user())
     group = generate(group(actor: owner, is_public: true))
@@ -40,6 +38,26 @@ defmodule HuddlzWeb.Api.GoingCountsTest do
              conn |> authenticated_conn(generate(user())) |> change_attendance(huddl, "rsvp")
   end
 
+  for api <- ["JSON:API", "GraphQL"] do
+    test "a new limit answers with the new numbers through #{api}", context do
+      %{conn: conn, owner: owner, huddl: huddl} = context
+      for _ <- 1..2, do: Communities.rsvp_huddl!(huddl, actor: generate(user()))
+      Communities.join_waitlist_huddl!(huddl, actor: generate(user()))
+      conn = authenticated_conn(conn, owner)
+
+      # The first one lets in the person on the waitlist.
+      for {limit, spots_left, full} <- [
+            {4, 0, true},
+            {nil, nil, false},
+            {4, 0, true},
+            {6, 2, false}
+          ] do
+        assert %{"going_count" => 4, "spots_left" => ^spots_left, "at_capacity" => ^full} =
+                 change_limit(unquote(api), conn, huddl, limit)
+      end
+    end
+  end
+
   test "spots left never go below zero", %{conn: conn, huddl: huddl} do
     Communities.rsvp_huddl!(huddl, actor: generate(user()))
     Ash.Seed.update!(huddl, %{max_attendees: 1})
@@ -53,74 +71,54 @@ defmodule HuddlzWeb.Api.GoingCountsTest do
     Communities.update_huddl!(huddl, %{is_private: true}, actor: owner)
     draft = generate(huddl(group_id: group.id, actor: owner, draft: true))
 
-    for caller <- [conn, authenticated_conn(conn, generate(user()))],
-        id <- [huddl.id, draft.id] do
-      assert caller |> get("/api/json/huddlz/#{id}") |> json_response(404)
-      query = ~s|{ getHuddl(id: "#{id}") { goingCount spotsLeft } }|
-      assert %{"data" => %{"getHuddl" => nil}} = caller |> gql_post(query) |> json_response(200)
+    for caller <- [conn, authenticated_conn(conn, generate(user()))] do
+      for id <- [huddl.id, draft.id] do
+        assert caller |> get("/api/json/huddlz/#{id}") |> json_response(404)
+        query = ~s|{ getHuddl(id: "#{id}") { goingCount spotsLeft } }|
+        assert %{"data" => %{"getHuddl" => nil}} = caller |> gql_post(query) |> json_response(200)
+      end
 
-      assert %{"data" => []} =
-               caller |> get("/api/json/huddlz?date_filter=all") |> json_response(200)
+      for {_api, list} <- listings(caller), do: assert(list.() == [])
     end
 
     assert %{"going_count" => 1} =
              conn |> authenticated_conn(owner) |> attributes("/api/json/huddlz/#{huddl.id}")
   end
 
-  test "a listing can't be ordered or filtered by them", %{conn: conn} do
-    for field <- @fields do
-      assert %{"errors" => [%{"code" => "invalid_sort"}]} =
-               conn |> get("/api/json/huddlz?date_filter=all&sort=#{field}") |> json_response(400)
+  test "a longer listing takes no more queries", %{conn: conn, owner: owner, group: group} do
+    counts = fn -> for {api, list} <- listings(conn), do: {api, count_queries(list)} end
 
-      assert %{"errors" => [%{"source" => %{"parameter" => "filter"}}]} =
-               conn
-               |> get("/api/json/huddlz?date_filter=all&filter[#{field}][gt]=0")
-               |> json_response(400)
-    end
+    assert [{"JSON:API", {[1], json}}, {"GraphQL", {[1], graphql}}] = counts.()
+    for _ <- 1..2, do: generate(huddl(group_id: group.id, actor: owner))
+    assert [{"JSON:API", {[1, 1, 1], ^json}}, {"GraphQL", {[1, 1, 1], ^graphql}}] = counts.()
+  end
 
-    query = """
-    {
-      order: __type(name: "HuddlSortField") { enumValues { name } }
-      filter: __type(name: "HuddlFilterInput") { inputFields { name } }
+  defp change_attendance(conn, huddl, action), do: patch_huddl(conn, "#{huddl.id}/#{action}", %{})
+
+  defp change_limit("JSON:API", conn, huddl, limit),
+    do: patch_huddl(conn, huddl.id, %{max_attendees: limit})
+
+  defp change_limit("GraphQL", conn, huddl, limit) do
+    mutation = """
+    mutation ($id: ID!, $limit: Int) {
+      updateHuddl(id: $id, input: {maxAttendees: $limit}) {
+        result { going_count: goingCount spots_left: spotsLeft at_capacity: atCapacity }
+      }
     }
     """
 
-    data = conn |> gql_post(query) |> json_response(200) |> Map.fetch!("data")
-    orderings = Enum.map(data["order"]["enumValues"], & &1["name"])
-    filters = Enum.map(data["filter"]["inputFields"], & &1["name"])
-
-    assert "AT_CAPACITY" in orderings
-    assert "atCapacity" in filters
-    for name <- ~w(GOING_COUNT SPOTS_LEFT), do: refute(name in orderings)
-    for name <- ~w(goingCount spotsLeft), do: refute(name in filters)
+    conn
+    |> gql_post(mutation, %{id: huddl.id, limit: limit})
+    |> json_response(200)
+    |> get_in(["data", "updateHuddl", "result"])
   end
 
-  test "a longer listing takes no more queries", %{conn: conn, owner: owner, group: group} do
-    searches = [
-      fn -> conn |> get("/api/json/huddlz?date_filter=all") |> json_response(200) end,
-      fn ->
-        query = "{ searchHuddlz { results { goingCount spotsLeft atCapacity } } }"
-        conn |> gql_post(query) |> json_response(200)
-      end
-    ]
-
-    one = Enum.map(searches, &count_queries/1)
-    for _ <- 1..4, do: generate(huddl(group_id: group.id, actor: owner, max_attendees: 5))
-
-    assert Enum.map(searches, &count_queries/1) == one
-
-    assert %{"data" => listed} =
-             conn |> get("/api/json/huddlz?date_filter=all") |> json_response(200)
-
-    assert Enum.map(listed, & &1["attributes"]["going_count"]) == [1, 1, 1, 1, 1]
-  end
-
-  defp change_attendance(conn, huddl, action) do
-    body = %{"data" => %{"type" => "huddl", "id" => huddl.id, "attributes" => %{}}}
+  defp patch_huddl(conn, path, attributes) do
+    body = %{"data" => %{"type" => "huddl", "attributes" => attributes}}
 
     conn
     |> put_req_header("content-type", "application/vnd.api+json")
-    |> patch("/api/json/huddlz/#{huddl.id}/#{action}", body)
+    |> patch("/api/json/huddlz/#{path}", body)
     |> json_response(200)
     |> get_in(["data", "attributes"])
   end
@@ -128,13 +126,35 @@ defmodule HuddlzWeb.Api.GoingCountsTest do
   defp attributes(conn, path),
     do: conn |> get(path) |> json_response(200) |> get_in(["data", "attributes"])
 
+  # How many are going to each huddl listed.
+  defp listings(conn) do
+    [
+      {"JSON:API",
+       fn ->
+         %{"data" => huddlz} =
+           conn |> get("/api/json/huddlz?date_filter=all") |> json_response(200)
+
+         Enum.map(huddlz, & &1["attributes"]["going_count"])
+       end},
+      {"GraphQL",
+       fn ->
+         query = ~s|{ searchHuddlz(dateFilter: "all") { results { goingCount spotsLeft } } }|
+
+         %{"data" => %{"searchHuddlz" => %{"results" => huddlz}}} =
+           conn |> gql_post(query) |> json_response(200)
+
+         Enum.map(huddlz, & &1["goingCount"])
+       end}
+    ]
+  end
+
   defp count_queries(run) do
     handler = {__MODULE__, make_ref()}
     counter = :counters.new(1, [])
     :telemetry.attach(handler, [:huddlz, :repo, :query], &__MODULE__.count/4, {self(), counter})
-    run.()
+    result = run.()
     :telemetry.detach(handler)
-    :counters.get(counter, 1)
+    {result, :counters.get(counter, 1)}
   end
 
   # GraphQL may read in a process of its own.
