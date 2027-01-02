@@ -160,8 +160,15 @@ export const openPage = async (el, data, {calm, send, go, landed}) => {
         $("country").hidden = mode !== "coast"
         if (h) card(h)
       },
-      leave: place => (ahead = place),
+      leave(place) {
+        ahead = place
+        note = ""
+      },
       area: visitArea,
+      // They may have picked another area in the meantime.
+      lost() {
+        if (latest.area.id !== ahead.id) follow()
+      },
       landed() {
         follow()
         landed()

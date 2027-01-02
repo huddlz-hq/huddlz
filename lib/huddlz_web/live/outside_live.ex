@@ -111,13 +111,17 @@ defmodule HuddlzWeb.OutsideLive do
   end
 
   # Somebody who lives far from all of it sees where it is first. A page that
-  # reconnects keeps the model it has, unless `key` says it is about something else.
+  # reconnects keeps the model it has, unless `key` says it is about something
+  # else, or a huddl has ended since.
   defp assign_first(%{assigns: %{area: area, model: model} = assigns} = socket, params) do
     home = home(assigns.current_user)
 
     socket
     |> assign(:away, area != nil and home != nil and far(area, home) > 1)
-    |> assign(:key, :erlang.phash2({params["area"], model, assigns.everywhere}))
+    |> assign(
+      :key,
+      :erlang.phash2({params["area"], model, assigns.everywhere, length(assigns.over)})
+    )
   end
 
   defp tell_model(%{assigns: %{model: model, waves: waves}} = socket),

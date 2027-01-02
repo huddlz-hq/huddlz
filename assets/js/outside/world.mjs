@@ -525,6 +525,7 @@ export const createWorld = ({ui, atlas, areas, on, calm, look}) => {
     on.say("That place didn’t load. Try again in a moment.")
     setMode(from === "country" ? from : "roam")
     if (mode === "roam") stepBack()
+    on.lost()
   }
   const fly = (next, h = null) => {
     if (flight) return
