@@ -173,6 +173,11 @@ Feature: Location-based time zones
     And the Denver huddl should appear on July 16
     And its calendar time should be "11:30 PM MDT"
 
+  Scenario: Calendar takes the name a browser gives its zone
+    Given I am attending a Denver huddl at 11:30 PM on July 15, 2030
+    When I view Calendar from a browser in "Europe/Amsterdam"
+    Then Calendar should show "Amsterdam" as the zone in use
+
   Scenario: My groups shows the date of my RSVP in the huddl's zone
     Given I am attending a Denver huddl at 11:30 PM on July 15, 2030
     When I visit "/groups"

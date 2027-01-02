@@ -1,18 +1,25 @@
 defmodule Huddlz.TimeZone do
   @moduledoc """
-  Helpers for validating and presenting canonical IANA time-zone identifiers.
+  Helpers for validating and presenting IANA time-zone identifiers.
   """
 
   @eastern "America/New_York"
 
+  @doc """
+  Whether a search or a calendar can use this zone. Phones and browsers also say
+  "Europe/Amsterdam", which tzdata lists as another name for Brussels.
+  """
+  def valid?(time_zone), do: Tzdata.zone_exists?(time_zone)
+
+  @doc "Whether a zone can be saved. Postgres doesn't know all the other names."
   def canonical?(time_zone) when is_binary(time_zone) do
     time_zone in Tzdata.canonical_zone_list()
   end
 
   def canonical?(_time_zone), do: false
 
-  def canonical_or_eastern(time_zone) do
-    if canonical?(time_zone), do: time_zone, else: @eastern
+  def valid_or_eastern(time_zone) do
+    if valid?(time_zone), do: time_zone, else: @eastern
   end
 
   def resolve_local(%Date{} = date, %Time{} = time, time_zone) do

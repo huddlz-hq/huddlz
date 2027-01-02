@@ -52,7 +52,7 @@ requires it; GraphQL takes `upcoming` when it is left out.
 
 The values from `today` to `this_month` need `search_time_zone`
 (`searchTimeZone`), and their days run from midnight to midnight there. Without
-a canonical IANA zone the search is refused with the code `invalid_argument`:
+an IANA time zone the search is refused with the code `invalid_argument`:
 HTTP 400 in JSON:API, an entry in `errors` in GraphQL.
 
 They find a huddl on every day it is on. One from 10 PM on Friday to 1 AM on
@@ -153,12 +153,12 @@ For "everywhere", omit both coordinates; the search API does not implicitly
 apply the profile default. A radius alone does not restrict results. Search
 requests do not update the saved home search location.
 
-The named days of [`date_filter`](#days) require a canonical IANA
-`search_time_zone` for local calendar boundaries. Use the chosen search
-location's zone, including when traveling. Without a search location, use the
-client's local zone (the browser zone on the website). If unavailable, ask the
-user to choose a zone or use `upcoming`, which does not require one. A home
-search location's zone is not a general member time-zone preference.
+The named days of [`date_filter`](#days) require an IANA `search_time_zone`
+for local calendar boundaries. Use the chosen search location's zone, including
+when traveling. Without a search location, use the client's local zone (the
+browser zone on the website). If unavailable, ask the user to choose a zone or
+use `upcoming`, which does not require one. A home search location's zone is
+not a general member time-zone preference.
 
 Fetch the profile again at the start of a subsequent session, or when the
 member refreshes their preferences. Each request reads current saved values;

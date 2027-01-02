@@ -29,7 +29,7 @@ defmodule HuddlzWeb.StickersLive do
   @impl true
   def mount(_params, _session, socket) do
     user = socket.assigns.current_user
-    zone = TimeZone.canonical_or_eastern(user.home_time_zone)
+    zone = TimeZone.valid_or_eastern(user.home_time_zone)
     moments = Stickers.moments(user)
     Stickers.award(user, moments)
     stickers = Accounts.list_stickers!(actor: user)

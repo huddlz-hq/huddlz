@@ -64,7 +64,7 @@ defmodule Huddlz.Accounts.Stickers do
   @doc "When `user` has been on huddlz for a number of years, by the calendar where they live."
   @spec anniversary(User.t(), pos_integer()) :: DateTime.t()
   def anniversary(%User{} = user, years) do
-    zone = TimeZone.canonical_or_eastern(user.home_time_zone)
+    zone = TimeZone.valid_or_eastern(user.home_time_zone)
 
     user.inserted_at
     |> DateTime.shift_zone!(zone)
@@ -113,7 +113,7 @@ defmodule Huddlz.Accounts.Stickers do
 
   # Everyone's year turns in the same zone, or moving could make them join twice.
   defp class_of(user),
-    do: DateTime.shift_zone!(user.inserted_at, TimeZone.canonical_or_eastern(nil)).year
+    do: DateTime.shift_zone!(user.inserted_at, TimeZone.valid_or_eastern(nil)).year
 
   defp anniversaries(user) do
     1

@@ -63,17 +63,17 @@ Feature: Finding huddlz by day
   Scenario Outline: API clients can ask for a day
     Given "Art Week" started an hour ago and is on for 8 more days
     And "Reunion" starts 30 days from now
-    When a client asks "<api>" for huddlz "<when>" in "America/New_York"
+    When a client asks "<api>" for huddlz "<when>" in "<zone>"
     Then they find "Art Week"
 
     Examples:
-      | api      | when         |
-      | JSON:API | today        |
-      | JSON:API | tomorrow     |
-      | JSON:API | this weekend |
-      | GraphQL  | today        |
-      | GraphQL  | tomorrow     |
-      | GraphQL  | this weekend |
+      | api      | when         | zone             |
+      | JSON:API | today        | America/New_York |
+      | JSON:API | tomorrow     | Europe/Amsterdam |
+      | JSON:API | this weekend | America/Nassau   |
+      | GraphQL  | today        | Europe/Amsterdam |
+      | GraphQL  | tomorrow     | America/New_York |
+      | GraphQL  | this weekend | America/New_York |
 
   Scenario Outline: A day needs a time zone
     When a client asks "<api>" for huddlz "<when>" in "<zone>"

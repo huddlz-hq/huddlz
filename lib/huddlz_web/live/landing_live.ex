@@ -220,7 +220,7 @@ defmodule HuddlzWeb.LandingLive do
   defp coordinates(%{latitude: latitude, longitude: longitude, time_zone: time_zone}),
     do: {latitude, longitude, time_zone}
 
-  defp coordinates(_no_place), do: {nil, nil, TimeZone.canonical_or_eastern(nil)}
+  defp coordinates(_no_place), do: {nil, nil, TimeZone.valid_or_eastern(nil)}
 
   # When everything that matches is out of reach, Discover opens on it.
   defp discover_path(words, location, found \\ nil) do

@@ -25,7 +25,7 @@ results under a narrowing filter send `X-Robots-Tag: noindex` so search engines
 do not treat empty filtered searches as soft 404s. In the default `huddlz`
 scope, narrowing filters are text search (`q`), event type (`event_type`),
 narrowing date windows (`this_week`, `this_month`, `past`), and active location
-(`lat`, `lng`, and a canonical `time_zone`). In `scope=groups`, narrowing
+(`lat`, `lng`, and an IANA `time_zone`). In `scope=groups`, narrowing
 filters are text search (`q`) and active location. Populated searches, ordinary
 unfiltered `/discover` and `/discover?scope=groups` (even when empty),
 non-narrowing variants (such as `sort=newest`, `date_filter=all`, blank queries,

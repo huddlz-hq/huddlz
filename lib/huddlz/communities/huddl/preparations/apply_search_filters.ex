@@ -52,7 +52,7 @@ defmodule Huddlz.Communities.Huddl.Preparations.ApplySearchFilters do
     now = Ash.Query.get_argument(query, :now) || DateTime.utc_now()
     time_zone = Ash.Query.get_argument(query, :search_time_zone)
 
-    if date_filter in @calendar_periods and not TimeZone.canonical?(time_zone) do
+    if date_filter in @calendar_periods and not TimeZone.valid?(time_zone) do
       Ash.Query.add_error(query,
         field: :search_time_zone,
         message: "search time zone must be resolved for calendar-period filters"
